@@ -51,33 +51,33 @@ $$;
 -- Trigger functions are invoked by PostgreSQL through their triggers.
 -- They are not public RPC endpoints and must not be directly executable
 -- by anon/authenticated/PUBLIC.
-REVOKE EXECUTE ON FUNCTION public.handle_new_user()
+REVOKE ALL PRIVILEGES ON FUNCTION public.handle_new_user()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.audit_memberships_change()
+REVOKE ALL PRIVILEGES ON FUNCTION public.audit_memberships_change()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.audit_profiles_change()
+REVOKE ALL PRIVILEGES ON FUNCTION public.audit_profiles_change()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.guard_profile_privileged_columns()
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_profile_privileged_columns()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.patrimonio_apply_movement()
+REVOKE ALL PRIVILEGES ON FUNCTION public.patrimonio_apply_movement()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.patrimonio_asset_created_history()
+REVOKE ALL PRIVILEGES ON FUNCTION public.patrimonio_asset_created_history()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.patrimonio_assets_create_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.patrimonio_assets_create_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.patrimonio_assets_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.patrimonio_assets_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.tv_event_device_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.tv_event_device_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.tv_schedule_day_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.tv_schedule_day_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.tv_schedule_event_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.tv_schedule_event_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.tv_schedule_target_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.tv_schedule_target_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.trg_memberships_manager_guard()
+REVOKE ALL PRIVILEGES ON FUNCTION public.trg_memberships_manager_guard()
   FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.trg_purge_workspace_ids()
+REVOKE ALL PRIVILEGES ON FUNCTION public.trg_purge_workspace_ids()
   FROM PUBLIC, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
