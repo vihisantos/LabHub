@@ -20,5 +20,8 @@ GRANT ALL PRIVILEGES ON FUNCTION public.tv_schedule_delete(uuid) TO authenticate
 REVOKE ALL PRIVILEGES ON FUNCTION public.tv_schedule_upsert(
   uuid, uuid, date, date, text, text, uuid[], date[], boolean, integer, uuid
 ) FROM PUBLIC, anon;
+GRANT ALL PRIVILEGES ON FUNCTION public.tv_schedule_upsert(
+  uuid, uuid, date, date, text, text, uuid[], date[], boolean, integer, uuid
+) TO authenticated, service_role;
 
 COMMIT;
