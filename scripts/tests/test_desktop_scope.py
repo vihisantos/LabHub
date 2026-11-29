@@ -70,6 +70,15 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_supabase_database_changes_are_non_desktop(self):
+        for path in (
+            "supabase/migrations/125_revoke_anon_tv_security_definers.sql",
+            "supabase/migrations/tests/125_revoke_anon_tv_security_definers_checks.sql",
+            "supabase/config.toml",
+        ):
+            self.write(path, "new")
+        self.check(False)
+
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
         self.check(True, "package.json")
