@@ -25,8 +25,9 @@ BEGIN
       RAISE EXCEPTION 'FAIL [125]: anon ainda pode executar %', v_signature;
     END IF;
 
-    IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE') THEN
-      RAISE EXCEPTION 'FAIL [125]: authenticated perdeu acesso a %', v_signature;
+    IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE')
+       OR NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN
+      RAISE EXCEPTION 'FAIL [125]: grants authenticated/service_role ausentes em %', v_signature;
     END IF;
 
     IF NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_oid) THEN
