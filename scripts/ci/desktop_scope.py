@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 WEB_ONLY_PREFIXES = (
+    "src/apps/admin/",
     "src/apps/chamados/",
     "src/apps/chamados-publico/",
     "src/apps/reservalab/",
