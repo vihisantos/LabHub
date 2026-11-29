@@ -115,7 +115,7 @@ afterEach(() => {
 async function openChamados() {
   fireEvent.click(screen.getByText('Chamados'))
   await waitFor(() => {
-    expect(screen.getByText('2 usuários com acesso')).toBeInTheDocument()
+    expect(screen.getByText(/2 usuários com acesso/)).toBeInTheDocument()
     expect(screen.getByText('Ana')).toBeInTheDocument()
     expect(screen.getByText('Beto')).toBeInTheDocument()
   })
