@@ -12,11 +12,18 @@ import type { ServerAuditLog } from '../../../../core/logs/serverAuditService'
 import type { CoordinatedUnit } from '../../../../core/permissions/coordinatorService'
 
 const mockGetByWorkspace = vi.hoisted(() => vi.fn())
+const mockUseAuditActor = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../core/logs/serverAuditService', () => ({
+  AUDIT_PAGE_SIZE: 200,
+  AUDIT_WINDOW_LIMIT: 500,
   serverAuditService: {
     getByWorkspace: (...args: unknown[]) => mockGetByWorkspace(...args),
   },
+}))
+
+vi.mock('../../../../core/logs/useAuditActor', () => ({
+  useAuditActor: (...args: unknown[]) => mockUseAuditActor(...args),
 }))
 
 function unit(id: string, unitName: string): CoordinatedUnit {
@@ -69,6 +76,7 @@ function renderTab(over: Partial<CoordinatorAuditTabProps> = {}) {
 beforeEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
+  mockUseAuditActor.mockReturnValue({ actor: null, resolving: false, notFound: false })
 })
 
 describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V1)', () => {
@@ -239,7 +247,8 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(screen.getByTestId('audit-meta-a').textContent).toContain('prev_role')
   })
 
-  it('respeita o limite de 200 registros por unidade na chamada', async () => {
+  it('respeita a janela de 500 registros por unidade na chamada', async () => {
+    expect(AUDIT_UNIT_LIMIT).toBe(500)
     mockGetByWorkspace.mockImplementation(() => Promise.resolve([]))
     renderTab({ units: [ws1, ws2] })
     await waitFor(() =>
@@ -248,7 +257,7 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(mockGetByWorkspace).toHaveBeenCalledWith('ws1', AUDIT_UNIT_LIMIT)
     expect(mockGetByWorkspace).toHaveBeenCalledWith('ws2', AUDIT_UNIT_LIMIT)
     expect(mockGetByWorkspace).toHaveBeenCalledTimes(2)
-    expect(screen.getByText(/Até 200\/unidade/)).toBeTruthy()
+    expect(screen.getByText(/Até 500\/unidade/)).toBeTruthy()
   })
 
   it('não consulta unidades fora de visibleUnits', async () => {
@@ -328,5 +337,125 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(isWithinPeriod('2026-09-17T12:00:00Z', 7 as AuditPeriodDays, now)).toBe(false)
     expect(isWithinPeriod('2026-09-18T12:00:00Z', 30 as AuditPeriodDays, now)).toBe(true)
     expect(isWithinPeriod('invalida', 90 as AuditPeriodDays, now)).toBe(false)
+  })
+
+  it('agrupa eventos reais do mesmo chamado, preserva segundos e permite expandir os originais', async () => {
+    const now = Date.now()
+    const chamado = {
+      entity: 'ticket',
+      entity_id: 'ticket-9',
+      entity_label: '#9 · Lab 2',
+    }
+    mockGetByWorkspace.mockResolvedValue([
+      { ...log('ev-created', { ...chamado, action: 'created', actor_id: 'u-reporter', actor_name: 'Maria', timestamp: new Date(now - 3 * 60000).toISOString() }) },
+      { ...log('ev-claim', { ...chamado, action: 'claim', actor_id: 'u-1', actor_name: 'João', timestamp: new Date(now - 2 * 60000).toISOString() }) },
+      { ...log('ev-comment', { ...chamado, action: 'commented', actor_id: 'u-2', actor_name: 'Ana', timestamp: new Date(now - 60000).toISOString() }) },
+      log('ev-other', { entity: 'user', entity_id: 'u-2', actor_name: 'Ana' }),
+    ])
+    renderTab()
+
+    const flow = await screen.findByTestId('audit-flow-ticket|ws1|ticket-9')
+    expect(screen.queryByTestId('audit-event-ev-claim')).toBeNull()
+    expect(flow.textContent).toMatch(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}/)
+
+    fireEvent.click(screen.getByTestId('audit-flow-toggle-ticket|ws1|ticket-9'))
+    const expanded = screen.getByTestId('audit-flow-ticket|ws1|ticket-9')
+    const events = expanded.querySelectorAll('[data-testid^="audit-event-"]')
+    expect(Array.from(events).map((node) => node.getAttribute('data-testid'))).toEqual([
+      'audit-event-ev-created',
+      'audit-event-ev-claim',
+      'audit-event-ev-comment',
+    ])
+    expect(expanded).toHaveTextContent('Maria')
+    expect(expanded).toHaveTextContent('João')
+    expect(expanded).toHaveTextContent('Ana')
+  })
+
+  it('@username destaca ações do ator resolvido dentro do chamado sem perder o contexto', async () => {
+    mockUseAuditActor.mockReturnValue({
+      actor: { username: 'joao', actorId: 'u-1', label: 'João' },
+      resolving: false,
+      notFound: false,
+    })
+    const chamado = { entity: 'ticket', entity_id: 't-1', entity_label: '#1 · Sala 4' }
+    mockGetByWorkspace.mockResolvedValue([
+      log('matching', { ...chamado, actor_id: 'u-1', actor_name: 'João' }),
+      log('other', { ...chamado, actor_id: 'u-2', actor_name: 'Joana' }),
+      log('solo', { entity: 'user', entity_id: 'u-2', actor_id: 'u-2', actor_name: 'Joana' }),
+    ])
+    renderTab()
+    await screen.findByTestId('audit-flow-ticket|ws1|t-1')
+    fireEvent.click(screen.getByTestId('audit-flow-toggle-ticket|ws1|t-1'))
+
+    fireEvent.change(screen.getByTestId('audit-search'), { target: { value: '@joao' } })
+
+    expect(mockUseAuditActor).toHaveBeenCalledWith('joao')
+    expect(screen.getByText(/Filtrando ações de @joao/)).toBeTruthy()
+    expect(screen.getByTestId('audit-flow-ticket|ws1|t-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('audit-flow-user|ws1|u-2')).toBeNull()
+    expect(screen.getByTestId('audit-event-matching').className).toContain('ring-violet-500/40')
+    expect(screen.getByTestId('audit-event-other').className).not.toContain('ring-violet-500/40')
+  })
+
+  it('@username não resolvido não expõe nenhum evento', async () => {
+    mockUseAuditActor.mockReturnValue({ actor: null, resolving: false, notFound: true })
+    mockGetByWorkspace.mockResolvedValue([log('a')])
+    renderTab()
+    await screen.findByTestId('audit-event-a')
+
+    fireEvent.change(screen.getByTestId('audit-search'), { target: { value: '@fantasma' } })
+
+    expect(screen.getByText(/Nenhuma ação encontrada para @fantasma/)).toBeTruthy()
+    expect(screen.queryByTestId('audit-event-a')).toBeNull()
+  })
+
+  it('continua a paginação em blocos de 200 sem carregamento ilimitado', async () => {
+    const now = Date.now()
+    mockGetByWorkspace.mockResolvedValue(
+      Array.from({ length: 205 }, (_, index) =>
+        log(`page-${index}`, {
+          entity: 'user',
+          entity_id: `u-${index}`,
+          actor_name: `Pessoa ${index}`,
+          timestamp: new Date(now - index * 1000).toISOString(),
+        }),
+      ),
+    )
+    renderTab()
+    await waitFor(() => expect(screen.getAllByTestId(/^audit-event-page-/)).toHaveLength(200))
+    fireEvent.click(screen.getByTestId('audit-load-more-ws1'))
+    expect(screen.getAllByTestId(/^audit-event-page-/)).toHaveLength(205)
+    expect(screen.queryByTestId('audit-load-more-ws1')).toBeNull()
+  })
+
+  it('@username não consulta nem expõe eventos de unidade fora do escopo', async () => {
+    mockUseAuditActor.mockReturnValue({
+      actor: { username: 'fora', actorId: 'u-fora', label: 'Fora' },
+      resolving: false,
+      notFound: false,
+    })
+    mockGetByWorkspace.mockImplementation((workspaceId: string) =>
+      Promise.resolve(
+        workspaceId === 'ws1'
+          ? [log('escopo', { actor_id: 'u-1', actor_name: 'João' })]
+          : [
+              log('fora', {
+                workspace_id: 'ws2',
+                actor_id: 'u-fora',
+                actor_name: 'Fora',
+                entity_label: 'Evento fora do escopo',
+              }),
+            ],
+      ),
+    )
+    renderTab({ units: [ws1] })
+    await screen.findByTestId('audit-event-escopo')
+
+    fireEvent.change(screen.getByTestId('audit-search'), { target: { value: '@fora' } })
+
+    expect(screen.queryByText('Evento fora do escopo')).toBeNull()
+    expect(screen.queryByTestId('audit-event-fora')).toBeNull()
+    expect(screen.queryByText(/Filtrando ações de @fora/)).toBeNull()
+    expect(mockGetByWorkspace).not.toHaveBeenCalledWith('ws2', AUDIT_UNIT_LIMIT)
   })
 })
