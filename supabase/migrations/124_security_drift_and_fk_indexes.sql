@@ -53,6 +53,7 @@ $$;
 -- by anon/authenticated/PUBLIC.
 REVOKE ALL PRIVILEGES ON FUNCTION public.handle_new_user()
   FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.handle_new_user() TO service_role;
 REVOKE ALL PRIVILEGES ON FUNCTION public.audit_memberships_change()
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL PRIVILEGES ON FUNCTION public.audit_profiles_change()
@@ -75,10 +76,12 @@ REVOKE ALL PRIVILEGES ON FUNCTION public.tv_schedule_event_guard()
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL PRIVILEGES ON FUNCTION public.tv_schedule_target_guard()
   FROM PUBLIC, anon, authenticated;
+-- These two trigger functions have an explicit authenticated EXECUTE contract
+-- retained by migrations 046 and 048; only PUBLIC/anon are removed.
 REVOKE ALL PRIVILEGES ON FUNCTION public.trg_memberships_manager_guard()
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon;
 REVOKE ALL PRIVILEGES ON FUNCTION public.trg_purge_workspace_ids()
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon;
 
 -- ---------------------------------------------------------------------------
 -- 3. Validar constraint já existente após confirmar ausência de status inválido.
