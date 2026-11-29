@@ -17,7 +17,7 @@ class DesktopScopeTests(unittest.TestCase):
         self.git("config", "user.email", "scope@example.invalid")
         self.git("config", "user.name", "Desktop scope tests")
         self.manifest("2.4.0")
-        self.write("src-tauri/src/main.rs", "fn main() {}")
+        self.write("src-tauri/src/main.rs", "fn main() { changed }")
         self.write("src/apps/chamados/old.ts", "export {}")
         self.base = self.commit()
 
@@ -80,7 +80,7 @@ class DesktopScopeTests(unittest.TestCase):
 
     def test_rust_change_with_web_release(self):
         self.manifest("2.5.0")
-        self.write("src-tauri/src/main.rs", "fn main() { println!(\\"changed\\"); }")
+        self.write("src-tauri/src/main.rs", "fn main() { changed }")
         self.check(True, "src-tauri/src/main.rs")
 
     def test_shared_source(self):
