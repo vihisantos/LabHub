@@ -80,7 +80,7 @@ class DesktopScopeTests(unittest.TestCase):
 
     def test_rust_change_with_web_release(self):
         self.manifest("2.5.0")
-        self.write("src-tauri/src/main.rs", "fn main() { changed }")
+        self.write("src-tauri/src/main.rs", "fn main() { rust changed with web release }")
         self.check(True, "src-tauri/src/main.rs")
 
     def test_shared_source(self):
