@@ -97,9 +97,21 @@ BEGIN
     IF v_oid IS NULL THEN
       RAISE EXCEPTION 'FAIL [4]: função de trigger ausente: %', v_function;
     END IF;
-    IF has_function_privilege('anon', v_oid, 'EXECUTE')
-       OR has_function_privilege('authenticated', v_oid, 'EXECUTE') THEN
-      RAISE EXCEPTION 'FAIL [4]: EXECUTE de cliente ainda permitido em %', v_function;
+    IF has_function_privilege('anon', v_oid, 'EXECUTE') THEN
+      RAISE EXCEPTION 'FAIL [4]: EXECUTE anon ainda permitido em %', v_function;
+    END IF;
+
+    IF v_function IN (
+      'public.trg_memberships_manager_guard()',
+      'public.trg_purge_workspace_ids()'
+    ) THEN
+      -- Grants autenticados são contratos explícitos das migrations 046/048.
+      IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE')
+         OR NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL [4]: grants explícitos 046/048 ausentes em %', v_function;
+      END IF;
+    ELSIF has_function_privilege('authenticated', v_oid, 'EXECUTE') THEN
+      RAISE EXCEPTION 'FAIL [4]: EXECUTE authenticated ainda permitido em %', v_function;
     END IF;
   END LOOP;
 
