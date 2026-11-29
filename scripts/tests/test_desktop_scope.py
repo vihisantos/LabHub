@@ -64,6 +64,12 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_admin_is_web_only(self):
+        for path in ("src/apps/admin/pages/UserDetailPage.tsx",
+                     "src/apps/admin/components/__tests__/NotificationRulesTab.test.tsx"):
+            self.write(path, "new")
+        self.check(False)
+
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
         self.check(True, "package.json")
@@ -74,7 +80,7 @@ class DesktopScopeTests(unittest.TestCase):
 
     def test_rust_change_with_web_release(self):
         self.manifest("2.5.0")
-        self.write("src-tauri/src/main.rs", "fn main() { println!(\"changed\"); }")
+        self.write("src-tauri/src/main.rs", "fn main() { println!(\\"changed\\"); }")
         self.check(True, "src-tauri/src/main.rs")
 
     def test_shared_source(self):
