@@ -106,9 +106,12 @@ BEGIN
       'public.trg_purge_workspace_ids()'
     ) THEN
       -- Grants autenticados são contratos explícitos das migrations 046/048.
-      IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE')
-         OR NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN
-        RAISE EXCEPTION 'FAIL [4]: grants explícitos 046/048 ausentes em %', v_function;
+      IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL [4]: grant authenticated explícito ausente em %', v_function;
+      END IF;
+      IF v_function = 'public.trg_purge_workspace_ids()'
+         AND NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL [4]: grant service_role exigido pela migration 048 ausente';
       END IF;
     ELSIF has_function_privilege('authenticated', v_oid, 'EXECUTE') THEN
       RAISE EXCEPTION 'FAIL [4]: EXECUTE authenticated ainda permitido em %', v_function;
