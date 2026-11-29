@@ -1,7 +1,9 @@
 """Conservative desktop CI scope. Unknown changes require the Windows job.
 
-Only known web-only paths, documentation, and root npm version metadata
-are exempt. Dependency, shared code, tooling and workflow changes are not.
+Only known web-only/backend-only paths, documentation, and root npm version
+metadata are exempt. Dependency, shared code, tooling and workflow changes
+remain desktop-relevant. Supabase schema/migrations do not affect the isolated
+Tauri desktop runtime.
 Compare the full PR diff (merge base to head), without rename detection,
 so moving a desktop file into a web-only path still requires validation.
 """
@@ -13,11 +15,12 @@ import re
 import subprocess
 from pathlib import Path
 
-WEB_ONLY_PREFIXES = (
+NON_DESKTOP_PREFIXES = (
     "src/apps/admin/",
     "src/apps/chamados/",
     "src/apps/chamados-publico/",
     "src/apps/reservalab/",
+    "supabase/",
 )
 DOC_PREFIXES = ("docs/",)
 WEB_ONLY_FILES = frozenset({"src/pages/Changelog.tsx"})
@@ -67,7 +70,7 @@ def desktop_impact(root: Path, base: str, head: str) -> tuple[bool, list[str]]:
         if path in NPM_METADATA:
             if not metadata_only(root, path, ancestor, head):
                 reasons.append(path)
-        elif path in WEB_ONLY_FILES or path in DOC_FILES or path.startswith(WEB_ONLY_PREFIXES):
+        elif path in WEB_ONLY_FILES or path in DOC_FILES or path.startswith(NON_DESKTOP_PREFIXES):
             continue
         elif path.startswith(DOC_PREFIXES) and path.lower().endswith(".md"):
             continue
