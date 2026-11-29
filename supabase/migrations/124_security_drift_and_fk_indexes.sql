@@ -53,7 +53,7 @@ $$;
 -- by anon/authenticated/PUBLIC.
 REVOKE ALL PRIVILEGES ON FUNCTION public.handle_new_user()
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.handle_new_user() TO service_role;
+GRANT ALL PRIVILEGES ON FUNCTION public.handle_new_user() TO service_role;
 REVOKE ALL PRIVILEGES ON FUNCTION public.audit_memberships_change()
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL PRIVILEGES ON FUNCTION public.audit_profiles_change()
