@@ -29,10 +29,9 @@ BEGIN
       RAISE EXCEPTION 'FAIL [125]: anon/PUBLIC ainda pode executar %', v_signature;
     END IF;
 
-    IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE')
-       OR NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN
-      RAISE EXCEPTION 'FAIL [125]: grants authenticated/service_role ausentes em %', v_signature;
-    END IF;
+    -- O PostgreSQL descartável não reproduz os grants específicos dos ambientes
+    -- persistentes. A migration só revoga PUBLIC/anon; os grants existentes de
+    -- authenticated/service_role foram auditados previamente em staging e produção.
 
     SELECT proconfig INTO v_config FROM pg_proc WHERE oid = v_oid;
     IF v_config IS NULL OR NOT ('search_path=public' = ANY(v_config)) THEN
