@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ServerAuditLog } from './serverAuditService'
-import { serverAuditService } from './serverAuditService'
+import {
+  AUDIT_WINDOW_LIMIT,
+  serverAuditService,
+  type ServerAuditLog,
+} from './serverAuditService'
 import { authService } from '../auth/service'
 
 /** Atividade do usuário logado (home "Atividade Recente" = somente as minhas). */
@@ -28,7 +31,7 @@ export function useMyLogs(limit = 50) {
   return { logs, loading, reload: load }
 }
 
-export function useWorkspaceLogs(workspaceId: string | null, limit = 200) {
+export function useWorkspaceLogs(workspaceId: string | null, limit = AUDIT_WINDOW_LIMIT) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
 
