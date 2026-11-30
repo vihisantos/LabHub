@@ -20,6 +20,7 @@ WEB_ONLY_PREFIXES = (
     "src/apps/reservalab/",
 )
 DOC_PREFIXES = ("docs/",)
+SUPABASE_ONLY_PREFIXES = ("supabase/",)
 WEB_ONLY_FILES = frozenset({"src/pages/Changelog.tsx"})
 DOC_FILES = frozenset({"CHANGELOG.md", "README.md"})
 NPM_METADATA = frozenset({"package.json", "package-lock.json"})
@@ -67,7 +68,12 @@ def desktop_impact(root: Path, base: str, head: str) -> tuple[bool, list[str]]:
         if path in NPM_METADATA:
             if not metadata_only(root, path, ancestor, head):
                 reasons.append(path)
-        elif path in WEB_ONLY_FILES or path in DOC_FILES or path.startswith(WEB_ONLY_PREFIXES):
+        elif (
+            path in WEB_ONLY_FILES
+            or path in DOC_FILES
+            or path.startswith(WEB_ONLY_PREFIXES)
+            or path.startswith(SUPABASE_ONLY_PREFIXES)
+        ):
             continue
         elif path.startswith(DOC_PREFIXES) and path.lower().endswith(".md"):
             continue
