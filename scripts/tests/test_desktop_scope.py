@@ -70,6 +70,21 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_supabase_only_changes_do_not_require_desktop(self):
+        for path in (
+            "supabase/migrations/20261130120000_example.sql",
+            "supabase/tests/security.test.sql",
+            "supabase/config.toml",
+        ):
+            self.write(path, "-- Supabase-only change")
+        self.check(False)
+
+    def test_supabase_and_desktop_changes_still_require_desktop(self):
+        self.write("supabase/migrations/20261130120000_example.sql", "-- migration")
+        self.write("src-tauri/src/main.rs", "fn main() { desktop changed }
+")
+        self.check(True, "src-tauri/src/main.rs")
+
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
         self.check(True, "package.json")
