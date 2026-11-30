@@ -14,7 +14,12 @@ Fluxo (tudo em um banco descartável do GitHub Actions `services: postgres`):
            supabase/migrations/tests/*.sql (falha -> FALHA do CI);
    STEP 7  behavioral da migration 072 (13 pontos da PR #284) em fixtures
            isoladas no próprio banco efêmero;
-   STEP 8  behavioral do Patrimônio (091–095, matriz de acesso da issue #289).
+   STEP 8  behavioral do Patrimônio (091–095, matriz de acesso da issue #289);
+   STEP 9  concorrência real da RPC de auto-arquivamento (migration 108);
+   STEP 10 rollback atômico real pelo CLI: falha após DDL/DML, histórico intacto,
+            exit code != 0 e recuperação posterior no mesmo banco isolado;
+   STEP 11 duas execuções concorrentes do runner, em conexões independentes,
+            disputando o advisory lock e concluindo sem corrupção/duplicidade.
 
 SAÍDA: resumo por passo + código de saída != 0 se qualquer validação falhar.
 NUNCA conecta em DEV/PROD — usa apenas DATABASE_URL (secreto/endpoint do
@@ -23,7 +28,13 @@ banco descartável, criado no mesmo worktree do job).
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
+import tempfile
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1]
@@ -301,6 +312,258 @@ def step_behavioral_108_concurrency(dsn: str) -> None:
             except Exception as cleanup_exc:  # noqa: BLE001
                 report("STEP 9 cleanup", False, str(cleanup_exc)[:300])
 
+
+def _create_isolated_runner_database(dsn: str) -> tuple[str, str]:
+    """Cria um database descartável independente para testes do runner."""
+    import psycopg
+    from psycopg import conninfo, sql
+
+    database_name = f"labhub_285_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(dsn, autocommit=True) as admin:
+        admin.execute(
+            sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name))
+        )
+    return database_name, conninfo.make_conninfo(dsn, dbname=database_name)
+
+
+def _drop_isolated_runner_database(dsn: str, database_name: str) -> None:
+    """Encerra sessões remanescentes e remove somente o database efêmero do teste."""
+    import psycopg
+    from psycopg import sql
+
+    with psycopg.connect(dsn, autocommit=True) as admin:
+        admin.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
+                sql.Identifier(database_name)
+            )
+        )
+
+
+def _run_migration_cli(dsn: str, migrations_dir: Path) -> subprocess.CompletedProcess:
+    """Executa o entrypoint real, sem credenciais Supabase ou banco compartilhado."""
+    cli = _SCRIPTS_DIR / "migrate.py"
+    env = os.environ.copy()
+    env["DATABASE_URL"] = dsn
+    env["MIGRATE_TARGET"] = "local"
+    env.pop("BASELINE_VERSION", None)
+    return subprocess.run(
+        [
+            sys.executable,
+            str(cli),
+            "--database-url",
+            dsn,
+            "--migrations-dir",
+            str(migrations_dir),
+            "--from-scratch",
+            "--target",
+            "local",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=45,
+        env=env,
+        check=False,
+    )
+
+
+def step_runner_atomic_rollback(dsn: str) -> None:
+    """Prova rollback real e código de saída do CLI após falha no meio da migration."""
+    from migrate.pg import PostgresExecutor
+
+    database_name = None
+    try:
+        database_name, isolated_dsn = _create_isolated_runner_database(dsn)
+        with tempfile.TemporaryDirectory(prefix="labhub-285-rollback-") as tmp:
+            migrations_dir = Path(tmp)
+            migration = migrations_dir / "901_atomic_rollback.sql"
+            migration.write_text(
+                """
+                CREATE TABLE public.ci_285_rollback_probe (
+                    id integer PRIMARY KEY,
+                    note text NOT NULL
+                );
+                INSERT INTO public.ci_285_rollback_probe (id, note)
+                VALUES (1, 'must roll back');
+                SELECT 1 / 0;
+                """,
+                encoding="utf-8",
+            )
+
+            failed = _run_migration_cli(isolated_dsn, migrations_dir)
+            verifier = PostgresExecutor(isolated_dsn)
+            relation = verifier.query(
+                "SELECT to_regclass('public.ci_285_rollback_probe') AS relation"
+            )[0]["relation"]
+            history_after_failure = verifier.query(
+                "SELECT count(*) AS n FROM public.schema_migrations "
+                "WHERE version = '901'"
+            )[0]["n"]
+
+            if failed.returncode == 0:
+                raise AssertionError(
+                    "CLI retornou 0 para migration que falhou após DDL/DML"
+                )
+            if relation is not None or history_after_failure != 0:
+                raise AssertionError(
+                    "rollback incompleto: tabela ou registro da migration persistiu"
+                )
+
+            # Corrige a migration sem mudar sua identidade e prova recuperação.
+            migration.write_text(
+                """
+                CREATE TABLE public.ci_285_rollback_probe (
+                    id integer PRIMARY KEY,
+                    note text NOT NULL
+                );
+                INSERT INTO public.ci_285_rollback_probe (id, note)
+                VALUES (1, 'recovered');
+                """,
+                encoding="utf-8",
+            )
+            recovered = _run_migration_cli(isolated_dsn, migrations_dir)
+            if recovered.returncode != 0:
+                raise AssertionError(
+                    "CLI não recuperou após rollback: "
+                    + (recovered.stderr or recovered.stdout)[-500:]
+                )
+
+            final = verifier.query(
+                """
+                SELECT
+                    (SELECT count(*) FROM public.ci_285_rollback_probe
+                     WHERE id = 1 AND note = 'recovered') AS data_rows,
+                    (SELECT count(*) FROM public.schema_migrations
+                     WHERE version = '901'
+                       AND filename = '901_atomic_rollback.sql') AS history_rows
+                """
+            )[0]
+            if final["data_rows"] != 1 or final["history_rows"] != 1:
+                raise AssertionError(f"recuperação inconsistente: {final}")
+
+        report(
+            "STEP 10 - runner rollback atômico + exit code + recuperação",
+            True,
+            "CLI falhou com exit code != 0; DDL/DML e histórico foram revertidos; "
+            "segunda execução aplicou a migration corrigida",
+        )
+    except Exception as exc:  # noqa: BLE001
+        _fail("STEP 10 - runner rollback atômico + exit code + recuperação", exc)
+    finally:
+        if database_name is not None:
+            try:
+                _drop_isolated_runner_database(dsn, database_name)
+            except Exception as cleanup_exc:  # noqa: BLE001
+                report("STEP 10 cleanup", False, str(cleanup_exc)[:300])
+
+
+def step_runner_concurrent_execution(dsn: str) -> None:
+    """Prova advisory lock com duas execuções reais do runner e snapshots concorrentes."""
+    from migrate.pg import PostgresExecutor
+    from migrate.runner import run
+
+    database_name = None
+    try:
+        database_name, isolated_dsn = _create_isolated_runner_database(dsn)
+        verifier = PostgresExecutor(isolated_dsn)
+        verifier.query(
+            """
+            CREATE TABLE public.ci_285_concurrency_probe (
+                id integer PRIMARY KEY,
+                executions integer NOT NULL
+            );
+            CREATE TABLE public.schema_migrations (
+                version text PRIMARY KEY,
+                filename text NOT NULL,
+                applied_at timestamptz NOT NULL DEFAULT now(),
+                duration_ms integer NOT NULL DEFAULT 0
+            );
+            """
+        )
+
+        with tempfile.TemporaryDirectory(prefix="labhub-285-concurrency-") as tmp:
+            migrations_dir = Path(tmp)
+            (migrations_dir / "902_runner_concurrency.sql").write_text(
+                """
+                -- O sleep vem antes do upsert: sem advisory lock, as duas
+                -- execuções dormem em paralelo e o tempo total fica ~1s.
+                SELECT pg_sleep(1.0);
+                INSERT INTO public.ci_285_concurrency_probe (id, executions)
+                VALUES (1, 1)
+                ON CONFLICT (id) DO UPDATE
+                SET executions = public.ci_285_concurrency_probe.executions + 1;
+                """,
+                encoding="utf-8",
+            )
+
+            barrier = threading.Barrier(2)
+
+            class SynchronizedExecutor:
+                def __init__(self) -> None:
+                    self.executor = PostgresExecutor(isolated_dsn)
+
+                def query(self, statement: str):
+                    rows = self.executor.query(statement)
+                    if "SELECT version, filename FROM public.schema_migrations" in statement:
+                        # Ambos os runners já leram o histórico vazio antes de
+                        # qualquer um tentar aplicar a migration.
+                        barrier.wait(timeout=15)
+                    return rows
+
+            def execute_runner():
+                return run(
+                    migrations_dir,
+                    SynchronizedExecutor(),
+                    from_scratch=True,
+                )
+
+            started = time.monotonic()
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(execute_runner) for _ in range(2)]
+                results = [future.result(timeout=25) for future in futures]
+            elapsed = time.monotonic() - started
+
+            if any(result.applied != ["902"] for result in results):
+                raise AssertionError(
+                    "as duas execuções não observaram a mesma migration pendente: "
+                    + repr([result.applied for result in results])
+                )
+            if elapsed < 1.7:
+                raise AssertionError(
+                    f"execuções não foram serializadas pelo advisory lock "
+                    f"(tempo total {elapsed:.2f}s; esperado >= 1.7s)"
+                )
+
+            final = verifier.query(
+                """
+                SELECT
+                    (SELECT executions FROM public.ci_285_concurrency_probe
+                     WHERE id = 1) AS executions,
+                    (SELECT count(*) FROM public.schema_migrations
+                     WHERE version = '902'
+                       AND filename = '902_runner_concurrency.sql') AS history_rows
+                """
+            )[0]
+            if final["executions"] != 2 or final["history_rows"] != 1:
+                raise AssertionError(
+                    f"estado final incorreto após concorrência: {final}"
+                )
+
+        report(
+            "STEP 11 - concorrência real do migration runner",
+            True,
+            f"duas execuções independentes serializadas ({elapsed:.2f}s); "
+            "duas aplicações concluídas, uma única identidade no histórico",
+        )
+    except Exception as exc:  # noqa: BLE001
+        _fail("STEP 11 - concorrência real do migration runner", exc)
+    finally:
+        if database_name is not None:
+            try:
+                _drop_isolated_runner_database(dsn, database_name)
+            except Exception as cleanup_exc:  # noqa: BLE001
+                report("STEP 11 cleanup", False, str(cleanup_exc)[:300])
+
+
 def main() -> int:
     dsn = os.environ.get("DATABASE_URL", "").strip()
     if not dsn:
@@ -317,6 +580,8 @@ def main() -> int:
     step_behavioral_072(executor)
     step_behavioral_patrimonio(executor)
     step_behavioral_108_concurrency(dsn)
+    step_runner_atomic_rollback(dsn)
+    step_runner_concurrent_execution(dsn)
 
     failed = [n for n, ok, _ in _REPORT if not ok]
     print(f"[suite] RESULTADO: {len(_REPORT) - len(failed)}/{len(_REPORT)} PASS")
