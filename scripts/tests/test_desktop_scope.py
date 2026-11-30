@@ -70,6 +70,14 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_supabase_changes_are_not_desktop(self):
+        for path in ("supabase/migrations/126_example.sql",
+                     "supabase/tests/rls/example.sql",
+                     "supabase/config.toml",
+                     "supabase/seed.sql"):
+            self.write(path, "new")
+        self.check(False)
+
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
         self.check(True, "package.json")
@@ -81,6 +89,11 @@ class DesktopScopeTests(unittest.TestCase):
     def test_rust_change_with_web_release(self):
         self.manifest("2.5.0")
         self.write("src-tauri/src/main.rs", "fn main() { rust changed with web release }")
+        self.check(True, "src-tauri/src/main.rs")
+
+    def test_supabase_change_does_not_hide_desktop_change(self):
+        self.write("supabase/migrations/126_example.sql", "new")
+        self.write("src-tauri/src/main.rs", "fn main() { desktop changed }")
         self.check(True, "src-tauri/src/main.rs")
 
     def test_shared_source(self):
