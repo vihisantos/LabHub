@@ -8,6 +8,7 @@ import { CampusHero } from '../components/CampusBackdrop'
 import { campusArtworkKey, rememberTicketCampus } from '../utils/campusArtwork'
 import { rememberRecentTicket } from '../utils/recentTickets'
 import { icons } from '../../../lib/icons'
+import { GiftBow } from '../components/GiftBow'
 import type { TicketFormData } from '../../chamados/types'
 
 type FieldKey = 'campus' | 'category' | 'reportedBy'
@@ -248,13 +249,14 @@ export function TicketForm() {
                   key={w.id}
                   type="button"
                   onClick={() => { setCampusId(w.id); clearFieldError('campus') }}
-                  className={`flex items-center gap-2 rounded-xl border p-3 text-left text-sm transition-all ${campusId === w.id
+                  className={`relative flex items-center gap-2 overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${campusId === w.id
                     ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                     : fieldErrors.campus
                       ? 'border-red-500/50 bg-card text-fg hover:border-fg-muted'
                       : 'border-line bg-card text-fg hover:border-fg-muted'
                     }`}
                 >
+                  {campusId === w.id && <GiftBow />}
                   <icons.ui.mapPin size={16} className="shrink-0" />
                   <span className="line-clamp-2">{w.name}</span>
                 </button>
@@ -302,13 +304,14 @@ export function TicketForm() {
                 key={cat}
                 type="button"
                 onClick={() => { setSelectedCategory(cat); clearFieldError('category') }}
-                className={`rounded-xl border p-3 text-left text-sm transition-all ${selectedCategory === cat
+                className={`relative overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${selectedCategory === cat
                   ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                   : fieldErrors.category
                     ? 'border-red-500/50 bg-card text-fg hover:border-fg-muted'
                     : 'border-line bg-card text-fg hover:border-fg-muted'
                   }`}
               >
+                {selectedCategory === cat && <GiftBow />}
                 {cat}
               </button>
             ))}
