@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   SEASONAL_TIME_ZONE,
+  effectiveAccent,
   effectiveTheme,
+  isAccentSelectable,
   isGrinchSeasonActive,
   isThemeSelectable,
   monthInSaoPaulo,
@@ -107,5 +109,29 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     const janeiro = saoPaulo(2027, 1, 1, 0)
     expect(effectiveTheme('dim', dezembro)).toBe('grinch')
     expect(effectiveTheme('dim', janeiro)).toBe('dim')
+  })
+})
+
+
+describe('seasonal — cores de destaque', () => {
+  it('fora de dezembro mantém a cor permanente selecionável', () => {
+    expect(isAccentSelectable(saoPaulo(2026, 6, 25))).toBe(true)
+    expect(effectiveAccent('purple', saoPaulo(2026, 6, 25))).toBe('purple')
+  })
+
+  it('em dezembro bloqueia a seleção e aplica verde Grinch sem mudar a preferência', () => {
+    const now = saoPaulo(2026, 12, 15)
+    expect(isAccentSelectable(now)).toBe(false)
+    for (const accent of ['blue', 'emerald', 'cyan', 'purple'] as const) {
+      expect(effectiveAccent(accent, now)).toBe('grinch')
+    }
+  })
+
+  it('restaura a cor original automaticamente em janeiro', () => {
+    const december = saoPaulo(2026, 12, 31, 23)
+    const january = saoPaulo(2027, 1, 1, 0)
+    expect(effectiveAccent('cyan', december)).toBe('grinch')
+    expect(isAccentSelectable(january)).toBe(true)
+    expect(effectiveAccent('cyan', january)).toBe('cyan')
   })
 })

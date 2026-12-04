@@ -1227,18 +1227,46 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(user.theme_variant).toBe('dim')
   })
 
+  it('em dezembro ignora alteração isolada de accent e preserva a preferência salva', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const user = await authService.updateProfile({ accent: 'purple' })
+
+    expect(updates).toHaveLength(0)
+    expect(user.accent).toBe('blue')
+    expect(authService.getCurrentUser()?.accent).toBe('blue')
+  })
+
+  it('em dezembro permite atualizar outros campos sem persistir a nova cor', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const user = await authService.updateProfile({ name: 'Nome atualizado', accent: 'purple' })
+
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatchObject({ name: 'Nome atualizado' })
+    expect(updates[0]).not.toHaveProperty('accent')
+    expect(user.name).toBe('Nome atualizado')
+    expect(user.accent).toBe('blue')
+  })
+
   it('em janeiro o bloqueio cessa e a preferência original volta sozinha', async () => {
     vi.setSystemTime(new Date('2026-12-31T23:00:00Z'))
     mockSeasonProfile('dim')
     const authService = await signInSeason()
     const { themeStore } = await import('../../theme/store')
     expect(themeStore.getState().theme).toBe('grinch')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
 
     // Virada do ano com a aba aberta: o polling/realtime chama refreshProfile.
     vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
     await authService.refreshProfile()
 
     expect(themeStore.getState().theme).toBe('dim')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
   })
 

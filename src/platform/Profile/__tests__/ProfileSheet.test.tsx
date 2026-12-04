@@ -53,7 +53,7 @@ vi.mock('../../../lib/cloudinary', () => ({
 vi.mock('../../../lib/supabase', () => ({ defaultDb: null }))
 
 import { ProfileSheet } from '../ProfileSheet'
-import { GRINCH_SEASON_BLOCKED_MESSAGE } from '../../../core/theme/seasonal'
+import { GRINCH_ACCENT_BLOCKED_MESSAGE, GRINCH_SEASON_BLOCKED_MESSAGE } from '../../../core/theme/seasonal'
 
 function baseUser(over: Record<string, unknown> = {}) {
   return {
@@ -416,6 +416,32 @@ describe('ProfileSheet — bloqueio sazonal de dezembro', () => {
     expect(screen.getByRole('button', { name: 'Sutil' })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('mantém as cores de destaque visíveis, mas bloqueadas em dezembro', () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    renderSheet()
+
+    for (const nome of ['Azul', 'Esmeralda', 'Ciano', 'Roxo']) {
+      const botao = screen.getByRole('button', { name: nome })
+      expect(botao).toHaveAttribute('aria-disabled', 'true')
+      expect(botao).toHaveClass('opacity-40')
+      expect(botao).toHaveAttribute('title', GRINCH_ACCENT_BLOCKED_MESSAGE)
+      expect(botao).toHaveAttribute('aria-describedby', 'grinch-accent-lock-desc')
+    }
+    expect(screen.getByText(/O Grinch confiscou as cores de destaque/)).toBeInTheDocument()
+  })
+
+  it('ao clicar em uma cor confiscada explica o bloqueio e não grava nem aplica a cor', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    renderSheet()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roxo' }))
+    await settle()
+
+    expect(screen.getByRole('status')).toHaveTextContent(GRINCH_ACCENT_BLOCKED_MESSAGE)
+    expect(mockThemeApply).not.toHaveBeenCalled()
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
   it('ao clicar em um tema confiscado explica o confisco e não grava nada', async () => {
     vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
     renderSheet()
@@ -437,6 +463,21 @@ describe('ProfileSheet — bloqueio sazonal de dezembro', () => {
 
     expect(mockThemeApply).not.toHaveBeenCalled()
     expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('em janeiro as cores voltam a ser selecionáveis', async () => {
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    renderSheet()
+
+    const roxo = screen.getByRole('button', { name: 'Roxo' })
+    expect(roxo).toHaveAttribute('aria-disabled', 'false')
+    expect(roxo).not.toHaveClass('opacity-40')
+
+    fireEvent.click(roxo)
+    await settle()
+
+    expect(mockThemeApply).toHaveBeenCalledWith('dim', 'purple')
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ accent: 'purple' })
   })
 
   it('em janeiro o bloqueio cessa e a troca de tema volta a funcionar', async () => {

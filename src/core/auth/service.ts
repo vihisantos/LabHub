@@ -1,7 +1,7 @@
 import { defaultDb } from '../../lib/supabase'
 import type { User, AuthCredentials, SignUpData } from './types'
 import { themeStore } from '../theme/store'
-import { effectiveTheme, isGrinchSeasonActive } from '../theme/seasonal'
+import { effectiveAccent, effectiveTheme, isGrinchSeasonActive } from '../theme/seasonal'
 import { resolveRoleId } from '../permissions/types'
 import { membershipService, areMembershipsEqual } from '../memberships/service'
 
@@ -321,6 +321,12 @@ export const authService = {
     const userPatch: Partial<User> = { ...data }
     const dbPatch = toDbUser(data)
 
+    if (seasonalLock && data.accent !== undefined) {
+      // A cor sazonal é somente visual; preserve a preferência original.
+      delete dbPatch.accent
+      delete userPatch.accent
+    }
+
     if (seasonalLock && data.theme_variant !== undefined) {
       // Temporada do Grinch: o tema é somente leitura. Não gravamos
       // `theme_variant` nem mexemos na flag manual, para que a preferência
@@ -338,7 +344,7 @@ export const authService = {
     }
 
     // Nada além do tema bloqueado foi enviado: não há o que persistir.
-    if (Object.keys(dbPatch).length === 0 && data.theme_variant !== undefined) {
+    if (Object.keys(dbPatch).length === 0 && (data.theme_variant !== undefined || data.accent !== undefined)) {
       return currentUser
     }
 
@@ -439,6 +445,7 @@ export const authService = {
       (profile.membershipsLoaded &&
         !areMembershipsEqual(profile.memberships ?? [], prev.memberships ?? []))
     const desiredTheme = effectiveTheme(profile.theme_variant)
+    const desiredAccent = effectiveAccent(profile.accent)
     const changed =
       profile.status !== prev.status ||
       profile.roleId !== prev.roleId ||
@@ -447,7 +454,9 @@ export const authService = {
       // virada do ano (GrinchHub → preferência salva) é detectada mesmo com a
       // aba aberta e sem o valor persistido ter mudado.
       desiredTheme !== themeStore.getState().theme ||
-      profile.accent !== themeStore.getState().accent ||
+      // Compara a cor EFETIVA com o DOM para detectar início/fim da temporada
+      // mesmo quando a preferência salva do usuário não mudou.
+      desiredAccent !== document.documentElement.getAttribute('data-accent') ||
       membershipsChanged
 
     if (changed) {

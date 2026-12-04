@@ -7,8 +7,10 @@ import type { Accent, ThemeVariant } from '../../core/auth/types'
 import { themeStore } from '../../core/theme/store'
 import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
 import {
+  GRINCH_ACCENT_BLOCKED_MESSAGE,
   GRINCH_SEASON_BLOCKED_MESSAGE,
   effectiveTheme,
+  isAccentSelectable,
   isGrinchSeasonActive,
   isThemeSelectable,
 } from '../../core/theme/seasonal'
@@ -171,6 +173,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   // bloqueados (visual + lógica). O valor salvo em `user.theme_variant` não
   // é alterado; por isso `activeTheme` é derivado, não persistido.
   const grinchSeason = isGrinchSeasonActive()
+  const accentLocked = !isAccentSelectable()
   const activeTheme: ThemeVariant = effectiveTheme(user.theme_variant)
 
   const accent = accentColor(user.accent)
@@ -264,6 +267,10 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   async function handleAccentChange(a: Accent) {
     if (!user) return
+    if (accentLocked) {
+      flash(GRINCH_ACCENT_BLOCKED_MESSAGE, 'error')
+      return
+    }
     themeStore.apply(activeTheme, a)
     await authService.updateProfile({ accent: a })
   }
@@ -549,6 +556,11 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                   <SectionTitle>Aparência</SectionTitle>
                   <div className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
                     <p className="mb-2 text-xs font-semibold text-fg-muted">Cor de destaque</p>
+                    {accentLocked && (
+                      <p id="grinch-accent-lock-desc" className="mb-3 text-xs text-fg-muted">
+                        O Grinch confiscou as cores de destaque. Sua preferência original volta em janeiro.
+                      </p>
+                    )}
                     <div className="mb-4 flex flex-wrap gap-3">
                       {ACCENTS.map((a) => {
                         const ativo = user.accent === a.value
@@ -561,14 +573,14 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                             // duas vezes (no rótulo e no ponto) — malhando.
                             aria-label={a.label}
                             aria-pressed={ativo}
-                            title={a.label}
+                            aria-disabled={accentLocked}
+                            aria-describedby={accentLocked ? 'grinch-accent-lock-desc' : undefined}
+                            title={accentLocked ? GRINCH_ACCENT_BLOCKED_MESSAGE : a.label}
                             onClick={() => handleAccentChange(a.value)}
                             onMouseEnter={() => themeStore.previewAccent(a.value)}
                             onMouseLeave={() => themeStore.resetAccent()}
-                            className={`h-11 w-11 shrink-0 rounded-full transition-transform motion-reduce:hover:scale-100 ${
-                              ativo
-                                ? 'ring-2 ring-fg ring-offset-2 ring-offset-card'
-                                : 'hover:scale-105'
+                            className={`h-11 w-11 shrink-0 rounded-full transition-transform motion-reduce:transition-none motion-reduce:hover:scale-100 ${
+                              accentLocked ? 'cursor-not-allowed opacity-40' : ativo ? 'ring-2 ring-fg ring-offset-2 ring-offset-card' : 'hover:scale-105'
                             }`}
                             style={{ backgroundColor: a.color }}
                           />

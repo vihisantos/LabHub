@@ -1,4 +1,4 @@
-import type { ThemeVariant } from '../auth/types'
+import type { Accent, ThemeVariant } from '../auth/types'
 
 /**
  * Fuso de referência da regra sazonal do GrinchHub.
@@ -45,4 +45,22 @@ export function isThemeSelectable(theme: ThemeVariant, now: Date = new Date()): 
  */
 export function effectiveTheme(preferred: ThemeVariant, now: Date = new Date()): ThemeVariant {
   return isGrinchSeasonActive(now) ? 'grinch' : preferred
+}
+
+
+/** Mensagem exibida quando uma cor de destaque está confiscada. */
+export const GRINCH_ACCENT_BLOCKED_MESSAGE =
+  'O Grinch confiscou as cores de destaque! 🎄 Sua cor original volta em janeiro.'
+
+/** Token visual sazonal; não faz parte do tipo/persistência global `Accent`. */
+export const GRINCH_ACCENT_TOKEN = 'grinch' as const
+
+/** Durante dezembro, nenhuma cor permanente pode ser selecionada. */
+export function isAccentSelectable(now: Date = new Date()): boolean {
+  return !isGrinchSeasonActive(now)
+}
+
+/** Cor aplicada ao DOM sem alterar a preferência permanente salva. */
+export function effectiveAccent(preferred: Accent, now: Date = new Date()): Accent | typeof GRINCH_ACCENT_TOKEN {
+  return isGrinchSeasonActive(now) ? GRINCH_ACCENT_TOKEN : preferred
 }
