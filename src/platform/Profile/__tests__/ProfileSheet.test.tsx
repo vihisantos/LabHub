@@ -53,6 +53,7 @@ vi.mock('../../../lib/cloudinary', () => ({
 vi.mock('../../../lib/supabase', () => ({ defaultDb: null }))
 
 import { ProfileSheet } from '../ProfileSheet'
+import { GRINCH_SEASON_BLOCKED_MESSAGE } from '../../../core/theme/seasonal'
 
 function baseUser(over: Record<string, unknown> = {}) {
   return {
@@ -384,5 +385,73 @@ describe('ProfileSheet — as cores fixas foram trocadas por tokens', () => {
 
   it('"Trocar" do workspace não é mais azul fixo', () => {
     expect(source()).toContain('text-fg-muted">Trocar')
+  })
+})
+
+describe('ProfileSheet — bloqueio sazonal de dezembro', () => {
+  it('mantém todos os temas visíveis, mas bloqueia os não-GrinchHub', () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    renderSheet()
+
+    for (const [nome, valor] of [
+      ['Escuro', 'dark'],
+      ['Sutil', 'dim'],
+      ['Claro', 'light'],
+    ] as const) {
+      const botao = screen.getByRole('button', { name: nome })
+      expect(botao).toHaveAttribute('aria-disabled', 'true')
+      expect(botao).toHaveClass('opacity-40')
+      expect(botao).toHaveAttribute('title', GRINCH_SEASON_BLOCKED_MESSAGE)
+      expect(botao).toHaveAttribute('aria-describedby', 'grinch-season-lock-desc')
+      expect(screen.getByTestId(`theme-lock-${valor}`)).toBeInTheDocument()
+    }
+
+    // O GrinchHub é o tema efetivo, com o estado marcado para leitores de tela.
+    const grinch = screen.getByRole('button', { name: 'GrinchHub' })
+    expect(grinch).toHaveAttribute('aria-pressed', 'true')
+    expect(grinch).toHaveAttribute('aria-disabled', 'false')
+    expect(screen.queryByTestId('theme-lock-grinch')).not.toBeInTheDocument()
+
+    // A preferência salva continua sendo dim; nada foi reescrito.
+    expect(screen.getByRole('button', { name: 'Sutil' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('ao clicar em um tema confiscado explica o confisco e não grava nada', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    renderSheet()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escuro' }))
+    await settle()
+
+    expect(screen.getByRole('status')).toHaveTextContent(GRINCH_SEASON_BLOCKED_MESSAGE)
+    expect(mockThemeApply).not.toHaveBeenCalled()
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('ao clicar no GrinchHub não persiste uma preferência temporária', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    renderSheet()
+
+    fireEvent.click(screen.getByRole('button', { name: 'GrinchHub' }))
+    await settle()
+
+    expect(mockThemeApply).not.toHaveBeenCalled()
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('em janeiro o bloqueio cessa e a troca de tema volta a funcionar', async () => {
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    renderSheet()
+
+    const escuro = screen.getByRole('button', { name: 'Escuro' })
+    expect(escuro).not.toHaveClass('opacity-40')
+    expect(escuro).toHaveAttribute('aria-disabled', 'false')
+    expect(screen.queryByTestId('theme-lock-dark')).not.toBeInTheDocument()
+
+    fireEvent.click(escuro)
+    await settle()
+
+    expect(mockThemeApply).toHaveBeenCalledWith('dark', 'blue')
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ theme_variant: 'dark' })
   })
 })

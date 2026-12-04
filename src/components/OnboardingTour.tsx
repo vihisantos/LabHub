@@ -8,6 +8,11 @@ import { useAuth } from '../core/auth/AuthContext'
 import { useTheme } from '../lib/ThemeContext'
 import { useModuleVisibilities } from '../core/permissions/useModuleVisibility'
 import type { ThemeVariant, Accent } from '../lib/ThemeContext'
+import {
+  GRINCH_SEASON_BLOCKED_MESSAGE,
+  isGrinchSeasonActive,
+  isThemeSelectable,
+} from '../core/theme/seasonal'
 
 // ─── Theme picker step ─────────────────────────────────────────────────────────
 const THEMES: { value: ThemeVariant; label: string; icon: string }[] = [
@@ -26,21 +31,64 @@ const ACCENTS: { value: Accent; label: string; color: string }[] = [
 
 function ThemePickerStep() {
   const { theme, accent, setTheme, setAccent } = useTheme()
+  const grinchSeason = isGrinchSeasonActive()
+  const [feedback, setFeedback] = useState<string | null>(null)
+
+  function handleTheme(t: ThemeVariant) {
+    if (!isThemeSelectable(t)) {
+      setFeedback(GRINCH_SEASON_BLOCKED_MESSAGE)
+      return
+    }
+    setFeedback(null)
+    setTheme(t)
+  }
+
   return (
     <div className="ot-theme-picker">
       <p className="ot-theme-label">Escolha o tema:</p>
+      {grinchSeason && (
+        <p id="ot-grinch-season-lock-desc" className="sr-only">
+          Durante dezembro o Grinch confiscou os outros temas. Apenas o GrinchHub está disponível.
+        </p>
+      )}
       <div className="ot-theme-row">
-        {THEMES.map(t => (
-          <button
-            key={t.value}
-            className={`ot-theme-btn ${theme === t.value ? 'active' : ''}`}
-            onClick={() => setTheme(t.value)}
-          >
-            <span>{t.icon}</span>
-            <span>{t.label}</span>
-          </button>
-        ))}
+        {THEMES.map(t => {
+          const locked = grinchSeason && t.value !== 'grinch'
+          return (
+            <button
+              key={t.value}
+              className={`ot-theme-btn ${theme === t.value ? 'active' : ''}`}
+              aria-pressed={theme === t.value}
+              aria-disabled={locked}
+              aria-describedby={locked ? 'ot-grinch-season-lock-desc' : undefined}
+              title={locked ? GRINCH_SEASON_BLOCKED_MESSAGE : undefined}
+              onClick={() => handleTheme(t.value)}
+              style={{
+                position: 'relative',
+                overflow: 'hidden',
+                opacity: locked ? 0.4 : undefined,
+                cursor: locked ? 'not-allowed' : undefined,
+              }}
+            >
+              <span>{t.icon}</span>
+              <span>{t.label}</span>
+              {locked && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                >
+                  <span className="h-0.5 w-[140%] -rotate-12 rounded-full bg-red-500" />
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
+      {feedback && (
+        <p role="status" className="mt-2 text-xs font-medium text-red-400">
+          {feedback}
+        </p>
+      )}
       <p className="ot-theme-label" style={{ marginTop: 12 }}>Escolha a cor de destaque:</p>
       <div className="ot-accent-row">
         {ACCENTS.map(a => (
