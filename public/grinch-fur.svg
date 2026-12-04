@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220">
+<defs>
+  <linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#183d20"/><stop offset=".52" stop-color="#24552a"/><stop offset="1" stop-color="#102d18"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#7fbf35" stop-opacity=".28"/><stop offset="1" stop-color="#7fbf35" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="220" height="220" fill="url(#base)"/>
+<rect width="220" height="220" fill="url(#glow)"/>
+<g fill="none" stroke-linecap="round">
+ <g stroke="#a3d94c" stroke-opacity=".52" stroke-width="1.4"><path d="M4 8q8 9 3 18M25 -3q-4 12 4 20M49 5q-8 10-2 19M72 -5q7 13 0 22M95 4q-5 11 3 20M119 -4q-6 13 2 23M144 3q-7 10-1 20M168 -5q7 13 0 22M194 4q-6 11 2 21M216 -2q-5 12 2 20"/></g>
+ <g stroke="#6fae31" stroke-opacity=".7" stroke-width="1.8"><path d="M-2 42q10 7 4 18M19 31q-6 12 2 21M42 40q8 8 1 18M65 30q-5 12 3 21M88 41q-7 9-1 19M111 31q8 11 1 20M135 40q-6 10 2 19M158 30q8 12 1 22M181 41q-6 9 2 18M205 31q7 11 0 21"/></g>
+ <g stroke="#c2ed69" stroke-opacity=".34" stroke-width=".9"><path d="M8 69q-5 9 2 17M31 62q7 10 0 17M54 72q-6 8 1 17M77 62q7 10 0 18M100 72q-5 9 2 17M123 62q7 10 0 18M146 72q-5 9 2 17M169 62q7 10 0 18M192 72q-5 9 2 17"/></g>
+ <g stroke="#8ac83c" stroke-opacity=".55" stroke-width="1.5"><path d="M-4 100q9 10 3 20M18 91q-6 12 2 21M41 101q8 8 1 19M64 91q-5 12 3 21M87 101q-7 9-1 19M110 91q8 11 1 21M134 101q-6 10 2 19M157 91q8 12 1 21M180 101q-6 9 2 19M204 91q7 11 0 21"/></g>
+ <g stroke="#b3e65a" stroke-opacity=".38" stroke-width="1"><path d="M7 132q-5 9 2 17M30 124q7 10 0 17M53 134q-6 8 1 17M76 124q7 10 0 18M99 134q-5 9 2 17M122 124q7 10 0 18M145 134q-5 9 2 17M168 124q7 10 0 18M191 134q-5 9 2 17"/></g>
+ <g stroke="#76b537" stroke-opacity=".68" stroke-width="1.7"><path d="M-2 164q10 7 4 18M19 153q-6 12 2 21M42 163q8 8 1 18M65 153q-5 12 3 21M88 164q-7 9-1 18M111 153q8 11 1 21M135 163q-6 10 2 19M158 153q8 12 1 21M181 164q-6 9 2 18M205 153q7 11 0 21"/></g>
+ <g stroke="#c5ed71" stroke-opacity=".32" stroke-width="1"><path d="M8 195q-5 9 2 17M31 186q7 10 0 17M54 196q-6 8 1 17M77 186q7 10 0 18M100 196q-5 9 2 17M123 186q7 10 0 18M146 196q-5 9 2 17M169 186q7 10 0 18M192 196q-5 9 2 17"/></g>
+</g>
+</svg>

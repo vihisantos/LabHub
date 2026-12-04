@@ -12,6 +12,7 @@ export const THEMES: { value: ThemeVariant; label: string; icon: typeof icons.ui
   { value: 'dark', label: 'Escuro', icon: icons.ui.moon },
   { value: 'dim', label: 'Sutil', icon: icons.ui.sun },
   { value: 'light', label: 'Claro', icon: icons.ui.sun },
+  { value: 'grinch', label: 'GrinchHub', icon: icons.ui.partyPopper },
 ]
 
 export function accentColor(accent: Accent): string {

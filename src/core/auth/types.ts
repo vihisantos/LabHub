@@ -1,7 +1,7 @@
 import type { Membership } from '../permissions/membership'
 
 export type Accent = 'emerald' | 'cyan' | 'blue' | 'purple'
-export type ThemeVariant = 'dark' | 'dim' | 'light'
+export type ThemeVariant = 'dark' | 'dim' | 'light' | 'grinch'
 
 /**
  * Estados de `profiles.status` (migration 074).

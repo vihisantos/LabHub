@@ -14,6 +14,7 @@ const THEMES: { value: ThemeVariant; label: string; icon: string }[] = [
   { value: 'dark',  label: 'Dark',  icon: '🌑' },
   { value: 'dim',   label: 'Dim',   icon: '🌗' },
   { value: 'light', label: 'Light', icon: '☀️'  },
+  { value: 'grinch', label: 'GrinchHub', icon: '💚' },
 ]
 
 const ACCENTS: { value: Accent; label: string; color: string }[] = [
