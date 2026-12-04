@@ -252,7 +252,7 @@ describe('Assets dos temas da Home (paths corretos e completos)', () => {
   const urls = Object.values(HOME_BANNERS_BY_THEME).flatMap((p) => [p.main, p.secondary])
 
   it.each(urls)('%s existe e tem formato válido', (url) => {
-    const filePath = resolve(process.cwd(), 'public', url.replace(/^\\//, ''))
+    const filePath = resolve(process.cwd(), 'public', url.replace(/^\//, ''))
     if (url.endsWith('.png')) {
       const bytes = readFileSync(filePath)
       expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
