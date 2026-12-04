@@ -69,8 +69,8 @@ describe('homeBannersFor — mapeamento theme_variant → par de banners', () =>
       secondary: '/banners/tema-3/secundario.svg',
     })
     expect(homeBannersFor('grinch')).toEqual({
-      main: '/banners/grinchhub/principal.png',
-      secondary: '/banners/grinchhub/secundario.png',
+      main: '/banners/grinchhub/principal.svg',
+      secondary: '/banners/grinchhub/secundario.svg',
     })
   })
 
@@ -251,14 +251,11 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
 describe('Assets dos temas da Home (paths corretos e completos)', () => {
   const urls = Object.values(HOME_BANNERS_BY_THEME).flatMap((p) => [p.main, p.secondary])
 
-  it.each(urls)('%s existe e tem formato válido', (url) => {
-    const filePath = resolve(process.cwd(), 'public', url.replace(/^\//, ''))
-    if (url.endsWith('.png')) {
-      const bytes = readFileSync(filePath)
-      expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
-      return
-    }
+  it.each(urls)('%s existe e é um SVG autocontido', (url) => {
+    // Todos os banners da Home (incluindo GrinchHub) usam SVG.
+    expect(url).toMatch(/\.svg$/)
 
+    const filePath = resolve(process.cwd(), 'public', url.replace(/^\//, ''))
     const content = readFileSync(filePath, 'utf8')
     expect(content).toMatch(/<svg[^>]*viewBox="/)
     expect(content).toContain('base64')

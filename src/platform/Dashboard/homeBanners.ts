@@ -37,8 +37,8 @@ export const HOME_BANNERS_BY_THEME: Record<ThemeVariant, HomeBannerPair> = {
     secondary: '/banners/tema-3/secundario.svg',
   },
   grinch: {
-    main: '/banners/grinchhub/principal.png',
-    secondary: '/banners/grinchhub/secundario.png',
+    main: '/banners/grinchhub/principal.svg',
+    secondary: '/banners/grinchhub/secundario.svg',
   },
 }
 
