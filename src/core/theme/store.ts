@@ -18,6 +18,7 @@ function applyToDom(theme: ThemeVariant, accent: Accent) {
   root.classList.toggle('dark', theme === 'dark')
   root.classList.toggle('dim', theme === 'dim')
   root.classList.toggle('light', theme === 'light')
+  root.classList.toggle('grinch', theme === 'grinch')
   root.setAttribute('data-accent', accent)
 }
 

@@ -825,3 +825,81 @@
 .reports-period-scroll::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--text-secondary) 70%, transparent);
 }
+
+
+/* GrinchHub — full-screen Grinch fur wallpaper; translucent cards reveal the fibers. */
+.grinch {
+  --bg-primary: #183d20;
+  --bg-secondary: rgba(20, 54, 27, 0.9);
+  --bg-card: rgba(13, 39, 19, 0.88);
+  --bg-module-card: rgba(34, 75, 31, 0.9);
+  --bg-quick-card: rgba(34, 75, 31, 0.9);
+  --bg-input: rgba(8, 29, 14, 0.78);
+  --border: rgba(183, 225, 116, 0.2);
+  --border-focus: #a3e635;
+  --text-primary: #f2ffe8;
+  --text-secondary: #c6e2b5;
+  --text-muted: #a2c28f;
+  --shadow-card: 0 2px 8px rgba(4, 18, 7, 0.32), inset 0 1px rgba(213, 255, 164, 0.06);
+  --shadow-elevated: 0 8px 28px rgba(3, 16, 6, 0.48);
+  --bg-card-hover: rgba(54, 94, 42, 0.94);
+  --bg-segmented: rgba(9, 31, 14, 0.86);
+  --accent: #a3e635;
+  --accent-soft: rgba(163, 230, 53, 0.18);
+  --accent-ring: rgba(190, 242, 100, 0.38);
+  --accent-strong: #a3e635;
+  --on-accent: #18320d;
+  --color-chart-hover: rgba(235, 255, 218, 0.08);
+  --color-chart-bar: #a3e635;
+}
+
+.grinch body {
+  background-color: #183d20;
+  background-image: linear-gradient(rgba(9, 31, 13, 0.14), rgba(9, 31, 13, 0.14)), url('/images/grinchhub/grinch-fur.webp');
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+/* Primary page canvases stay transparent so the fur is actually visible. */
+.grinch .bg-surface {
+  background-color: transparent;
+}
+
+.grinch .bg-card,
+.grinch [class~='bg-card'] {
+  backdrop-filter: saturate(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grinch *,
+  .grinch *::before,
+  .grinch *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Brand-colored utility classes used by the existing sign-in screen and legacy
+   controls follow the Grinch palette while this theme is active. */
+.grinch .bg-blue-500 {
+  background-color: #a3e635;
+  color: #18320d;
+}
+.grinch .hover\:bg-blue-400:hover {
+  background-color: #bef264;
+}
+.grinch .text-blue-500,
+.grinch .focus-within\:border-blue-500:focus-within,
+.grinch .focus\:border-blue-500:focus {
+  color: #a3e635;
+  border-color: #a3e635;
+}
+.grinch .border-blue-500,
+.grinch .focus-within\:ring-blue-500:focus-within,
+.grinch .focus\:ring-blue-500:focus {
+  border-color: #a3e635;
+  --tw-ring-color: rgba(163, 230, 53, 0.45);
+}

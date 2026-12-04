@@ -567,7 +567,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                             className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-medium transition-all ${
                               isActive ? 'ring-2 ring-offset-2 ring-offset-card' : 'bg-input text-fg-muted hover:text-fg'
                             }`}
-                            style={isActive ? { backgroundColor: accent + '1a', color: accent } : undefined}
+                            style={isActive ? { backgroundColor: t.value === 'grinch' ? 'rgba(163, 230, 53, 0.16)' : accent + '1a', color: t.value === 'grinch' ? '#a3e635' : accent } : undefined}
                           >
                             <Icon size={15} />
                             {t.label}

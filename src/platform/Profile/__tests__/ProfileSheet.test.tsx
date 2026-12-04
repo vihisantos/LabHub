@@ -287,6 +287,15 @@ describe('ProfileSheet — acessibilidade e alvos de toque', () => {
     expect(screen.getByRole('button', { name: 'Escuro' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: 'Azul' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Roxo' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'GrinchHub' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('permite selecionar GrinchHub e persiste a nova preferência', async () => {
+    renderSheet()
+    fireEvent.click(screen.getByRole('button', { name: 'GrinchHub' }))
+    await settle()
+    expect(mockThemeApply).toHaveBeenCalledWith('grinch', 'blue')
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ theme_variant: 'grinch' })
   })
 })
 
@@ -369,7 +378,8 @@ describe('ProfileSheet — as cores fixas foram trocadas por tokens', () => {
     // ativo continua usando accent com alfa, que é fundo de destaque, não
     // fundo de texto — por isso a exceção explícita abaixo.
     expect(source()).not.toMatch(/backgroundColor:\s*accent\s*\}\}/)
-    expect(source()).toMatch(/backgroundColor:\s*accent\s*\+\s*'1a'/)
+    expect(source()).toMatch(/accent\s*\+\s*'1a'/)
+    expect(source()).toContain("t.value === 'grinch' ? '#a3e635' : accent")
   })
 
   it('"Trocar" do workspace não é mais azul fixo', () => {

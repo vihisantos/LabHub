@@ -83,7 +83,9 @@ async function loadUser(userId: string): Promise<User | null> {
   }
   if (error || !data) return null
 
-  const user = fromDbUser(data) as unknown as User
+  const { grinch_theme_enabled, ...profileData } = data
+  const user = fromDbUser(profileData) as unknown as User
+  if (grinch_theme_enabled === true) user.theme_variant = 'grinch'
   if (ownMemberships !== null) {
     user.memberships = ownMemberships
     user.membershipsLoaded = true
@@ -312,9 +314,19 @@ export const authService = {
     if (!currentUser) throw new Error('Não autenticado')
     requireDb()
 
+    const dbPatch = toDbUser(data)
+    if (data.theme_variant === 'grinch') {
+      // Preserve the user's underlying dark/dim/light choice while the seasonal
+      // theme is active; leaving GrinchHub restores that choice naturally.
+      delete dbPatch.theme_variant
+      dbPatch.grinch_theme_enabled = true
+    } else if (data.theme_variant !== undefined) {
+      dbPatch.grinch_theme_enabled = false
+    }
+
     const { error } = await defaultDb!
       .from('profiles')
-      .update({ ...toDbUser(data), updated_at: new Date().toISOString() })
+      .update({ ...dbPatch, updated_at: new Date().toISOString() })
       .eq('id', currentUser.id)
 
     if (error) throw error

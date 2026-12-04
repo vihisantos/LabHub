@@ -164,6 +164,20 @@ describe('authService.fetchUserProfile — perfil + memberships em paralelo', ()
 
     expect(await authService.fetchUserProfile('u-inexistente')).toBeNull()
   })
+
+  it('mapeia a preferência sazonal GrinchHub sem sobrescrever o tema-base', async () => {
+    const authService = await loadAuthService()
+    mockFetchProfile({
+      id: 'u-grinch', email: 'grinch@labhub.com', name: 'G', role: 'role-viewer',
+      status: 'active', is_super_admin: false, workspace_ids: [],
+      accent: 'blue', theme_variant: 'dim', grinch_theme_enabled: true,
+    })
+    mockGetByUser.mockResolvedValue([])
+
+    const user = await authService.fetchUserProfile('u-grinch')
+
+    expect(user?.theme_variant).toBe('grinch')
+  })
 })
 
 describe('authService.refreshProfile — detecção de mudança por memberships', () => {
@@ -1090,5 +1104,45 @@ describe('authService.signIn — auto-heal de profile ausente (F1-B)', () => {
     expect(user.status).toBe('pending')
     // Perfil já existe → o login apenas lê; NENHUM INSERT de auto-heal ocorre.
     expect(insertCalled).toBe(false)
+  })
+})
+
+describe('authService.updateProfile — preferência sazonal GrinchHub', () => {
+  it('salva GrinchHub em flag separada e restaura o tema-base ao sair', async () => {
+    const authService = await loadAuthService()
+    const updates: Record<string, unknown>[] = []
+    mockSignIn.mockResolvedValue({
+      data: { user: { id: 'u-grinch', email: 'grinch@labhub.com' } },
+      error: null,
+    })
+    mockGetByUser.mockResolvedValue([])
+    mockFrom.mockImplementation(() => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: {
+              id: 'u-grinch', email: 'grinch@labhub.com', name: 'G', role: 'role-viewer',
+              status: 'active', is_super_admin: false, workspace_ids: [],
+              accent: 'blue', theme_variant: 'dim', grinch_theme_enabled: false,
+            },
+            error: null,
+          }),
+        }),
+      }),
+      update: (payload: Record<string, unknown>) => {
+        updates.push(payload)
+        return { eq: async () => ({ error: null }) }
+      },
+    }))
+
+    await authService.signIn({ email: 'grinch@labhub.com', password: 'secret' })
+    await authService.updateProfile({ theme_variant: 'grinch' })
+
+    expect(updates[0]).toMatchObject({ grinch_theme_enabled: true })
+    expect(updates[0]).not.toHaveProperty('theme_variant')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('grinch')
+
+    await authService.updateProfile({ theme_variant: 'dim' })
+    expect(updates[1]).toMatchObject({ theme_variant: 'dim', grinch_theme_enabled: false })
   })
 })
