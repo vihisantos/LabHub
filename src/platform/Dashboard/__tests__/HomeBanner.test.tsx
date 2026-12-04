@@ -69,8 +69,8 @@ describe('homeBannersFor — mapeamento theme_variant → par de banners', () =>
       secondary: '/banners/tema-3/secundario.svg',
     })
     expect(homeBannersFor('grinch')).toEqual({
-      main: '/banners/grinchhub/principal.svg',
-      secondary: '/banners/grinchhub/secundario.svg',
+      main: '/banners/grinchhub/principal.png',
+      secondary: '/banners/grinchhub/secundario.png',
     })
   })
 
@@ -251,16 +251,17 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
 describe('Assets dos temas da Home (paths corretos e completos)', () => {
   const urls = Object.values(HOME_BANNERS_BY_THEME).flatMap((p) => [p.main, p.secondary])
 
-  it.each(urls)('%s existe e é um SVG autocontido', (url) => {
-    const content = readFileSync(resolve(process.cwd(), 'public', url.replace(/^\//, '')), 'utf8')
-    expect(content).toMatch(/<svg[^>]*viewBox="/)
-    // Artes legadas preservam os bitmaps embutidos; GrinchHub usa vetor
-    // nativo com padrão de pelagem, sem imagem externa.
-    if (url.startsWith('/banners/grinchhub/')) {
-      expect(content).toContain('<pattern')
-    } else {
-      expect(content).toContain('base64')
+  it.each(urls)('%s existe e tem formato válido', (url) => {
+    const filePath = resolve(process.cwd(), 'public', url.replace(/^\\//, ''))
+    if (url.endsWith('.png')) {
+      const bytes = readFileSync(filePath)
+      expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+      return
     }
+
+    const content = readFileSync(filePath, 'utf8')
+    expect(content).toMatch(/<svg[^>]*viewBox="/)
+    expect(content).toContain('base64')
     expect(content).not.toMatch(/<image[^>]*href="http/)
   })
 
