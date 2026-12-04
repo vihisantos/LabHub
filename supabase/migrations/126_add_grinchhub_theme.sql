@@ -1,8 +1,4 @@
--- Allow the seasonal GrinchHub theme in the existing profile preference.
--- Existing preferences and the default theme remain unchanged.
+-- Store GrinchHub as a reversible seasonal override.
+-- The user's existing theme_variant remains untouched while GrinchHub is active.
 ALTER TABLE public.profiles
-  DROP CONSTRAINT IF EXISTS profiles_theme_variant_check;
-
-ALTER TABLE public.profiles
-  ADD CONSTRAINT profiles_theme_variant_check
-  CHECK (theme_variant IN ('dark', 'dim', 'light', 'grinch'));
+  ADD COLUMN IF NOT EXISTS grinch_theme_enabled BOOLEAN NOT NULL DEFAULT FALSE;
