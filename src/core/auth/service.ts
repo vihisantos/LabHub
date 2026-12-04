@@ -39,7 +39,7 @@ function toDbUser(data: Record<string, unknown>): Record<string, unknown> {
 export function applyUserPreferences(user: User) {
   // Durante dezembro o GrinchHub assume o visual, mas `user.theme_variant`
   // continua sendo a preferência salva pelo usuário — nada é sobrescrito.
-  themeStore.apply(effectiveTheme(user.theme_variant), user.accent)
+  themeStore.hydrate(effectiveTheme(user.theme_variant), user.accent)
 }
 
 function notifyListeners() {

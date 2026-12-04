@@ -9,7 +9,9 @@ import { useTheme } from '../lib/ThemeContext'
 import { useModuleVisibilities } from '../core/permissions/useModuleVisibility'
 import type { ThemeVariant, Accent } from '../lib/ThemeContext'
 import {
+  GRINCH_ACCENT_BLOCKED_MESSAGE,
   GRINCH_SEASON_BLOCKED_MESSAGE,
+  isAccentSelectable,
   isGrinchSeasonActive,
   isThemeSelectable,
 } from '../core/theme/seasonal'
@@ -32,7 +34,17 @@ const ACCENTS: { value: Accent; label: string; color: string }[] = [
 function ThemePickerStep() {
   const { theme, accent, setTheme, setAccent } = useTheme()
   const grinchSeason = isGrinchSeasonActive()
+  const accentLocked = !isAccentSelectable()
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  function handleAccent(a: Accent) {
+    if (accentLocked) {
+      setFeedback(GRINCH_ACCENT_BLOCKED_MESSAGE)
+      return
+    }
+    setFeedback(null)
+    setAccent(a)
+  }
 
   function handleTheme(t: ThemeVariant) {
     if (!isThemeSelectable(t)) {
@@ -90,14 +102,24 @@ function ThemePickerStep() {
         </p>
       )}
       <p className="ot-theme-label" style={{ marginTop: 12 }}>Escolha a cor de destaque:</p>
+      {accentLocked && (
+        <p id="ot-grinch-accent-lock-desc" className="ot-accent-lock-desc">
+          O Grinch confiscou as cores de destaque. Sua preferência original volta em janeiro.
+        </p>
+      )}
       <div className="ot-accent-row">
         {ACCENTS.map(a => (
           <button
             key={a.value}
-            className={`ot-accent-btn ${accent === a.value ? 'active' : ''}`}
+            type="button"
+            className={`ot-accent-btn ${accent === a.value ? 'active' : ''} ${accentLocked ? 'locked' : ''}`}
             style={{ '--accent-color': a.color } as React.CSSProperties}
-            onClick={() => setAccent(a.value)}
-            title={a.label}
+            onClick={() => handleAccent(a.value)}
+            aria-label={a.label}
+            aria-pressed={accent === a.value}
+            aria-disabled={accentLocked}
+            aria-describedby={accentLocked ? 'ot-grinch-accent-lock-desc' : undefined}
+            title={accentLocked ? GRINCH_ACCENT_BLOCKED_MESSAGE : a.label}
           />
         ))}
       </div>

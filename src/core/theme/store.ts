@@ -35,7 +35,19 @@ export const themeStore = {
     listeners.forEach((fn) => fn(state))
   },
 
-  /** Applies theme + accent AND updates store + DOM + notifies listeners */
+  /**
+   * Hydrates the saved preferences from the authenticated profile.
+   * Unlike user-driven apply(), this must retain the real saved accent in
+   * memory during December so it can be restored automatically in January.
+   * The DOM still receives the effective seasonal accent.
+   */
+  hydrate: (theme: ThemeVariant, accent: Accent) => {
+    state = { theme, accent }
+    applyToDom(theme, accent)
+    listeners.forEach((fn) => fn(state))
+  },
+
+  /** Applies a user-selected theme + accent, respecting seasonal locks. */
   apply: (theme: ThemeVariant, accent: Accent) => {
     const effectivePreference = isAccentSelectable() ? accent : state.accent
     state = { theme, accent: effectivePreference }

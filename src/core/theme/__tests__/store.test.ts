@@ -5,6 +5,7 @@ describe('themeStore — accent sazonal', () => {
   beforeEach(() => {
     document.documentElement.removeAttribute('data-accent')
     vi.useRealTimers()
+    themeStore.hydrate('dark', 'blue')
   })
 
   it('aplica verde Grinch no DOM sem substituir a preferência salva', () => {
@@ -14,6 +15,26 @@ describe('themeStore — accent sazonal', () => {
 
     expect(themeStore.getState().accent).toBe('blue')
     expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
+  })
+
+  it('hidrata a preferência salva durante dezembro sem expor outra cor no DOM', () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+
+    themeStore.hydrate('grinch', 'purple')
+
+    expect(themeStore.getState().accent).toBe('purple')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
+  })
+
+  it('restaura a preferência hidratada após a virada para janeiro', () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    themeStore.hydrate('grinch', 'purple')
+
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    themeStore.resetAccent()
+
+    expect(themeStore.getState().accent).toBe('purple')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('purple')
   })
 
   it('impede preview e reset de contornarem o bloqueio em dezembro', () => {
