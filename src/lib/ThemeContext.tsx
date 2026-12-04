@@ -3,6 +3,7 @@ import type { Accent, ThemeVariant, User } from '../core/auth/types'
 import { authService } from '../core/auth/service'
 import { useAuth } from '../core/auth/AuthContext'
 import { themeStore, type ThemeState } from '../core/theme/store'
+import { isAccentSelectable, isGrinchSeasonActive, isThemeSelectable } from '../core/theme/seasonal'
 import { useRealtimeSubscription } from './useRealtimeSubscription'
 
 export type { Accent, ThemeVariant }
@@ -64,6 +65,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [userId])
 
   const setAccent = useCallback(async (accent: Accent) => {
+    if (!isAccentSelectable()) return
     themeStore.apply(themeState.theme, accent)
     try {
       await authService.updateProfile({ accent })
@@ -73,6 +75,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [themeState.theme])
 
   const setTheme = useCallback(async (theme: ThemeVariant) => {
+    // Barreira de estado da temporada: em dezembro só o GrinchHub é
+    // selecionável. Aplicá-lo é idempotente e nunca persiste uma preferência
+    // temporária — o tema salvo continua intacto para janeiro.
+    if (!isThemeSelectable(theme)) return
+    if (isGrinchSeasonActive()) {
+      themeStore.apply(theme, themeState.accent)
+      return
+    }
     themeStore.apply(theme, themeState.accent)
     try {
       await authService.updateProfile({ theme_variant: theme })

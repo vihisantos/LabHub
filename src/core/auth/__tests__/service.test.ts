@@ -1146,3 +1146,163 @@ describe('authService.updateProfile — preferência sazonal GrinchHub', () => {
     expect(updates[1]).toMatchObject({ theme_variant: 'dim', grinch_theme_enabled: false })
   })
 })
+
+describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () => {
+  type AuthService = typeof import('../service').authService
+
+  function mockSeasonProfile(theme: 'dark' | 'dim' | 'light' = 'dim') {
+    const updates: Record<string, unknown>[] = []
+    mockSignIn.mockResolvedValue({
+      data: { user: { id: 'u-season', email: 'season@labhub.com' } },
+      error: null,
+    })
+    mockGetByUser.mockResolvedValue([])
+    mockFrom.mockImplementation(() => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: {
+              id: 'u-season', email: 'season@labhub.com', name: 'Season', role: 'role-viewer',
+              status: 'active', is_super_admin: false, workspace_ids: [],
+              accent: 'blue', theme_variant: theme, grinch_theme_enabled: false,
+            },
+            error: null,
+          }),
+        }),
+      }),
+      update: (payload: Record<string, unknown>) => {
+        updates.push(payload)
+        return { eq: async () => ({ error: null }) }
+      },
+    }))
+    return updates
+  }
+
+  async function signInSeason(): Promise<AuthService> {
+    const authService = await loadAuthService()
+    await authService.signIn({ email: 'season@labhub.com', password: 'secret' })
+    return authService
+  }
+
+  it('em dezembro ignora a troca de tema e preserva a preferência salva', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+    const { themeStore } = await import('../../theme/store')
+
+    // O visual efetivo é GrinchHub...
+    expect(themeStore.getState().theme).toBe('grinch')
+
+    const user = await authService.updateProfile({ theme_variant: 'light' })
+
+    // ...mas nada é gravado e a preferência original continua intacta.
+    expect(updates).toHaveLength(0)
+    expect(user.theme_variant).toBe('dim')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+
+  it('em dezembro escolher GrinchHub não grava uma preferência temporária', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    await authService.updateProfile({ theme_variant: 'grinch' })
+
+    expect(updates).toHaveLength(0)
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+
+  it('em dezembro ainda persiste outros campos, apenas ignorando o tema', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const user = await authService.updateProfile({ name: 'Novo Nome', theme_variant: 'light' })
+
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatchObject({ name: 'Novo Nome' })
+    expect(updates[0]).not.toHaveProperty('theme_variant')
+    expect(updates[0]).not.toHaveProperty('grinch_theme_enabled')
+    expect(user.name).toBe('Novo Nome')
+    expect(user.theme_variant).toBe('dim')
+  })
+
+  it('em dezembro ignora alteração isolada de accent e preserva a preferência salva', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const user = await authService.updateProfile({ accent: 'purple' })
+
+    expect(updates).toHaveLength(0)
+    expect(user.accent).toBe('blue')
+    expect(authService.getCurrentUser()?.accent).toBe('blue')
+  })
+
+  it('em dezembro permite atualizar outros campos sem persistir a nova cor', async () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const user = await authService.updateProfile({ name: 'Nome atualizado', accent: 'purple' })
+
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatchObject({ name: 'Nome atualizado' })
+    expect(updates[0]).not.toHaveProperty('accent')
+    expect(user.name).toBe('Nome atualizado')
+    expect(user.accent).toBe('blue')
+  })
+
+  it('em janeiro o bloqueio cessa e a preferência original volta sozinha', async () => {
+    vi.setSystemTime(new Date('2026-12-31T23:00:00Z'))
+    mockSeasonProfile('dim')
+    const authService = await signInSeason()
+    const { themeStore } = await import('../../theme/store')
+    expect(themeStore.getState().theme).toBe('grinch')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
+
+    // Virada do ano com a aba aberta: o polling/realtime chama refreshProfile.
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    await authService.refreshProfile()
+
+    expect(themeStore.getState().theme).toBe('dim')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+
+  it('fora de dezembro a troca de tema funciona normalmente', async () => {
+    vi.setSystemTime(new Date('2026-06-25T12:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const user = await authService.updateProfile({ theme_variant: 'light' })
+
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatchObject({ theme_variant: 'light', grinch_theme_enabled: false })
+    expect(user.theme_variant).toBe('light')
+  })
+
+  it('a fronteira de fuso vale também na integração: 30/nov 23h ainda troca', async () => {
+    // 2026-12-01T02:59:59Z = 2026-11-30T23:59:59 em São Paulo.
+    vi.setSystemTime(new Date('2026-12-01T02:59:59Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    await authService.updateProfile({ theme_variant: 'light' })
+
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatchObject({ theme_variant: 'light' })
+  })
+
+  it('a fronteira de fuso vale também na integração: 1º/dez 0h já bloqueia', async () => {
+    // 2026-12-01T03:00:00Z = 2026-12-01T00:00:00 em São Paulo.
+    vi.setSystemTime(new Date('2026-12-01T03:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    await authService.updateProfile({ theme_variant: 'light' })
+
+    expect(updates).toHaveLength(0)
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+})
