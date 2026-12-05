@@ -1,9 +1,9 @@
 import { defaultDb } from '../../lib/supabase'
 
-/** Janela máxima de histórico carregado por consulta (limite antigo: 200). */
+/** Limite total por consulta lógica; a interface busca páginas menores sob demanda. */
 export const AUDIT_WINDOW_LIMIT = 500
-/** Tamanho de cada página exibida pela interface dentro dessa janela. */
-export const AUDIT_PAGE_SIZE = 200
+/** Quantidade de eventos transferidos por página. */
+export const AUDIT_PAGE_SIZE = 50
 
 export interface ServerAuditLog {
   id: string
@@ -16,6 +16,24 @@ export interface ServerAuditLog {
   entity_label: string
   meta: Record<string, any>
   timestamp: string
+}
+
+export interface AuditCursor {
+  timestamp: string
+  id: string
+}
+
+export interface AuditWorkspaceFilters {
+  periodDays?: number
+  action?: string | null
+  actorId?: string | null
+  search?: string | null
+}
+
+export interface AuditWorkspacePage {
+  rows: ServerAuditLog[]
+  nextCursor: AuditCursor | null
+  hasMore: boolean
 }
 
 function requireDb() {
@@ -38,10 +56,6 @@ function normalize(row: any): ServerAuditLog {
   }
 }
 
-/**
- * Nenhuma paginação pode ultrapassar a janela de 500 registros — inclusive se
- * um chamador tentar enviar `limit`/`offset` arbitrários.
- */
 function pageBounds(limit: number, offset: number): { limit: number; offset: number } {
   const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0
   const requested = Number.isFinite(limit) ? Math.floor(limit) : AUDIT_PAGE_SIZE
@@ -52,24 +66,16 @@ function pageBounds(limit: number, offset: number): { limit: number; offset: num
 }
 
 /**
- * Auditoria server-based (`public.app_audit_logs`, migration 054).
- * A segurança vem da RLS `app_audit_logs_select` (super admin OU membro do
- * workspace) — nunca de parâmetros do chamador. Escrita é append-only via
- * service_role/owner; nada aqui insere/altera/remove.
+ * Auditoria somente leitura. RLS continua sendo a autoridade de autorização;
+ * filtros e cursor apenas restringem o conjunto retornado.
  */
 export const serverAuditService = {
-  /** Últimos N logs visíveis ao chamador (RLS limita por pertencimento). */
   async getMy(limit = 50, offset = 0): Promise<ServerAuditLog[]> {
     const bounds = pageBounds(limit, offset)
     if (bounds.limit === 0) return []
     const db = requireDb()
-    let query = db
-      .from('app_audit_logs')
-      .select('*')
-      .order('timestamp', { ascending: false })
-    if (bounds.offset > 0) {
-      query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
-    }
+    let query = db.from('app_audit_logs').select('*').order('timestamp', { ascending: false })
+    if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
     const { data, error } = await query.limit(bounds.limit)
     if (error) {
       if (error.code === 'PGRST301' || error.code === '42P01') return []
@@ -82,14 +88,28 @@ export const serverAuditService = {
     const bounds = pageBounds(limit, offset)
     if (bounds.limit === 0) return []
     const db = requireDb()
-    let query = db
-      .from('app_audit_logs')
-      .select('*')
-      .eq('actor_id', actorId)
+    let query = db.from('app_audit_logs').select('*').eq('actor_id', actorId)
       .order('timestamp', { ascending: false })
-    if (bounds.offset > 0) {
-      query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
+    if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
+    const { data, error } = await query.limit(bounds.limit)
+    if (error) {
+      if (error.code === 'PGRST301' || error.code === '42P01') return []
+      throw error
     }
+    return (data ?? []).map(normalize)
+  },
+
+  async getByWorkspace(
+    workspaceId: string,
+    limit = AUDIT_WINDOW_LIMIT,
+    offset = 0,
+  ): Promise<ServerAuditLog[]> {
+    const bounds = pageBounds(limit, offset)
+    if (bounds.limit === 0) return []
+    const db = requireDb()
+    let query = db.from('app_audit_logs').select('*').eq('workspace_id', workspaceId)
+      .order('timestamp', { ascending: false })
+    if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
     const { data, error } = await query.limit(bounds.limit)
     if (error) {
       if (error.code === 'PGRST301' || error.code === '42P01') return []
@@ -99,30 +119,49 @@ export const serverAuditService = {
   },
 
   /**
-   * Logs de um workspace específico — super admin (outros recebem [] via RLS).
-   * `workspace_id` continua sendo filtrado no banco; paginação não altera escopo.
+   * Página keyset: timestamp + id garantem ordenação estável mesmo quando
+   * vários eventos compartilham o mesmo timestamp. O teto de 500 é mantido.
    */
-  async getByWorkspace(
+  async getByWorkspacePage(
     workspaceId: string,
-    limit = AUDIT_WINDOW_LIMIT,
-    offset = 0,
-  ): Promise<ServerAuditLog[]> {
-    const bounds = pageBounds(limit, offset)
-    if (bounds.limit === 0) return []
+    cursor: AuditCursor | null = null,
+    filters: AuditWorkspaceFilters = {},
+    loadedCount = 0,
+  ): Promise<AuditWorkspacePage> {
+    const remaining = Math.max(0, AUDIT_WINDOW_LIMIT - Math.max(0, loadedCount))
+    if (remaining === 0) return { rows: [], nextCursor: null, hasMore: false }
+
     const db = requireDb()
-    let query = db
-      .from('app_audit_logs')
-      .select('*')
-      .eq('workspace_id', workspaceId)
-      .order('timestamp', { ascending: false })
-    if (bounds.offset > 0) {
-      query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
+    let query = db.from('app_audit_logs').select('*').eq('workspace_id', workspaceId)
+      .order('timestamp', { ascending: false }).order('id', { ascending: false })
+
+    if (filters.periodDays && filters.periodDays > 0) {
+      const since = new Date(Date.now() - filters.periodDays * 24 * 60 * 60 * 1000).toISOString()
+      query = query.gte('timestamp', since)
     }
-    const { data, error } = await query.limit(bounds.limit)
+    if (filters.action) query = query.eq('action', filters.action)
+    if (filters.actorId) query = query.eq('actor_id', filters.actorId)
+    if (cursor) {
+      query = query.or(`timestamp.lt.${cursor.timestamp},and(timestamp.eq.${cursor.timestamp},id.lt.${cursor.id})`)
+    }
+
+    const pageSize = Math.min(AUDIT_PAGE_SIZE, remaining)
+    const { data, error } = await query.limit(pageSize + 1)
     if (error) {
-      if (error.code === 'PGRST301' || error.code === '42P01') return []
+      if (error.code === 'PGRST301' || error.code === '42P01') {
+        return { rows: [], nextCursor: null, hasMore: false }
+      }
       throw error
     }
-    return (data ?? []).map(normalize)
+
+    const fetched = (data ?? []).map(normalize)
+    const hasMore = fetched.length > pageSize && loadedCount + pageSize < AUDIT_WINDOW_LIMIT
+    const rows = fetched.slice(0, pageSize)
+    const last = rows[rows.length - 1]
+    return {
+      rows,
+      nextCursor: hasMore && last ? { timestamp: last.timestamp, id: last.id } : null,
+      hasMore,
+    }
   },
 }
