@@ -582,7 +582,6 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                             aria-label={a.label}
                             aria-pressed={ativo}
                             aria-disabled={accentLocked}
-                            aria-describedby={accentLocked ? 'grinch-accent-lock-desc' : undefined}
                             title={accentLocked ? GRINCH_ACCENT_BLOCKED_MESSAGE : a.label}
                             onClick={() => handleAccentChange(a.value)}
                             onMouseEnter={() => themeStore.previewAccent(a.value)}
@@ -600,7 +599,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     <p className="mb-2 text-xs font-semibold text-fg-muted">Tema</p>
                     
                     <div className="flex gap-2">
-                                            {grinchSeason && (
+                      {grinchSeason && (
                         <div
                           className="flex-[3] flex min-h-11 items-center justify-center rounded-xl bg-gray-200 px-3 text-center text-xs font-semibold tracking-wide text-gray-700 dark:bg-gray-700 dark:text-gray-200"
                           style={{
@@ -613,7 +612,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                           CONFISCADO PELO GRINCH
                         </div>
                       )}
-{THEMES.filter((t) => !grinchSeason || t.value === 'grinch').map((t) => {
+                      {THEMES.filter((t) => !grinchSeason || t.value === 'grinch').map((t) => {
                         const Icon = t.icon
                         const isActive = activeTheme === t.value
                         const locked = grinchSeason && t.value !== 'grinch'
