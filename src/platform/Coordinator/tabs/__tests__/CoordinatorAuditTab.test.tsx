@@ -443,6 +443,26 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(screen.queryByTestId('audit-event-a')).toBeNull()
   })
 
+  it('permite continuar a busca quando a primeira página não contém correspondências', async () => {
+    const now = Date.now()
+    mockGetByWorkspace.mockResolvedValue(
+      Array.from({ length: 51 }, (_, index) =>
+        log(`search-page-${index}`, {
+          entity: 'user',
+          entity_id: `u-${index}`,
+          actor_name: `Pessoa ${index}`,
+          timestamp: new Date(now - index * 1000).toISOString(),
+        }),
+      ),
+    )
+    renderTab()
+    await waitFor(() => expect(screen.getAllByTestId(/^audit-event-search-page-/)).toHaveLength(50))
+    fireEvent.change(screen.getByTestId('audit-search'), { target: { value: 'Pessoa 50' } })
+    expect(screen.queryByTestId('audit-event-search-page-50')).toBeNull()
+    fireEvent.click(screen.getByTestId('audit-load-more-ws1'))
+    await waitFor(() => expect(screen.getByTestId('audit-event-search-page-50')).toBeInTheDocument())
+  })
+
   it('continua a paginação em blocos de 50 sem carregamento ilimitado', async () => {
     const now = Date.now()
     mockGetByWorkspace.mockResolvedValue(
