@@ -8,9 +8,9 @@ import {
   isThemeSelectable,
   monthInSaoPaulo,
 } from '../seasonal'
-import type { ThemeVariant } from '../../auth/types'
+import type { ThemePreference } from '../../auth/types'
 
-const ALL_THEMES: ThemeVariant[] = ['dark', 'dim', 'light', 'grinch']
+const ALL_THEMES: ThemePreference[] = ['dark', 'dim', 'light']
 
 /** Instante UTC correspondente a uma data/hora de São Paulo (UTC-3). */
 function saoPaulo(year: number, month: number, day: number, hour = 12): Date {
@@ -71,16 +71,22 @@ describe('seasonal — janela do GrinchHub', () => {
 })
 
 describe('seasonal — temas selecionáveis', () => {
-  it('fora de dezembro todos os temas continuam selecionáveis', () => {
+  it('fora de dezembro todas as aparências permanentes continuam selecionáveis', () => {
     const now = saoPaulo(2026, 6, 25)
     for (const theme of ALL_THEMES) {
       expect(isThemeSelectable(theme, now)).toBe(true)
     }
   })
 
-  it('em dezembro somente o GrinchHub é selecionável', () => {
+  it('respeita também um evento ativado manualmente fora do calendário', () => {
+    const now = saoPaulo(2026, 6, 15)
+    expect(isThemeSelectable('dark', now, true)).toBe(false)
+    expect(isAccentSelectable(now, true)).toBe(false)
+    expect(effectiveAccent('blue', now, true)).toBe('grinch')
+  })
+
+  it('em dezembro nenhuma aparência permanente é selecionável', () => {
     const now = saoPaulo(2026, 12, 15)
-    expect(isThemeSelectable('grinch', now)).toBe(true)
     expect(isThemeSelectable('dark', now)).toBe(false)
     expect(isThemeSelectable('dim', now)).toBe(false)
     expect(isThemeSelectable('light', now)).toBe(false)
@@ -93,7 +99,6 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     expect(effectiveTheme('dark', now)).toBe('dark')
     expect(effectiveTheme('dim', now)).toBe('dim')
     expect(effectiveTheme('light', now)).toBe('light')
-    expect(effectiveTheme('grinch', now)).toBe('grinch')
   })
 
   it('em dezembro o tema efetivo é GrinchHub para qualquer preferência', () => {
@@ -101,7 +106,6 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     expect(effectiveTheme('dark', now)).toBe('grinch')
     expect(effectiveTheme('dim', now)).toBe('grinch')
     expect(effectiveTheme('light', now)).toBe('grinch')
-    expect(effectiveTheme('grinch', now)).toBe('grinch')
   })
 
   it('em janeiro a preferência original volta a valer automaticamente', () => {

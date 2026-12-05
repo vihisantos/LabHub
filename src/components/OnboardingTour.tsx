@@ -7,21 +7,17 @@ import { buildTourSteps } from './onboardingSteps'
 import { useAuth } from '../core/auth/AuthContext'
 import { useTheme } from '../lib/ThemeContext'
 import { useModuleVisibilities } from '../core/permissions/useModuleVisibility'
-import type { ThemeVariant, Accent } from '../lib/ThemeContext'
+import type { ThemePreference, Accent } from '../lib/ThemeContext'
 import {
-  GRINCH_ACCENT_BLOCKED_MESSAGE,
-  GRINCH_SEASON_BLOCKED_MESSAGE,
-  isAccentSelectable,
-  isGrinchSeasonActive,
-  isThemeSelectable,
+  SEASONAL_ACCENT_BLOCKED_MESSAGE,
+  SEASONAL_THEME_BLOCKED_MESSAGE,
 } from '../core/theme/seasonal'
 
 // ─── Theme picker step ─────────────────────────────────────────────────────────
-const THEMES: { value: ThemeVariant; label: string; icon: string }[] = [
+const THEMES: { value: ThemePreference; label: string; icon: string }[] = [
   { value: 'dark',  label: 'Dark',  icon: '🌑' },
   { value: 'dim',   label: 'Dim',   icon: '🌗' },
   { value: 'light', label: 'Light', icon: '☀️'  },
-  { value: 'grinch', label: 'GrinchHub', icon: '💚' },
 ]
 
 const ACCENTS: { value: Accent; label: string; color: string }[] = [
@@ -32,23 +28,23 @@ const ACCENTS: { value: Accent; label: string; color: string }[] = [
 ]
 
 function ThemePickerStep() {
-  const { theme, accent, setTheme, setAccent } = useTheme()
-  const grinchSeason = isGrinchSeasonActive()
-  const accentLocked = !isAccentSelectable()
+  const { theme, accent, setTheme, setAccent, seasonalActive } = useTheme()
+  const seasonalLocked = seasonalActive
+  const accentLocked = seasonalActive
   const [feedback, setFeedback] = useState<string | null>(null)
 
   function handleAccent(a: Accent) {
     if (accentLocked) {
-      setFeedback(GRINCH_ACCENT_BLOCKED_MESSAGE)
+      setFeedback(SEASONAL_ACCENT_BLOCKED_MESSAGE)
       return
     }
     setFeedback(null)
     setAccent(a)
   }
 
-  function handleTheme(t: ThemeVariant) {
-    if (!isThemeSelectable(t)) {
-      setFeedback(GRINCH_SEASON_BLOCKED_MESSAGE)
+  function handleTheme(t: ThemePreference) {
+    if (seasonalActive) {
+      setFeedback(SEASONAL_THEME_BLOCKED_MESSAGE)
       return
     }
     setFeedback(null)
@@ -58,14 +54,14 @@ function ThemePickerStep() {
   return (
     <div className="ot-theme-picker">
       <p className="ot-theme-label">Escolha o tema:</p>
-      {grinchSeason && (
+      {seasonalLocked && (
         <p id="ot-grinch-season-lock-desc" className="sr-only">
-          Durante dezembro o Grinch confiscou os outros temas. Apenas o GrinchHub está disponível.
+          Um evento sazonal está ativo. As aparências permanentes ficam bloqueadas até o evento terminar.
         </p>
       )}
       <div className="ot-theme-row">
         {THEMES.map(t => {
-          const locked = grinchSeason && t.value !== 'grinch'
+          const locked = seasonalLocked
           return (
             <button
               key={t.value}
@@ -73,7 +69,7 @@ function ThemePickerStep() {
               aria-pressed={theme === t.value}
               aria-disabled={locked}
               aria-describedby={locked ? 'ot-grinch-season-lock-desc' : undefined}
-              title={locked ? GRINCH_SEASON_BLOCKED_MESSAGE : undefined}
+              title={locked ? SEASONAL_THEME_BLOCKED_MESSAGE : undefined}
               onClick={() => handleTheme(t.value)}
               style={{
                 position: 'relative',
@@ -119,7 +115,7 @@ function ThemePickerStep() {
             aria-pressed={accent === a.value}
             aria-disabled={accentLocked}
             aria-describedby={accentLocked ? 'ot-grinch-accent-lock-desc' : undefined}
-            title={accentLocked ? GRINCH_ACCENT_BLOCKED_MESSAGE : a.label}
+            title={accentLocked ? SEASONAL_ACCENT_BLOCKED_MESSAGE : a.label}
           />
         ))}
       </div>

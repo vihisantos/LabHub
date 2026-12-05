@@ -1,7 +1,8 @@
 import { defaultDb } from '../../lib/supabase'
 import type { User, AuthCredentials, SignUpData } from './types'
 import { themeStore } from '../theme/store'
-import { effectiveAccent, effectiveTheme, isGrinchSeasonActive } from '../theme/seasonal'
+import { effectiveAccent, effectiveTheme } from '../theme/seasonal'
+import { seasonalThemeService } from '../theme/seasonalThemeService'
 import { resolveRoleId } from '../permissions/types'
 import { membershipService, areMembershipsEqual } from '../memberships/service'
 
@@ -37,9 +38,12 @@ function toDbUser(data: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function applyUserPreferences(user: User) {
-  // Durante dezembro o GrinchHub assume o visual, mas `user.theme_variant`
-  // continua sendo a preferência salva pelo usuário — nada é sobrescrito.
-  themeStore.hydrate(effectiveTheme(user.theme_variant), user.accent)
+  // A preferência permanente continua no perfil; o evento global é apenas visual.
+  const seasonal = seasonalThemeService.getState()
+  const theme = seasonal.loaded
+    ? seasonal.activeTheme ?? user.theme_variant
+    : effectiveTheme(user.theme_variant)
+  themeStore.hydrate(theme, user.accent)
 }
 
 function notifyListeners() {
@@ -86,9 +90,7 @@ async function loadUser(userId: string): Promise<User | null> {
   }
   if (error || !data) return null
 
-  const { grinch_theme_enabled, ...profileData } = data
-  const user = fromDbUser(profileData) as unknown as User
-  if (grinch_theme_enabled === true) user.theme_variant = 'grinch'
+  const user = fromDbUser(data) as unknown as User
   if (ownMemberships !== null) {
     user.memberships = ownMemberships
     user.membershipsLoaded = true
@@ -317,7 +319,7 @@ export const authService = {
     if (!currentUser) throw new Error('Não autenticado')
     requireDb()
 
-    const seasonalLock = isGrinchSeasonActive()
+    const seasonalLock = seasonalThemeService.hasActiveTheme()
     const userPatch: Partial<User> = { ...data }
     const dbPatch = toDbUser(data)
 
@@ -328,19 +330,10 @@ export const authService = {
     }
 
     if (seasonalLock && data.theme_variant !== undefined) {
-      // Temporada do Grinch: o tema é somente leitura. Não gravamos
-      // `theme_variant` nem mexemos na flag manual, para que a preferência
-      // original continue intacta e volte a valer em janeiro.
+      // Evento sazonal: o tema é somente leitura. A preferência permanente
+      // permanece intacta e volta a valer quando o evento terminar.
       delete dbPatch.theme_variant
-      delete dbPatch.grinch_theme_enabled
       delete userPatch.theme_variant
-    } else if (data.theme_variant === 'grinch') {
-      // Preserve the user's underlying dark/dim/light choice while the seasonal
-      // theme is active; leaving GrinchHub restores that choice naturally.
-      delete dbPatch.theme_variant
-      dbPatch.grinch_theme_enabled = true
-    } else if (data.theme_variant !== undefined) {
-      dbPatch.grinch_theme_enabled = false
     }
 
     // Nada além do tema bloqueado foi enviado: não há o que persistir.
@@ -444,8 +437,11 @@ export const authService = {
       profile.membershipsLoaded !== prev.membershipsLoaded ||
       (profile.membershipsLoaded &&
         !areMembershipsEqual(profile.memberships ?? [], prev.memberships ?? []))
-    const desiredTheme = effectiveTheme(profile.theme_variant)
-    const desiredAccent = effectiveAccent(profile.accent)
+    const seasonal = seasonalThemeService.getState()
+    const desiredTheme = seasonal.loaded
+      ? seasonal.activeTheme ?? profile.theme_variant
+      : effectiveTheme(profile.theme_variant)
+    const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme())
     const changed =
       profile.status !== prev.status ||
       profile.roleId !== prev.roleId ||

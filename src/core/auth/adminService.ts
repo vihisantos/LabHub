@@ -3,13 +3,9 @@ import type { User } from './types'
 import type { Membership } from '../permissions/membership'
 import { resolveRoleId } from '../permissions/types'
 
-function fromDbUser<T extends Record<string, unknown>>(row: T): Omit<T, 'role' | 'grinch_theme_enabled'> & { roleId: string } {
-  const { role, grinch_theme_enabled, ...rest } = row
-  return {
-    ...rest,
-    ...(grinch_theme_enabled === true ? { theme_variant: 'grinch' } : {}),
-    roleId: resolveRoleId(typeof role === 'string' ? role : undefined),
-  }
+function fromDbUser<T extends Record<string, unknown>>(row: T): Omit<T, 'role'> & { roleId: string } {
+  const { role, ...rest } = row
+  return { ...rest, roleId: resolveRoleId(typeof role === 'string' ? role : undefined) }
 }
 
 const ROLE_ID_TO_DB: Record<string, string> = {
@@ -205,13 +201,6 @@ export const adminService = {
     if (!defaultDb) return false
 
     const dbPatch = toDbUser(data)
-    if (data.theme_variant === 'grinch') {
-      delete dbPatch.theme_variant
-      dbPatch.grinch_theme_enabled = true
-    } else if (data.theme_variant !== undefined) {
-      dbPatch.grinch_theme_enabled = false
-    }
-
     const { data: updated, error } = await defaultDb
       .from('profiles')
       .update({ ...dbPatch, updated_at: new Date().toISOString() })

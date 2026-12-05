@@ -3,16 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../../core/auth/AuthContext'
 import { authService } from '../../core/auth/service'
-import type { Accent, ThemeVariant } from '../../core/auth/types'
+import type { Accent, ThemePreference } from '../../core/auth/types'
 import { themeStore } from '../../core/theme/store'
+import { useTheme } from '../../lib/ThemeContext'
+import { seasonalThemeService } from '../../core/theme/seasonalThemeService'
 import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
 import {
-  GRINCH_ACCENT_BLOCKED_MESSAGE,
-  GRINCH_SEASON_BLOCKED_MESSAGE,
-  effectiveTheme,
-  isAccentSelectable,
-  isGrinchSeasonActive,
-  isThemeSelectable,
+  SEASONAL_ACCENT_BLOCKED_MESSAGE,
+  SEASONAL_THEME_BLOCKED_MESSAGE,
 } from '../../core/theme/seasonal'
 import { uploadAvatarToCloudinary, uploadBannerToCloudinary } from '../../lib/cloudinary'
 import { icons } from '../../lib/icons'
@@ -42,6 +40,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const { user, signOut } = useAuth()
+  const { theme: activeTheme, seasonalActive } = useTheme()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
@@ -50,6 +49,10 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
+  const [seasonalState, setSeasonalState] = useState(() => seasonalThemeService.getState())
+  const [seasonalMode, setSeasonalMode] = useState<'automatic' | 'manual'>(() => seasonalThemeService.getState().control.mode)
+  const [seasonalThemeId, setSeasonalThemeId] = useState(() => seasonalThemeService.getState().control.active_theme_id ?? '')
+  const [savingSeasonal, setSavingSeasonal] = useState(false)
   const avatarRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLInputElement>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
@@ -57,6 +60,15 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
+
+  useEffect(() => {
+    const unsubscribe = seasonalThemeService.subscribe((next) => {
+      setSeasonalState(next)
+      setSeasonalMode(next.control.mode)
+      setSeasonalThemeId(next.control.active_theme_id ?? '')
+    })
+    return unsubscribe
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -169,12 +181,11 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   if (!user) return null
 
-  // Regra sazonal: em dezembro o GrinchHub é o tema efetivo e os demais ficam
-  // bloqueados (visual + lógica). O valor salvo em `user.theme_variant` não
-  // é alterado; por isso `activeTheme` é derivado, não persistido.
-  const grinchSeason = isGrinchSeasonActive()
-  const accentLocked = !isAccentSelectable()
-  const activeTheme: ThemeVariant = effectiveTheme(user.theme_variant)
+  // O evento global define o tema efetivo; a preferência permanente do usuário
+  // não é alterada e será restaurada quando o evento terminar.
+  const activeSeasonalLabel = seasonalState.events.find((event) => event.theme_key === seasonalState.activeTheme)?.label
+  const seasonalLockLabel = activeSeasonalLabel === 'GrinchHub' ? 'CONFISCADO PELO GRINCH' : 'APARÊNCIA BLOQUEADA PELO EVENTO'
+  const accentLocked = seasonalActive
 
   const accent = accentColor(user.accent)
   const emailInstitucional = user.institutionalEmail?.trim() || ''
@@ -265,27 +276,38 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setSaving(false)
   }
 
+  async function handleSeasonalControlSave() {
+    if (!user?.is_super_admin) return
+    setSavingSeasonal(true)
+    try {
+      await seasonalThemeService.updateControl({
+        mode: seasonalMode,
+        active_theme_id: seasonalMode === 'manual' ? seasonalThemeId || null : null,
+      })
+      flash('Controle sazonal atualizado!')
+    } catch (error) {
+      console.error('[Profile] Falha ao atualizar controle sazonal:', error)
+      flash('Não foi possível atualizar o evento sazonal.', 'error')
+    } finally {
+      setSavingSeasonal(false)
+    }
+  }
+
   async function handleAccentChange(a: Accent) {
     if (!user) return
     if (accentLocked) {
-      flash(GRINCH_ACCENT_BLOCKED_MESSAGE, 'error')
+      flash(SEASONAL_ACCENT_BLOCKED_MESSAGE, 'error')
       return
     }
-    themeStore.apply(activeTheme, a)
+    themeStore.apply(user.theme_variant, a)
     await authService.updateProfile({ accent: a })
   }
 
-  async function handleThemeChange(t: ThemeVariant) {
+  async function handleThemeChange(t: ThemePreference) {
     if (!user) return
-    if (!isThemeSelectable(t)) {
-      // Barreira de UI: o clique continua disparando (aria-disabled, não
-      // disabled) só para explicar o confisco do Grinch.
-      flash(GRINCH_SEASON_BLOCKED_MESSAGE, 'error')
-      return
-    }
-    if (grinchSeason) {
-      // O GrinchHub já é o tema efetivo; não gravamos nada para preservar a
-      // preferência original que voltará a valer em janeiro.
+    if (seasonalActive) {
+      // Barreira de UI adicional; a camada de perfil e o RLS também protegem a preferência.
+      flash(SEASONAL_THEME_BLOCKED_MESSAGE, 'error')
       return
     }
     themeStore.apply(t, user.accent)
@@ -558,15 +580,15 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     <p className="mb-2 text-xs font-semibold text-fg-muted">Cor de destaque</p>
                     {accentLocked ? (
                       <div
-                        className="mb-4 flex h-11 w-full items-center justify-center rounded-xl bg-gray-200 px-3 text-center text-xs font-semibold tracking-wide text-gray-700 dark:bg-gray-700 dark:text-gray-200"
+                        className="mb-4 flex h-11 w-full items-center justify-center rounded-xl bg-card px-3 text-center text-xs font-semibold tracking-wide text-fg-muted"
                         style={{
                           backgroundImage:
-                            'repeating-linear-gradient(135deg, transparent 0 6px, rgba(107,114,128,.35) 6px 8px)',
+                            'repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--color-fg-muted) 35%, transparent) 6px 8px)',
                         }}
                         role="status"
-                        aria-label={GRINCH_ACCENT_BLOCKED_MESSAGE}
+                        aria-label={SEASONAL_ACCENT_BLOCKED_MESSAGE}
                       >
-                        CONFISCADO PELO GRINCH
+                        {seasonalLockLabel}
                       </div>
                     ) : (
                       <div className="mb-4 flex flex-wrap gap-3">
@@ -582,7 +604,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                             aria-label={a.label}
                             aria-pressed={ativo}
                             aria-disabled={accentLocked}
-                            title={accentLocked ? GRINCH_ACCENT_BLOCKED_MESSAGE : a.label}
+                            title={accentLocked ? SEASONAL_ACCENT_BLOCKED_MESSAGE : a.label}
                             onClick={() => handleAccentChange(a.value)}
                             onMouseEnter={() => themeStore.previewAccent(a.value)}
                             onMouseLeave={() => themeStore.resetAccent()}
@@ -596,40 +618,40 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     </div>
                     )}
 
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Tema</p>
+                    <p className="mb-2 text-xs font-semibold text-fg-muted">Aparência padrão</p>
                     
                     <div className="flex gap-2">
-                      {grinchSeason && (
+                      {seasonalActive && (
                         <div
-                          className="flex-[3] flex min-h-11 items-center justify-center rounded-xl bg-gray-200 px-3 text-center text-xs font-semibold tracking-wide text-gray-700 dark:bg-gray-700 dark:text-gray-200"
+                          className="flex-[3] flex min-h-11 items-center justify-center rounded-xl bg-card px-3 text-center text-xs font-semibold tracking-wide text-fg-muted"
                           style={{
                             backgroundImage:
-                              'repeating-linear-gradient(135deg, transparent 0 6px, rgba(107,114,128,.35) 6px 8px)',
+                              'repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--color-fg-muted) 35%, transparent) 6px 8px)',
                           }}
                           role="status"
-                          aria-label={GRINCH_SEASON_BLOCKED_MESSAGE}
+                          aria-label={SEASONAL_THEME_BLOCKED_MESSAGE}
                         >
-                          CONFISCADO PELO GRINCH
+                          {seasonalLockLabel}
                         </div>
                       )}
-                      {THEMES.filter((t) => !grinchSeason || t.value === 'grinch').map((t) => {
+                      {!seasonalActive && THEMES.map((t) => {
                         const Icon = t.icon
                         const isActive = activeTheme === t.value
-                        const locked = grinchSeason && t.value !== 'grinch'
+                        const locked = false
                         return (
                           <button
                             key={t.value}
                             type="button"
                             aria-pressed={isActive}
                             aria-disabled={locked}
-                            title={locked ? GRINCH_SEASON_BLOCKED_MESSAGE : undefined}
+                            title={locked ? SEASONAL_THEME_BLOCKED_MESSAGE : undefined}
                             onClick={() => handleThemeChange(t.value)}
                             className={`relative flex min-h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-xl text-sm font-medium transition-all motion-reduce:transition-none ${
                               locked ? 'cursor-not-allowed opacity-40' : ''
                             } ${
                               isActive ? 'ring-2 ring-offset-2 ring-offset-card' : 'bg-input text-fg-muted hover:text-fg'
                             }`}
-                            style={isActive ? { backgroundColor: t.value === 'grinch' ? 'rgba(163, 230, 53, 0.16)' : accent + '1a', color: t.value === 'grinch' ? '#a3e635' : accent } : undefined}
+                            style={isActive ? { backgroundColor: accent + '1a', color: accent } : undefined}
                           >
                             <Icon size={15} />
                             {t.label}
@@ -646,6 +668,74 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                         )
                       })}
                     </div>
+                  </div>
+                  <div className="mt-4 rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
+                    <p className="mb-1 text-xs font-semibold text-fg-muted">Temas especiais</p>
+                    <p className="text-sm text-fg-muted">
+                      Novos temas especiais, como times e coleções visuais, aparecerão aqui para escolha livre.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
+                    <p className="mb-1 text-xs font-semibold text-fg-muted">Temas sazonais</p>
+                    <p className="text-sm font-semibold text-fg">
+                      {seasonalState.activeTheme
+                        ? 'Ativo agora: ' + (seasonalState.events.find((event) => event.theme_key === seasonalState.activeTheme)?.label ?? 'Tema sazonal')
+                        : 'Nenhum evento sazonal ativo'}
+                    </p>
+                    {!user.is_super_admin ? (
+                      <p className="mt-1 text-xs text-fg-muted">
+                        Os temas sazonais são aplicados automaticamente durante seus eventos e não podem ser alterados pelos usuários.
+                      </p>
+                    ) : (
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label htmlFor="seasonal-theme-mode" className="mb-1 block text-xs font-medium text-fg-muted">
+                            Controle do evento
+                          </label>
+                          <select
+                            id="seasonal-theme-mode"
+                            value={seasonalMode}
+                            onChange={(event) => setSeasonalMode(event.target.value as 'automatic' | 'manual')}
+                            className="min-h-11 w-full rounded-lg border border-line bg-input px-3 text-sm text-fg"
+                          >
+                            <option value="automatic">Automático pelo calendário</option>
+                            <option value="manual">Controle manual</option>
+                          </select>
+                        </div>
+                        {seasonalMode === 'manual' && (
+                          <div>
+                            <label htmlFor="seasonal-theme-selection" className="mb-1 block text-xs font-medium text-fg-muted">
+                              Tema sazonal
+                            </label>
+                            <select
+                              id="seasonal-theme-selection"
+                              value={seasonalThemeId}
+                              onChange={(event) => setSeasonalThemeId(event.target.value)}
+                              className="min-h-11 w-full rounded-lg border border-line bg-input px-3 text-sm text-fg"
+                            >
+                              <option value="">Desativar evento sazonal</option>
+                              {seasonalState.events.map((event) => (
+                                <option key={event.id} value={event.id} disabled={!event.enabled}>
+                                  {event.label}{!event.enabled ? ' (desativado)' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleSeasonalControlSave}
+                          disabled={savingSeasonal}
+                          className="min-h-11 w-full rounded-lg bg-[var(--accent-strong)] px-3 text-sm font-semibold text-white transition-opacity disabled:opacity-60"
+                        >
+                          {savingSeasonal ? 'Salvando…' : 'Aplicar controle sazonal'}
+                        </button>
+                        <p className="text-[11px] text-fg-muted">
+                          Apenas o admin absoluto pode alterar este controle global.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </section>
 
