@@ -24,12 +24,12 @@ import { ErrorState } from '../components/ErrorState'
 import { SkeletonMetric, SkeletonRow } from '../components/Skeletons'
 
 /**
- * Janela máxima de histórico por unidade (`serverAuditService.getByWorkspace`).
+ * Janela máxima de histórico por unidade, carregada em páginas sob demanda.
  * Não é "histórico completo" — a UI documenta o limite discretamente.
  */
 export const AUDIT_UNIT_LIMIT = AUDIT_WINDOW_LIMIT
 
-/** Períodos de filtro local (client-side, sobre os dados já carregados). */
+/** Períodos disponíveis; o limite temporal é aplicado diretamente no banco. */
 export type AuditPeriodDays = 7 | 30 | 90
 
 const AUDIT_PERIODS: readonly { days: AuditPeriodDays; label: string }[] = [
@@ -294,17 +294,15 @@ function AuditFlowItem({
  * Aba "Auditoria" da Central do Coordenador (V1) — registro de eventos de
  * `public.app_audit_logs` SOMENTE LEITURA, por unidade do escopo.
  *
- * Fonte: `serverAuditService.getByWorkspace(unitId, 500)` para cada unidade
- * VISÍVEL (`visibleUnits` do shell) — no máximo 1 request por unidade, em
- * paralelo. A segurança real é a RLS `app_audit_logs_select` (super admin OU
- * membro ativo do workspace): o frontend apenas projeta as unidades recebidas
- * (fail-closed) e nunca descobre unidades via workspaceService.
+ * Fonte: primeira página de 50 registros por unidade visível; próximas páginas
+ * usam cursor estável (timestamp + id) e só são consultadas ao pedir continuação.
+ * A RLS continua sendo a autoridade de autorização e a UI projeta somente
+ * unidades recebidas pelo shell (fail-closed).
  *
- * Filtros são 100% client-side sobre os dados já carregados:
- * período (7/30/90, padrão 30), busca (ator/ação/entidade/label/id — nunca
- * dentro do JSONB; `@username` é resolvido para actor_id), filtro de ação
- * (DERIVADO das ações realmente presentes nos registros carregados) e unidade.
- * Paginação de apresentação em páginas de 200 fluxos, limitada à janela de 500.
+ * Período, ação e ator resolvido são filtros de banco quando aplicável.
+ * Busca textual e agrupamento são projeções locais dos eventos carregados;
+ * nenhum filtro consulta o JSONB nem altera os registros originais.
+ * A janela lógica permanece limitada a 500 registros por unidade.
  *
  * Estados honestos: loading (skeletons), erro com retry real, vazio e vazio
  * pós-filtro (diferenciados). Unidade no escopo com 0 eventos → "0 eventos no
