@@ -186,13 +186,14 @@ describe('ModuleStats — a cor vem do tema, não de uma cor fixa por módulo', 
     }
   })
 
-  it('--accent-strong dá 3:1 no tile de cada tema, com os quatro accents', () => {
+  it('--accent-strong dá 3:1 no tile de cada tema, com os quatro accents permanentes', () => {
     const css = readFileSync(resolve(__dirname, '../../../index.css'), 'utf8')
     const { surfaces } = themeSurfaces(css)
     const darkUsaPuro = /\.dark\s*\{[^}]*--accent-strong:\s*var\(--accent\)/s.test(css)
     expect(darkUsaPuro, 'o Escuro deve devolver o accent puro (fundo escuro dá contraste de sobra)').toBe(true)
 
     const accents = [...css.matchAll(/\[data-accent="(\w+)"\]\s*\{([^}]*)\}/g)]
+      .filter(([, nome]) => nome !== 'grinch')
     expect(accents).toHaveLength(4)
 
     for (const [, nome, corpo] of accents) {
@@ -215,6 +216,19 @@ describe('ModuleStats — a cor vem do tema, não de uma cor fixa por módulo', 
         ).toBeGreaterThanOrEqual(3)
       }
     }
+  })
+
+  it('o accent sazonal Grinch mantém contraste no cartão verde escuro', () => {
+    const css = readFileSync(resolve(__dirname, '../../../index.css'), 'utf8')
+    const grinch = css.match(/\.grinch\s*\{([^}]*)\}/s)?.[1]
+    expect(grinch, 'tema GrinchHub ausente').toBeTruthy()
+
+    const accent = grinch!.match(/--accent-strong:\s*(#[0-9a-f]{6})/)?.[1]
+    expect(accent, '--accent-strong ausente no GrinchHub').toBeTruthy()
+
+    // A superfície-base verde do cartão do GrinchHub; a transparência do
+    // cartão só o mistura com o wallpaper, que também é verde escuro.
+    expect(contrastRatio(accent!, '#224b1f')).toBeGreaterThanOrEqual(3)
   })
 
   it('nenhuma cor hexadecimal fixa sobreviveu no componente', () => {

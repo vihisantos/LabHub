@@ -12,6 +12,7 @@ import { PROBLEM_AREA_LABELS, TICKET_PROBLEM_CATEGORIES } from '../../chamados/t
 import type { TicketFormData, TicketProblemArea } from '../../chamados/types'
 import { OnboardingTour, markTourDone } from '../components/OnboardingTour'
 import { icons } from '../../../lib/icons'
+import { GiftBow } from '../components/GiftBow'
 import { uploadPhoto } from '../utils/photo'
 
 const AREA_OPTIONS: { value: TicketProblemArea; label: string; icon: (typeof icons.ui)[keyof typeof icons.ui] }[] = [
@@ -337,7 +338,7 @@ export function RoomTicketForm() {
                     key={w.id}
                     type="button"
                     onClick={() => { setCampusId(w.id); clearFieldError('campus') }}
-                    className={`flex items-center gap-2 rounded-xl border p-3 text-left text-sm transition-all ${
+                    className={`relative flex items-center gap-2 overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${
                       campusId === w.id
                         ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                         : fieldErrors.campus
@@ -345,6 +346,7 @@ export function RoomTicketForm() {
                           : 'border-line bg-card text-fg hover:border-fg-muted'
                     }`}
                   >
+                    {campusId === w.id && <GiftBow />}
                     <icons.ui.mapPin size={16} className="shrink-0" />
                     <span className="line-clamp-2">{w.name}</span>
                   </button>
@@ -441,7 +443,7 @@ export function RoomTicketForm() {
                   key={opt.value}
                   type="button"
                   onClick={() => { setArea(opt.value); clearFieldError('area') }}
-                  className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition-all ${
+                  className={`relative flex flex-col items-center gap-2 overflow-visible rounded-xl border p-4 text-center transition-all ${
                     selected
                       ? 'border-emerald-500 bg-emerald-500/10'
                       : fieldErrors.area
@@ -449,6 +451,7 @@ export function RoomTicketForm() {
                         : 'border-line bg-card hover:border-fg-muted'
                   }`}
                 >
+                  {selected && <GiftBow />}
                   <Icon size={20} className={selected ? 'text-emerald-500' : 'text-fg-muted'} />
                   <span
                     className={`text-xs leading-snug ${
@@ -477,7 +480,7 @@ export function RoomTicketForm() {
                   key={cat}
                   type="button"
                   onClick={() => { setCategory(cat); clearFieldError('category') }}
-                  className={`flex items-center gap-2 rounded-xl border p-3 text-left text-sm transition-all ${
+                  className={`relative flex items-center gap-2 overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${
                     selected
                       ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                       : fieldErrors.category
@@ -485,6 +488,7 @@ export function RoomTicketForm() {
                         : 'border-line bg-card text-fg hover:border-fg-muted'
                   }`}
                 >
+                  {selected && <GiftBow />}
                   <Icon size={16} className="shrink-0" />
                   {cat}
                 </button>
