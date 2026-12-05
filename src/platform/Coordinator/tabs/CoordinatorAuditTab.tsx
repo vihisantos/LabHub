@@ -6,6 +6,7 @@ import {
   AUDIT_PAGE_SIZE,
   AUDIT_WINDOW_LIMIT,
   serverAuditService,
+  type AuditCursor,
   type ServerAuditLog,
 } from '../../../core/logs/serverAuditService'
 import {
@@ -316,6 +317,9 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   const [actionFilter, setActionFilter] = useState<string>('all')
 
   const [logsByUnit, setLogsByUnit] = useState<Record<string, ServerAuditLog[]>>({})
+  const [cursorByUnit, setCursorByUnit] = useState<Record<string, AuditCursor | null>>({})
+  const [hasMoreByUnit, setHasMoreByUnit] = useState<Record<string, boolean>>({})
+  const [loadingMoreByUnit, setLoadingMoreByUnit] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const [flowPageByUnit, setFlowPageByUnit] = useState<Record<string, number>>({})
@@ -327,41 +331,94 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   const unitsKey = useMemo(() => units.map((u) => u.unitId).join('|'), [units])
 
   const load = useCallback(async () => {
-    const currentUnits = unitsKey === '' ? [] : unitsKey.split('|')
+    const currentUnits = unitsKey === ''
+      ? []
+      : unitFilter === 'all'
+        ? unitsKey.split('|')
+        : unitsKey.split('|').filter((id) => id === unitFilter)
+
+    if (actorUsername && (resolving || !actor)) {
+      setLogsByUnit({})
+      setCursorByUnit({})
+      setHasMoreByUnit({})
+      setLoading(false)
+      return
+    }
     if (currentUnits.length === 0) {
       setLogsByUnit({})
+      setCursorByUnit({})
+      setHasMoreByUnit({})
       setFailed(false)
       setLoading(false)
       return
     }
+
     setLoading(true)
     setFailed(false)
-    const results = await Promise.all(
-      currentUnits.map(
-        async (unitId): Promise<{ unitId: string; rows: ServerAuditLog[]; errored?: boolean }> => {
-          try {
-            const rows = await serverAuditService.getByWorkspace(unitId, AUDIT_UNIT_LIMIT)
-            return { unitId, rows }
-          } catch {
-            return { unitId, rows: [], errored: true }
-          }
-        },
-      ),
-    )
-    const next: Record<string, ServerAuditLog[]> = {}
-    let anyFailed = false
-    for (const result of results) {
-      next[result.unitId] = result.rows
-      if (result.errored) anyFailed = true
+    setFlowPageByUnit({})
+    const filters = {
+      periodDays: periodKey,
+      action: actionFilter === 'all' ? null : actionFilter,
+      actorId: actorUsername ? actor?.actorId ?? null : null,
     }
-    setLogsByUnit(next)
-    setFailed(anyFailed)
-    setLoading(false)
-  }, [unitsKey])
+    try {
+      const results = await Promise.all(currentUnits.map(async (unitId) => {
+        try {
+          const page = await serverAuditService.getByWorkspacePage(unitId, null, filters)
+          return { unitId, page }
+        } catch {
+          return { unitId, page: null }
+        }
+      }))
+      const nextLogs: Record<string, ServerAuditLog[]> = {}
+      const nextCursors: Record<string, AuditCursor | null> = {}
+      const nextHasMore: Record<string, boolean> = {}
+      let anyFailed = false
+      for (const result of results) {
+        if (!result.page) {
+          anyFailed = true
+          continue
+        }
+        nextLogs[result.unitId] = result.page.rows
+        nextCursors[result.unitId] = result.page.nextCursor
+        nextHasMore[result.unitId] = result.page.hasMore
+      }
+      setLogsByUnit(nextLogs)
+      setCursorByUnit(nextCursors)
+      setHasMoreByUnit(nextHasMore)
+      setFailed(anyFailed)
+    } finally {
+      setLoading(false)
+    }
+  }, [unitsKey, unitFilter, periodKey, actionFilter, actorUsername, actor, resolving])
 
-  useEffect(() => {
-    void load()
-  }, [load])
+  const loadMore = useCallback(async (unitId: string) => {
+    if (loadingMoreByUnit[unitId] || !hasMoreByUnit[unitId]) return
+    const cursor = cursorByUnit[unitId]
+    if (!cursor) return
+    setLoadingMoreByUnit((state) => ({ ...state, [unitId]: true }))
+    try {
+      const filters = {
+        periodDays: periodKey,
+        action: actionFilter === 'all' ? null : actionFilter,
+        actorId: actorUsername ? actor?.actorId ?? null : null,
+      }
+      const currentRows = logsByUnit[unitId] ?? []
+      const page = await serverAuditService.getByWorkspacePage(
+        unitId, cursor, filters, currentRows.length,
+      )
+      setLogsByUnit((state) => ({
+        ...state,
+        [unitId]: [...(state[unitId] ?? []), ...page.rows],
+      }))
+      setCursorByUnit((state) => ({ ...state, [unitId]: page.nextCursor }))
+      setHasMoreByUnit((state) => ({ ...state, [unitId]: page.hasMore }))
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoadingMoreByUnit((state) => ({ ...state, [unitId]: false }))
+    }
+  }, [loadingMoreByUnit, hasMoreByUnit, cursorByUnit, periodKey, actionFilter, actorUsername, actor, logsByUnit])
 
   const visibleUnitIds = useMemo(() => new Set(units.map((u) => u.unitId)), [units])
 
@@ -476,7 +533,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
             className="shrink-0 rounded-lg bg-input px-2.5 py-1 text-[10px] font-medium text-fg-muted"
             title={`Exibindo até ${AUDIT_UNIT_LIMIT} registros por unidade, em páginas de ${AUDIT_PAGE_SIZE}.`}
           >
-            Até {AUDIT_UNIT_LIMIT}/unidade
+Até {AUDIT_UNIT_LIMIT}/unidade
           </span>
           <span
             className="shrink-0 rounded-lg bg-input px-2.5 py-1 text-[10px] font-medium text-fg-muted"
@@ -664,22 +721,24 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
                             />
                           ))}
                         </ul>
-                        {flows.length < totalFlows && (
+                        {(flows.length < totalFlows || hasMoreByUnit[unit.unitId]) && (
                           <button
                             type="button"
                             data-testid={`audit-load-more-${unit.unitId}`}
-                            onClick={() =>
-                              setFlowPageByUnit((pages) => ({
-                                ...pages,
-                                [unit.unitId]: Math.min(
-                                  (pages[unit.unitId] ?? AUDIT_PAGE_SIZE) + AUDIT_PAGE_SIZE,
-                                  AUDIT_WINDOW_LIMIT,
-                                ),
-                              }))
-                            }
+                            onClick={() => {
+                              if (flows.length < totalFlows) {
+                                setFlowPageByUnit((pages) => ({
+                                  ...pages,
+                                  [unit.unitId]: (pages[unit.unitId] ?? AUDIT_PAGE_SIZE) + AUDIT_PAGE_SIZE,
+                                }))
+                              } else {
+                                void loadMore(unit.unitId)
+                              }
+                            }}
+                            disabled={Boolean(loadingMoreByUnit[unit.unitId])}
                             className="mt-2 rounded-lg bg-input px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:text-fg"
                           >
-                            Carregar mais registros
+                            {loadingMoreByUnit[unit.unitId] ? 'Carregando...' : 'Carregar mais registros'}
                           </button>
                         )}
                       </>
