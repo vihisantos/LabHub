@@ -443,7 +443,7 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(screen.queryByTestId('audit-event-a')).toBeNull()
   })
 
-  it('continua a paginação em blocos de 200 sem carregamento ilimitado', async () => {
+  it('continua a paginação em blocos de 50 sem carregamento ilimitado', async () => {
     const now = Date.now()
     mockGetByWorkspace.mockResolvedValue(
       Array.from({ length: 205 }, (_, index) =>
