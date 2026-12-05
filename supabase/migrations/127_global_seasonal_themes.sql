@@ -28,13 +28,7 @@ INSERT INTO public.seasonal_theme_events
   (id, label, theme_key, start_month, start_day, end_month, end_day, enabled)
 VALUES
   ('grinchhub', 'GrinchHub', 'grinch', 12, 1, 12, 31, TRUE)
-ON CONFLICT (id) DO UPDATE SET
-  label = EXCLUDED.label,
-  theme_key = EXCLUDED.theme_key,
-  start_month = EXCLUDED.start_month,
-  start_day = EXCLUDED.start_day,
-  end_month = EXCLUDED.end_month,
-  end_day = EXCLUDED.end_day;
+ON CONFLICT (id) DO NOTHING;
 
 ALTER TABLE public.seasonal_theme_events ENABLE ROW LEVEL SECURITY;
 
