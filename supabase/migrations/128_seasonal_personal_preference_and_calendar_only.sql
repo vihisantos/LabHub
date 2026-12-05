@@ -23,7 +23,8 @@ ALTER TABLE public.seasonal_theme_events
 
 -- Remove the old manual global override entirely. No profile action can
 -- activate or suppress a platform-wide seasonal event outside its calendar.
-DROP TABLE IF EXISTS public.seasonal_theme_control CASCADE;
+-- Legacy global override table is intentionally retained to preserve existing data.
+-- The application no longer reads or writes this table; seasonal activation is calendar-only.
 
 COMMENT ON COLUMN public.profiles.seasonal_theme_preference IS
   'Tema sazonal pessoal do admin absoluto; nunca altera o tema global dos demais usuários.';
