@@ -1,10 +1,9 @@
-/** Visual sazonal suportado pelo sistema de temas. Novos temas entram aqui
- * quando seus tokens/classes visuais forem adicionados ao produto. */
+/** Visual sazonal suportado. Um tema só entra no calendário depois que seus tokens existem. */
 export type SeasonalVisualTheme = 'grinch'
 
 const SUPPORTED_SEASONAL_THEMES: readonly SeasonalVisualTheme[] = ['grinch']
 
-function isSupportedSeasonalTheme(themeKey: string): themeKey is SeasonalVisualTheme {
+export function isSupportedSeasonalTheme(themeKey: string): themeKey is SeasonalVisualTheme {
   return SUPPORTED_SEASONAL_THEMES.includes(themeKey as SeasonalVisualTheme)
 }
 
@@ -17,11 +16,8 @@ export interface SeasonalThemeEvent {
   end_month: number
   end_day: number
   enabled: boolean
-}
-
-export interface SeasonalThemeControl {
-  mode: 'automatic' | 'manual'
-  active_theme_id: string | null
+  /** Mensagem opcional do bloqueio. GrinchHub mantém sua identidade exclusiva. */
+  lock_message?: string | null
 }
 
 export const SEASONAL_TIME_ZONE = 'America/Sao_Paulo'
@@ -53,34 +49,22 @@ export function isSeasonalEventInCalendar(
   const current = dayOfYear(month, day)
   const start = dayOfYear(event.start_month, event.start_day)
   const end = dayOfYear(event.end_month, event.end_day)
-
-  // Also supports events that span across New Year's Eve.
   return start <= end ? current >= start && current <= end : current >= start || current <= end
 }
 
-/** Resolve the single global seasonal theme. Manual mode is an explicit
- * superadmin override: a selected event forces it on, null forces it off. */
+/** O evento global é sempre determinado exclusivamente pelo calendário. */
+export function resolveActiveSeasonalEvent(
+  events: SeasonalThemeEvent[],
+  now: Date = new Date(),
+): SeasonalThemeEvent | null {
+  return events.find((event) =>
+    event.enabled && isSupportedSeasonalTheme(event.theme_key) && isSeasonalEventInCalendar(event, now),
+  ) ?? null
+}
+
 export function resolveActiveSeasonalTheme(
   events: SeasonalThemeEvent[],
-  control: SeasonalThemeControl,
   now: Date = new Date(),
 ): SeasonalVisualTheme | null {
-  if (control.mode === 'manual') {
-    if (!control.active_theme_id) return null
-    const selected = events.find(
-      (event) =>
-        event.id === control.active_theme_id &&
-        event.enabled &&
-        isSupportedSeasonalTheme(event.theme_key),
-    )
-    return selected?.theme_key ?? null
-  }
-
-  const active = events.find(
-    (event) =>
-      event.enabled &&
-      isSupportedSeasonalTheme(event.theme_key) &&
-      isSeasonalEventInCalendar(event, now),
-  )
-  return active?.theme_key ?? null
+  return resolveActiveSeasonalEvent(events, now)?.theme_key ?? null
 }

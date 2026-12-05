@@ -41,6 +41,8 @@ describe('themeStore — accent sazonal', () => {
     themeStore.hydrate('dark', 'purple')
 
     vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    // Simula a recomposição do tema feita pelo calendário quando o evento termina.
+    themeStore.setState({ theme: 'dark' })
     themeStore.resetAccent()
 
     expect(themeStore.getState().accent).toBe('purple')

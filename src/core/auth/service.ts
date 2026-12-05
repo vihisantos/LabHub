@@ -40,9 +40,10 @@ function toDbUser(data: Record<string, unknown>): Record<string, unknown> {
 export function applyUserPreferences(user: User) {
   // A preferência permanente continua no perfil; o evento global é apenas visual.
   const seasonal = seasonalThemeService.getState()
+  const personalSeasonal = user.is_super_admin ? user.seasonal_theme_preference ?? null : null
   const theme = seasonal.loaded
-    ? seasonal.activeTheme ?? user.theme_variant
-    : effectiveTheme(user.theme_variant)
+    ? seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
+    : personalSeasonal ?? effectiveTheme(user.theme_variant)
   themeStore.hydrate(theme, user.accent)
 }
 
@@ -320,6 +321,9 @@ export const authService = {
     requireDb()
 
     const seasonalLock = seasonalThemeService.hasActiveTheme()
+    if (data.seasonal_theme_preference !== undefined && !currentUser.is_super_admin) {
+      throw new Error('Somente o admin absoluto pode escolher um tema sazonal pessoal.')
+    }
     const userPatch: Partial<User> = { ...data }
     const dbPatch = toDbUser(data)
 
@@ -327,6 +331,11 @@ export const authService = {
       // A cor sazonal é somente visual; preserve a preferência original.
       delete dbPatch.accent
       delete userPatch.accent
+    }
+
+    if (seasonalLock && data.seasonal_theme_preference !== undefined) {
+      delete dbPatch.seasonal_theme_preference
+      delete userPatch.seasonal_theme_preference
     }
 
     if (seasonalLock && data.theme_variant !== undefined) {
@@ -337,7 +346,7 @@ export const authService = {
     }
 
     // Nada além do tema bloqueado foi enviado: não há o que persistir.
-    if (Object.keys(dbPatch).length === 0 && (data.theme_variant !== undefined || data.accent !== undefined)) {
+    if (Object.keys(dbPatch).length === 0 && (data.theme_variant !== undefined || data.accent !== undefined || data.seasonal_theme_preference !== undefined)) {
       return currentUser
     }
 
@@ -349,6 +358,7 @@ export const authService = {
     if (error) throw error
 
     currentUser = { ...currentUser, ...userPatch }
+    applyUserPreferences(currentUser)
     notifyListeners()
     return currentUser
   },
@@ -438,9 +448,10 @@ export const authService = {
       (profile.membershipsLoaded &&
         !areMembershipsEqual(profile.memberships ?? [], prev.memberships ?? []))
     const seasonal = seasonalThemeService.getState()
+    const personalSeasonal = profile.is_super_admin ? profile.seasonal_theme_preference ?? null : null
     const desiredTheme = seasonal.loaded
-      ? seasonal.activeTheme ?? profile.theme_variant
-      : effectiveTheme(profile.theme_variant)
+      ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
+      : personalSeasonal ?? effectiveTheme(profile.theme_variant)
     const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme())
     const changed =
       profile.status !== prev.status ||

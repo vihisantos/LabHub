@@ -43,7 +43,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setSeasonalActive(next.activeTheme !== null)
       const currentUser = authService.getCurrentUser()
       if (currentUser) {
-        themeStore.setState({ theme: next.activeTheme ?? currentUser.theme_variant })
+        themeStore.setState({ theme: next.activeTheme ?? (currentUser.is_super_admin ? currentUser.seasonal_theme_preference ?? currentUser.theme_variant : currentUser.theme_variant) })
       }
     })
     void seasonalThemeService.refresh().catch((error) => {
@@ -62,12 +62,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [userId])
 
-  useRealtimeSubscription<Record<string, unknown>>(
-    'seasonal_theme_control',
-    '*',
-    () => { void seasonalThemeService.refresh().catch(() => {}) },
-    { enabled: !!userId },
-  )
   useRealtimeSubscription<Record<string, unknown>>(
     'seasonal_theme_events',
     '*',
@@ -109,13 +103,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setAccent = useCallback(async (accent: Accent) => {
     if (seasonalThemeService.hasActiveTheme()) return
-    themeStore.apply(user?.theme_variant ?? 'dark', accent)
     try {
       await authService.updateProfile({ accent })
     } catch (e) {
       console.warn('[Theme] Failed to persist accent:', e)
     }
-  }, [user?.theme_variant])
+  }, [])
+
+  const shouldClearPersonalSeasonal = Boolean(user?.is_super_admin && user.seasonal_theme_preference)
 
   const setTheme = useCallback(async (theme: ThemePreference) => {
     // Preferências permanentes ficam bloqueadas enquanto um tema sazonal
@@ -123,11 +118,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (seasonalThemeService.hasActiveTheme()) return
     themeStore.apply(theme, themeState.accent)
     try {
-      await authService.updateProfile({ theme_variant: theme })
+      await authService.updateProfile({
+        theme_variant: theme,
+        ...(shouldClearPersonalSeasonal ? { seasonal_theme_preference: null } : {}),
+      })
     } catch (e) {
       console.warn('[Theme] Failed to persist theme:', e)
     }
-  }, [themeState.accent])
+  }, [themeState.accent, shouldClearPersonalSeasonal])
 
   const toggle = useCallback(() => {
     const next = themeState.theme === 'dark' ? 'dim' : themeState.theme === 'dim' ? 'light' : 'dark'

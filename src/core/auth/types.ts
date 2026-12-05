@@ -75,6 +75,8 @@ export interface User {
   membershipsLoaded?: boolean
   accent: Accent
   theme_variant: ThemePreference
+  /** Tema sazonal pessoal, disponível somente para o admin absoluto. */
+  seasonal_theme_preference?: 'grinch' | null
   /** Preferências de notificação (canais por app, mudo) */
   notify_settings?: UserNotifySettings
   /** Modo da tela inicial: compacto (cards grandes) ou dinâmico (módulos + ações rápidas) */

@@ -25,7 +25,7 @@ function applyToDom(theme: ThemeVariant, accent: Accent) {
   root.classList.toggle('dim', theme === 'dim')
   root.classList.toggle('light', theme === 'light')
   root.classList.toggle('grinch', theme === 'grinch')
-  root.setAttribute('data-accent', effectiveAccent(accent, new Date(), hasSeasonalTheme()))
+  root.setAttribute('data-accent', theme === 'grinch' ? GRINCH_ACCENT_TOKEN : effectiveAccent(accent, new Date(), hasSeasonalTheme()))
 }
 
 export const themeStore = {
@@ -70,13 +70,13 @@ export const themeStore = {
     // A prévia nunca pode contornar o bloqueio sazonal.
     document.documentElement.setAttribute(
       'data-accent',
-      isAccentSelectable(new Date(), hasSeasonalTheme()) ? accent : GRINCH_ACCENT_TOKEN,
+      state.theme !== 'grinch' && isAccentSelectable(new Date(), hasSeasonalTheme()) ? accent : GRINCH_ACCENT_TOKEN,
     )
   },
 
   /** Reset accent back to the stored value */
   resetAccent: () => {
-    document.documentElement.setAttribute('data-accent', effectiveAccent(state.accent, new Date(), hasSeasonalTheme()))
+    document.documentElement.setAttribute('data-accent', (state.theme === 'grinch' ? GRINCH_ACCENT_TOKEN : effectiveAccent(state.accent, new Date(), hasSeasonalTheme())))
   },
 
   subscribe: (fn: Listener) => {
