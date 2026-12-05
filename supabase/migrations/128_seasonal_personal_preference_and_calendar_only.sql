@@ -10,12 +10,10 @@ WHERE is_super_admin IS TRUE
   AND grinch_theme_enabled IS TRUE
   AND seasonal_theme_preference IS NULL;
 
-ALTER TABLE public.profiles DROP COLUMN IF EXISTS grinch_theme_enabled;
+-- Keep the legacy column intact to avoid destructive data removal; the app no longer uses it.
 
 ALTER TABLE public.profiles
-  DROP CONSTRAINT IF EXISTS profiles_seasonal_theme_preference_check;
-ALTER TABLE public.profiles
-  ADD CONSTRAINT profiles_seasonal_theme_preference_check
+  ADD CONSTRAINT profiles_seasonal_theme_preference_valid
   CHECK (seasonal_theme_preference IS NULL OR seasonal_theme_preference IN ('grinch'));
 
 ALTER TABLE public.seasonal_theme_events
