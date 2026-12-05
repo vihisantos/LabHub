@@ -726,12 +726,14 @@ Até {AUDIT_UNIT_LIMIT}/unidade
                             type="button"
                             data-testid={`audit-load-more-${unit.unitId}`}
                             onClick={() => {
-                              if (flows.length < totalFlows) {
-                                setFlowPageByUnit((pages) => ({
-                                  ...pages,
-                                  [unit.unitId]: (pages[unit.unitId] ?? AUDIT_PAGE_SIZE) + AUDIT_PAGE_SIZE,
-                                }))
-                              } else {
+                              setFlowPageByUnit((pages) => ({
+                                ...pages,
+                                [unit.unitId]: Math.min(
+                                  (pages[unit.unitId] ?? AUDIT_PAGE_SIZE) + AUDIT_PAGE_SIZE,
+                                  AUDIT_WINDOW_LIMIT,
+                                ),
+                              }))
+                              if (flows.length >= totalFlows && hasMoreByUnit[unit.unitId]) {
                                 void loadMore(unit.unitId)
                               }
                             }}
