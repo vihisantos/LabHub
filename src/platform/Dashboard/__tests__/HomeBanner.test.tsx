@@ -68,13 +68,17 @@ describe('homeBannersFor — mapeamento theme_variant → par de banners', () =>
       main: '/banners/tema-3/principal.svg',
       secondary: '/banners/tema-3/secundario.svg',
     })
+    expect(homeBannersFor('grinch')).toEqual({
+      main: '/banners/grinchhub/principal.svg',
+      secondary: '/banners/grinchhub/secundario.svg',
+    })
   })
 
   it('os três pares são distintos (nenhum tema reaproveita o par de outro)', () => {
     const mains = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.main)
-    expect(new Set(mains).size).toBe(3)
+    expect(new Set(mains).size).toBe(4)
     const secondaries = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.secondary)
-    expect(new Set(secondaries).size).toBe(3)
+    expect(new Set(secondaries).size).toBe(4)
   })
 
   it('valor inválido cai no tema padrão (Escuro)', () => {
@@ -87,6 +91,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
     ['dark', 'tema-3'],
     ['dim', 'tema-2'],
     ['light', 'tema-1'],
+    ['grinch', 'grinchhub'],
   ] as const)('tema %s renderiza o par %s (principal + secundário)', (theme, folder) => {
     mockTheme.mockReturnValue(theme as ThemeVariant)
     render(
@@ -101,7 +106,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
   })
 
   it('principal e secundário NUNCA ficam com temas diferentes', () => {
-    for (const theme of ['dark', 'dim', 'light'] as const) {
+    for (const theme of ['dark', 'dim', 'light', 'grinch'] as const) {
       mockTheme.mockReturnValue(theme)
       const { unmount } = render(
         <>
@@ -243,13 +248,16 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
   })
 })
 
-describe('Assets dos 6 SVGs (paths corretos e completos)', () => {
+describe('Assets dos temas da Home (paths corretos e completos)', () => {
   const urls = Object.values(HOME_BANNERS_BY_THEME).flatMap((p) => [p.main, p.secondary])
 
   it.each(urls)('%s existe e é um SVG autocontido', (url) => {
-    const content = readFileSync(resolve(process.cwd(), 'public', url.replace(/^\//, '')), 'utf8')
+    // Todos os banners da Home (incluindo GrinchHub) usam SVG.
+    expect(url).toMatch(/\.svg$/)
+
+    const filePath = resolve(process.cwd(), 'public', url.replace(/^\//, ''))
+    const content = readFileSync(filePath, 'utf8')
     expect(content).toMatch(/<svg[^>]*viewBox="/)
-    // Assets completos (fundo/personagem/textos embutidos) — não reconstruídos.
     expect(content).toContain('base64')
     expect(content).not.toMatch(/<image[^>]*href="http/)
   })
