@@ -556,12 +556,20 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                   <SectionTitle>Aparência</SectionTitle>
                   <div className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
                     <p className="mb-2 text-xs font-semibold text-fg-muted">Cor de destaque</p>
-                    {accentLocked && (
-                      <p id="grinch-accent-lock-desc" className="mb-3 text-xs text-fg-muted">
-                        O Grinch confiscou as cores de destaque. Sua preferência original volta em janeiro.
-                      </p>
-                    )}
-                    <div className="mb-4 flex flex-wrap gap-3">
+                    {accentLocked ? (
+                      <div
+                        className="mb-4 flex h-11 w-full items-center justify-center rounded-xl bg-gray-200 px-3 text-center text-xs font-semibold tracking-wide text-gray-700 dark:bg-gray-700 dark:text-gray-200"
+                        style={{
+                          backgroundImage:
+                            'repeating-linear-gradient(135deg, transparent 0 6px, rgba(107,114,128,.35) 6px 8px)',
+                        }}
+                        role="status"
+                        aria-label={GRINCH_ACCENT_BLOCKED_MESSAGE}
+                      >
+                        CONFISCADO PELO GRINCH
+                      </div>
+                    ) : (
+                      <div className="mb-4 flex flex-wrap gap-3">
                       {ACCENTS.map((a) => {
                         const ativo = user.accent === a.value
                         return (
@@ -587,15 +595,25 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                         )
                       })}
                     </div>
+                    )}
 
                     <p className="mb-2 text-xs font-semibold text-fg-muted">Tema</p>
-                    {grinchSeason && (
-                      <p id="grinch-season-lock-desc" className="sr-only">
-                        Durante dezembro o Grinch confiscou os outros temas. Apenas o GrinchHub está disponível.
-                      </p>
-                    )}
+                    
                     <div className="flex gap-2">
-                      {THEMES.map((t) => {
+                                            {grinchSeason && (
+                        <div
+                          className="flex-[3] flex min-h-11 items-center justify-center rounded-xl bg-gray-200 px-3 text-center text-xs font-semibold tracking-wide text-gray-700 dark:bg-gray-700 dark:text-gray-200"
+                          style={{
+                            backgroundImage:
+                              'repeating-linear-gradient(135deg, transparent 0 6px, rgba(107,114,128,.35) 6px 8px)',
+                          }}
+                          role="status"
+                          aria-label={GRINCH_SEASON_BLOCKED_MESSAGE}
+                        >
+                          CONFISCADO PELO GRINCH
+                        </div>
+                      )}
+{THEMES.filter((t) => !grinchSeason || t.value === 'grinch').map((t) => {
                         const Icon = t.icon
                         const isActive = activeTheme === t.value
                         const locked = grinchSeason && t.value !== 'grinch'
@@ -605,7 +623,6 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                             type="button"
                             aria-pressed={isActive}
                             aria-disabled={locked}
-                            aria-describedby={locked ? 'grinch-season-lock-desc' : undefined}
                             title={locked ? GRINCH_SEASON_BLOCKED_MESSAGE : undefined}
                             onClick={() => handleThemeChange(t.value)}
                             className={`relative flex min-h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-xl text-sm font-medium transition-all motion-reduce:transition-none ${
