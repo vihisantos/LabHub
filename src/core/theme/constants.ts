@@ -1,4 +1,4 @@
-import type { Accent, ThemeVariant } from '../auth/types'
+import type { Accent, ThemePreference } from '../auth/types'
 import { icons } from '../../lib/icons'
 
 export const ACCENTS: { value: Accent; label: string; color: string }[] = [
@@ -8,11 +8,10 @@ export const ACCENTS: { value: Accent; label: string; color: string }[] = [
   { value: 'purple', label: 'Roxo', color: '#a855f7' },
 ]
 
-export const THEMES: { value: ThemeVariant; label: string; icon: typeof icons.ui.sun }[] = [
+export const THEMES: { value: ThemePreference; label: string; icon: typeof icons.ui.sun }[] = [
   { value: 'dark', label: 'Escuro', icon: icons.ui.moon },
   { value: 'dim', label: 'Sutil', icon: icons.ui.sun },
   { value: 'light', label: 'Claro', icon: icons.ui.sun },
-  { value: 'grinch', label: 'GrinchHub', icon: icons.ui.partyPopper },
 ]
 
 export function accentColor(accent: Accent): string {

@@ -3,17 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../../core/auth/AuthContext'
 import { authService } from '../../core/auth/service'
-import type { Accent, ThemeVariant } from '../../core/auth/types'
-import { themeStore } from '../../core/theme/store'
-import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
-import {
-  GRINCH_ACCENT_BLOCKED_MESSAGE,
-  GRINCH_SEASON_BLOCKED_MESSAGE,
-  effectiveTheme,
-  isAccentSelectable,
-  isGrinchSeasonActive,
-  isThemeSelectable,
-} from '../../core/theme/seasonal'
+import { AppearanceSheet } from './AppearanceSheet'
+import { accentColor } from '../../core/theme/constants'
 import { uploadAvatarToCloudinary, uploadBannerToCloudinary } from '../../lib/cloudinary'
 import { icons } from '../../lib/icons'
 import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
@@ -50,6 +41,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const avatarRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLInputElement>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
@@ -57,6 +49,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
+
 
   useEffect(() => {
     let cancelled = false
@@ -169,13 +162,8 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   if (!user) return null
 
-  // Regra sazonal: em dezembro o GrinchHub é o tema efetivo e os demais ficam
-  // bloqueados (visual + lógica). O valor salvo em `user.theme_variant` não
-  // é alterado; por isso `activeTheme` é derivado, não persistido.
-  const grinchSeason = isGrinchSeasonActive()
-  const accentLocked = !isAccentSelectable()
-  const activeTheme: ThemeVariant = effectiveTheme(user.theme_variant)
-
+  // O evento global define o tema efetivo; a preferência permanente do usuário
+  // não é alterada e será restaurada quando o evento terminar.
   const accent = accentColor(user.accent)
   const emailInstitucional = user.institutionalEmail?.trim() || ''
 
@@ -265,33 +253,6 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setSaving(false)
   }
 
-  async function handleAccentChange(a: Accent) {
-    if (!user) return
-    if (accentLocked) {
-      flash(GRINCH_ACCENT_BLOCKED_MESSAGE, 'error')
-      return
-    }
-    themeStore.apply(activeTheme, a)
-    await authService.updateProfile({ accent: a })
-  }
-
-  async function handleThemeChange(t: ThemeVariant) {
-    if (!user) return
-    if (!isThemeSelectable(t)) {
-      // Barreira de UI: o clique continua disparando (aria-disabled, não
-      // disabled) só para explicar o confisco do Grinch.
-      flash(GRINCH_SEASON_BLOCKED_MESSAGE, 'error')
-      return
-    }
-    if (grinchSeason) {
-      // O GrinchHub já é o tema efetivo; não gravamos nada para preservar a
-      // preferência original que voltará a valer em janeiro.
-      return
-    }
-    themeStore.apply(t, user.accent)
-    await authService.updateProfile({ theme_variant: t })
-  }
-
   async function handleSignOut() {
     await signOut()
     navigate('/login')
@@ -320,7 +281,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   return (
     <>
-      <BottomSheet open={open} onClose={onClose}>
+      <BottomSheet open={open && !appearanceOpen} onClose={onClose}>
       <div data-testid="perfil-conteudo" className="profile-panel-scrollbar flex-1 overflow-y-auto">
               {/* Banner */}
               <div className="relative h-40 w-full overflow-hidden sm:h-48">
@@ -551,86 +512,23 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               )}
 
               <div className="space-y-5 px-5 pb-6">
-                {/* Aparência */}
+                {/* Aparência: personalização fica em uma área dedicada. */}
                 <section>
-                  <SectionTitle>Aparência</SectionTitle>
-                  <div className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Cor de destaque</p>
-                    {accentLocked && (
-                      <p id="grinch-accent-lock-desc" className="mb-3 text-xs text-fg-muted">
-                        O Grinch confiscou as cores de destaque. Sua preferência original volta em janeiro.
-                      </p>
-                    )}
-                    <div className="mb-4 flex flex-wrap gap-3">
-                      {ACCENTS.map((a) => {
-                        const ativo = user.accent === a.value
-                        return (
-                          <button
-                            key={a.value}
-                            type="button"
-                            // O nome vem por aria-label/title porque não há texto
-                            // visível: a cor É a amostra, e o texto repetia a cor
-                            // duas vezes (no rótulo e no ponto) — malhando.
-                            aria-label={a.label}
-                            aria-pressed={ativo}
-                            aria-disabled={accentLocked}
-                            aria-describedby={accentLocked ? 'grinch-accent-lock-desc' : undefined}
-                            title={accentLocked ? GRINCH_ACCENT_BLOCKED_MESSAGE : a.label}
-                            onClick={() => handleAccentChange(a.value)}
-                            onMouseEnter={() => themeStore.previewAccent(a.value)}
-                            onMouseLeave={() => themeStore.resetAccent()}
-                            className={`h-11 w-11 shrink-0 rounded-full transition-transform motion-reduce:transition-none motion-reduce:hover:scale-100 ${
-                              accentLocked ? 'cursor-not-allowed opacity-40' : ativo ? 'ring-2 ring-fg ring-offset-2 ring-offset-card' : 'hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: a.color }}
-                          />
-                        )
-                      })}
+                  <SectionTitle>Personalização</SectionTitle>
+                  <button
+                    type="button"
+                    onClick={() => setAppearanceOpen(true)}
+                    className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                  >
+                    <div className={tileClass('muted')}>
+                      <icons.nav.settings size={18} />
                     </div>
-
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Tema</p>
-                    {grinchSeason && (
-                      <p id="grinch-season-lock-desc" className="sr-only">
-                        Durante dezembro o Grinch confiscou os outros temas. Apenas o GrinchHub está disponível.
-                      </p>
-                    )}
-                    <div className="flex gap-2">
-                      {THEMES.map((t) => {
-                        const Icon = t.icon
-                        const isActive = activeTheme === t.value
-                        const locked = grinchSeason && t.value !== 'grinch'
-                        return (
-                          <button
-                            key={t.value}
-                            type="button"
-                            aria-pressed={isActive}
-                            aria-disabled={locked}
-                            aria-describedby={locked ? 'grinch-season-lock-desc' : undefined}
-                            title={locked ? GRINCH_SEASON_BLOCKED_MESSAGE : undefined}
-                            onClick={() => handleThemeChange(t.value)}
-                            className={`relative flex min-h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-xl text-sm font-medium transition-all motion-reduce:transition-none ${
-                              locked ? 'cursor-not-allowed opacity-40' : ''
-                            } ${
-                              isActive ? 'ring-2 ring-offset-2 ring-offset-card' : 'bg-input text-fg-muted hover:text-fg'
-                            }`}
-                            style={isActive ? { backgroundColor: t.value === 'grinch' ? 'rgba(163, 230, 53, 0.16)' : accent + '1a', color: t.value === 'grinch' ? '#a3e635' : accent } : undefined}
-                          >
-                            <Icon size={15} />
-                            {t.label}
-                            {locked && (
-                              <span
-                                aria-hidden="true"
-                                data-testid={`theme-lock-${t.value}`}
-                                className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                              >
-                                <span className="h-0.5 w-[140%] -rotate-12 rounded-full bg-red-500" />
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-fg">Aparência</p>
+                      <p className="text-[11px] text-fg-muted">Temas, cores e personalização</p>
                     </div>
-                  </div>
+                    <icons.ui.chevronRight size={16} className="shrink-0 text-fg-muted" />
+                  </button>
                 </section>
 
                 {/* Conta */}
@@ -797,6 +695,8 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               </div>
             </div>
       </BottomSheet>
+
+      <AppearanceSheet open={open && appearanceOpen} onClose={() => setAppearanceOpen(false)} />
 
       <WorkspaceSwitcherSheet
         open={switcherOpen}

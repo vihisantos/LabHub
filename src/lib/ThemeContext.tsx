@@ -1,19 +1,20 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react'
-import type { Accent, ThemeVariant, User } from '../core/auth/types'
+import type { Accent, ThemePreference, ThemeVariant, User } from '../core/auth/types'
 import { authService } from '../core/auth/service'
 import { useAuth } from '../core/auth/AuthContext'
 import { themeStore, type ThemeState } from '../core/theme/store'
-import { isAccentSelectable, isGrinchSeasonActive, isThemeSelectable } from '../core/theme/seasonal'
+import { seasonalThemeService } from '../core/theme/seasonalThemeService'
 import { useRealtimeSubscription } from './useRealtimeSubscription'
 
-export type { Accent, ThemeVariant }
+export type { Accent, ThemePreference, ThemeVariant }
 
 interface ThemeContextValue {
   theme: ThemeVariant
   accent: Accent
-  setTheme: (t: ThemeVariant) => void
+  setTheme: (t: ThemePreference) => void
   setAccent: (a: Accent) => void
   toggle: () => void
+  seasonalActive: boolean
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -22,15 +23,51 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
   setAccent: () => {},
   toggle: () => {},
+  seasonalActive: false,
 })
 
 // eslint-disable-next-line react/only-export-components
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const userId = user?.id
+  const [seasonalActive, setSeasonalActive] = useState(() => seasonalThemeService.hasActiveTheme())
   const [themeState, setThemeState] = useState<ThemeState>(() => {
     return themeStore.getState()
   })
+
+  // Subscribe to global seasonal configuration. Realtime is primary; the
+  // minute refresh also handles calendar boundaries and disconnected clients.
+  useEffect(() => {
+    if (!userId) return
+    const unsubscribe = seasonalThemeService.subscribe((next) => {
+      setSeasonalActive(next.activeTheme !== null)
+      const currentUser = authService.getCurrentUser()
+      if (currentUser) {
+        themeStore.setState({ theme: next.activeTheme ?? (currentUser.is_super_admin ? currentUser.seasonal_theme_preference ?? currentUser.theme_variant : currentUser.theme_variant) })
+      }
+    })
+    void seasonalThemeService.refresh().catch((error) => {
+      console.warn('[Theme] Failed to load seasonal configuration:', error)
+    })
+    const calendarTimer = setInterval(() => {
+      seasonalThemeService.recompute()
+    }, 60000)
+    const fallbackRefreshTimer = setInterval(() => {
+      void seasonalThemeService.refresh().catch(() => {})
+    }, 300000)
+    return () => {
+      unsubscribe()
+      clearInterval(calendarTimer)
+      clearInterval(fallbackRefreshTimer)
+    }
+  }, [userId])
+
+  useRealtimeSubscription<Record<string, unknown>>(
+    'seasonal_theme_events',
+    '*',
+    () => { void seasonalThemeService.refresh().catch(() => {}) },
+    { enabled: !!userId },
+  )
 
   // Subscribe to theme store changes (e.g. from applyUserPreferences)
   useEffect(() => {
@@ -65,31 +102,30 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [userId])
 
   const setAccent = useCallback(async (accent: Accent) => {
-    if (!isAccentSelectable()) return
-    themeStore.apply(themeState.theme, accent)
+    if (seasonalThemeService.hasActiveTheme()) return
     try {
       await authService.updateProfile({ accent })
     } catch (e) {
       console.warn('[Theme] Failed to persist accent:', e)
     }
-  }, [themeState.theme])
+  }, [])
 
-  const setTheme = useCallback(async (theme: ThemeVariant) => {
-    // Barreira de estado da temporada: em dezembro só o GrinchHub é
-    // selecionável. Aplicá-lo é idempotente e nunca persiste uma preferência
-    // temporária — o tema salvo continua intacto para janeiro.
-    if (!isThemeSelectable(theme)) return
-    if (isGrinchSeasonActive()) {
-      themeStore.apply(theme, themeState.accent)
-      return
-    }
+  const shouldClearPersonalSeasonal = Boolean(user?.is_super_admin && user.seasonal_theme_preference)
+
+  const setTheme = useCallback(async (theme: ThemePreference) => {
+    // Preferências permanentes ficam bloqueadas enquanto um tema sazonal
+    // estiver ativo; o visual sazonal nunca é salvo no perfil.
+    if (seasonalThemeService.hasActiveTheme()) return
     themeStore.apply(theme, themeState.accent)
     try {
-      await authService.updateProfile({ theme_variant: theme })
+      await authService.updateProfile({
+        theme_variant: theme,
+        ...(shouldClearPersonalSeasonal ? { seasonal_theme_preference: null } : {}),
+      })
     } catch (e) {
       console.warn('[Theme] Failed to persist theme:', e)
     }
-  }, [themeState.accent])
+  }, [themeState.accent, shouldClearPersonalSeasonal])
 
   const toggle = useCallback(() => {
     const next = themeState.theme === 'dark' ? 'dim' : themeState.theme === 'dim' ? 'light' : 'dark'
@@ -97,7 +133,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [themeState.theme, setTheme])
 
   return (
-    <ThemeContext.Provider value={{ theme: themeState.theme, accent: themeState.accent, setTheme, setAccent, toggle }}>
+    <ThemeContext.Provider value={{ theme: themeState.theme, accent: themeState.accent, setTheme, setAccent, toggle, seasonalActive }}>
       {children}
     </ThemeContext.Provider>
   )

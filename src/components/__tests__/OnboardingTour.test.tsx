@@ -12,7 +12,7 @@ const visibility = vi.hoisted(() => vi.fn(() => ({ isVisible: () => false })))
 const themeActions = vi.hoisted(() => ({ setTheme: vi.fn(), setAccent: vi.fn() }))
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => auth.value }))
 vi.mock('../../lib/ThemeContext', () => ({
-  useTheme: () => ({ theme: 'light', accent: 'blue', ...themeActions }),
+  useTheme: () => ({ theme: 'light', accent: 'blue', seasonalActive: new Date().getMonth() === 11, ...themeActions }),
 }))
 vi.mock('../../core/permissions/useModuleVisibility', () => ({ useModuleVisibilities: visibility }))
 

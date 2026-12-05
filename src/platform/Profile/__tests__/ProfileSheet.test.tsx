@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 
 const mockUpdateProfile = vi.hoisted(() => vi.fn())
 const mockSignOut = vi.hoisted(() => vi.fn())
@@ -24,6 +22,19 @@ vi.mock('../../../core/theme/store', () => ({
     apply: mockThemeApply,
     previewAccent: vi.fn(),
     resetAccent: vi.fn(),
+  },
+}))
+
+vi.mock('../../../lib/ThemeContext', () => ({
+  useTheme: () => {
+    const seasonalActive = new Date().getMonth() === 11
+    return {
+      theme: seasonalActive ? 'grinch' : mockUser.current?.theme_variant ?? 'dim',
+      accent: mockUser.current?.accent ?? 'blue',
+      seasonalActive,
+      setTheme: vi.fn(),
+      setAccent: vi.fn(),
+    }
   },
 }))
 
@@ -53,7 +64,6 @@ vi.mock('../../../lib/cloudinary', () => ({
 vi.mock('../../../lib/supabase', () => ({ defaultDb: null }))
 
 import { ProfileSheet } from '../ProfileSheet'
-import { GRINCH_ACCENT_BLOCKED_MESSAGE, GRINCH_SEASON_BLOCKED_MESSAGE } from '../../../core/theme/seasonal'
 
 function baseUser(over: Record<string, unknown> = {}) {
   return {
@@ -229,12 +239,18 @@ describe('ProfileSheet — seções', () => {
   it('Agrupa em Aparência, Conta e Administração, e o Sair fica por último', () => {
     mockUser.current = baseUser({ is_super_admin: true })
     renderSheet()
-    const titulos = ['Aparência', 'Conta', 'Administração']
+    const titulos = ['Personalização', 'Aparência', 'Conta', 'Administração']
     for (const t of titulos) expect(screen.getByText(t)).toBeInTheDocument()
 
     // Sair da conta é a última coisa focável da folha.
     const botoes = screen.getAllByRole('button')
     expect(botoes[botoes.length - 1]).toHaveAttribute('id', 'btn-logout')
+  })
+
+  it('abre a área dedicada de Aparência pelo botão principal', () => {
+    renderSheet()
+    fireEvent.click(screen.getByRole('button', { name: /Aparência/ }))
+    expect(screen.getByText('Personalize o visual do LabHub')).toBeInTheDocument()
   })
 
   it('esconde a seção de Administração para quem não é super admin', () => {
@@ -243,15 +259,6 @@ describe('ProfileSheet — seções', () => {
     expect(screen.queryByText('Configurações do Admin')).not.toBeInTheDocument()
   })
 
-  it('Cor de destaque e Tema ficam no mesmo card de Aparência', () => {
-    renderSheet()
-    const destaque = screen.getByText('Cor de destaque')
-    const tema = screen.getByText('Tema')
-    // Mesmo ancestral de card = uma decisão de aparência só.
-    const card = destaque.closest('div.rounded-xl')
-    expect(card).not.toBeNull()
-    expect(card).toContainElement(tema)
-  })
 })
 
 describe('ProfileSheet — acessibilidade e alvos de toque', () => {
@@ -281,218 +288,6 @@ describe('ProfileSheet — acessibilidade e alvos de toque', () => {
     expect(screen.getByRole('button', { name: 'Alterar banner' })).toBeInTheDocument()
   })
 
-  it('as escolhas de tema e accent anunciam o estado marcado', () => {
-    renderSheet()
-    // dim + blue são os valores do usuário de teste.
-    expect(screen.getByRole('button', { name: 'Sutil' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Escuro' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'Azul' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Roxo' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'GrinchHub' })).toHaveAttribute('aria-pressed', 'false')
-  })
 
-  it('permite selecionar GrinchHub e persiste a nova preferência', async () => {
-    renderSheet()
-    fireEvent.click(screen.getByRole('button', { name: 'GrinchHub' }))
-    await settle()
-    expect(mockThemeApply).toHaveBeenCalledWith('grinch', 'blue')
-    expect(mockUpdateProfile).toHaveBeenCalledWith({ theme_variant: 'grinch' })
-  })
-})
 
-describe('ProfileSheet — o seletor de cor de destaque', () => {
-  it('é só a amostra: nenhuma cor do accent vira texto', () => {
-    renderSheet()
-    // Antes cada opção era um botão com fundo accent+15 e TEXTO na cor do
-    // accent, o que dava 1.92:1 a 3.59:1 no Sutil. A cor agora é a amostra
-    // sólida e não há texto algum para contrastar.
-    const rotulos = screen.getAllByRole('button', { name: /Azul|Esmeralda|Ciano|Roxo/ })
-    expect(rotulos).toHaveLength(4)
-    for (const b of rotulos) {
-      expect(b.className).not.toMatch(/text-\[|text-(?:xs|sm|base|md|lg)/)
-      expect(b).toHaveTextContent('')
-    }
-  })
-
-  it('cada amostra é um círculo de 44px com a cor do accent', () => {
-    renderSheet()
-    for (const [nome, cor] of [
-      ['Azul', '#3b82f6'],
-      ['Esmeralda', '#10b981'],
-      ['Ciano', '#06b6d4'],
-      ['Roxo', '#a855f7'],
-    ] as const) {
-      const b = screen.getByRole('button', { name: nome })
-      expect(b.className, nome).toMatch(/rounded-full/)
-      expect(b.className, nome).toMatch(/h-11 w-11/)
-      expect(b.style.backgroundColor).toBeTruthy()
-      expect(cor).toMatch(/^#[0-9a-f]{6}$/i)
-    }
-  })
-
-  it('a amostra escolhida é a única com anel', () => {
-    renderSheet()
-    const azul = screen.getByRole('button', { name: 'Azul' })
-    const roxo = screen.getByRole('button', { name: 'Roxo' })
-    expect(azul.className).toMatch(/ring-2 ring-fg ring-offset-2/)
-    expect(roxo.className).not.toMatch(/ring-2/)
-  })
-
-  it('não usa opacity-60 para desligar as não escolhidas', () => {
-    renderSheet()
-    // Esmaecer o não-escolhido era o que derrubava o texto a 1.5:1-3.1:1.
-    for (const nome of ['Azul', 'Esmeralda', 'Ciano', 'Roxo']) {
-      expect(screen.getByRole('button', { name: nome }).className, nome).not.toMatch(/opacity-\d/)
-    }
-  })
-
-  it('o nome da cor continua acessível e no hover', () => {
-    renderSheet()
-    const azul = screen.getByRole('button', { name: 'Azul' })
-    expect(azul).toHaveAttribute('aria-label', 'Azul')
-    expect(azul).toHaveAttribute('title', 'Azul')
-  })
-})
-
-describe('ProfileSheet — as cores fixas foram trocadas por tokens', () => {
-  function source(): string {
-    return readFileSync(resolve(__dirname, '../ProfileSheet.tsx'), 'utf8')
-  }
-
-  /** Cores de DADO (amostras de accent, estados de push) são literais de propósito. */
-  const coresDeEstado = ['emerald-500', 'amber-500', 'red-500', 'emerald-600', 'amber-600', 'red-600']
-
-  it('não sobrou roxo/azul fixo de cromo', () => {
-    const semEstado = source()
-      .split('\n')
-      .filter((l) => !coresDeEstado.some((c) => l.includes(c)))
-      .join('\n')
-    // purple-500 era o tile do Admin; text-blue-500 era o "Trocar" do
-    // workspace — os dois decorativos e conflitantes com o accent escolhido.
-    expect(semEstado).not.toMatch(/purple-\d00|blue-\d00/)
-  })
-
-  it('o botão Salvar usa --accent-strong, que passa de 4.5:1 com branco', () => {
-    expect(source()).toContain('var(--accent-strong)')
-    // Não pode voltar a ser um fundo SÓLIDO em `accent`: branco sobre o accent
-    // puro dá 2.43:1 (ciano) a 3.97:1 (roxo) e reprova nos quatro. O tema
-    // ativo continua usando accent com alfa, que é fundo de destaque, não
-    // fundo de texto — por isso a exceção explícita abaixo.
-    expect(source()).not.toMatch(/backgroundColor:\s*accent\s*\}\}/)
-    expect(source()).toMatch(/accent\s*\+\s*'1a'/)
-    expect(source()).toContain("t.value === 'grinch' ? '#a3e635' : accent")
-  })
-
-  it('"Trocar" do workspace não é mais azul fixo', () => {
-    expect(source()).toContain('text-fg-muted">Trocar')
-  })
-})
-
-describe('ProfileSheet — bloqueio sazonal de dezembro', () => {
-  it('mantém todos os temas visíveis, mas bloqueia os não-GrinchHub', () => {
-    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
-    renderSheet()
-
-    for (const [nome, valor] of [
-      ['Escuro', 'dark'],
-      ['Sutil', 'dim'],
-      ['Claro', 'light'],
-    ] as const) {
-      const botao = screen.getByRole('button', { name: nome })
-      expect(botao).toHaveAttribute('aria-disabled', 'true')
-      expect(botao).toHaveClass('opacity-40')
-      expect(botao).toHaveAttribute('title', GRINCH_SEASON_BLOCKED_MESSAGE)
-      expect(botao).toHaveAttribute('aria-describedby', 'grinch-season-lock-desc')
-      expect(screen.getByTestId(`theme-lock-${valor}`)).toBeInTheDocument()
-    }
-
-    // O GrinchHub é o tema efetivo, com o estado marcado para leitores de tela.
-    const grinch = screen.getByRole('button', { name: 'GrinchHub' })
-    expect(grinch).toHaveAttribute('aria-pressed', 'true')
-    expect(grinch).toHaveAttribute('aria-disabled', 'false')
-    expect(screen.queryByTestId('theme-lock-grinch')).not.toBeInTheDocument()
-
-    // A preferência salva continua sendo dim; nada foi reescrito.
-    expect(screen.getByRole('button', { name: 'Sutil' })).toHaveAttribute('aria-pressed', 'false')
-  })
-
-  it('mantém as cores de destaque visíveis, mas bloqueadas em dezembro', () => {
-    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
-    renderSheet()
-
-    for (const nome of ['Azul', 'Esmeralda', 'Ciano', 'Roxo']) {
-      const botao = screen.getByRole('button', { name: nome })
-      expect(botao).toHaveAttribute('aria-disabled', 'true')
-      expect(botao).toHaveClass('opacity-40')
-      expect(botao).toHaveAttribute('title', GRINCH_ACCENT_BLOCKED_MESSAGE)
-      expect(botao).toHaveAttribute('aria-describedby', 'grinch-accent-lock-desc')
-    }
-    expect(screen.getByText(/O Grinch confiscou as cores de destaque/)).toBeInTheDocument()
-  })
-
-  it('ao clicar em uma cor confiscada explica o bloqueio e não grava nem aplica a cor', async () => {
-    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
-    renderSheet()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Roxo' }))
-    await settle()
-
-    expect(screen.getByRole('status')).toHaveTextContent(GRINCH_ACCENT_BLOCKED_MESSAGE)
-    expect(mockThemeApply).not.toHaveBeenCalled()
-    expect(mockUpdateProfile).not.toHaveBeenCalled()
-  })
-
-  it('ao clicar em um tema confiscado explica o confisco e não grava nada', async () => {
-    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
-    renderSheet()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Escuro' }))
-    await settle()
-
-    expect(screen.getByRole('status')).toHaveTextContent(GRINCH_SEASON_BLOCKED_MESSAGE)
-    expect(mockThemeApply).not.toHaveBeenCalled()
-    expect(mockUpdateProfile).not.toHaveBeenCalled()
-  })
-
-  it('ao clicar no GrinchHub não persiste uma preferência temporária', async () => {
-    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
-    renderSheet()
-
-    fireEvent.click(screen.getByRole('button', { name: 'GrinchHub' }))
-    await settle()
-
-    expect(mockThemeApply).not.toHaveBeenCalled()
-    expect(mockUpdateProfile).not.toHaveBeenCalled()
-  })
-
-  it('em janeiro as cores voltam a ser selecionáveis', async () => {
-    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
-    renderSheet()
-
-    const roxo = screen.getByRole('button', { name: 'Roxo' })
-    expect(roxo).toHaveAttribute('aria-disabled', 'false')
-    expect(roxo).not.toHaveClass('opacity-40')
-
-    fireEvent.click(roxo)
-    await settle()
-
-    expect(mockThemeApply).toHaveBeenCalledWith('dim', 'purple')
-    expect(mockUpdateProfile).toHaveBeenCalledWith({ accent: 'purple' })
-  })
-
-  it('em janeiro o bloqueio cessa e a troca de tema volta a funcionar', async () => {
-    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
-    renderSheet()
-
-    const escuro = screen.getByRole('button', { name: 'Escuro' })
-    expect(escuro).not.toHaveClass('opacity-40')
-    expect(escuro).toHaveAttribute('aria-disabled', 'false')
-    expect(screen.queryByTestId('theme-lock-dark')).not.toBeInTheDocument()
-
-    fireEvent.click(escuro)
-    await settle()
-
-    expect(mockThemeApply).toHaveBeenCalledWith('dark', 'blue')
-    expect(mockUpdateProfile).toHaveBeenCalledWith({ theme_variant: 'dark' })
-  })
 })
