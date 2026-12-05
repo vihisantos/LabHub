@@ -3,7 +3,7 @@ import { icons } from '../../../lib/icons'
 import { cn } from '../../../lib/components/ui/utils'
 import type { CoordinatedUnit } from '../../../core/permissions/coordinatorService'
 import {
-  AUDIT_PAGE_SIZE,
+  AUDIT_FETCH_PAGE_SIZE,
   AUDIT_WINDOW_LIMIT,
   serverAuditService,
   type AuditCursor,
@@ -492,7 +492,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
                 : flowMatchesText(flow, text),
             )
           : []
-      const pageSize = flowPageByUnit[unit.unitId] ?? AUDIT_PAGE_SIZE
+      const pageSize = flowPageByUnit[unit.unitId] ?? AUDIT_FETCH_PAGE_SIZE
       return { unit, flows: allFlows.slice(0, pageSize), totalFlows: allFlows.length }
     })
   }, [sortedUnits, visibleRows, flowPageByUnit, actorUsername, actor, resolving, text, unitFilter])
@@ -530,7 +530,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
         <div className="flex flex-wrap items-center gap-2">
           <span
             className="shrink-0 rounded-lg bg-input px-2.5 py-1 text-[10px] font-medium text-fg-muted"
-            title={`Exibindo até ${AUDIT_UNIT_LIMIT} registros por unidade, em páginas de ${AUDIT_PAGE_SIZE}.`}
+            title={`Exibindo até ${AUDIT_UNIT_LIMIT} registros por unidade, em páginas de ${AUDIT_FETCH_PAGE_SIZE}.`}
           >
 Até {AUDIT_UNIT_LIMIT}/unidade
           </span>
@@ -741,7 +741,7 @@ Até {AUDIT_UNIT_LIMIT}/unidade
                               setFlowPageByUnit((pages) => ({
                                 ...pages,
                                 [unit.unitId]: Math.min(
-                                  (pages[unit.unitId] ?? AUDIT_PAGE_SIZE) + AUDIT_PAGE_SIZE,
+                                  (pages[unit.unitId] ?? AUDIT_FETCH_PAGE_SIZE) + AUDIT_FETCH_PAGE_SIZE,
                                   AUDIT_WINDOW_LIMIT,
                                 ),
                               }))
