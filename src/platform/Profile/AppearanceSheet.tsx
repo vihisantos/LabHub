@@ -145,14 +145,14 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
 
         <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
           <h3 className="mb-1 text-sm font-semibold text-fg">Temas especiais</h3>
-          <p className="text-xs text-fg-muted">Temas permanentes, como Corinthians e outras coleções, poderão ser escolhidos livremente aqui.</p>
+          <p className="text-xs text-fg-muted">Escolha um tema permanente para personalizar o LabHub.</p>
           {seasonalActive && <div className="mt-3"><SeasonalLock message={lockMessage} /></div>}
         </section>
 
         {currentUser.is_super_admin && (
           <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
             <h3 className="mb-1 text-sm font-semibold text-fg">Temas sazonais</h3>
-            <p className="mb-3 text-xs text-fg-muted">Sua escolha pessoal não altera o tema dos outros usuários nem o calendário global.</p>
+            <p className="mb-3 text-xs text-fg-muted">Escolha um tema para usar na sua conta fora da temporada. O calendário global continua automático.</p>
             {seasonalActive ? <SeasonalLock message={lockMessage} /> : (
               <div className="space-y-2">
                 <button
