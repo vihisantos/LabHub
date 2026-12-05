@@ -446,6 +446,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   /** Ações realmente presentes nos registros carregados (não lista fixa). */
   const actionOptions = useMemo(() => {
     const set = new Set<string>()
+    for (const action of Object.keys(AUDIT_ACTION_STYLE)) set.add(action)
     for (const row of loadedRows) set.add(row.log.action || 'unknown')
     return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   }, [loadedRows])
@@ -562,7 +563,7 @@ Até {AUDIT_UNIT_LIMIT}/unidade
               data-testid="audit-summary-events"
               className="rounded-xl border border-line bg-surface px-3.5 py-3"
             >
-              <p className="text-[10px] text-fg-muted">Eventos</p>
+              <p className="text-[10px] text-fg-muted">Eventos carregados</p>
               <p className="mt-1 text-xl font-bold leading-none text-fg tabular-nums">
                 {kpi.events}
               </p>
