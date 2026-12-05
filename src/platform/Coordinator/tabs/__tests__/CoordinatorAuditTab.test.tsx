@@ -16,7 +16,7 @@ const mockGetByWorkspacePage = vi.hoisted(() => vi.fn())
 const mockUseAuditActor = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../core/logs/serverAuditService', () => ({
-  AUDIT_PAGE_SIZE: 50,
+  AUDIT_FETCH_PAGE_SIZE: 50,
   AUDIT_WINDOW_LIMIT: 500,
   serverAuditService: {
     getByWorkspace: (...args: unknown[]) => mockGetByWorkspace(...args),
