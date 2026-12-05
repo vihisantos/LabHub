@@ -416,6 +416,10 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
     }
   }, [loadingMoreByUnit, hasMoreByUnit, cursorByUnit, periodKey, actionFilter, actorUsername, actor, logsByUnit])
 
+  useEffect(() => {
+    void load()
+  }, [load])
+
   const visibleUnitIds = useMemo(() => new Set(units.map((u) => u.unitId)), [units])
 
   /** Projeção fail-closed: só eventos das unidades VISÍVEIS recebidas. */
