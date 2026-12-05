@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defaultDb } from '../../../lib/supabase'
 import {
+  AUDIT_FETCH_PAGE_SIZE,
   AUDIT_PAGE_SIZE,
   AUDIT_WINDOW_LIMIT,
   serverAuditService,
@@ -47,9 +48,10 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
     vi.clearAllMocks()
   })
 
-  it('expõe janela máxima de 500 e página de 50', () => {
+  it('mantém o tamanho de página Admin e define busca sob demanda de 50', () => {
     expect(AUDIT_WINDOW_LIMIT).toBe(500)
-    expect(AUDIT_PAGE_SIZE).toBe(50)
+    expect(AUDIT_PAGE_SIZE).toBe(200)
+    expect(AUDIT_FETCH_PAGE_SIZE).toBe(50)
   })
 
   it('getMy limita a 50 e ordena por timestamp desc sem filtro de workspace no cliente', async () => {
@@ -95,7 +97,7 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
     )
     expect(chain.order).toHaveBeenNthCalledWith(1, 'timestamp', { ascending: false })
     expect(chain.order).toHaveBeenNthCalledWith(2, 'id', { ascending: false })
-    expect(chain.limit).toHaveBeenCalledWith(51)
+    expect(chain.limit).toHaveBeenCalledWith(AUDIT_FETCH_PAGE_SIZE + 1)
   })
 
   it('paginação nunca ultrapassa a janela de 500 (sem carregamento ilimitado)', async () => {
