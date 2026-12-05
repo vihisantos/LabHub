@@ -34,7 +34,7 @@ COMMENT ON COLUMN public.seasonal_theme_events.lock_message IS
 CREATE OR REPLACE FUNCTION public.guard_seasonal_theme_preference()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = pg_catalog, public
 AS $$
 BEGIN
