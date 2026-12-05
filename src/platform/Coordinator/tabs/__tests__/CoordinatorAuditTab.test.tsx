@@ -12,13 +12,15 @@ import type { ServerAuditLog } from '../../../../core/logs/serverAuditService'
 import type { CoordinatedUnit } from '../../../../core/permissions/coordinatorService'
 
 const mockGetByWorkspace = vi.hoisted(() => vi.fn())
+const mockGetByWorkspacePage = vi.hoisted(() => vi.fn())
 const mockUseAuditActor = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../core/logs/serverAuditService', () => ({
-  AUDIT_PAGE_SIZE: 200,
+  AUDIT_PAGE_SIZE: 50,
   AUDIT_WINDOW_LIMIT: 500,
   serverAuditService: {
     getByWorkspace: (...args: unknown[]) => mockGetByWorkspace(...args),
+    getByWorkspacePage: (...args: unknown[]) => mockGetByWorkspacePage(...args),
   },
 }))
 
@@ -77,6 +79,38 @@ beforeEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
   mockUseAuditActor.mockReturnValue({ actor: null, resolving: false, notFound: false })
+  mockGetByWorkspacePage.mockImplementation(async (
+    workspaceId: string,
+    cursor: { timestamp: string; id: string } | null,
+    filters: { periodDays?: number; action?: string | null; actorId?: string | null },
+    loadedCount = 0,
+  ) => {
+    let rows = await mockGetByWorkspace(workspaceId, AUDIT_UNIT_LIMIT)
+    const now = Date.now()
+    if (filters.periodDays) {
+      rows = rows.filter((row: ServerAuditLog) =>
+        new Date(row.timestamp).getTime() >= now - filters.periodDays! * 86400000,
+      )
+    }
+    if (filters.action) rows = rows.filter((row: ServerAuditLog) => row.action === filters.action)
+    if (filters.actorId) rows = rows.filter((row: ServerAuditLog) => row.actor_id === filters.actorId)
+    rows.sort((a: ServerAuditLog, b: ServerAuditLog) =>
+      b.timestamp.localeCompare(a.timestamp) || b.id.localeCompare(a.id),
+    )
+    if (cursor) {
+      rows = rows.filter((row: ServerAuditLog) =>
+        row.timestamp < cursor.timestamp || (row.timestamp === cursor.timestamp && row.id < cursor.id),
+      )
+    }
+    const page = rows.slice(0, 50)
+    const hasMore = loadedCount + page.length < AUDIT_UNIT_LIMIT && rows.length > page.length
+    const last = page[page.length - 1]
+    return {
+      rows: page,
+      nextCursor: hasMore && last ? { timestamp: last.timestamp, id: last.id } : null,
+      hasMore,
+    }
+  })
 })
 
 describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V1)', () => {
@@ -254,9 +288,9 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     await waitFor(() =>
       expect(screen.getByText('Nenhum registro de auditoria encontrado no escopo selecionado.')).toBeTruthy(),
     )
-    expect(mockGetByWorkspace).toHaveBeenCalledWith('ws1', AUDIT_UNIT_LIMIT)
-    expect(mockGetByWorkspace).toHaveBeenCalledWith('ws2', AUDIT_UNIT_LIMIT)
-    expect(mockGetByWorkspace).toHaveBeenCalledTimes(2)
+    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }))
+    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws2', null, expect.objectContaining({ periodDays: 30 }))
+    expect(mockGetByWorkspacePage).toHaveBeenCalledTimes(2)
     expect(screen.getByText(/Até 500\/unidade/)).toBeTruthy()
   })
 
@@ -266,8 +300,8 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     await waitFor(() =>
       expect(screen.getByText('Nenhum registro de auditoria encontrado no escopo selecionado.')).toBeTruthy(),
     )
-    expect(mockGetByWorkspace).toHaveBeenCalledTimes(1)
-    expect(mockGetByWorkspace).toHaveBeenCalledWith('ws1', AUDIT_UNIT_LIMIT)
+    expect(mockGetByWorkspacePage).toHaveBeenCalledTimes(1)
+    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }))
   })
 
   it('evento com workspace fora do escopo visível não aparece (fail-closed)', async () => {
@@ -422,9 +456,11 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
       ),
     )
     renderTab()
-    await waitFor(() => expect(screen.getAllByTestId(/^audit-event-page-/)).toHaveLength(200))
-    fireEvent.click(screen.getByTestId('audit-load-more-ws1'))
-    expect(screen.getAllByTestId(/^audit-event-page-/)).toHaveLength(205)
+    await waitFor(() => expect(screen.getAllByTestId(/^audit-event-page-/)).toHaveLength(50))
+    for (const expected of [100, 150, 200, 205]) {
+      fireEvent.click(screen.getByTestId('audit-load-more-ws1'))
+      await waitFor(() => expect(screen.getAllByTestId(/^audit-event-page-/)).toHaveLength(expected))
+    }
     expect(screen.queryByTestId('audit-load-more-ws1')).toBeNull()
   })
 
@@ -456,6 +492,6 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(screen.queryByText('Evento fora do escopo')).toBeNull()
     expect(screen.queryByTestId('audit-event-fora')).toBeNull()
     expect(screen.queryByText(/Filtrando ações de @fora/)).toBeNull()
-    expect(mockGetByWorkspace).not.toHaveBeenCalledWith('ws2', AUDIT_UNIT_LIMIT)
+    expect(mockGetByWorkspacePage).not.toHaveBeenCalledWith('ws2', null, expect.anything())
   })
 })
