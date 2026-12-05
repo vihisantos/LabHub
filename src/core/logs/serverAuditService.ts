@@ -2,8 +2,10 @@ import { defaultDb } from '../../lib/supabase'
 
 /** Limite total por consulta lógica; a interface busca páginas menores sob demanda. */
 export const AUDIT_WINDOW_LIMIT = 500
-/** Quantidade de eventos transferidos por página. */
-export const AUDIT_PAGE_SIZE = 50
+/** Tamanho de página legado usado pela tela Admin. */
+export const AUDIT_PAGE_SIZE = 200
+/** Quantidade de eventos transferidos por página sob demanda. */
+export const AUDIT_FETCH_PAGE_SIZE = 50
 
 export interface ServerAuditLog {
   id: string
@@ -145,7 +147,7 @@ export const serverAuditService = {
       query = query.or(`timestamp.lt.${cursor.timestamp},and(timestamp.eq.${cursor.timestamp},id.lt.${cursor.id})`)
     }
 
-    const pageSize = Math.min(AUDIT_PAGE_SIZE, remaining)
+    const pageSize = Math.min(AUDIT_FETCH_PAGE_SIZE, remaining)
     const { data, error } = await query.limit(pageSize + 1)
     if (error) {
       if (error.code === 'PGRST301' || error.code === '42P01') {
