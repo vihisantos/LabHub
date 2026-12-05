@@ -508,7 +508,9 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   }, [periodRows])
 
   const hasRows = loadedRows.length > 0
-  const filteredEmpty = hasRows && !groups.some((group) => group.totalFlows > 0)
+  const hasMoreAvailable = Object.values(hasMoreByUnit).some(Boolean)
+  const filteredEmpty =
+    hasRows && !groups.some((group) => group.totalFlows > 0) && !hasMoreAvailable
   const anyGroupHasData = groups.some((group) => group.totalFlows > 0)
 
   return (
@@ -678,7 +680,7 @@ Até {AUDIT_UNIT_LIMIT}/unidade
                 title="Nenhum registro corresponde aos filtros atuais."
                 description="Ajuste o período, a unidade, a ação ou a busca."
               />
-            ) : !anyGroupHasData ? (
+            ) : !anyGroupHasData && !hasMoreAvailable ? (
               <EmptyState
                 icon={<icons.ui.shield size={20} className="text-fg-muted" />}
                 variant="soft"
@@ -703,9 +705,22 @@ Até {AUDIT_UNIT_LIMIT}/unidade
                       </span>
                     </div>
                     {totalFlows === 0 ? (
-                      <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[10px] text-fg-dim">
-                        0 eventos no período exibido
-                      </p>
+                      <>
+                        <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[10px] text-fg-dim">
+                          0 eventos no período exibido nesta página
+                        </p>
+                        {hasMoreByUnit[unit.unitId] && (
+                          <button
+                            type="button"
+                            data-testid={`audit-load-more-${unit.unitId}`}
+                            onClick={() => void loadMore(unit.unitId)}
+                            disabled={Boolean(loadingMoreByUnit[unit.unitId])}
+                            className="mt-2 rounded-lg bg-input px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:text-fg"
+                          >
+                            {loadingMoreByUnit[unit.unitId] ? 'Carregando...' : 'Buscar mais registros'}
+                          </button>
+                        )}
+                      </>
                     ) : (
                       <>
                         <ul className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-1">
