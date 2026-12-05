@@ -457,6 +457,8 @@ export const authService = {
       profile.status !== prev.status ||
       profile.roleId !== prev.roleId ||
       profile.is_super_admin !== prev.is_super_admin ||
+      profile.seasonal_theme_preference !== prev.seasonal_theme_preference ||
+      profile.theme_variant !== prev.theme_variant ||
       // Compara o tema EFETIVO com o que está aplicado no store: assim a
       // virada do ano (GrinchHub → preferência salva) é detectada mesmo com a
       // aba aberta e sem o valor persistido ter mudado.
