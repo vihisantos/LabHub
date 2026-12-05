@@ -359,7 +359,6 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
     const filters = {
       periodDays: periodKey,
       action: actionFilter === 'all' ? null : actionFilter,
-      actorId: actorUsername ? actor?.actorId ?? null : null,
     }
     try {
       const results = await Promise.all(currentUnits.map(async (unitId) => {
@@ -401,7 +400,6 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
       const filters = {
         periodDays: periodKey,
         action: actionFilter === 'all' ? null : actionFilter,
-        actorId: actorUsername ? actor?.actorId ?? null : null,
       }
       const currentRows = logsByUnit[unitId] ?? []
       const page = await serverAuditService.getByWorkspacePage(
