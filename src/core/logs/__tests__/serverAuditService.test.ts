@@ -21,6 +21,8 @@ function mockSelectResult(result: any) {
     eq: vi.fn(() => chain),
     order: vi.fn(() => chain),
     range: vi.fn(() => chain),
+    gte: vi.fn(() => chain),
+    or: vi.fn(() => chain),
     limit: vi.fn(async () => result),
   }
   mockDefaultDb.from.mockReturnValue(chain)
@@ -45,9 +47,9 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
     vi.clearAllMocks()
   })
 
-  it('expõe janela máxima de 500 e página de 200', () => {
+  it('expõe janela máxima de 500 e página de 50', () => {
     expect(AUDIT_WINDOW_LIMIT).toBe(500)
-    expect(AUDIT_PAGE_SIZE).toBe(200)
+    expect(AUDIT_PAGE_SIZE).toBe(50)
   })
 
   it('getMy limita a 50 e ordena por timestamp desc sem filtro de workspace no cliente', async () => {
@@ -75,12 +77,25 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
     expect(chain.limit).toHaveBeenCalledWith(500)
   })
 
-  it('continuação de paginação usa offset e devolve a próxima página', async () => {
+  it('paginação por cursor filtra workspace, período, ação e ator no banco', async () => {
     const chain = mockSelectResult({ data: [row], error: null })
-    await serverAuditService.getByWorkspace('ws-1', AUDIT_PAGE_SIZE, AUDIT_PAGE_SIZE)
-    expect(chain.range).toHaveBeenCalledWith(200, 399)
-    expect(chain.limit).toHaveBeenCalledWith(200)
+    const page = await serverAuditService.getByWorkspacePage(
+      'ws-1',
+      { timestamp: row.timestamp, id: row.id },
+      { periodDays: 30, action: 'claim', actorId: 'u-1' },
+    )
+    expect(page.rows).toHaveLength(1)
+    expect(page.hasMore).toBe(false)
     expect(chain.eq).toHaveBeenCalledWith('workspace_id', 'ws-1')
+    expect(chain.eq).toHaveBeenCalledWith('action', 'claim')
+    expect(chain.eq).toHaveBeenCalledWith('actor_id', 'u-1')
+    expect(chain.gte).toHaveBeenCalledWith('timestamp', expect.any(String))
+    expect(chain.or).toHaveBeenCalledWith(
+      `timestamp.lt.${row.timestamp},and(timestamp.eq.${row.timestamp},id.lt.${row.id})`,
+    )
+    expect(chain.order).toHaveBeenNthCalledWith(1, 'timestamp', { ascending: false })
+    expect(chain.order).toHaveBeenNthCalledWith(2, 'id', { ascending: false })
+    expect(chain.limit).toHaveBeenCalledWith(51)
   })
 
   it('paginação nunca ultrapassa a janela de 500 (sem carregamento ilimitado)', async () => {
