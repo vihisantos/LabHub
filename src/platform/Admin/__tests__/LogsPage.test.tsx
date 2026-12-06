@@ -64,7 +64,7 @@ describe('LogsPage — Auditoria Imutável (Admin)',
       ])
       render(<LogsPage />)
 
-      expect(mockUseWorkspaceLogs).toHaveBeenCalledWith(null)
+      expect(mockUseWorkspaceLogs).toHaveBeenCalledWith(null, 500, 50)
       expect(screen.getByText(/até 500/)).toBeTruthy()
       expect(screen.getByTestId('log-event-ws1')).toBeInTheDocument()
       expect(screen.getByTestId('log-event-ws2')).toBeInTheDocument()
