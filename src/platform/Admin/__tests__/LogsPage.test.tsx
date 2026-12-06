@@ -132,6 +132,20 @@ describe('LogsPage — Auditoria Imutável (Admin)',
       expect(screen.getByTestId('log-event-theirs').className).not.toContain('ring-violet-500/40')
     })
 
+    it('permite continuar a busca quando a página atual não tem correspondências', () => {
+      const loadMore = vi.fn()
+      setLogs([log('page-1')], { loadMore, hasMore: true })
+      render(<LogsPage />)
+
+      fireEvent.change(screen.getByLabelText('Buscar por usuário, entidade ou @username'), {
+        target: { value: 'registro-antigo' },
+      })
+
+      expect(screen.getByText('Nenhum resultado encontrado')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('audit-load-more'))
+      expect(loadMore).toHaveBeenCalledTimes(1)
+    })
+
     it('@username não resolvido não mostra ações por similaridade de nome', () => {
       mockUseAuditActor.mockReturnValue({ actor: null, resolving: false, notFound: true })
       setLogs([log('a', { actor_name: 'Joana Silva' })])
