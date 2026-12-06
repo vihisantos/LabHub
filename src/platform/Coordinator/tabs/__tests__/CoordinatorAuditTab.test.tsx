@@ -322,7 +322,7 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
       expect(screen.getByText('Nenhum registro de auditoria encontrado no escopo selecionado.')).toBeTruthy(),
     )
     expect(mockGetByWorkspacePage).toHaveBeenCalledTimes(1)
-    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }))
+    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }), 0, false)
   })
 
   it('evento com workspace fora do escopo visível não aparece (fail-closed)', async () => {
