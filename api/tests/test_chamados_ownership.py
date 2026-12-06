@@ -34,6 +34,9 @@ API_ROOT = Path(__file__).resolve().parents[1]
 if str(API_ROOT) not in sys.path:
     sys.path.insert(0, str(API_ROOT))
 
+from modules.chamados.ownership import can_operate_ticket as _pure_can_operate_ticket
+from modules.chamados.ownership import ticket_owner as _pure_ticket_owner
+
 API_FILE = API_ROOT / "app.py"
 SUPABASE_URL = "https://test.supabase.co"
 SUPABASE_JWT_SECRET = "test-jwt-secret-for-testing-only-32chars!!"
