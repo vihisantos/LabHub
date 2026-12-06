@@ -309,8 +309,8 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     await waitFor(() =>
       expect(screen.getByText('Nenhum registro de auditoria encontrado no escopo selecionado.')).toBeTruthy(),
     )
-    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }))
-    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws2', null, expect.objectContaining({ periodDays: 30 }))
+    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }), 0, false)
+    expect(mockGetByWorkspacePage).toHaveBeenCalledWith('ws2', null, expect.objectContaining({ periodDays: 30 }), 0, false)
     expect(mockGetByWorkspacePage).toHaveBeenCalledTimes(2)
     expect(screen.getByText(/Até 500\/unidade/)).toBeTruthy()
   })
