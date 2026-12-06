@@ -74,11 +74,11 @@ from notification_tick import (
     photo_purge_destination as _qstash_photo_purge_destination,
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
-from chamados_workflow import (schedule as _schedule_chamado_workflow,
-                              register as _register_chamado_workflow,
-                              parse_payload as _parse_workflow_payload,
-                              current_job as _chamados_workflow_current_job,
-                              drain_pending as _drain_chamado_workflow_outbox)
+from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
+                                       register as _register_chamado_workflow,
+                                       parse_payload as _parse_workflow_payload,
+                                       current_job as _chamados_workflow_current_job,
+                                       drain_pending as _drain_chamado_workflow_outbox)
 
 
 def _enqueue_push_event(event_id, payload):
