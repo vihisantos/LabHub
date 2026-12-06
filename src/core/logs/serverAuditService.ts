@@ -122,13 +122,16 @@ async function getCachedAuditRows(
 }
 
 // Limpa dados e requisições quando a identidade/permissões da sessão mudam.
-authService.onAuthChange(() => {
-  auditCacheGeneration++
-  auditPageCache.clear()
-  auditPageRequests.clear()
-  auditRowsCache.clear()
-  auditRowsRequests.clear()
-})
+// Alguns consumidores/testes isolam authService com mocks parciais.
+if (typeof authService.onAuthChange === 'function') {
+  authService.onAuthChange(() => {
+    auditCacheGeneration++
+    auditPageCache.clear()
+    auditPageRequests.clear()
+    auditRowsCache.clear()
+    auditRowsRequests.clear()
+  })
+}
 
 function rememberAuditPage(key: string, page: AuditWorkspacePage): void {
   if (auditPageCache.size >= AUDIT_PAGE_CACHE_MAX_ENTRIES) {
