@@ -7163,7 +7163,7 @@ def app_notifications_list():
             # The OR expression handles multiple rows sharing the same timestamp.
             params['or'] = (
                 f'(created_at.gt.{cursor_created_at},'
-                f'and(created_at.eq.{cursor_created_at},id.gt.{cursor_id}))'
+                f'and(created_at.eq.{cursor_created_at},id.gt."{cursor_id}"))'
             )
         resp = requests.get(
             f'{_SUPABASE_URL}/rest/v1/app_notifications',
