@@ -33,12 +33,12 @@ export function useMyLogs(limit = 50) {
 
 /**
  * Auditoria por workspace (ou global para ADM ABS).
- * pageSize é opcional para preservar os consumidores existentes; quando
- * informado, a tela pode carregar páginas adicionais sob demanda, até 500.
+ * A busca padrão é limitada a 50 registros. Telas com paginação podem
+ * informar pageSize e um limite maior para carregar mais sob demanda.
  */
 export function useWorkspaceLogs(
   workspaceId: string | null,
-  limit = AUDIT_WINDOW_LIMIT,
+  limit = 50,
   pageSize?: number,
 ) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
