@@ -330,7 +330,9 @@ function startRealtime() {
 function clearEventState() {
   if (eventTimer !== null) clearTimeout(eventTimer)
   eventTimer = null
-  refreshAfterFlight = false
+  refreshAfterFlightMode = null
+  queuedRefreshMode = 'snapshot'
+  notificationCursor = null
   lastAttemptAt = 0
   lastSuccessAt = 0
 }
