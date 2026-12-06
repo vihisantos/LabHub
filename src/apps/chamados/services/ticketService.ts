@@ -73,13 +73,15 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 export type TicketRequestError = Error & { status?: number }
 
 async function request<T>(url: string, init?: RequestInit, extraHeaders?: Record<string, string>): Promise<T> {
-  const startedAt = Date.now()
   const method = init?.method ?? 'GET'
   const sentBytes = typeof init?.body === 'string' ? new TextEncoder().encode(init.body).byteLength : 0
+  let requestStartedAt: number | null = null
   let receivedBytes = 0
   let failed = false
   try {
     const authHeaders = await getAuthHeaders()
+    // Measure the API round-trip, not the preceding Supabase session lookup.
+    requestStartedAt = Date.now()
     const res = await fetch(url, {
       headers: { ...authHeaders, ...extraHeaders },
       ...init,
@@ -98,7 +100,9 @@ async function request<T>(url: string, init?: RequestInit, extraHeaders?: Record
     failed = true
     throw error
   } finally {
-    recordTicketRequest(method, Date.now() - startedAt, sentBytes, receivedBytes, failed)
+    if (requestStartedAt !== null) {
+      recordTicketRequest(method, Date.now() - requestStartedAt, sentBytes, receivedBytes, failed)
+    }
   }
 }
 
