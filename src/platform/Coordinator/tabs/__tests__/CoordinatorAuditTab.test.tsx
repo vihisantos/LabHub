@@ -245,8 +245,10 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     fireEvent.change(screen.getByTestId('audit-action-filter'), {
       target: { value: 'membership_added' },
     })
-    expect(screen.queryByTestId('audit-event-a')).toBeNull()
-    expect(screen.getByTestId('audit-event-b')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByTestId('audit-event-a')).toBeNull()
+      expect(screen.getByTestId('audit-event-b')).toBeInTheDocument()
+    })
   })
 
   it('filtro por período funciona sobre os dados carregados (padrão 30 dias)', async () => {
@@ -259,8 +261,10 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     await waitFor(() => expect(screen.getByTestId('audit-event-recent')).toBeInTheDocument())
     expect(screen.queryByTestId('audit-event-old')).toBeNull()
     fireEvent.click(screen.getByTestId('audit-period-90'))
-    expect(screen.getByTestId('audit-event-recent')).toBeInTheDocument()
-    expect(screen.getByTestId('audit-event-old')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByTestId('audit-event-recent')).toBeInTheDocument()
+      expect(screen.getByTestId('audit-event-old')).toBeInTheDocument()
+    })
   })
 
   it('metadata inicia colapsada', async () => {
@@ -346,8 +350,10 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     renderTab({ units: [ws1, ws2] })
     await waitFor(() => expect(screen.getByTestId('audit-event-b')).toBeInTheDocument())
     fireEvent.change(screen.getByTestId('audit-unit-filter'), { target: { value: 'ws1' } })
-    expect(screen.queryByTestId('audit-event-b')).toBeNull()
-    expect(screen.getByTestId('audit-event-a')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByTestId('audit-event-b')).toBeNull()
+      expect(screen.getByTestId('audit-event-a')).toBeInTheDocument()
+    })
   })
 
   it('com filtro sem correspondência → EmptyState de filtro sem resultado', async () => {
@@ -424,9 +430,11 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     fireEvent.change(screen.getByTestId('audit-search'), { target: { value: '@joao' } })
 
     expect(mockUseAuditActor).toHaveBeenCalledWith('joao')
-    expect(screen.getByText(/Filtrando ações de @joao/)).toBeTruthy()
-    expect(screen.getByTestId('audit-flow-ticket|ws1|t-1')).toBeInTheDocument()
-    expect(screen.queryByTestId('audit-flow-user|ws1|u-2')).toBeNull()
+    await waitFor(() => {
+      expect(screen.getByText(/Filtrando ações de @joao/)).toBeTruthy()
+      expect(screen.getByTestId('audit-flow-ticket|ws1|t-1')).toBeInTheDocument()
+      expect(screen.queryByTestId('audit-flow-user|ws1|u-2')).toBeNull()
+    })
     expect(screen.getByTestId('audit-event-matching').className).toContain('ring-violet-500/40')
     expect(screen.getByTestId('audit-event-other').className).not.toContain('ring-violet-500/40')
   })
