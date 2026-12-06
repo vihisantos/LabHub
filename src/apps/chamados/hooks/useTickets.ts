@@ -37,6 +37,7 @@ export function useTickets() {
   const [tickets, setTickets] = useState<Ticket[]>([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [realtimeConnected, setRealtimeConnected] = useState(false)
   const [, setBroadcastConnected] = useState(false)
   const { workspace } = useWorkspace()
@@ -45,13 +46,14 @@ export function useTickets() {
   const realtimeConnectedRef = useRef(false)
   const realtimeStatusSeenRef = useRef(false)
   const sanitizedRef = useRef(false)
+  const initialSyncFinished = useRef(false)
+  const previousWorkspaceId = useRef(workspaceId)
   const pendingSync = useRef<Promise<boolean> | null>(null)
   const lastFullSuccess = useRef(0)
   const lastSyncAttempt = useRef(0)
   const syncAgain = useRef(false)
 
-  const load = useCallback((silent = false) => {
-    if (!silent) setLoading(true)
+  const load = useCallback(() => {
     // Na primeira carga, corrige tickets antigos no IndexedDB.
     if (!sanitizedRef.current) {
       sanitizedRef.current = true
@@ -59,7 +61,6 @@ export function useTickets() {
     }
     const data = ticketService.getAll()
     setTickets(data.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')))
-    if (!silent) setLoading(false)
   }, [])
 
   const syncRemote = useCallback(async (silent = true) => {
@@ -76,14 +77,23 @@ export function useTickets() {
         try {
           await ticketService.pullRemote()
           success = true
+          setLoadError(false)
           lastFullSuccess.current = Date.now()
           recordTicketSync('fullSuccess', Date.now() - lastSyncAttempt.current)
         } catch {
           recordTicketSync('fullFailure', Date.now() - lastSyncAttempt.current)
           success = false
+          setLoadError(true)
           // Sem conexão: mantém o cache local.
         } finally {
-          load(silent)
+          load()
+          // `loading` representa a carga inicial remota, não apenas a leitura
+          // síncrona do cache local. Só libera o estado vazio após o primeiro
+          // pull terminar (com sucesso ou falha).
+          if (!initialSyncFinished.current) {
+            initialSyncFinished.current = true
+            setLoading(false)
+          }
           const created = syncNewTicketAlerts()
           if (created.length > 0) alertForNewTickets(created)
           syncSlaAlerts()
@@ -120,6 +130,27 @@ export function useTickets() {
       if (archivedCount > 0) return syncRemote()
     })
   }, [load, checkAutoArchive, syncRemote])
+
+  // Sem workspace selecionado, o cache local é a única fonte disponível.
+  // Se o workspace surgir/trocar depois, reabre o estado de carga até o pull dele.
+  useEffect(() => {
+    if (workspaceId === previousWorkspaceId.current) {
+      if (!workspaceId && !initialSyncFinished.current) {
+        initialSyncFinished.current = true
+        setLoading(false)
+      }
+      return
+    }
+
+    previousWorkspaceId.current = workspaceId
+    if (workspaceId) {
+      initialSyncFinished.current = false
+      setLoading(true)
+    } else if (!initialSyncFinished.current) {
+      initialSyncFinished.current = true
+      setLoading(false)
+    }
+  }, [workspaceId])
 
   // Broadcast is primary. Every 45s compare a tiny transactional marker.
   // A periodic full read is retained for defense in depth and RBAC changes.
@@ -353,5 +384,5 @@ export function useTickets() {
     }
   }, [checkAutoArchive, syncRemote])
 
-  return { tickets, loading, syncing, realtimeConnected, create, update, updateStatus, claim, resume, transfer, remove, reload }
+  return { tickets, loading, syncing, loadError, realtimeConnected, create, update, updateStatus, claim, resume, transfer, remove, reload }
 }
