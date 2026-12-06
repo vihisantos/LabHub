@@ -1407,7 +1407,7 @@ class TestAppNotifications:
         assert params["limit"] == 100
         assert params["or"] == (
             "(created_at.gt.2026-12-06T19:00:00+00:00,"
-            "and(created_at.eq.2026-12-06T19:00:00+00:00,id.gt.periodic:before))"
+            "and(created_at.eq.2026-12-06T19:00:00+00:00,id.gt.\"periodic:before\"))"
         )
 
     def test_list_incremental_rejects_partial_or_invalid_cursor(
