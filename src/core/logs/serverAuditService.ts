@@ -152,19 +152,32 @@ export const serverAuditService = {
     })
   },
 
-  async getByActor(actorId: string, limit = 50, offset = 0): Promise<ServerAuditLog[]> {
+  async getByActor(
+    actorId: string,
+    limit = 50,
+    offset = 0,
+    forceRefresh = false,
+  ): Promise<ServerAuditLog[]> {
     const bounds = pageBounds(limit, offset)
     if (bounds.limit === 0) return []
-    const db = requireDb()
-    let query = db.from('app_audit_logs').select('*').eq('actor_id', actorId)
-      .order('timestamp', { ascending: false })
-    if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
-    const { data, error } = await query.limit(bounds.limit)
-    if (error) {
-      if (error.code === 'PGRST301' || error.code === '42P01') return []
-      throw error
-    }
-    return (data ?? []).map(normalize)
+    const cacheKey = JSON.stringify({
+      scope: auditCacheScope(),
+      actorId,
+      limit: bounds.limit,
+      offset: bounds.offset,
+    })
+    return getCachedAuditRows(cacheKey, forceRefresh, async () => {
+      const db = requireDb()
+      let query = db.from('app_audit_logs').select('*').eq('actor_id', actorId)
+        .order('timestamp', { ascending: false })
+      if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
+      const { data, error } = await query.limit(bounds.limit)
+      if (error) {
+        if (error.code === 'PGRST301' || error.code === '42P01') return []
+        throw error
+      }
+      return (data ?? []).map(normalize)
+    })
   },
 
   async getByWorkspace(
