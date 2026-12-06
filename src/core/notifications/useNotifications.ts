@@ -85,7 +85,6 @@ let cancelledGlobal = false
 // Invalida respostas assíncronas iniciadas sob outra sessão/identidade.
 let authGeneration = 0
 let eventTimer: ReturnType<typeof setTimeout> | null = null
-let refreshAfterFlight = false
 let lastAttemptAt = 0
 let lastSuccessAt = 0
 let realtimeConnected = false
