@@ -571,6 +571,26 @@ describe('TicketList — a fila operacional não é a área pessoal', () => {
     expect(mockListMine).not.toHaveBeenCalled()
   })
 
+  it('"Todos" reúne chamados de todos os status, inclusive fechados e arquivados', async () => {
+    mockTickets.push(
+      ticket({ id: 'a-caminho', ticketNumber: 92, status: 'a_caminho' }),
+      ticket({ id: 'em-atendimento', ticketNumber: 93, status: 'em_atendimento' }),
+      ticket({ id: 'em-espera', ticketNumber: 94, status: 'em_espera' }),
+      ticket({ id: 'indeferido', ticketNumber: 95, status: 'indeferido' }),
+      ticket({ id: 'resolvido', ticketNumber: 96, status: 'resolvido' }),
+      ticket({ id: 'fechado', ticketNumber: 97, status: 'fechado', archived: true }),
+    )
+    render(<TicketList />)
+    await act(async () => {})
+
+    fireEvent.click(screen.getByRole('button', { name: /^Todos/ }))
+
+    for (const number of [90, 91, 92, 93, 94, 95, 96, 97]) {
+      expect(screen.getByText(`#${number}`)).toBeInTheDocument()
+    }
+    expect(screen.getByRole('button', { name: /^Todos/ }).className).toContain('bg-amber-500')
+  })
+
   it('"Ativos" reúne os três status reais em fluxo', async () => {
     mockTickets.push(
       ticket({ id: 'a-caminho', ticketNumber: 92, status: 'a_caminho' }),
