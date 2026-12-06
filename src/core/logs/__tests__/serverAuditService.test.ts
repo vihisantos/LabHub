@@ -134,13 +134,13 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
 
   it('erro de schema/RLS (tabela inexistente) → [] fail-closed, não lança', async () => {
     mockSelectResult({ data: null, error: { code: 'PGRST301' } })
-    const logs = await serverAuditService.getMy()
+    const logs = await serverAuditService.getMy(50, 0, true)
     expect(logs).toEqual([])
   })
 
   it('erro real é propagado (sem degradar para [] silencioso)', async () => {
     mockSelectResult({ data: null, error: { code: '23505', message: 'conflict' } })
-    await expect(serverAuditService.getMy()).rejects.toThrow()
+    await expect(serverAuditService.getMy(50, 0, true)).rejects.toThrow()
   })
 
   it('normaliza ausências (actor null/empty) sem quebrar', async () => {
@@ -148,7 +148,7 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
       data: [{ ...row, actor_id: null, actor_name: '', meta: null }],
       error: null,
     })
-    const logs = await serverAuditService.getByActor('u-1')
+    const logs = await serverAuditService.getByActor('u-1', 50, 0, true)
     expect(logs[0].actor_name).toBe('')
     expect(logs[0].meta).toEqual({})
   })
