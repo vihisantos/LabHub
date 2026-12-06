@@ -1,8 +1,9 @@
-import type { AppAccessOverride } from '../permissions/types'
 import type { Membership } from '../permissions/membership'
 
 export type Accent = 'emerald' | 'cyan' | 'blue' | 'purple'
-export type ThemeVariant = 'dark' | 'dim' | 'light'
+export type ThemePreference = 'dark' | 'dim' | 'light'
+/** Aparência atualmente aplicada; inclui visuais sazonais não persistidos no perfil. */
+export type ThemeVariant = ThemePreference | 'grinch'
 
 /**
  * Estados de `profiles.status` (migration 074).
@@ -73,9 +74,9 @@ export interface User {
   memberships?: Membership[]
   membershipsLoaded?: boolean
   accent: Accent
-  theme_variant: ThemeVariant
-  /** Override individual de acesso por aplicativo — sobrescreve o cargo */
-  app_access?: Partial<Record<string, AppAccessOverride>>
+  theme_variant: ThemePreference
+  /** Tema sazonal pessoal, disponível somente para o admin absoluto. */
+  seasonal_theme_preference?: 'grinch' | null
   /** Preferências de notificação (canais por app, mudo) */
   notify_settings?: UserNotifySettings
   /** Modo da tela inicial: compacto (cards grandes) ou dinâmico (módulos + ações rápidas) */

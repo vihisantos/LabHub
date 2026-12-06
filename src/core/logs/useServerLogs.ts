@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ServerAuditLog } from './serverAuditService'
-import { serverAuditService } from './serverAuditService'
+import {
+  serverAuditService,
+  type ServerAuditLog,
+} from './serverAuditService'
 import { authService } from '../auth/service'
 
 /** Atividade do usuário logado (home "Atividade Recente" = somente as minhas). */
@@ -8,11 +10,11 @@ export function useMyLogs(limit = 50) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     setLoading(true)
     try {
       const actorId = authService.getCurrentUser()?.id ?? ''
-      const data = actorId ? await serverAuditService.getByActor(actorId, limit) : []
+      const data = actorId ? await serverAuditService.getByActor(actorId, limit, 0, forceRefresh) : []
       setLogs(data)
     } catch {
       setLogs([])
@@ -25,42 +27,78 @@ export function useMyLogs(limit = 50) {
     void load()
   }, [load])
 
-  return { logs, loading, reload: load }
+  return { logs, loading, reload: () => load(true) }
 }
 
-export function useWorkspaceLogs(workspaceId: string | null, limit = 200) {
+/**
+ * Auditoria por workspace (ou global para ADM ABS).
+ * A busca padrão é limitada a 50 registros. Telas com paginação podem
+ * informar pageSize e um limite maior para carregar mais sob demanda.
+ */
+export function useWorkspaceLogs(
+  workspaceId: string | null,
+  limit = 50,
+  pageSize?: number,
+) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
 
-  const load = useCallback(async () => {
+  const fetchPage = useCallback(async (offset: number, forceRefresh = false) => {
+    return workspaceId
+      ? serverAuditService.getByWorkspace(workspaceId, pageSize ? pageSize + 1 : limit, offset, forceRefresh)
+      : serverAuditService.getMy(pageSize ? pageSize + 1 : limit, offset, forceRefresh)
+  }, [workspaceId, limit, pageSize])
+
+  const load = useCallback(async (forceRefresh = false) => {
     setLoading(true)
+    setLoadingMore(false)
     try {
-      const data = workspaceId
-        ? await serverAuditService.getByWorkspace(workspaceId, limit)
-        : await serverAuditService.getMy(limit)
-      setLogs(data)
+      const data = await fetchPage(0, forceRefresh)
+      setLogs(pageSize ? data.slice(0, pageSize) : data)
+      setHasMore(Boolean(pageSize && data.length > pageSize && pageSize < limit))
     } catch {
       setLogs([])
+      setHasMore(false)
     } finally {
       setLoading(false)
     }
-  }, [workspaceId, limit])
+  }, [fetchPage, pageSize, limit])
+
+  const loadMore = useCallback(async () => {
+    if (!pageSize || loading || loadingMore || !hasMore || logs.length >= limit) return
+    setLoadingMore(true)
+    try {
+      const offset = logs.length
+      const data = await fetchPage(offset)
+      setLogs((current) => {
+        const known = new Set(current.map((row) => row.id))
+        return [...current, ...data.slice(0, pageSize).filter((row) => !known.has(row.id))]
+      })
+      setHasMore(data.length > pageSize && offset + pageSize < limit)
+    } catch {
+      setHasMore(false)
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [pageSize, loading, loadingMore, hasMore, logs, limit, fetchPage])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  return { logs, loading, reload: load }
+  return { logs, loading, reload: () => load(true), loadMore, loadingMore, hasMore }
 }
 
 export function useActorLogs(actorId: string, limit = 50) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     setLoading(true)
     try {
-      const data = actorId ? await serverAuditService.getByActor(actorId, limit) : []
+      const data = actorId ? await serverAuditService.getByActor(actorId, limit, 0, forceRefresh) : []
       setLogs(data)
     } catch {
       setLogs([])
@@ -73,5 +111,5 @@ export function useActorLogs(actorId: string, limit = 50) {
     void load()
   }, [load])
 
-  return { logs, loading, reload: load }
+  return { logs, loading, reload: () => load(true) }
 }
