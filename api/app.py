@@ -37,7 +37,7 @@ from app import (
     _profiles_patch,
     _log_rejection_audit,
 )
-from auth import (
+from core.security.auth import (
     require_auth,
     require_module as require_module_auth,
     require_cron,
@@ -52,7 +52,7 @@ from auth import (
     _is_module_enabled,
     _forbidden,
 )
-from rbac import (
+from core.security.rbac import (
     require_action as require_action_rbac,
     rbac_can as rbac_two_can,
     record_rbac_audit as rbac_record_audit,
