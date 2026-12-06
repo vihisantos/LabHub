@@ -7108,17 +7108,31 @@ def app_notifications_persist():
 @_route_once('/api/app-notifications', methods=['GET'])
 @require_auth
 def app_notifications_list():
-    """Lista as notificações in-app recentes aplicáveis ao usuário logado.
+    """Lista notificações recentes ou somente as posteriores a um cursor autenticado.
 
-    Escopo (defesa em profundidade):
-      - Super admin vê todas.
-      - Demais veem as globais (workspace_id NULL) + as dos próprios
-        workspaces (memberships ativas). A segmentação fina por audience
-        (role/user) é reaplicada no cliente (notificationAppliesTo).
+    O snapshot completo mantém a reconciliação periódica. Leituras incrementais
+    usam cursor composto (created_at, id), com ordem estável para empates.
     """
     if not _require_supabase():
         return jsonify({'error': 'Serviço de notificações indisponível'}), 503
     try:
+        cursor_created_at = request.args.get('after_created_at')
+        cursor_id = request.args.get('after_id')
+        incremental = cursor_created_at is not None or cursor_id is not None
+        if incremental:
+            if not cursor_created_at or not cursor_id or len(cursor_created_at) > 64:
+                return jsonify({'error': 'Cursor inválido'}), 400
+            try:
+                parsed_cursor = datetime.fromisoformat(
+                    cursor_created_at.replace('Z', '+00:00')
+                )
+                if parsed_cursor.tzinfo is None:
+                    raise ValueError('timezone required')
+            except (TypeError, ValueError):
+                return jsonify({'error': 'Cursor inválido'}), 400
+            if not re.fullmatch(r'[A-Za-z0-9:_-]{1,128}', cursor_id):
+                return jsonify({'error': 'Cursor inválido'}), 400
+
         user = g.user or {}
         is_super = bool(user.get('is_super_admin'))
         ws_ids = set(_get_user_workspace_ids(g.user_id)) if not is_super else None
@@ -7137,12 +7151,20 @@ def app_notifications_list():
             scopes = ','.join(safe_id(w) for w in sorted(ws_ids))
             filters.append(f'or(workspace_id.is.null,workspace_id.in.({scopes}))'
                            if scopes else 'workspace_id.is.null')
+        page_limit = 100 if incremental else 50
         params = {
             'select': '*',
-            'order': 'created_at.desc,id.desc',
-            'limit': 50,
+            'order': 'created_at.asc,id.asc' if incremental else 'created_at.desc,id.desc',
+            'limit': page_limit,
             'and': '(' + ','.join(filters) + ')',
         }
+        if incremental:
+            # Cursor IDs are restricted above to a PostgREST-safe alphabet.
+            # The OR expression handles multiple rows sharing the same timestamp.
+            params['or'] = (
+                f'(created_at.gt.{cursor_created_at},'
+                f'and(created_at.eq.{cursor_created_at},id.gt."{cursor_id}"))'
+            )
         resp = requests.get(
             f'{_SUPABASE_URL}/rest/v1/app_notifications',
             params=params,
@@ -7176,7 +7198,23 @@ def app_notifications_list():
                 out.append(r)
             elif w is None or (w and str(w) in ws_ids):
                 out.append(r)
-        return jsonify({'notifications': out[:50], 'periodic_window': True})
+
+        # Cursor avança pela última linha consultada, mesmo quando a linha é
+        # descartada por uma regra fina de autorização. Isso evita repetir a
+        # mesma linha em todas as leituras incrementais.
+        cursor_row = (rows[-1] if incremental else (rows[0] if rows else None))
+        next_cursor = None
+        if isinstance(cursor_row, dict) and cursor_row.get('id') and cursor_row.get('created_at'):
+            next_cursor = {
+                'created_at': str(cursor_row['created_at']),
+                'id': str(cursor_row['id']),
+            }
+        return jsonify({
+            'notifications': out[:page_limit],
+            'cursor': next_cursor,
+            'has_more': bool(incremental and len(rows) == page_limit),
+            'periodic_window': not incremental,
+        })
     except Exception as e:
         logger.error("app notifications error: %s", e)
         return jsonify({'error': 'Falha ao consultar notificações'}), 503
