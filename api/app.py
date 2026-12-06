@@ -74,9 +74,9 @@ from notification_tick import (
     photo_purge_destination as _qstash_photo_purge_destination,
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
+from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.reports import (
     _aggregate_ticket_reports,
-    _parse_iso,
     _service_minutes_by_ticket,
     _time_to_first_assignment_minutes,
 )
