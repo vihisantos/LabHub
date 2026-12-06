@@ -296,6 +296,10 @@ function onServiceWorkerMessage(event: MessageEvent) {
   if (event.data?.type === 'labhub:notifications-changed') requestNotificationRefresh('incremental')
 }
 
+function onOnline() {
+  requestNotificationRefresh('snapshot')
+}
+
 function onVisible() {
   if (document.visibilityState === 'visible' && Date.now() - lastAttemptAt >= POLL_INTERVAL_MS) {
     requestNotificationRefresh()
@@ -338,7 +342,7 @@ function startGlobal() {
   void pollRemoteOnce()
   startRealtime()
   intervalId = setInterval(tick, POLL_INTERVAL_MS)
-  window.addEventListener('online', requestNotificationRefresh)
+  window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage)
 }
@@ -349,7 +353,7 @@ function stopGlobal() {
   pollInFlight = null
   clearEventState()
   stopRealtime()
-  window.removeEventListener('online', requestNotificationRefresh)
+  window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onVisible)
   navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage)
   if (intervalId !== null) {
