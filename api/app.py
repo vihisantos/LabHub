@@ -60,7 +60,7 @@ from core.security.rbac import (
 import pg_store
 from notification_periodic import due_inventory_check, run_inventory_check
 from core.notifications.queue import NotificationQueue
-from notification_dispatcher import publish_pending, process_pending
+from core.notifications.dispatcher import publish_pending, process_pending
 from notification_tick import (
     TICK_PATH as _QSTASH_TICK_PATH,
     PERIODIC_BODY as _QSTASH_PERIODIC_BODY,
@@ -74,11 +74,41 @@ from notification_tick import (
     photo_purge_destination as _qstash_photo_purge_destination,
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
-from chamados_workflow import (schedule as _schedule_chamado_workflow,
-                              register as _register_chamado_workflow,
-                              parse_payload as _parse_workflow_payload,
-                              current_job as _chamados_workflow_current_job,
-                              drain_pending as _drain_chamado_workflow_outbox)
+from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.chamados.ticket_schema import (
+    CHAMADOS_PRIORITIES,
+    CHAMADOS_STATUSES,
+    CHAMADOS_TRANSITIONS,
+    CHAMADOS_INDEFERIMENTO_REASONS,
+    CHAMADOS_ESPERA_REASONS,
+    CHAMADOS_STATUS_REASONS,
+    CHAMADOS_TICKET_READ_COLS,
+    CHAMADOS_TICKET_READ_SELECT,
+    CHAMADOS_TICKET_INTERNAL_ONLY,
+    CHAMADOS_EVENT_READ_SELECT,
+    CHAMADOS_REQUESTER_EVENT_TYPES,
+    CHAMADOS_STATUS_LABELS,
+    CHAMADOS_SUBS_PER_TICKET,
+    _CHAMADOS_TICKET_READ_SET,
+    _CHAMADOS_REQUESTER_EVENT_TYPE_SET,
+    _CHAMADOS_REQUESTER_EVENT_TYPE_FILTER,
+    _project_internal_ticket,
+    _parse_content_range_total,
+)
+
+
+from modules.chamados.reports import (
+    _aggregate_ticket_reports,
+    _service_minutes_by_ticket,
+    _time_to_first_assignment_minutes,
+)
+from modules.chamados.events import event_id as _chamados_event_id
+from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
+                                       register as _register_chamado_workflow,
+                                       parse_payload as _parse_workflow_payload,
+                                       current_job as _chamados_workflow_current_job,
+                                       drain_pending as _drain_chamado_workflow_outbox)
 
 
 def _enqueue_push_event(event_id, payload):
@@ -117,54 +147,12 @@ def _enqueue_push_event(event_id, payload):
         logger.exception("[notifications] falha ao persistir evento %s: %s", event_id, exc)
         return False
 
-def _chamados_event_id(event_type, ticket, discriminator=""):
-    ticket_id = str(ticket.get("id") or "").strip()
-    revision = (
-        ticket.get("updatedAt") or ticket.get("updated_at")
-        or ticket.get("updated_at_iso") or ticket.get("statusUpdatedAt")
-        or discriminator or json.dumps(
-            {k: ticket.get(k) for k in ("status", "assignedToUserId", "statusNote")},
-            sort_keys=True, ensure_ascii=False,
-        )
-    )
-    material = f"chamados:{event_type}:{ticket_id}:{revision}:{discriminator}"
-    return "chamados:" + hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 # O motor de lembretes e as inscrições por chamado usam PostgreSQL (Supabase).
 # O `redis` legado continua existindo apenas para rate-limit/cache antigos.
 reminder_store = pg_store.reminder_store
 push_store = pg_store.push_store
-
-
-class _LegacyChamadoSubsStore:
-    """Adapter para fakes/implantações que ainda expõem apenas SMEMBERS/SADD.
-
-    Mantém a compatibilidade com testes e clients antigos sem reintroduzir
-    acesso direto a Redis no caminho de produção: quando `redis` é None, o
-    store PostgreSQL é usado.
-    """
-
-    def __init__(self, client):
-        self._client = client
-
-    def chamado_subs_list(self, ticket_id):
-        subs = []
-        for raw in self._client.smembers(f'push:chamado:{ticket_id}'):
-            try:
-                subs.append(json.loads(raw) if isinstance(raw, str) else raw)
-            except Exception:
-                continue
-        return subs
-
-    def chamado_subs_save(self, ticket_id, subs):
-        key = f'push:chamado:{ticket_id}'
-        self._client.delete(key)
-        for sub in subs[:CHAMADOS_SUBS_PER_TICKET]:
-            self._client.sadd(key, json.dumps(sub, ensure_ascii=False))
-
-    def chamado_subs_expire(self, ticket_id, seconds):
-        return self._client.expire(f'push:chamado:{ticket_id}', seconds)
 
 
 def _active_reminder_store():
@@ -380,29 +368,15 @@ def _is_assigner(user, workspace_id):
     return bool(rbac_two_can(user, workspace_id, 'ticket.assign', 'workspace'))
 
 
-def _ticket_owner(ticket):
-    """Id do usuário que detém o atendimento (string vazia ⇒ sem responsável)."""
-    return str(ticket.get('assignedToUserId') or '').strip()
+from modules.chamados.ownership import (
+    can_operate_ticket as _can_operate_ticket_impl,
+    eligible_to_attend as _eligible_to_attend_policy,
+    ticket_owner as _ticket_owner,
+)
 
 
 def _can_operate_ticket(actor, ticket, workspace_id):
-    """Ownership: o ator pode executar operações operacionais no chamado?
-
-    Retorna True quando o chamado não tem responsável, ou o ator é o
-    responsável, ou é um assigner (líder/admin/super). O check de assigner só
-    é consultado quando o chamado tem responsável de outro — evita custo RBAC
-    desnecessário quando ainda não há dono.
-    """
-    if not actor:
-        return False
-    if actor.get('is_super_admin'):
-        return True
-    owner = _ticket_owner(ticket)
-    if not owner:
-        return True
-    if str(actor.get('id') or '') == owner:
-        return True
-    return _is_assigner(actor, workspace_id)
+    return _can_operate_ticket_impl(actor, ticket, workspace_id, _is_assigner)
 
 
 def _enforce_ownership(actor, ticket, workspace_id, resource_id):
@@ -413,24 +387,10 @@ def _enforce_ownership(actor, ticket, workspace_id, resource_id):
 
 
 def _eligible_to_attend(profile_id, workspace_id, is_super_admin=False):
-    """O perfil pode ATENDER chamados neste workspace (RBAC 2.0)?
-
-    Regra derivada do fluxo operacional de Chamados (migration 038,
-    ``ticket_claim_ownership.sql``): "começar atendimento / assumir o chamado
-    para si" é a Action ``ticket.claim`` (scope ``workspace``). Ela é o que
-    distingue quem ATENDE de quem apenas gerencia (assigner/coordenação) ou só
-    visualiza. Super admin tem bypass global (mesma 1ª regra do motor `rbac_can`).
-
-    Fail-closed: contexto ausente ou erro de resolução ⇒ False.
-    """
-    if not profile_id or not workspace_id:
-        return False
-    return bool(rbac_two_can(
-        {'id': profile_id, 'is_super_admin': bool(is_super_admin)},
-        workspace_id,
-        'ticket.claim',
-        'workspace',
-    ))
+    """O perfil pode ATENDER chamados neste workspace (RBAC 2.0)."""
+    return _eligible_to_attend_policy(
+        profile_id, workspace_id, is_super_admin, rbac_two_can
+    )
 
 
 def _resolve_assignee_profile(assignee_id, workspace_id):
@@ -2744,164 +2704,6 @@ def public_request_create():
 
 # ── Chamados (formulário público via QR) ──
 
-CHAMADOS_PRIORITIES = ('baixa', 'normal', 'alta', 'urgente')
-CHAMADOS_STATUSES = (
-    'aberto', 'a_caminho', 'em_atendimento', 'em_espera', 'resolvido', 'indeferido', 'fechado',
-)
-
-# ── Estados EM_ESPERA / INDEFERIDO (issue #367) ──────────────────────────────
-# Estado próprio para cada um — nem RESOLVIDO nem ARQUIVADO:
-#   · `em_espera`   — pausa do atendimento; SAI da fila operacional ativa
-#                     (fora de `_CHAMADOS_ACTIVE_STATUSES`), permanece no
-#                     histórico e é retomável (→ em_atendimento).
-#   · `indeferido`  — estado FINAL próprio: sai da fila ativa, não arquiva,
-#                     não conta como resolvido e não é retomável.
-# Transições válidas (validadas no backend, fail-closed — issue #367 §6):
-#   · → em_espera:    somente a partir de um estado ativo da fila.
-#   · → indeferido:   somente a partir de um estado ativo da fila.
-#   · em_espera → em_atendimento: retomada (única saída de em_espera).
-#   · indeferido: NENHUMA transição de saída (estado final).
-CHAMADOS_TRANSITIONS = {
-    'em_espera': ('aberto', 'a_caminho', 'em_atendimento'),
-    'indeferido': ('aberto', 'a_caminho', 'em_atendimento'),
-}
-
-# Catálogo PREDEFINIDO de motivos (issue #367). O cliente envia apenas o
-# `reasonCode`; o rótulo (`reasonLabel`) é resolvido AQUI, no servidor — o
-# texto livre nunca identifica o motivo. Persistido de forma estruturada:
-# reasonCode + reasonLabel (+ reasonNote opcional) na linha do chamado e no
-# evento de status do histórico.
-CHAMADOS_INDEFERIMENTO_REASONS = {
-    'OUT_OF_SCOPE': 'Fora do escopo de atendimento da TI',
-    'DUPLICATE': 'Solicitação duplicada',
-    'NOT_IT_REQUEST': 'Solicitação não caracteriza incidente/requisição de TI',
-    'INSTITUTIONAL_RESOURCE': 'Equipamento ou recurso não pertence à instituição',
-    'OTHER_DEPARTMENT': 'Solicitação deve ser realizada por outro setor',
-    'INSUFFICIENT_INFORMATION': 'Informações insuficientes para atendimento',
-    'OTHER': 'Outro motivo',
-}
-CHAMADOS_ESPERA_REASONS = {
-    'WAITING_REQUESTER': 'Aguardando retorno do solicitante',
-    'WAITING_EQUIPMENT': 'Aguardando equipamento/peça',
-    'WAITING_VENDOR': 'Aguardando terceiro/fornecedor',
-    'WAITING_AUTHORIZATION': 'Aguardando autorização',
-    'WAITING_SCHEDULE': 'Aguardando agendamento',
-    'OTHER': 'Outro motivo',
-}
-# Motivo é OBRIGATÓRIO para estes status (catálogo por status, um lugar só).
-CHAMADOS_STATUS_REASONS = {
-    'em_espera': CHAMADOS_ESPERA_REASONS,
-    'indeferido': CHAMADOS_INDEFERIMENTO_REASONS,
-}
-
-# ── Projeção de leitura de chamado (allowlist explícita) ─────────────────────
-# Havia `select=*` na lista e no detalhe, o que devolvia a linha INTEIRA. Dois
-# campos dessa linha não são de apresentação e não têm consumidor em lugar
-# nenhum do produto:
-#
-#   · `tracking_token_hash` — SHA-256 da credencial de acompanhamento do
-#     professor. É segredo de autenticação, usado só para validar o token. A
-#     criação e a consulta por token já o tratavam corretamente; a leitura
-#     interna é que o vazava.
-#   · `reportedByUserId` — UUID do solicitante autenticado. É identidade
-#     INTERNA: o backend a usa para o escopo pessoal de `mine=true` (#331) e
-#     para a via pessoal do detalhe (#339). O frontend não lê o campo em
-#     runtime em lugar nenhum — as ocorrências em `src/` são comentários.
-#
-# Os demais campos têm consumidor comprovado (fila OU detalhe), e é por isso que
-# a MESMA allowlist serve aos dois: a lista alimenta o cache local, de onde o
-# `TicketDetail` também lê. Uma projeção mais estreita na lista faria a tela de
-# detalhe abrir incompleta quando o chamado vier do cache.
-CHAMADOS_TICKET_READ_COLS = (
-    'id', 'workspace_id', 'roomId', 'roomName', 'assetId', 'assetSource',
-    'assetName', 'assetPatrimony', 'problemCategory', 'problemArea',
-    'problemDescription', 'status', 'priority', 'reportedBy', 'reportedByEmail',
-    'assignedTo', 'assignedToUserId', 'ticketNumber', 'createdAt', 'updatedAt',
-    'resolvedAt', 'archived', 'closedAt', 'closedBy', 'statusNote', 'photos',
-    'feedbackRating', 'feedbackComment', 'feedbackAt',
-    # Motivo estruturado de espera/indeferimento (issue #367).
-    'reasonCode', 'reasonLabel', 'reasonNote',
-)
-CHAMADOS_TICKET_READ_SELECT = ','.join(CHAMADOS_TICKET_READ_COLS)
-_CHAMADOS_TICKET_READ_SET = frozenset(CHAMADOS_TICKET_READ_COLS)
-
-# Colunas que nunca podem sair de uma resposta, por nenhum caminho interno.
-CHAMADOS_TICKET_INTERNAL_ONLY = ('tracking_token_hash', 'reportedByUserId')
-
-# Projeção da timeline. Espelha a do endpoint público: o frontend declara
-# `ticket_id`/`workspace_id` no tipo `TicketEvent` mas não os lê em runtime, e
-# `workspace_id` é dado de escopo interno. reasonCode/reasonLabel saem para o
-# histórico registrar o motivo estruturado da espera/indeferimento (#367).
-CHAMADOS_EVENT_READ_SELECT = 'id,type,content,author,photo_urls,createdAt,reasonCode,reasonLabel'
-
-# ── Tipos de evento visíveis ao SOLICITANTE do próprio chamado ───────────────
-# `ticket_events.type` é `TEXT NOT NULL DEFAULT 'comentario'`, sem CHECK e sem
-# enum (migration 000) — ou seja, a coluna aceita qualquer valor. Só três tipos
-# são gravados hoje (todos via `_record_ticket_event`):
-#
-#   · `status`     — PATCH: `statusNote` do técnico ou o rótulo do status.
-#   · `atribuicao` — claim: "{técnico} assumiu o chamado e está a caminho".
-#   · `comentario` — POST /events: conversa, até 2 fotos.
-#
-# Os três são seguros para o solicitante porque não acrescentam nada ao que ele
-# JÁ enxerga no detalhe: `status`/`statusNote`/`resolvedAt` e `assignedTo` estão
-# na allowlist de leitura do #346, e o comentário é conversa — a docstring do
-# próprio POST é "solicitante ou técnico".
-#
-# A allowlist é controle FAIL-CLOSED, não decoração: como `type` é texto livre,
-# uma linha legada ou um tipo novo (ex.: um diagnóstico interno gravado no
-# futuro) NÃO pode vazar só porque o `select=` pediu a linha. Unknown = não sai.
-#
-# tightened aqui se a decisão de produto mudar: é esta tupla, um lugar só.
-CHAMADOS_REQUESTER_EVENT_TYPES = ('comentario', 'status', 'atribuicao')
-_CHAMADOS_REQUESTER_EVENT_TYPE_SET = frozenset(CHAMADOS_REQUESTER_EVENT_TYPES)
-
-# Filtro PostgREST equivalente, para a Via pessoal não BUSCAR no banco o que
-# não vai devolver. Camada 2 é o `if` na montagem do evento.
-_CHAMADOS_REQUESTER_EVENT_TYPE_FILTER = (
-    'in.(' + ','.join(CHAMADOS_REQUESTER_EVENT_TYPES) + ')'
-)
-
-
-def _project_internal_ticket(row):
-    """Aplica a allowlist de leitura a uma linha vinda do banco.
-
-    Usado nos caminhos que PEDEM a representação completa ao Postgres
-    (`Prefer: return=representation`): criação, PATCH e claim. Nesses casos o
-    `select=` não se aplica, então o filtro acontece aqui — a linha crua nunca é
-    devolvida ao cliente.
-    """
-    if not isinstance(row, dict):
-        return row
-    return {k: v for k, v in row.items() if k in _CHAMADOS_TICKET_READ_SET}
-
-
-def _parse_content_range_total(content_range):
-    """Extrai o total de registros do header `Content-Range` do PostgREST.
-
-    Formato: `start-end/total`, ex.: `0-19/125`. Devolve `None` quando o
-    header está ausente/malformado (página então depende de `hasMore`).
-    """
-    if not content_range:
-        return None
-    try:
-        return int(str(content_range).split('/')[-1])
-    except (TypeError, ValueError, IndexError):
-        return None
-
-CHAMADOS_STATUS_LABELS = {
-    'aberto': 'Aguardando técnico',
-    'a_caminho': 'Técnico a caminho',
-    'em_atendimento': 'Atendendo agora',
-    'em_espera': 'Em espera',
-    'resolvido': 'Chamado resolvido',
-    'indeferido': 'Chamado indeferido',
-    'fechado': 'Chamado concluído',
-}
-
-CHAMADOS_SUBS_PER_TICKET = 10
-
-
 def _chamado_subs(ticket_id):
     """Inscrições de push registradas para um chamado (professor, página pública)."""
     try:
@@ -4282,225 +4084,6 @@ def chamados_manage(ticket_id):
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
-
-
-def _aggregate_ticket_reports(rows, service_minutes_by_ticket=None, assignment_minutes_by_ticket=None):
-    """Agrega chamados do período em métricas para a página de relatórios."""
-    total = len(rows)
-    by_status = {}
-    by_priority = {}
-    by_category = {}
-    by_area = {}
-    by_room = {}
-    tech = {}
-    resolution_total_ms = 0
-    resolution_count = 0
-    service_total_minutes = 0
-    service_count = 0
-    assignment_total_minutes = 0
-    assignment_count = 0
-    rating_sum = 0
-    rating_count = 0
-    rating_distribution = {str(star): 0 for star in range(1, 6)}
-    by_month = {}
-    ticket_summaries = []
-    service_minutes_by_ticket = service_minutes_by_ticket or {}
-    assignment_minutes_by_ticket = assignment_minutes_by_ticket or {}
-
-    for t in rows:
-        status = t.get('status') or 'aberto'
-        by_status[status] = by_status.get(status, 0) + 1
-        priority = t.get('priority') or 'normal'
-        by_priority[priority] = by_priority.get(priority, 0) + 1
-        category = t.get('problemCategory') or 'Outros'
-        by_category[category] = by_category.get(category, 0) + 1
-        area = t.get('problemArea') or ''
-        if area:
-            by_area[area] = by_area.get(area, 0) + 1
-        room = t.get('roomName') or ''
-        if room:
-            by_room[room] = by_room.get(room, 0) + 1
-        name = (t.get('assignedTo') or '').strip()
-        created_at = t.get('createdAt')
-        start_dt = _parse_iso(created_at, 'createdAt') if created_at else None
-        end_dt = _parse_iso(t.get('resolvedAt'), 'resolvedAt') if t.get('resolvedAt') else None
-        resolution_minutes = round((end_dt - start_dt).total_seconds() / 60) if start_dt and end_dt else None
-        if created_at:
-            month = str(created_at)[:7]
-            by_month.setdefault(month, {'created': 0, 'resolved': 0})['created'] += 1
-        if t.get('resolvedAt'):
-            resolved_month = str(t['resolvedAt'])[:7]
-            by_month.setdefault(resolved_month, {'created': 0, 'resolved': 0})['resolved'] += 1
-        ticket_summaries.append({
-            'id': t.get('id'), 'ticketNumber': t.get('ticketNumber'), 'status': status,
-            'priority': priority, 'workspaceId': t.get('workspace_id'),
-            'category': category, 'area': area, 'roomName': room, 'technician': name,
-            'createdAt': created_at, 'resolvedAt': t.get('resolvedAt'),
-            'rating': t.get('feedbackRating'), 'comment': (t.get('feedbackComment') or '').strip(), 'feedbackAt': t.get('feedbackAt'),
-            'resolutionMinutes': resolution_minutes,
-            'serviceMinutes': service_minutes_by_ticket.get(str(t.get('id'))),
-            'timeToAssignedMinutes': assignment_minutes_by_ticket.get(str(t.get('id'))),
-        })
-        assigned_minutes = assignment_minutes_by_ticket.get(str(t.get('id')))
-        if assigned_minutes is not None:
-            assignment_total_minutes += assigned_minutes
-            assignment_count += 1
-
-        if name:
-            # Agrupa variações de caixa/espaçamento do mesmo nome e mantém uma apresentação consistente.
-            display_name = ' '.join(name.split())
-            key = display_name.casefold()
-            row = tech.setdefault(key, {'name': display_name, 'open': 0, 'resolved': 0, 'total': 0, 'resolutionMs': 0, 'ratingSum': 0, 'ratingCount': 0, 'reviews': [], 'serviceMinutes': 0, 'serviceCount': 0, 'assignmentMinutes': 0, 'assignmentCount': 0})
-            row['total'] += 1
-            if status in ('aberto', 'a_caminho', 'em_atendimento'):
-                row['open'] += 1
-            if status in ('resolvido', 'fechado') or t.get('resolvedAt'):
-                row['resolved'] += 1
-            if t.get('resolvedAt') and t.get('createdAt'):
-                try:
-                    row['resolutionMs'] += (_parse_iso(t['resolvedAt'], 'resolvedAt') - _parse_iso(t['createdAt'], 'createdAt')).total_seconds() * 1000
-                except Exception:
-                    pass
-            service_minutes = service_minutes_by_ticket.get(str(t.get('id')))
-            if service_minutes is not None:
-                row['serviceMinutes'] += service_minutes
-                row['serviceCount'] += 1
-            assigned_minutes = assignment_minutes_by_ticket.get(str(t.get('id')))
-            if assigned_minutes is not None:
-                row['assignmentMinutes'] += assigned_minutes
-                row['assignmentCount'] += 1
-            rating = t.get('feedbackRating')
-            if rating:
-                try:
-                    rating_value = float(rating)
-                    row['ratingSum'] += rating_value
-                    row['ratingCount'] += 1
-                    row['reviews'].append({
-                        'rating': int(rating_value),
-                        'comment': (t.get('feedbackComment') or '').strip(),
-                        'ticketNumber': t.get('ticketNumber'),
-                        'feedbackAt': t.get('feedbackAt'),
-                    })
-                except (TypeError, ValueError):
-                    pass
-
-        if t.get('resolvedAt') and t.get('createdAt'):
-            try:
-                ms = _parse_iso(t['resolvedAt'], 'resolvedAt') - _parse_iso(t['createdAt'], 'createdAt')
-                resolution_total_ms += ms.total_seconds() * 1000
-                resolution_count += 1
-            except Exception:
-                pass
-
-        service_minutes = service_minutes_by_ticket.get(str(t.get('id')))
-        if service_minutes is not None:
-            service_total_minutes += service_minutes
-            service_count += 1
-
-        rating = t.get('feedbackRating')
-        if rating:
-            try:
-                rating_sum += float(rating)
-                rating_count += 1
-                star_key = str(max(1, min(5, int(float(rating)))))
-                rating_distribution[star_key] += 1
-            except (TypeError, ValueError):
-                pass
-
-    by_technician = []
-    for row in tech.values():
-        by_technician.append({
-            'name': row['name'],
-            'open': row['open'],
-            'resolved': row['resolved'],
-            'total': row['total'],
-            'avgResolutionHours': round(row['resolutionMs'] / row['resolved'] / 3600000, 1) if row['resolved'] else None,
-            'avgResolutionMinutes': round(row['resolutionMs'] / row['resolved'] / 60000) if row['resolved'] else None,
-            'rating': round(row['ratingSum'] / row['ratingCount'], 2) if row['ratingCount'] else None,
-            'ratingCount': row['ratingCount'],
-            'reviews': row['reviews'],
-            'avgServiceMinutes': round(row['serviceMinutes'] / row['serviceCount']) if row['serviceCount'] else None,
-            'avgTimeToAssignedMinutes': round(row['assignmentMinutes'] / row['assignmentCount']) if row['assignmentCount'] else None,
-        })
-    by_technician.sort(key=lambda r: -r['total'])
-
-    return {
-        'total': total,
-        'byStatus': by_status,
-        'byPriority': by_priority,
-        'byCategory': by_category,
-        'byArea': by_area,
-        'byRoom': sorted(by_room.items(), key=lambda kv: -kv[1]),
-        'byTechnician': by_technician,
-        'tickets': ticket_summaries,
-        'byMonth': [{'month': month, **counts} for month, counts in sorted(by_month.items())],
-        'avgResolutionHours': round(resolution_total_ms / resolution_count / 3600000, 1) if resolution_count else None,
-        'avgResolutionMinutes': round(resolution_total_ms / resolution_count / 60000) if resolution_count else None,
-        'avgServiceMinutes': round(service_total_minutes / service_count) if service_count else None,
-        'avgTimeToAssignedMinutes': round(assignment_total_minutes / assignment_count) if assignment_count else None,
-        'feedback': {'count': rating_count, 'average': round(rating_sum / rating_count, 2) if rating_count else None, 'byRating': rating_distribution},
-    }
-
-
-def _parse_iso(value, label):
-    try:
-        s = value.replace('Z', '+00:00') if isinstance(value, str) else ''
-        return datetime.fromisoformat(s)
-    except (ValueError, TypeError):
-        return None
-
-
-def _service_minutes_by_ticket(rows, events):
-    """Tempo acumulado em `em_atendimento`, baseado em transições de status registradas."""
-    legacy_status = {
-        'Aguardando técnico': 'aberto', 'Técnico a caminho': 'a_caminho',
-        'Atendendo agora': 'em_atendimento', 'Em espera': 'em_espera',
-        'Chamado resolvido': 'resolvido', 'Chamado indeferido': 'indeferido',
-        'Chamado concluído': 'fechado',
-    }
-    tickets = {str(row.get('id')): row for row in rows if row.get('id')}
-    timeline = {}
-    for event in events:
-        ticket_id = str(event.get('ticket_id') or '')
-        at = _parse_iso(event.get('createdAt'), 'createdAt')
-        status = event.get('newStatus') or legacy_status.get(str(event.get('content') or '').strip())
-        if ticket_id in tickets and at and status:
-            timeline.setdefault(ticket_id, []).append((at, status))
-    now = datetime.now(timezone.utc)
-    durations = {}
-    for ticket_id, ticket in tickets.items():
-        ordered = sorted(timeline.get(ticket_id, []), key=lambda item: item[0])
-        active_since = None
-        elapsed = 0.0
-        for at, status in ordered:
-            if active_since is not None and status != 'em_atendimento':
-                elapsed += max(0.0, (at - active_since).total_seconds())
-                active_since = None
-            if status == 'em_atendimento' and active_since is None:
-                active_since = at
-        if active_since is not None and ticket.get('status') == 'em_atendimento':
-            end = _parse_iso(ticket.get('resolvedAt'), 'resolvedAt') or now
-            elapsed += max(0.0, (end - active_since).total_seconds())
-        durations[ticket_id] = round(elapsed / 60) if ordered else None
-    return durations
-
-
-def _time_to_first_assignment_minutes(rows, events):
-    assignments = {}
-    for event in events:
-        if event.get('type') != 'atribuicao':
-            continue
-        ticket_id = str(event.get('ticket_id') or '')
-        at = _parse_iso(event.get('createdAt'), 'createdAt')
-        if ticket_id and at and (ticket_id not in assignments or at < assignments[ticket_id]):
-            assignments[ticket_id] = at
-    result = {}
-    for row in rows:
-        ticket_id = str(row.get('id') or '')
-        created = _parse_iso(row.get('createdAt'), 'createdAt')
-        assigned = assignments.get(ticket_id)
-        result[ticket_id] = max(0, round((assigned - created).total_seconds() / 60)) if created and assigned else None
-    return result
 
 
 @_route_once('/api/chamados/reports', methods=['GET'])
