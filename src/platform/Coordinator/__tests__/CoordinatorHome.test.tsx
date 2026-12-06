@@ -1916,7 +1916,7 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
     expect(screen.getByTestId('tab-audit')).toBeInTheDocument()
     expect(screen.queryByTestId('coordinator-units-grid')).toBeNull()
     expect(mockGetAuditPage).toHaveBeenCalledTimes(1)
-    expect(mockGetAuditPage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }))
+    expect(mockGetAuditPage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }), 0, false)
     expect(mockGetAuditLogs).toHaveBeenCalledWith('ws1', 500)
   })
 
