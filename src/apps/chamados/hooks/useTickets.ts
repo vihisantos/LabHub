@@ -47,6 +47,7 @@ export function useTickets() {
   const realtimeStatusSeenRef = useRef(false)
   const sanitizedRef = useRef(false)
   const initialSyncFinished = useRef(false)
+  const previousWorkspaceId = useRef(workspaceId)
   const pendingSync = useRef<Promise<boolean> | null>(null)
   const lastFullSuccess = useRef(0)
   const lastSyncAttempt = useRef(0)
@@ -123,18 +124,33 @@ export function useTickets() {
 
   useEffect(() => {
     load()
-    // Sem workspace selecionado não existe fila remota a consultar; nesse caso,
-    // o cache local é a fonte disponível e a tela pode sair do carregamento.
-    if (!workspaceId && !initialSyncFinished.current) {
-      initialSyncFinished.current = true
-      setLoading(false)
-    }
     // Só refaz o pull inicial quando houve arquivamento; sem alterações,
     // evita uma segunda leitura desnecessária e preserva o fluxo de carga local.
     void checkAutoArchive().then((archivedCount) => {
       if (archivedCount > 0) return syncRemote()
     })
-  }, [load, checkAutoArchive, syncRemote, workspaceId])
+  }, [load, checkAutoArchive, syncRemote])
+
+  // Sem workspace selecionado, o cache local é a única fonte disponível.
+  // Se o workspace surgir/trocar depois, reabre o estado de carga até o pull dele.
+  useEffect(() => {
+    if (workspaceId === previousWorkspaceId.current) {
+      if (!workspaceId && !initialSyncFinished.current) {
+        initialSyncFinished.current = true
+        setLoading(false)
+      }
+      return
+    }
+
+    previousWorkspaceId.current = workspaceId
+    if (workspaceId) {
+      initialSyncFinished.current = false
+      setLoading(true)
+    } else if (!initialSyncFinished.current) {
+      initialSyncFinished.current = true
+      setLoading(false)
+    }
+  }, [workspaceId])
 
   // Broadcast is primary. Every 45s compare a tiny transactional marker.
   // A periodic full read is retained for defense in depth and RBAC changes.
