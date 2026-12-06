@@ -96,7 +96,11 @@ async function getCachedAuditRows(
   if (cached) auditRowsCache.delete(key)
 
   const pending = !forceRefresh ? auditRowsRequests.get(key) : undefined
-  if (pending) return pending
+  if (pending) {
+    const generation = auditCacheGeneration
+    const rows = await pending
+    return generation === auditCacheGeneration ? rows : []
+  }
 
   const generation = auditCacheGeneration
   const request = fetchRows()
@@ -242,7 +246,13 @@ export const serverAuditService = {
     if (cached) auditPageCache.delete(cacheKey)
 
     const pending = !forceRefresh ? auditPageRequests.get(cacheKey) : undefined
-    if (pending) return pending
+    if (pending) {
+      const generation = auditCacheGeneration
+      const page = await pending
+      return generation === auditCacheGeneration
+        ? page
+        : { rows: [], nextCursor: null, hasMore: false }
+    }
 
     const request = (async (): Promise<AuditWorkspacePage> => {
       const db = requireDb()
