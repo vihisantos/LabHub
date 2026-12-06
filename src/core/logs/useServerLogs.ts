@@ -48,8 +48,8 @@ export function useWorkspaceLogs(
 
   const fetchPage = useCallback(async (offset: number, forceRefresh = false) => {
     return workspaceId
-      ? serverAuditService.getByWorkspace(workspaceId, pageSize ?? limit, offset, forceRefresh)
-      : serverAuditService.getMy(pageSize ?? limit, offset, forceRefresh)
+      ? serverAuditService.getByWorkspace(workspaceId, pageSize ? pageSize + 1 : limit, offset, forceRefresh)
+      : serverAuditService.getMy(pageSize ? pageSize + 1 : limit, offset, forceRefresh)
   }, [workspaceId, limit, pageSize])
 
   const load = useCallback(async (forceRefresh = false) => {
@@ -57,8 +57,8 @@ export function useWorkspaceLogs(
     setLoadingMore(false)
     try {
       const data = await fetchPage(0, forceRefresh)
-      setLogs(data)
-      setHasMore(Boolean(pageSize && data.length === pageSize && data.length < limit))
+      setLogs(pageSize ? data.slice(0, pageSize) : data)
+      setHasMore(Boolean(pageSize && data.length > pageSize && pageSize < limit))
     } catch {
       setLogs([])
       setHasMore(false)
@@ -75,9 +75,9 @@ export function useWorkspaceLogs(
       const data = await fetchPage(offset)
       setLogs((current) => {
         const known = new Set(current.map((row) => row.id))
-        return [...current, ...data.filter((row) => !known.has(row.id))]
+        return [...current, ...data.slice(0, pageSize).filter((row) => !known.has(row.id))]
       })
-      setHasMore(data.length === pageSize && offset + data.length < limit)
+      setHasMore(data.length > pageSize && offset + pageSize < limit)
     } catch {
       setHasMore(false)
     } finally {
