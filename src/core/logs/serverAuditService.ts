@@ -1,4 +1,5 @@
 import { defaultDb } from '../../lib/supabase'
+import { authService } from '../auth/service'
 
 /** Limite total por consulta lógica; a interface busca páginas menores sob demanda. */
 export const AUDIT_WINDOW_LIMIT = 500
@@ -67,17 +68,62 @@ function pageBounds(limit: number, offset: number): { limit: number; offset: num
   }
 }
 
-const AUDIT_PAGE_CACHE_TTL_MS = 120_000
+export const AUDIT_CACHE_TTL_MS = 120_000
 const AUDIT_PAGE_CACHE_MAX_ENTRIES = 100
 const auditPageCache = new Map<string, { expiresAt: number; page: AuditWorkspacePage }>()
 const auditPageRequests = new Map<string, Promise<AuditWorkspacePage>>()
+const auditRowsCache = new Map<string, { expiresAt: number; rows: ServerAuditLog[] }>()
+const auditRowsRequests = new Map<string, Promise<ServerAuditLog[]>>()
+
+function auditCacheScope(): string {
+  return authService.getCurrentUser()?.id ?? 'anonymous'
+}
+
+/**
+ * Reutiliza leituras por até 2 minutos. Ações que gravam auditoria NÃO
+ * invalidam este cache; a atualização é sob demanda ou por refresh explícito.
+ * O escopo do usuário e a limpeza em mudanças de autenticação evitam reutilizar
+ * dados entre sessões/perfis com permissões diferentes.
+ */
+async function getCachedAuditRows(
+  key: string,
+  forceRefresh: boolean,
+  fetchRows: () => Promise<ServerAuditLog[]>,
+): Promise<ServerAuditLog[]> {
+  const cached = auditRowsCache.get(key)
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached.rows
+  if (cached) auditRowsCache.delete(key)
+
+  const pending = !forceRefresh ? auditRowsRequests.get(key) : undefined
+  if (pending) return pending
+
+  const request = fetchRows()
+  auditRowsRequests.set(key, request)
+  try {
+    const rows = await request
+    if (auditRowsRequests.get(key) === request) {
+      auditRowsCache.set(key, { rows, expiresAt: Date.now() + AUDIT_CACHE_TTL_MS })
+    }
+    return rows
+  } finally {
+    if (auditRowsRequests.get(key) === request) auditRowsRequests.delete(key)
+  }
+}
+
+// Limpa dados e requisições quando a identidade/permissões da sessão mudam.
+authService.onAuthChange(() => {
+  auditPageCache.clear()
+  auditPageRequests.clear()
+  auditRowsCache.clear()
+  auditRowsRequests.clear()
+})
 
 function rememberAuditPage(key: string, page: AuditWorkspacePage): void {
   if (auditPageCache.size >= AUDIT_PAGE_CACHE_MAX_ENTRIES) {
     const oldestKey = auditPageCache.keys().next().value
     if (oldestKey) auditPageCache.delete(oldestKey)
   }
-  auditPageCache.set(key, { page, expiresAt: Date.now() + AUDIT_PAGE_CACHE_TTL_MS })
+  auditPageCache.set(key, { page, expiresAt: Date.now() + AUDIT_CACHE_TTL_MS })
 }
 
 /**
@@ -85,18 +131,21 @@ function rememberAuditPage(key: string, page: AuditWorkspacePage): void {
  * filtros e cursor apenas restringem o conjunto retornado.
  */
 export const serverAuditService = {
-  async getMy(limit = 50, offset = 0): Promise<ServerAuditLog[]> {
+  async getMy(limit = 50, offset = 0, forceRefresh = false): Promise<ServerAuditLog[]> {
     const bounds = pageBounds(limit, offset)
     if (bounds.limit === 0) return []
-    const db = requireDb()
-    let query = db.from('app_audit_logs').select('*').order('timestamp', { ascending: false })
-    if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
-    const { data, error } = await query.limit(bounds.limit)
-    if (error) {
-      if (error.code === 'PGRST301' || error.code === '42P01') return []
-      throw error
-    }
-    return (data ?? []).map(normalize)
+    const cacheKey = JSON.stringify({ scope: auditCacheScope(), type: 'mine', limit: bounds.limit, offset: bounds.offset })
+    return getCachedAuditRows(cacheKey, forceRefresh, async () => {
+      const db = requireDb()
+      let query = db.from('app_audit_logs').select('*').order('timestamp', { ascending: false })
+      if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
+      const { data, error } = await query.limit(bounds.limit)
+      if (error) {
+        if (error.code === 'PGRST301' || error.code === '42P01') return []
+        throw error
+      }
+      return (data ?? []).map(normalize)
+    })
   },
 
   async getByActor(actorId: string, limit = 50, offset = 0): Promise<ServerAuditLog[]> {
@@ -118,19 +167,28 @@ export const serverAuditService = {
     workspaceId: string,
     limit = AUDIT_WINDOW_LIMIT,
     offset = 0,
+    forceRefresh = false,
   ): Promise<ServerAuditLog[]> {
     const bounds = pageBounds(limit, offset)
     if (bounds.limit === 0) return []
-    const db = requireDb()
-    let query = db.from('app_audit_logs').select('*').eq('workspace_id', workspaceId)
-      .order('timestamp', { ascending: false })
-    if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
-    const { data, error } = await query.limit(bounds.limit)
-    if (error) {
-      if (error.code === 'PGRST301' || error.code === '42P01') return []
-      throw error
-    }
-    return (data ?? []).map(normalize)
+    const cacheKey = JSON.stringify({
+      scope: auditCacheScope(),
+      workspaceId,
+      limit: bounds.limit,
+      offset: bounds.offset,
+    })
+    return getCachedAuditRows(cacheKey, forceRefresh, async () => {
+      const db = requireDb()
+      let query = db.from('app_audit_logs').select('*').eq('workspace_id', workspaceId)
+        .order('timestamp', { ascending: false })
+      if (bounds.offset > 0) query = query.range(bounds.offset, bounds.offset + bounds.limit - 1)
+      const { data, error } = await query.limit(bounds.limit)
+      if (error) {
+        if (error.code === 'PGRST301' || error.code === '42P01') return []
+        throw error
+      }
+      return (data ?? []).map(normalize)
+    })
   },
 
   /**
@@ -142,12 +200,14 @@ export const serverAuditService = {
     cursor: AuditCursor | null = null,
     filters: AuditWorkspaceFilters = {},
     loadedCount = 0,
+    forceRefresh = false,
   ): Promise<AuditWorkspacePage> {
     const remaining = Math.max(0, AUDIT_WINDOW_LIMIT - Math.max(0, loadedCount))
     if (remaining === 0) return { rows: [], nextCursor: null, hasMore: false }
 
     const pageSize = Math.min(AUDIT_FETCH_PAGE_SIZE, remaining)
     const cacheKey = JSON.stringify({
+      scope: auditCacheScope(),
       workspaceId,
       cursor,
       periodDays: filters.periodDays ?? null,
@@ -157,10 +217,10 @@ export const serverAuditService = {
       pageSize,
     })
     const cached = auditPageCache.get(cacheKey)
-    if (cached && cached.expiresAt > Date.now()) return cached.page
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached.page
     if (cached) auditPageCache.delete(cacheKey)
 
-    const pending = auditPageRequests.get(cacheKey)
+    const pending = !forceRefresh ? auditPageRequests.get(cacheKey) : undefined
     if (pending) return pending
 
     const request = (async (): Promise<AuditWorkspacePage> => {
@@ -200,10 +260,10 @@ export const serverAuditService = {
     auditPageRequests.set(cacheKey, request)
     try {
       const page = await request
-      rememberAuditPage(cacheKey, page)
+      if (auditPageRequests.get(cacheKey) === request) rememberAuditPage(cacheKey, page)
       return page
     } finally {
-      auditPageRequests.delete(cacheKey)
+      if (auditPageRequests.get(cacheKey) === request) auditPageRequests.delete(cacheKey)
     }
   }
 }
