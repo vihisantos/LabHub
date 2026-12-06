@@ -36,4 +36,27 @@ describe('ticket sync metrics', () => {
       requestMethods: { GET: 1, PATCH: 1 },
     })
   })
+  it('aggregates realtime events and sync recovery signals without identifiers', async () => {
+    vi.resetModules()
+    const { recordTicketRealtimeEvent, recordTicketSyncSignal, getTicketSyncMetrics } = await import('../ticketSyncMetrics')
+    recordTicketRealtimeEvent('INSERT')
+    recordTicketRealtimeEvent('UPDATE')
+    recordTicketRealtimeEvent('DELETE')
+    recordTicketSyncSignal('broadcastInvalidations')
+    recordTicketSyncSignal('broadcastFailures')
+    recordTicketSyncSignal('realtimeConnected')
+    recordTicketSyncSignal('realtimeFailures')
+    recordTicketSyncSignal('workerFallbacks')
+    expect(getTicketSyncMetrics()).toMatchObject({
+      realtimeEvents: { INSERT: 1, UPDATE: 1, DELETE: 1 },
+      syncSignals: {
+        broadcastInvalidations: 1,
+        broadcastFailures: 1,
+        realtimeConnected: 1,
+        realtimeFailures: 1,
+        workerFallbacks: 1,
+      },
+    })
+  })
+
 })
