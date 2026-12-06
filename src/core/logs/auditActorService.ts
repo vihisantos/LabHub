@@ -77,21 +77,22 @@ export async function resolveAuditActor(username: string): Promise<ResolvedAudit
     const rows = (data ?? []) as { id?: string; name?: string | null }[]
     if (rows.length !== 1 || !rows[0]?.id) return null
     return { username: normalized, actorId: rows[0].id, label: rows[0].name || normalized }
-  })()
-
-  actorRequests.set(cacheKey, request)
-  try {
-    const actor = await request
+  })().then((actor) => {
     // A sessão/permissão pode ter mudado enquanto a consulta estava pendente.
     if (
       generation !== actorCacheGeneration ||
       authService.getCurrentUser()?.id !== userId
     ) return null
 
-    if (actorRequests.get(cacheKey) === request) {
-      actorCache.set(cacheKey, { actor, expiresAt: Date.now() + ACTOR_CACHE_TTL_MS })
-    }
+    actorCache.set(cacheKey, { actor, expiresAt: Date.now() + ACTOR_CACHE_TTL_MS })
     return actor
+  })
+
+  // A Promise compartilhada já inclui a validação de sessão: nenhum chamador
+  // deduplicado consegue receber o resultado bruto de uma sessão anterior.
+  actorRequests.set(cacheKey, request)
+  try {
+    return await request
   } finally {
     // Uma requisição antiga nunca remove a requisição nova da mesma chave.
     if (actorRequests.get(cacheKey) === request) actorRequests.delete(cacheKey)
