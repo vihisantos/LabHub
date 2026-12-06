@@ -37,8 +37,16 @@ function log(id: string, over: Partial<ServerAuditLog> = {}): ServerAuditLog {
   }
 }
 
-function setLogs(logs: ServerAuditLog[]) {
-  mockUseWorkspaceLogs.mockReturnValue({ logs, loading: false, reload: vi.fn() })
+function setLogs(logs: ServerAuditLog[], over: Record<string, unknown> = {}) {
+  mockUseWorkspaceLogs.mockReturnValue({
+    logs,
+    loading: false,
+    reload: vi.fn(),
+    loadMore: vi.fn(),
+    loadingMore: false,
+    hasMore: false,
+    ...over,
+  })
 }
 
 beforeEach(() => {
@@ -82,17 +90,18 @@ describe('LogsPage — Auditoria Imutável (Admin)',
       expect(screen.getByTestId('log-event-created')).toHaveTextContent('Maria')
     })
 
-    it('continua a paginação em páginas de 200 até o limite de 500', () => {
+    it('carrega inicialmente 50 registros e solicita a próxima página sob demanda', () => {
       const many = Array.from({ length: 205 }, (_, index) =>
         log(`page-${index}`, { entity: 'user', entity_id: `u-${index}` }),
       )
-      setLogs(many)
+      const loadMore = vi.fn()
+      setLogs(many.slice(0, 50), { loadMore, hasMore: true })
       render(<LogsPage />)
 
-      expect(screen.getAllByTestId(/^log-event-page-/)).toHaveLength(200)
+      expect(mockUseWorkspaceLogs).toHaveBeenCalledWith(null, 500, 50)
+      expect(screen.getAllByTestId(/^log-event-page-/)).toHaveLength(50)
       fireEvent.click(screen.getByTestId('audit-load-more'))
-      expect(screen.getAllByTestId(/^log-event-page-/)).toHaveLength(205)
-      expect(screen.queryByTestId('audit-load-more')).toBeNull()
+      expect(loadMore).toHaveBeenCalledTimes(1)
     })
 
     it('@username filtra por actor_id, destaca ações e mantém o contexto do chamado', () => {
