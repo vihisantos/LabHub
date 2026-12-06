@@ -16,6 +16,7 @@ interface SavedState {
   completed_fixed_ids: string[]
   academic_since_last_informativo: number
   completed_informativo_ids?: string[]
+  informativo_round_ids?: string[]
   next_informativo_id?: string | null
   last_video_played_at?: Record<string, number>
 }
@@ -416,11 +417,16 @@ describe('informativos — cadência e rodada', () => {
       pending_queue: academicPaths.map(localId),
       position: 0,
     }
+    // A nova rodada começa no primeiro ID da ordem persistida, não
+    // necessariamente no primeiro aviso exibido antes da retomada.
+    const expectedNextRoundId = rig.savedState.informativo_round_ids?.[0]
+    expect(expectedNextRoundId).toBeTruthy()
+
     cleanup()
     latest = undefined
     renderProvider()
     await waitFor(() => expect(api().ready).toBe(true))
-    expect(api().nextInformativo!.id).toBe(first)
+    expect(api().nextInformativo!.id).toBe(expectedNextRoundId)
     await waitFor(() => expect(rig.savedState?.completed_informativo_ids).toEqual([]))
   })
 

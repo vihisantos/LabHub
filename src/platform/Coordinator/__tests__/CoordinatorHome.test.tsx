@@ -123,10 +123,15 @@ vi.mock('../../../core/permissions/coordinatorService', () => ({
 }))
 
 const mockGetAuditLogs = vi.hoisted(() => vi.fn())
+const mockGetAuditPage = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../core/logs/serverAuditService', () => ({
+  AUDIT_PAGE_SIZE: 200,
+  AUDIT_FETCH_PAGE_SIZE: 50,
+  AUDIT_WINDOW_LIMIT: 500,
   serverAuditService: {
     getByWorkspace: (...args: unknown[]) => mockGetAuditLogs(...args),
+    getByWorkspacePage: (...args: unknown[]) => mockGetAuditPage(...args),
   },
 }))
 
@@ -306,6 +311,11 @@ beforeEach(() => {
   workspaceContextMock.workspaces = []
   workspaceContextMock.setWorkspace.mockReset()
   mockGetRoleForUser.mockReturnValue({ name: 'Líder' })
+  mockGetAuditPage.mockImplementation(async (workspaceId: string) => ({
+    rows: await mockGetAuditLogs(workspaceId, 500),
+    nextCursor: null,
+    hasMore: false,
+  }))
   mockGetLastCoordinatorServiceError.mockReturnValue(null)
   mockFetchReservas.mockResolvedValue({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
   mockFetchTabletReservas.mockResolvedValue([])
@@ -1905,8 +1915,9 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
 
     expect(screen.getByTestId('tab-audit')).toBeInTheDocument()
     expect(screen.queryByTestId('coordinator-units-grid')).toBeNull()
-    expect(mockGetAuditLogs).toHaveBeenCalledTimes(1)
-    expect(mockGetAuditLogs).toHaveBeenCalledWith('ws1', 200)
+    expect(mockGetAuditPage).toHaveBeenCalledTimes(1)
+    expect(mockGetAuditPage).toHaveBeenCalledWith('ws1', null, expect.objectContaining({ periodDays: 30 }), 0, false)
+    expect(mockGetAuditLogs).toHaveBeenCalledWith('ws1', 500)
   })
 
   it('aba ReservaLab (PR E) consolida em leitura: labs via slug, tablets via id, por unidade', async () => {
