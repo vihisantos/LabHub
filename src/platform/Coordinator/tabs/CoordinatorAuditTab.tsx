@@ -328,7 +328,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   /** Chave das unidades VISÍVEIS — reload só quando o escopo visível muda. */
   const unitsKey = useMemo(() => units.map((u) => u.unitId).join('|'), [units])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     const currentUnits = unitsKey === ''
       ? []
       : unitFilter === 'all'
@@ -354,7 +354,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
     try {
       const results = await Promise.all(currentUnits.map(async (unitId) => {
         try {
-          const page = await serverAuditService.getByWorkspacePage(unitId, null, filters)
+          const page = await serverAuditService.getByWorkspacePage(unitId, null, filters, 0, forceRefresh)
           return { unitId, page }
         } catch {
           return { unitId, page: null }
@@ -548,7 +548,7 @@ Até {AUDIT_UNIT_LIMIT}/unidade
         <div className="mt-4">
           <ErrorState
             message="Não foi possível carregar os registros de auditoria."
-            onRetry={() => void load()}
+            onRetry={() => void load(true)}
           />
         </div>
       ) : (
@@ -654,6 +654,17 @@ Até {AUDIT_UNIT_LIMIT}/unidade
                 className="w-full rounded-xl border border-line bg-surface py-2 pl-8 pr-3 text-xs text-fg placeholder:text-fg-dim focus:border-violet-500/50 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
             </label>
+
+            <button
+              type="button"
+              data-testid="audit-refresh"
+              onClick={() => void load(true)}
+              disabled={loading}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-fg-muted transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <icons.ui.refresh size={13} />
+              Atualizar
+            </button>
           </div>
 
           {actorUsername && actor && anyGroupHasData && (
