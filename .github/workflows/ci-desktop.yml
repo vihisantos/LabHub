@@ -6,9 +6,10 @@ name: CI Desktop (Tauri 2)
 # Agora a cadeia toda usa o lockfile raiz e o bundle desktop real:
 # renderer → testes → Rust → NSIS (sem publicar release).
 
+# Pausado temporariamente enquanto o Tauri estiver fora do escopo das PRs web.
+# Continua disponível para execução manual em Actions.
 on:
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-desktop-${{ github.workflow }}-${{ github.ref }}
