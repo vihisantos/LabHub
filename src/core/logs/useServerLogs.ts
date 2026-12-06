@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AUDIT_WINDOW_LIMIT,
   serverAuditService,
   type ServerAuditLog,
 } from './serverAuditService'
