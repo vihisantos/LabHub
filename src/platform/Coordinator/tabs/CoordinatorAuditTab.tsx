@@ -335,13 +335,6 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
         ? unitsKey.split('|')
         : unitsKey.split('|').filter((id) => id === unitFilter)
 
-    if (actorUsername && (resolving || !actor)) {
-      setLogsByUnit({})
-      setCursorByUnit({})
-      setHasMoreByUnit({})
-      setLoading(false)
-      return
-    }
     if (currentUnits.length === 0) {
       setLogsByUnit({})
       setCursorByUnit({})
@@ -387,7 +380,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
     } finally {
       setLoading(false)
     }
-  }, [unitsKey, unitFilter, periodKey, actionFilter, actorUsername, actor, resolving])
+  }, [unitsKey, unitFilter, periodKey, actionFilter])
 
   const loadMore = useCallback(async (unitId: string) => {
     if (loadingMoreByUnit[unitId] || !hasMoreByUnit[unitId]) return
