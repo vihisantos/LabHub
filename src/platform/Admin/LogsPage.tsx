@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useWorkspaceLogs } from '../../core/logs/useServerLogs'
 import { icons } from '../../lib/icons'
 import type { ServerAuditLog } from '../../core/logs/serverAuditService'
-import { AUDIT_PAGE_SIZE, AUDIT_WINDOW_LIMIT } from '../../core/logs/serverAuditService'
+import { AUDIT_FETCH_PAGE_SIZE, AUDIT_WINDOW_LIMIT } from '../../core/logs/serverAuditService'
 import {
   buildAuditFlows,
   flowHasActor,
@@ -178,10 +178,13 @@ function AuditFlowItem({
 export function LogsPage() {
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([])
   const [workspaceId, setWorkspaceId] = useState<string>('')
-  const { logs, loading, reload } = useWorkspaceLogs(workspaceId || null)
+  const { logs, loading, reload, loadMore, loadingMore, hasMore } = useWorkspaceLogs(
+    workspaceId || null,
+    AUDIT_WINDOW_LIMIT,
+    AUDIT_FETCH_PAGE_SIZE,
+  )
   const [actionFilter, setActionFilter] = useState('')
   const [search, setSearch] = useState('')
-  const [visibleCount, setVisibleCount] = useState(AUDIT_PAGE_SIZE)
 
   const { actorUsername, text } = useMemo(() => parseAuditQuery(search), [search])
   const { actor, resolving, notFound } = useAuditActor(actorUsername)
@@ -198,10 +201,6 @@ export function LogsPage() {
     }
   }, [])
 
-  useEffect(() => {
-    setVisibleCount(AUDIT_PAGE_SIZE)
-  }, [workspaceId, actionFilter, search, actor?.actorId])
-
   /** `@username` filtra por actor_id resolvido; nunca por texto livre. */
   const flows = useMemo(() => {
     if (actorUsername && (resolving || !actor)) return []
@@ -212,8 +211,7 @@ export function LogsPage() {
     })
   }, [logs, actionFilter, actorUsername, actor, resolving, text])
 
-  const visibleFlows = useMemo(() => flows.slice(0, visibleCount), [flows, visibleCount])
-  const hasMore = flows.length > visibleCount
+  const visibleFlows = flows
 
   return (
     <div className="min-h-dvh bg-surface text-fg">
@@ -325,12 +323,11 @@ export function LogsPage() {
               <button
                 type="button"
                 data-testid="audit-load-more"
-                onClick={() =>
-                  setVisibleCount((count) => Math.min(count + AUDIT_PAGE_SIZE, AUDIT_WINDOW_LIMIT))
-                }
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
                 className="w-full rounded-lg bg-card px-3 py-2 text-xs font-medium text-fg-dim transition-colors hover:bg-input"
               >
-                Carregar mais registros
+                {loadingMore ? 'Carregando...' : 'Carregar mais registros'}
               </button>
             )}
           </div>
