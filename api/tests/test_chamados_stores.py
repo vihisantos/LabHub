@@ -59,7 +59,7 @@ def test_save_replaces_existing_values_and_serializes_unicode():
     store.chamado_subs_save("t-1", [{"nome": "João"}])
 
     assert client.deleted == ["push:chamado:t-1"]
-    assert client.values["push:chamado:t-1"] == [json.dumps({"nome": "João"}, ensure_ascii=False)]
+    assert client.values["push:chamado:t-1"] == {json.dumps({"nome": "João"}, ensure_ascii=False)}
 
 
 def test_expire_delegates_to_client():
