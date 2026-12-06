@@ -24,7 +24,7 @@ const CONTEXTUAL_STATUS_FILTERS: TicketStatus[] = [
 
 // Fase 2.1: valor composto da Central ("Em andamento" = a_caminho + em_atendimento).
 // Continua sendo UM único statusFilter — sem segunda lógica de filtragem.
-type StatusFilterValue = TicketStatus | 'arquivados' | 'em_andamento' | ''
+type StatusFilterValue = TicketStatus | 'arquivados' | 'em_andamento' | 'todos' | ''
 
 /**
  * Chamados — a FILA OPERACIONAL da equipe de TI.
@@ -49,6 +49,7 @@ export function TicketList() {
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(() => {
     const param = searchParams.get('status')
     if (param === 'em_andamento') return 'em_andamento'
+    if (param === 'todos') return 'todos'
     return (CONTEXTUAL_STATUS_FILTERS as readonly string[]).includes(param ?? '')
       ? (param as TicketStatus)
       : ''
@@ -98,6 +99,10 @@ export function TicketList() {
       } else if (unassignedFilter) {
         if (archived || t.status === 'em_espera' || t.status === 'indeferido') return false
         if (t.assignedToUserId) return false
+      } else if (statusFilter === 'todos') {
+        // Visão histórica completa: inclui ativos, em espera, indeferidos,
+        // resolvidos e fechados/arquivados, sem alterar a visão padrão.
+        return true
       } else if (statusFilter === 'arquivados') {
         if (!archived) return false
       } else if (statusFilter === 'em_espera' || statusFilter === 'indeferido') {
@@ -138,8 +143,9 @@ export function TicketList() {
   }, [tickets])
 
   const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = { ativos: 0, arquivados: 0, aberto: 0, a_caminho: 0, em_atendimento: 0, em_andamento: 0, em_espera: 0, resolvido: 0, indeferido: 0 }
+    const counts: Record<string, number> = { todos: 0, ativos: 0, arquivados: 0, aberto: 0, a_caminho: 0, em_atendimento: 0, em_andamento: 0, em_espera: 0, resolvido: 0, indeferido: 0 }
     for (const t of tickets) {
+      counts.todos++
       const archived = t.archived === true || t.status === 'fechado'
       if (archived) {
         counts.arquivados++
@@ -216,6 +222,20 @@ export function TicketList() {
           <span className="text-[11px] text-fg-dim">{sortedTickets.length} {sortedTickets.length === 1 ? 'chamado' : 'chamados'}</span>
         </div>
         <div className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:thin] [scrollbar-color:var(--color-line)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-input [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line [&::-webkit-scrollbar-thumb:hover]:bg-fg-muted">
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('todos')
+              clearQueueScope()
+            }}
+            aria-pressed={statusFilter === 'todos' && !assignedFilter && !unassignedFilter}
+            className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+              statusFilter === 'todos' && !assignedFilter && !unassignedFilter ? 'bg-amber-500 text-white' : 'border border-line bg-card text-fg-dim hover:text-fg'
+            }`}
+            title="Todos os chamados, independentemente do status"
+          >
+            Todos {statusCounts.todos > 0 && <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-white/20 px-1 text-[9px]">{statusCounts.todos}</span>}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -455,7 +475,8 @@ export function TicketList() {
               : viewTickets.length > 0 && (priorityFilter || slaFilter || roomFilter) ? 'Tente remover ou alterar algum filtro para ampliar os resultados.'
                 : assignedFilter ? 'Quando um chamado for atribuído a você, ele aparecerá nesta visualização.'
                   : unassignedFilter ? 'No momento, não há chamados ativos aguardando responsável.'
-                    : statusFilter === 'arquivados' ? 'Os chamados arquivados aparecerão aqui.'
+                    : statusFilter === 'todos' ? 'Quando um chamado for registrado, ele aparecerá nesta visualização.'
+                      : statusFilter === 'arquivados' ? 'Os chamados arquivados aparecerão aqui.'
                       : statusFilter === 'em_espera' ? 'Os chamados colocados em espera aparecerão aqui.'
                         : statusFilter === 'indeferido' ? 'Os chamados indeferidos aparecerão aqui.'
                           : statusFilter ? 'Os chamados com este status aparecerão aqui.'
