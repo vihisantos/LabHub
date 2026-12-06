@@ -522,3 +522,64 @@ def test_tecnico_comum_nao_pode_atribuir_para_outro(client, fake_requests, monke
 
     assert resp.status_code == 403
     assert not fake_requests.calls_for("PATCH", "or=(assignedToUserId.is.null,assignedToUserId.eq.)")
+
+
+
+# ── Política pura extraída para modules/chamados/ownership.py ────────────────
+
+from modules.chamados.ownership import can_operate_ticket as _pure_can_operate_ticket
+from modules.chamados.ownership import ticket_owner as _pure_ticket_owner
+
+
+def test_pure_ticket_owner_normalizes_missing_and_whitespace_values():
+    assert _pure_ticket_owner({"assignedToUserId": " user-1 "}) == "user-1"
+    assert _pure_ticket_owner({"assignedToUserId": None}) == ""
+    assert _pure_ticket_owner({}) == ""
+
+
+def test_pure_ownership_short_circuits_without_rbac_lookup():
+    def unexpected_lookup(*_):
+        raise AssertionError("RBAC não deveria ser consultado")
+
+    assert _pure_can_operate_ticket(None, {}, "ws-1", unexpected_lookup) is False
+    assert _pure_can_operate_ticket(
+        {"id": "admin", "is_super_admin": True},
+        {"assignedToUserId": "other"},
+        "ws-1",
+        unexpected_lookup,
+    ) is True
+    assert _pure_can_operate_ticket(
+        {"id": "tech"},
+        {},
+        "ws-1",
+        unexpected_lookup,
+    ) is True
+    assert _pure_can_operate_ticket(
+        {"id": "tech"},
+        {"assignedToUserId": "tech"},
+        "ws-1",
+        unexpected_lookup,
+    ) is True
+
+
+def test_pure_ownership_delegates_only_for_another_technicians_ticket():
+    calls = []
+
+    def is_assigner(actor, workspace_id):
+        calls.append((actor, workspace_id))
+        return True
+
+    actor = {"id": "tech-b"}
+    assert _pure_can_operate_ticket(
+        actor,
+        {"assignedToUserId": "tech-a"},
+        "ws-1",
+        is_assigner,
+    ) is True
+    assert calls == [(actor, "ws-1")]
+    assert _pure_can_operate_ticket(
+        actor,
+        {"assignedToUserId": "tech-a"},
+        "ws-1",
+        lambda *_: False,
+    ) is False
