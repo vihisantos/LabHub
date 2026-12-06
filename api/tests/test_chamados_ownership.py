@@ -30,7 +30,11 @@ from pathlib import Path
 
 import pytest
 
-API_FILE = Path(__file__).resolve().parents[1] / "app.py"
+API_ROOT = Path(__file__).resolve().parents[1]
+if str(API_ROOT) not in sys.path:
+    sys.path.insert(0, str(API_ROOT))
+
+API_FILE = API_ROOT / "app.py"
 SUPABASE_URL = "https://test.supabase.co"
 SUPABASE_JWT_SECRET = "test-jwt-secret-for-testing-only-32chars!!"
 
@@ -524,11 +528,7 @@ def test_tecnico_comum_nao_pode_atribuir_para_outro(client, fake_requests, monke
     assert not fake_requests.calls_for("PATCH", "or=(assignedToUserId.is.null,assignedToUserId.eq.)")
 
 
-
 # ── Política pura extraída para modules/chamados/ownership.py ────────────────
-
-from modules.chamados.ownership import can_operate_ticket as _pure_can_operate_ticket
-from modules.chamados.ownership import ticket_owner as _pure_ticket_owner
 
 
 def test_pure_ticket_owner_normalizes_missing_and_whitespace_values():
