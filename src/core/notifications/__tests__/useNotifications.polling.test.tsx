@@ -20,6 +20,7 @@ import type { AppNotification } from '../types'
 const mocks = vi.hoisted(() => ({
   getAll: vi.fn(() => [] as AppNotification[]),
   ingestRemote: vi.fn((_item: AppNotification): boolean => false),
+  reconcilePeriodic: vi.fn((_ids: Set<string>): boolean => false),
   getCurrentUser: vi.fn(() => ({ id: 'user-1', is_super_admin: false }) as any),
   authListeners: [] as Array<(user: any) => void>,
   onAuthChange: vi.fn((callback: (user: any) => void) => {
