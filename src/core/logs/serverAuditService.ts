@@ -102,6 +102,10 @@ async function getCachedAuditRows(
   try {
     const rows = await request
     if (auditRowsRequests.get(key) === request) {
+      if (auditRowsCache.size >= AUDIT_PAGE_CACHE_MAX_ENTRIES) {
+        const oldestKey = auditRowsCache.keys().next().value
+        if (oldestKey) auditRowsCache.delete(oldestKey)
+      }
       auditRowsCache.set(key, { rows, expiresAt: Date.now() + AUDIT_CACHE_TTL_MS })
     }
     return rows
