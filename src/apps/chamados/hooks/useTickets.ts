@@ -6,7 +6,7 @@ import { useRealtimeSubscription } from '../../../lib/useRealtimeSubscription'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useTicketInvalidationBroadcast } from './useTicketInvalidationBroadcast'
 import { readTicketQueueRevision } from '../services/ticketQueueRevision'
-import { recordTicketSync } from '../services/ticketSyncMetrics'
+import { recordTicketRealtimeEvent, recordTicketSync, recordTicketSyncSignal } from '../services/ticketSyncMetrics'
 
 /**
  * Corrige tickets antigos no IndexedDB que estejam sem createdAt ou ticketNumber.
@@ -191,6 +191,7 @@ export function useTickets() {
       if (!active) return
       worker?.terminate()
       worker = undefined
+      recordTicketSyncSignal('workerFallbacks')
       if (timer === undefined) timer = window.setInterval(() => void tick(), 45000)
     }
     try {
@@ -247,6 +248,9 @@ export function useTickets() {
     realtimeStatusSeenRef.current = true
     realtimeConnectedRef.current = connected
     setRealtimeConnected(connected)
+    if (connected) recordTicketSyncSignal('realtimeConnected')
+    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') recordTicketSyncSignal('realtimeFailures')
+    if (!connected && wasConnected) recordTicketSyncSignal('realtimeDisconnects')
 
     // Se a primeira resposta do canal já indicar falha, não esperamos o
     // intervalo de 45s: buscamos o remoto imediatamente. Falhas posteriores
@@ -261,6 +265,9 @@ export function useTickets() {
     'chamados_tickets',
     '*',
     (payload) => {
+      if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE' || payload.eventType === 'DELETE') {
+        recordTicketRealtimeEvent(payload.eventType)
+      }
       if (payload.eventType === 'INSERT') {
         const raw = payload.new as Ticket
         // Normaliza campos obrigatórios vindos do Realtime.
