@@ -313,6 +313,17 @@ export function LogsPage() {
                   ? 'Nenhum log registrado'
                   : 'Nenhum resultado encontrado'}
             </p>
+            {hasMore && (
+              <button
+                type="button"
+                data-testid="audit-load-more"
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+                className="mt-3 rounded-lg bg-card px-3 py-2 text-xs font-medium text-fg-dim transition-colors hover:bg-input"
+              >
+                {loadingMore ? 'Carregando...' : 'Buscar em registros mais antigos'}
+              </button>
+            )}
           </div>
         ) : (
           <div className="scrollbar-thin max-h-[65dvh] space-y-2 overflow-y-auto pr-1">
