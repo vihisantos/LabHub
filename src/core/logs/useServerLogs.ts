@@ -35,12 +35,12 @@ export function useWorkspaceLogs(workspaceId: string | null, limit = AUDIT_WINDO
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     setLoading(true)
     try {
       const data = workspaceId
-        ? await serverAuditService.getByWorkspace(workspaceId, limit)
-        : await serverAuditService.getMy(limit)
+        ? await serverAuditService.getByWorkspace(workspaceId, limit, 0, forceRefresh)
+        : await serverAuditService.getMy(limit, 0, forceRefresh)
       setLogs(data)
     } catch {
       setLogs([])
@@ -53,7 +53,8 @@ export function useWorkspaceLogs(workspaceId: string | null, limit = AUDIT_WINDO
     void load()
   }, [load])
 
-  return { logs, loading, reload: load }
+  // O refresh explícito ignora o cache; a carga normal respeita os 2 minutos.
+  return { logs, loading, reload: () => load(true) }
 }
 
 export function useActorLogs(actorId: string, limit = 50) {
