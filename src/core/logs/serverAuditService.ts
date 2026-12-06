@@ -74,6 +74,7 @@ const auditPageCache = new Map<string, { expiresAt: number; page: AuditWorkspace
 const auditPageRequests = new Map<string, Promise<AuditWorkspacePage>>()
 const auditRowsCache = new Map<string, { expiresAt: number; rows: ServerAuditLog[] }>()
 const auditRowsRequests = new Map<string, Promise<ServerAuditLog[]>>()
+let auditCacheGeneration = 0
 
 function auditCacheScope(): string {
   return authService.getCurrentUser()?.id ?? 'anonymous'
@@ -97,10 +98,12 @@ async function getCachedAuditRows(
   const pending = !forceRefresh ? auditRowsRequests.get(key) : undefined
   if (pending) return pending
 
+  const generation = auditCacheGeneration
   const request = fetchRows()
   auditRowsRequests.set(key, request)
   try {
     const rows = await request
+    if (generation !== auditCacheGeneration) return []
     if (auditRowsRequests.get(key) === request) {
       if (auditRowsCache.size >= AUDIT_PAGE_CACHE_MAX_ENTRIES) {
         const oldestKey = auditRowsCache.keys().next().value
@@ -116,6 +119,7 @@ async function getCachedAuditRows(
 
 // Limpa dados e requisições quando a identidade/permissões da sessão mudam.
 authService.onAuthChange(() => {
+  auditCacheGeneration++
   auditPageCache.clear()
   auditPageRequests.clear()
   auditRowsCache.clear()
@@ -274,9 +278,13 @@ export const serverAuditService = {
       }
     })()
 
+    const generation = auditCacheGeneration
     auditPageRequests.set(cacheKey, request)
     try {
       const page = await request
+      if (generation !== auditCacheGeneration) {
+        return { rows: [], nextCursor: null, hasMore: false }
+      }
       if (auditPageRequests.get(cacheKey) === request) rememberAuditPage(cacheKey, page)
       return page
     } finally {
