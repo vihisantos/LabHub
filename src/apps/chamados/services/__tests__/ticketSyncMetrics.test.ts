@@ -21,4 +21,19 @@ describe('ticket sync metrics', () => {
       meanFullMs: 200,
     })
   })
+
+  it('aggregates request count, failures, methods, payload estimates and latency', async () => {
+    vi.resetModules()
+    const { recordTicketRequest, getTicketSyncMetrics } = await import('../ticketSyncMetrics')
+    recordTicketRequest('get', 100, 0, 120, false)
+    recordTicketRequest('PATCH', 300, 80, 40, true)
+    expect(getTicketSyncMetrics()).toMatchObject({
+      requests: 2,
+      requestFailures: 1,
+      meanRequestMs: 200,
+      requestPayloadSentBytes: 80,
+      requestPayloadReceivedBytes: 160,
+      requestMethods: { GET: 1, PATCH: 1 },
+    })
+  })
 })
