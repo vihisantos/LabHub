@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
     CHAMADOS_STATUSES,
@@ -152,36 +153,6 @@ def _enqueue_push_event(event_id, payload):
 # O `redis` legado continua existindo apenas para rate-limit/cache antigos.
 reminder_store = pg_store.reminder_store
 push_store = pg_store.push_store
-
-
-class _LegacyChamadoSubsStore:
-    """Adapter para fakes/implantações que ainda expõem apenas SMEMBERS/SADD.
-
-    Mantém a compatibilidade com testes e clients antigos sem reintroduzir
-    acesso direto a Redis no caminho de produção: quando `redis` é None, o
-    store PostgreSQL é usado.
-    """
-
-    def __init__(self, client):
-        self._client = client
-
-    def chamado_subs_list(self, ticket_id):
-        subs = []
-        for raw in self._client.smembers(f'push:chamado:{ticket_id}'):
-            try:
-                subs.append(json.loads(raw) if isinstance(raw, str) else raw)
-            except Exception:
-                continue
-        return subs
-
-    def chamado_subs_save(self, ticket_id, subs):
-        key = f'push:chamado:{ticket_id}'
-        self._client.delete(key)
-        for sub in subs[:CHAMADOS_SUBS_PER_TICKET]:
-            self._client.sadd(key, json.dumps(sub, ensure_ascii=False))
-
-    def chamado_subs_expire(self, ticket_id, seconds):
-        return self._client.expire(f'push:chamado:{ticket_id}', seconds)
 
 
 def _active_reminder_store():
