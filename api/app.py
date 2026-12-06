@@ -368,29 +368,14 @@ def _is_assigner(user, workspace_id):
     return bool(rbac_two_can(user, workspace_id, 'ticket.assign', 'workspace'))
 
 
-def _ticket_owner(ticket):
-    """Id do usuário que detém o atendimento (string vazia ⇒ sem responsável)."""
-    return str(ticket.get('assignedToUserId') or '').strip()
+from modules.chamados.ownership import (
+    can_operate_ticket as _can_operate_ticket_impl,
+    ticket_owner as _ticket_owner,
+)
 
 
 def _can_operate_ticket(actor, ticket, workspace_id):
-    """Ownership: o ator pode executar operações operacionais no chamado?
-
-    Retorna True quando o chamado não tem responsável, ou o ator é o
-    responsável, ou é um assigner (líder/admin/super). O check de assigner só
-    é consultado quando o chamado tem responsável de outro — evita custo RBAC
-    desnecessário quando ainda não há dono.
-    """
-    if not actor:
-        return False
-    if actor.get('is_super_admin'):
-        return True
-    owner = _ticket_owner(ticket)
-    if not owner:
-        return True
-    if str(actor.get('id') or '') == owner:
-        return True
-    return _is_assigner(actor, workspace_id)
+    return _can_operate_ticket_impl(actor, ticket, workspace_id, _is_assigner)
 
 
 def _enforce_ownership(actor, ticket, workspace_id, resource_id):
