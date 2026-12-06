@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defaultDb } from '../../../lib/supabase'
 import {
+  AUDIT_CACHE_TTL_MS,
   AUDIT_FETCH_PAGE_SIZE,
   AUDIT_PAGE_SIZE,
   AUDIT_WINDOW_LIMIT,
@@ -77,6 +78,25 @@ describe('serverAuditService (tabela app_audit_logs, migration 054)', () => {
     expect(logs[0].workspace_id).toBe('ws-1')
     expect(chain.eq).toHaveBeenCalledWith('workspace_id', 'ws-1')
     expect(chain.limit).toHaveBeenCalledWith(500)
+  })
+
+  it('cacheia leituras do workspace por 2 minutos e refresh explícito ignora o cache', async () => {
+    expect(AUDIT_CACHE_TTL_MS).toBe(120_000)
+    const firstChain = mockSelectResult({ data: [row], error: null })
+    const first = await serverAuditService.getByWorkspace('ws-cache-test', 50)
+    expect(first).toHaveLength(1)
+    expect(firstChain.limit).toHaveBeenCalledWith(50)
+
+    vi.clearAllMocks()
+    mockSelectResult({ data: [{ ...row, id: 'aud-fresh' }], error: null })
+    const cached = await serverAuditService.getByWorkspace('ws-cache-test', 50)
+    expect(cached[0].id).toBe('aud-1')
+    expect(mockDefaultDb.from).not.toHaveBeenCalled()
+
+    const refreshedChain = mockSelectResult({ data: [{ ...row, id: 'aud-fresh' }], error: null })
+    const refreshed = await serverAuditService.getByWorkspace('ws-cache-test', 50, 0, true)
+    expect(refreshed[0].id).toBe('aud-fresh')
+    expect(refreshedChain.limit).toHaveBeenCalledWith(50)
   })
 
   it('paginação por cursor filtra workspace, período, ação e ator no banco', async () => {
