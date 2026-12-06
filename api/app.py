@@ -75,6 +75,28 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.ticket_schema import (
+    CHAMADOS_PRIORITIES,
+    CHAMADOS_STATUSES,
+    CHAMADOS_TRANSITIONS,
+    CHAMADOS_INDEFERIMENTO_REASONS,
+    CHAMADOS_ESPERA_REASONS,
+    CHAMADOS_STATUS_REASONS,
+    CHAMADOS_TICKET_READ_COLS,
+    CHAMADOS_TICKET_READ_SELECT,
+    CHAMADOS_TICKET_INTERNAL_ONLY,
+    CHAMADOS_EVENT_READ_SELECT,
+    CHAMADOS_REQUESTER_EVENT_TYPES,
+    CHAMADOS_STATUS_LABELS,
+    CHAMADOS_SUBS_PER_TICKET,
+    _CHAMADOS_TICKET_READ_SET,
+    _CHAMADOS_REQUESTER_EVENT_TYPE_SET,
+    _CHAMADOS_REQUESTER_EVENT_TYPE_FILTER,
+    _project_internal_ticket,
+    _parse_content_range_total,
+)
+
+
 from modules.chamados.reports import (
     _aggregate_ticket_reports,
     _service_minutes_by_ticket,
@@ -2749,28 +2771,6 @@ def public_request_create():
 
 
 # ── Chamados (formulário público via QR) ──
-
-from modules.chamados.ticket_schema import (
-    CHAMADOS_PRIORITIES,
-    CHAMADOS_STATUSES,
-    CHAMADOS_TRANSITIONS,
-    CHAMADOS_INDEFERIMENTO_REASONS,
-    CHAMADOS_ESPERA_REASONS,
-    CHAMADOS_STATUS_REASONS,
-    CHAMADOS_TICKET_READ_COLS,
-    CHAMADOS_TICKET_READ_SELECT,
-    CHAMADOS_TICKET_INTERNAL_ONLY,
-    CHAMADOS_EVENT_READ_SELECT,
-    CHAMADOS_REQUESTER_EVENT_TYPES,
-    CHAMADOS_STATUS_LABELS,
-    CHAMADOS_SUBS_PER_TICKET,
-    _CHAMADOS_TICKET_READ_SET,
-    _CHAMADOS_REQUESTER_EVENT_TYPE_SET,
-    _CHAMADOS_REQUESTER_EVENT_TYPE_FILTER,
-    _project_internal_ticket,
-    _parse_content_range_total,
-)
-
 
 def _chamado_subs(ticket_id):
     """Inscrições de push registradas para um chamado (professor, página pública)."""
