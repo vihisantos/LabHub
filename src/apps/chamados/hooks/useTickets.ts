@@ -46,13 +46,13 @@ export function useTickets() {
   const realtimeConnectedRef = useRef(false)
   const realtimeStatusSeenRef = useRef(false)
   const sanitizedRef = useRef(false)
+  const initialSyncFinished = useRef(false)
   const pendingSync = useRef<Promise<boolean> | null>(null)
   const lastFullSuccess = useRef(0)
   const lastSyncAttempt = useRef(0)
   const syncAgain = useRef(false)
 
-  const load = useCallback((silent = false) => {
-    if (!silent) setLoading(true)
+  const load = useCallback(() => {
     // Na primeira carga, corrige tickets antigos no IndexedDB.
     if (!sanitizedRef.current) {
       sanitizedRef.current = true
@@ -60,7 +60,6 @@ export function useTickets() {
     }
     const data = ticketService.getAll()
     setTickets(data.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')))
-    if (!silent) setLoading(false)
   }, [])
 
   const syncRemote = useCallback(async (silent = true) => {
@@ -86,7 +85,14 @@ export function useTickets() {
           setLoadError(true)
           // Sem conexão: mantém o cache local.
         } finally {
-          load(silent)
+          load()
+          // `loading` representa a carga inicial remota, não apenas a leitura
+          // síncrona do cache local. Só libera o estado vazio após o primeiro
+          // pull terminar (com sucesso ou falha).
+          if (!initialSyncFinished.current) {
+            initialSyncFinished.current = true
+            setLoading(false)
+          }
           const created = syncNewTicketAlerts()
           if (created.length > 0) alertForNewTickets(created)
           syncSlaAlerts()
@@ -117,12 +123,18 @@ export function useTickets() {
 
   useEffect(() => {
     load()
+    // Sem workspace selecionado não existe fila remota a consultar; nesse caso,
+    // o cache local é a fonte disponível e a tela pode sair do carregamento.
+    if (!workspaceId && !initialSyncFinished.current) {
+      initialSyncFinished.current = true
+      setLoading(false)
+    }
     // Só refaz o pull inicial quando houve arquivamento; sem alterações,
     // evita uma segunda leitura desnecessária e preserva o fluxo de carga local.
     void checkAutoArchive().then((archivedCount) => {
       if (archivedCount > 0) return syncRemote()
     })
-  }, [load, checkAutoArchive, syncRemote])
+  }, [load, checkAutoArchive, syncRemote, workspaceId])
 
   // Broadcast is primary. Every 45s compare a tiny transactional marker.
   // A periodic full read is retained for defense in depth and RBAC changes.
