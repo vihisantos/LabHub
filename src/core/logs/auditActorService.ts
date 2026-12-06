@@ -8,6 +8,10 @@ export interface ResolvedAuditActor {
   label: string
 }
 
+const ACTOR_CACHE_TTL_MS = 60_000
+const actorCache = new Map<string, { expiresAt: number; actor: ResolvedAuditActor | null }>()
+const actorRequests = new Map<string, Promise<ResolvedAuditActor | null>>()
+
 /**
  * Resolve `@username` pela fonte autoritativa de identidade: a mesma conversão
  * usada no login (`buildUserEmail`) mais `public.profiles.email`. Nunca faz
@@ -21,17 +25,35 @@ export async function resolveAuditActor(username: string): Promise<ResolvedAudit
   const normalized = username.trim().toLowerCase().replace(/[^a-z0-9.-]/g, '')
   if (!normalized || !defaultDb) return null
 
-  const { data, error } = await defaultDb
-    .from('profiles')
-    .select('id, name, email')
-    .eq('email', buildUserEmail(normalized))
+  const cached = actorCache.get(normalized)
+  if (cached && cached.expiresAt > Date.now()) return cached.actor
+  if (cached) actorCache.delete(normalized)
 
-  if (error) {
-    if (error.code === 'PGRST301' || error.code === '42P01') return null
-    throw error
+  const pending = actorRequests.get(normalized)
+  if (pending) return pending
+
+  const request = (async (): Promise<ResolvedAuditActor | null> => {
+    const { data, error } = await defaultDb
+      .from('profiles')
+      .select('id, name, email')
+      .eq('email', buildUserEmail(normalized))
+
+    if (error) {
+      if (error.code === 'PGRST301' || error.code === '42P01') return null
+      throw error
+    }
+
+    const rows = (data ?? []) as { id?: string; name?: string | null }[]
+    if (rows.length !== 1 || !rows[0]?.id) return null
+    return { username: normalized, actorId: rows[0].id, label: rows[0].name || normalized }
+  })()
+
+  actorRequests.set(normalized, request)
+  try {
+    const actor = await request
+    actorCache.set(normalized, { actor, expiresAt: Date.now() + ACTOR_CACHE_TTL_MS })
+    return actor
+  } finally {
+    actorRequests.delete(normalized)
   }
-
-  const rows = (data ?? []) as { id?: string; name?: string | null }[]
-  if (rows.length !== 1 || !rows[0]?.id) return null
-  return { username: normalized, actorId: rows[0].id, label: rows[0].name || normalized }
 }
