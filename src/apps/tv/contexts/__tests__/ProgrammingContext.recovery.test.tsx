@@ -16,6 +16,7 @@ interface SavedState {
   completed_fixed_ids: string[]
   academic_since_last_informativo: number
   completed_informativo_ids?: string[]
+  informativo_round_ids?: string[]
   next_informativo_id?: string | null
   last_video_played_at?: Record<string, number>
 }
