@@ -59,7 +59,7 @@ from core.security.rbac import (
 )
 import pg_store
 from notification_periodic import due_inventory_check, run_inventory_check
-from notification_queue import NotificationQueue
+from core.notifications.queue import NotificationQueue
 from notification_dispatcher import publish_pending, process_pending
 from notification_tick import (
     TICK_PATH as _QSTASH_TICK_PATH,
