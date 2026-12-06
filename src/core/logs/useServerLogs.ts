@@ -11,11 +11,11 @@ export function useMyLogs(limit = 50) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     setLoading(true)
     try {
       const actorId = authService.getCurrentUser()?.id ?? ''
-      const data = actorId ? await serverAuditService.getByActor(actorId, limit) : []
+      const data = actorId ? await serverAuditService.getByActor(actorId, limit, 0, forceRefresh) : []
       setLogs(data)
     } catch {
       setLogs([])
@@ -28,7 +28,7 @@ export function useMyLogs(limit = 50) {
     void load()
   }, [load])
 
-  return { logs, loading, reload: load }
+  return { logs, loading, reload: () => load(true) }
 }
 
 export function useWorkspaceLogs(workspaceId: string | null, limit = AUDIT_WINDOW_LIMIT) {
@@ -61,10 +61,10 @@ export function useActorLogs(actorId: string, limit = 50) {
   const [logs, setLogs] = useState<ServerAuditLog[]>([])
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     setLoading(true)
     try {
-      const data = actorId ? await serverAuditService.getByActor(actorId, limit) : []
+      const data = actorId ? await serverAuditService.getByActor(actorId, limit, 0, forceRefresh) : []
       setLogs(data)
     } catch {
       setLogs([])
@@ -77,5 +77,5 @@ export function useActorLogs(actorId: string, limit = 50) {
     void load()
   }, [load])
 
-  return { logs, loading, reload: load }
+  return { logs, loading, reload: () => load(true) }
 }
