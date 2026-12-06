@@ -292,7 +292,7 @@ export function requestNotificationRefresh(mode: RefreshMode = 'snapshot') {
 }
 
 function onServiceWorkerMessage(event: MessageEvent) {
-  if (event.data?.type === 'labhub:notifications-changed') requestNotificationRefresh('incremental')
+  if (event.data?.type === 'labhub:notifications-changed') requestNotificationRefresh('snapshot')
 }
 
 function onOnline() {
