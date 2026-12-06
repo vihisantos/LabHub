@@ -47,17 +47,17 @@ describe('resolveAuditActor (@username → profiles.id)', () => {
       ],
       error: null,
     })
-    expect(await resolveAuditActor('joao')).toBeNull()
+    expect(await resolveAuditActor('joao-ambiguous')).toBeNull()
   })
 
   it('fail-closed em erro de schema/RLS e em username inválido', async () => {
     mockProfiles({ data: null, error: { code: 'PGRST301' } })
-    expect(await resolveAuditActor('joao')).toBeNull()
+    expect(await resolveAuditActor('joao-schema')).toBeNull()
     expect(await resolveAuditActor('   ')).toBeNull()
   })
 
   it('erro real é propagado para o hook tratar como falha de resolução', async () => {
     mockProfiles({ data: null, error: { code: '23505', message: 'conflict' } })
-    await expect(resolveAuditActor('joao')).rejects.toThrow()
+    await expect(resolveAuditActor('joao-error')).rejects.toThrow()
   })
 })
