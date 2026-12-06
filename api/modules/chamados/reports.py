@@ -1,6 +1,8 @@
 """Agregação e métricas de relatórios do módulo Chamados."""
 from datetime import datetime, timezone
 
+from core.utils.datetime import parse_iso as _parse_iso
+
 
 def _aggregate_ticket_reports(rows, service_minutes_by_ticket=None, assignment_minutes_by_ticket=None):
     """Agrega chamados do período em métricas para a página de relatórios."""
@@ -158,14 +160,6 @@ def _aggregate_ticket_reports(rows, service_minutes_by_ticket=None, assignment_m
         'avgTimeToAssignedMinutes': round(assignment_total_minutes / assignment_count) if assignment_count else None,
         'feedback': {'count': rating_count, 'average': round(rating_sum / rating_count, 2) if rating_count else None, 'byRating': rating_distribution},
     }
-
-
-def _parse_iso(value, label):
-    try:
-        s = value.replace('Z', '+00:00') if isinstance(value, str) else ''
-        return datetime.fromisoformat(s)
-    except (ValueError, TypeError):
-        return None
 
 
 def _service_minutes_by_ticket(rows, events):
