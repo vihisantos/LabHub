@@ -370,6 +370,7 @@ def _is_assigner(user, workspace_id):
 
 from modules.chamados.ownership import (
     can_operate_ticket as _can_operate_ticket_impl,
+    eligible_to_attend as _eligible_to_attend_policy,
     ticket_owner as _ticket_owner,
 )
 
@@ -386,24 +387,10 @@ def _enforce_ownership(actor, ticket, workspace_id, resource_id):
 
 
 def _eligible_to_attend(profile_id, workspace_id, is_super_admin=False):
-    """O perfil pode ATENDER chamados neste workspace (RBAC 2.0)?
-
-    Regra derivada do fluxo operacional de Chamados (migration 038,
-    ``ticket_claim_ownership.sql``): "começar atendimento / assumir o chamado
-    para si" é a Action ``ticket.claim`` (scope ``workspace``). Ela é o que
-    distingue quem ATENDE de quem apenas gerencia (assigner/coordenação) ou só
-    visualiza. Super admin tem bypass global (mesma 1ª regra do motor `rbac_can`).
-
-    Fail-closed: contexto ausente ou erro de resolução ⇒ False.
-    """
-    if not profile_id or not workspace_id:
-        return False
-    return bool(rbac_two_can(
-        {'id': profile_id, 'is_super_admin': bool(is_super_admin)},
-        workspace_id,
-        'ticket.claim',
-        'workspace',
-    ))
+    """O perfil pode ATENDER chamados neste workspace (RBAC 2.0)."""
+    return _eligible_to_attend_policy(
+        profile_id, workspace_id, is_super_admin, rbac_two_can
+    )
 
 
 def _resolve_assignee_profile(assignee_id, workspace_id):
