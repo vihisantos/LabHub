@@ -466,8 +466,9 @@ export function TicketList() {
               : viewTickets.length > 0 && (priorityFilter || slaFilter || roomFilter) ? 'Nenhum chamado corresponde aos filtros'
                 : assignedFilter ? 'Nenhum atendimento atribuído a você'
                   : unassignedFilter ? 'Nenhum chamado sem responsável'
-                    : statusFilter === 'arquivados' ? 'Nenhum chamado arquivado'
-                      : statusFilter ? `Nenhum chamado ${({ em_espera: 'em espera', indeferido: 'indeferido', resolvido: 'resolvido', em_andamento: 'em andamento', aberto: 'aberto', a_caminho: 'a caminho', em_atendimento: 'em atendimento', fechado: 'fechado' })[statusFilter]}`
+                    : statusFilter === 'todos' ? 'Nenhum chamado registrado'
+                      : statusFilter === 'arquivados' ? 'Nenhum chamado arquivado'
+                        : statusFilter ? `Nenhum chamado ${({ em_espera: 'em espera', indeferido: 'indeferido', resolvido: 'resolvido', em_andamento: 'em andamento', aberto: 'aberto', a_caminho: 'a caminho', em_atendimento: 'em atendimento', fechado: 'fechado' })[statusFilter]}`
                         : tickets.length === 0 ? 'A fila está vazia' : 'Nenhum chamado ativo'}
           </p>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-fg-dim">
