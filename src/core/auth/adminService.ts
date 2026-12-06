@@ -200,9 +200,10 @@ export const adminService = {
   updateUserProfile: async (userId: string, data: Partial<Pick<User, 'name' | 'accent' | 'theme_variant' | 'avatar' | 'notify_settings'>>): Promise<boolean> => {
     if (!defaultDb) return false
 
+    const dbPatch = toDbUser(data)
     const { data: updated, error } = await defaultDb
       .from('profiles')
-      .update({ ...toDbUser(data), updated_at: new Date().toISOString() })
+      .update({ ...dbPatch, updated_at: new Date().toISOString() })
       .eq('id', userId)
       .select('id')
 
