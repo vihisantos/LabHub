@@ -285,6 +285,23 @@ describe('CoordinatorAuditTab — auditoria READ-ONLY sobre o escopo visível (V
     expect(screen.getByTestId('audit-meta-a').textContent).toContain('prev_role')
   })
 
+  it('refresh explícito ignora o cache de dois minutos', async () => {
+    mockGetByWorkspace.mockResolvedValue([log('refresh-row')])
+    renderTab()
+    await screen.findByTestId('audit-event-refresh-row')
+
+    fireEvent.click(screen.getByTestId('audit-refresh'))
+
+    await waitFor(() => expect(mockGetByWorkspacePage).toHaveBeenCalledTimes(2))
+    expect(mockGetByWorkspacePage).toHaveBeenLastCalledWith(
+      'ws1',
+      null,
+      expect.objectContaining({ periodDays: 30 }),
+      0,
+      true,
+    )
+  })
+
   it('respeita a janela de 500 registros por unidade na chamada', async () => {
     expect(AUDIT_UNIT_LIMIT).toBe(500)
     mockGetByWorkspace.mockImplementation(() => Promise.resolve([]))
