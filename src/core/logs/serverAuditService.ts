@@ -67,7 +67,7 @@ function pageBounds(limit: number, offset: number): { limit: number; offset: num
   }
 }
 
-const AUDIT_PAGE_CACHE_TTL_MS = 30_000
+const AUDIT_PAGE_CACHE_TTL_MS = 120_000
 const AUDIT_PAGE_CACHE_MAX_ENTRIES = 100
 const auditPageCache = new Map<string, { expiresAt: number; page: AuditWorkspacePage }>()
 const auditPageRequests = new Map<string, Promise<AuditWorkspacePage>>()
