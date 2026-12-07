@@ -104,6 +104,7 @@ from modules.chamados.reports import (
     _time_to_first_assignment_minutes,
 )
 from modules.chamados.events import event_id as _chamados_event_id
+from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -7028,7 +7029,7 @@ def admin_app_data_purge():
         return err
 
     actor = g.user or {}
-    actor_name = actor.get('name') or actor.get('email') or ''
+    actor_name = _app_data_actor_name(actor)
 
     try:
         resp = _rpc('purge_tv_app_data', {
