@@ -76,6 +76,7 @@ from notification_tick import (
 )
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
     CHAMADOS_STATUSES,
@@ -6934,14 +6935,15 @@ def _validate_purge_app_id():
     ignorados como autoridade — quem manda é g.workspace_id.
     """
     body = request.get_json(silent=True) or {}
-    app_id = str(body.get('appId') or body.get('app_id') or '').strip()
-    if not app_id:
-        return None, (jsonify({'error': 'appId é obrigatório'}), 400)
-    if app_id not in SUPPORTED_PURGE_APPS:
-        return None, (jsonify({'error': f'App "{app_id}" não suporta limpeza de dados'}), 400)
-    if body.get('workspaceId') and str(body['workspaceId']) != str(g.workspace_id):
-        # Rejeita explicitamente tentativa de apontar outro workspace.
-        return None, _forbidden('Access denied to this workspace')
+    app_id, error_kind, error_message = _validate_app_data_purge_input(
+        body, g.workspace_id, SUPPORTED_PURGE_APPS
+    )
+    if error_kind == 'required':
+        return None, (jsonify({'error': error_message}), 400)
+    if error_kind == 'unsupported':
+        return None, (jsonify({'error': error_message}), 400)
+    if error_kind == 'workspace':
+        return None, _forbidden(error_message)
     return app_id, None
 
 
