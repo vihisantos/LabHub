@@ -76,6 +76,7 @@ from notification_tick import (
 )
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.app_data import build_app_data_purge_payload as _build_app_data_purge_payload
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
     CHAMADOS_STATUSES,
@@ -7041,23 +7042,11 @@ def admin_app_data_purge():
 
         if resp.status_code == 200:
             data = resp.json() or {}
-            result_kind = data.get('result')
-            deleted = data.get('deleted') or {}
-            total = int(data.get('totalDeleted') or 0)
-            payload = {
-                'ok': True,
-                'appId': app_id,
-                'backupId': data.get('backupId'),
-                'backupExpiresAt': data.get('backupExpiresAt'),
-                'deleted': deleted,
-                'totalDeleted': total,
-                'auditId': data.get('auditId'),
-            }
-            if result_kind == 'empty':
-                payload['empty'] = True
+            payload = _build_app_data_purge_payload(app_id, data)
+            total = payload['totalDeleted']
             logger.info(
                 "[app-data] purge ws=%s app=%s total=%s backup=%s audit=%s actor=%s",
-                g.workspace_id, app_id, total, data.get('backupId'), data.get('auditId'), g.user_id,
+                g.workspace_id, app_id, total, payload.get('backupId'), payload.get('auditId'), g.user_id,
             )
             return jsonify(payload)
 
