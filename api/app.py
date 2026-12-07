@@ -104,6 +104,7 @@ from modules.chamados.reports import (
     _time_to_first_assignment_minutes,
 )
 from modules.chamados.events import event_id as _chamados_event_id
+from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -6987,14 +6988,7 @@ def admin_app_data_describe():
             logger.error("[app-data] describe rpc %s: %s", resp.status_code, resp.text[:300])
             return jsonify({'error': 'Não foi possível calcular as contagens'}), 502
         data = resp.json() or {}
-        tables = data.get('tables') or {}
-        return jsonify({
-            'ok': True,
-            'appId': app_id,
-            'workspaceId': g.workspace_id,
-            'tables': tables,
-            'total': data.get('total', 0),
-        })
+        return jsonify(_build_app_data_describe_payload(app_id, g.workspace_id, data))
     except Exception as e:
         logger.error("[app-data] describe error: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
