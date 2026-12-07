@@ -104,6 +104,7 @@ from modules.chamados.reports import (
     _time_to_first_assignment_minutes,
 )
 from modules.chamados.events import event_id as _chamados_event_id
+from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -7031,13 +7032,13 @@ def admin_app_data_purge():
     actor_name = actor.get('name') or actor.get('email') or ''
 
     try:
-        resp = _rpc('purge_tv_app_data', {
-            'p_workspace': g.workspace_id,
-            'p_actor_id': g.user_id,
-            'p_actor_name': actor_name,
-            'p_max_rows': APP_DATA_PURGE_MAX_ROWS,
-            'p_max_bytes': APP_DATA_PURGE_MAX_BYTES,
-        })
+        resp = _rpc('purge_tv_app_data', _build_app_data_purge_rpc_payload(
+            g.workspace_id,
+            g.user_id,
+            actor_name,
+            APP_DATA_PURGE_MAX_ROWS,
+            APP_DATA_PURGE_MAX_BYTES,
+        ))
 
         if resp.status_code == 200:
             data = resp.json() or {}
