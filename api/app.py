@@ -76,6 +76,7 @@ from notification_tick import (
 )
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.app_data_errors import app_data_purge_error_response as _app_data_purge_error_response
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
     CHAMADOS_STATUSES,
@@ -7063,18 +7064,8 @@ def admin_app_data_purge():
 
         text = resp.text or ''
         logger.error("[app-data] purge rpc %s: %s", resp.status_code, text[:300])
-        if 'APP_DATA_BACKUP_TOO_LARGE' in text:
-            return jsonify({
-                'error': (
-                    'O volume de dados excede o limite seguro de backup. '
-                    'Nada foi removido. Solicite limpeza administrativa específica.'
-                ),
-                'code': 'backup_too_large',
-            }), 413
-        if 'WORKSPACE_NOT_FOUND' in text:
-            return jsonify({'error': 'Workspace não encontrado'}), 404
-        # Qualquer outro erro ⇒ rollback total no banco; mensagem segura.
-        return jsonify({'error': 'Não foi possível concluir a limpeza. Nenhum dado foi removido.'}), 500
+        error_payload, error_status = _app_data_purge_error_response(text)
+        return jsonify(error_payload), error_status
     except Exception as e:
         logger.error("[app-data] purge error: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
