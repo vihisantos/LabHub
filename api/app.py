@@ -75,6 +75,12 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.reminder_state import (
+    valid_reminder_count as _reminder_state_valid_count,
+    valid_reminder_state_shape as _reminder_state_valid_shape,
+    valid_reminder_generation as _reminder_state_valid_generation,
+    reminder_transition_generation as _reminder_state_transition_generation,
+)
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -556,6 +562,8 @@ def _get_client_ip() -> str:
         except ValueError:
             continue
     return 'unknown'
+
+
 
 
 # ── Cloudinary (helpers compartilhados) ──
@@ -4546,53 +4554,14 @@ def _reminder_lock_key(ticket_id: str) -> str:
 
 
 def _valid_reminder_count(value) -> bool:
-    """Validação estrita de `reminder_count` (espelho do Lua `reminder-count-strict`).
-
-    Aceita somente `int` não-booleano em [0, REMINDER_MAX_COUNT]. Strings
-    numéricas, floats (mesmo integrais), booleanos, negativos e valores acima
-    do teto são rejeitados — `int()` nunca é usado como validação.
-    """
-    if isinstance(value, bool) or not isinstance(value, int):
-        return False
-    return 0 <= value <= REMINDER_MAX_COUNT
+    return _reminder_state_valid_count(value, REMINDER_MAX_COUNT)
 
 
 def _valid_reminder_state_shape(state) -> bool:
-    """Formato mínimo aceito para o estado do lembrete no PostgreSQL.
-
-    Um objeto vazio ou com apenas campos desconhecidos NÃO é estado válido —
-    é exigido pelo menos um dos campos conhecidos (`reminder_count`,
-    `cycle_id`, `last_reminder_at`, `last_known_status`) com o tipo correto.
-
-    A geração também é validada aqui — antes de qualquer push — para que um
-    estado corrompido nunca seja descoberto apenas na escrita final: geração
-    presente e válida, ou geração ausente apenas no formato legado (sem
-    marcador de migração).
-    """
-    if not isinstance(state, dict):
-        return False
-
-    known = False
-    if 'reminder_count' in state:
-        if not _valid_reminder_count(state['reminder_count']):
-            return False
-        known = True
-    for campo in ('cycle_id', 'last_reminder_at', 'last_known_status'):
-        if campo in state:
-            if not isinstance(state[campo], str):
-                return False
-            known = True
-    if not known:
-        return False
-
-    if 'transition_generation' in state:
-        if not _valid_reminder_generation(state['transition_generation']):
-            return False
-    elif 'legacy_generation_migrated' in state:
-        # O marcador só pode existir acompanhado da geração migrada. Geração
-        # ausente após a migração é corrupção e falha fechada.
-        return False
-    return True
+    return _reminder_state_valid_shape(
+        state, max_count=REMINDER_MAX_COUNT,
+        max_generation=REMINDER_GENERATION_MAX,
+    )
 
 
 def _read_reminder_state_result(ticket_id: str, lock_token: str | None = None) -> tuple[dict | None, bool]:
@@ -4633,39 +4602,13 @@ def _read_reminder_state(ticket_id: str, lock_token: str | None = None) -> dict 
 
 
 def _valid_reminder_generation(value) -> bool:
-    """Espelho Python da validação `valid_generation` dos scripts Lua.
-
-    Aceita apenas inteiros (ou floats integralmente representáveis) no
-    intervalo [0, REMINDER_GENERATION_MAX]. Booleanos, strings, arrays,
-    objetos, negativos, fracionários e NaN são rejeitados.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    if value != value:  # NaN
-        return False
-    if isinstance(value, float) and not value.is_integer():
-        return False
-    return 0 <= value <= REMINDER_GENERATION_MAX
+    return _reminder_state_valid_generation(value, REMINDER_GENERATION_MAX)
 
 
 def _reminder_transition_generation(state: dict | None) -> int:
-    """Geração do estado, sem fallback silencioso para zero.
-
-    Estado sem geração é o formato legado: é promovido a 0 uma única vez, com
-    o mesmo marcador usado no Lua. Qualquer valor presente e inválido levanta
-    exceção — a operação falha fechada em vez de normalizar corrupção.
-    """
-    if not isinstance(state, dict):
-        raise ValueError('estado inválido para leitura de geração')
-    # JSON `null` é valor presente e inválido — não é o mesmo que chave ausente.
-    if 'transition_generation' not in state:
-        if 'legacy_generation_migrated' in state:
-            raise ValueError('geração ausente após migração legada')
-        return 0
-    value = state['transition_generation']
-    if not _valid_reminder_generation(value):
-        raise ValueError('geração de transição inválida')
-    return int(value)
+    return _reminder_state_transition_generation(
+        state, max_generation=REMINDER_GENERATION_MAX,
+    )
 
 
 def _write_reminder_state(ticket_id: str, state: dict, lock_token: str,
