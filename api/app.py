@@ -124,6 +124,7 @@ from modules.chamados.events import (
     normalize_event_row as _events_normalize_event_row,
 )
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.chamados.photo_purge_event_payload import remaining_event_photo_urls
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
 from modules.chamados.tracking import (
     TRACKING_RATE_WINDOW,
@@ -8035,7 +8036,7 @@ def _photo_purge_impl(*, dry_run):
                 value = ''
             else:
                 params['ticket_id'] = 'eq.' + parent
-                value = json.dumps([u for u in json.loads(original) if u not in urls_removed], ensure_ascii=False)
+                value = remaining_event_photo_urls(original, urls_removed)
             response = requests.patch(
                 f'{_SUPABASE_URL}/rest/v1/{table}', params=params,
                 headers={**_supabase_headers(), 'Prefer': 'return=representation'},
