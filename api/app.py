@@ -4844,103 +4844,24 @@ def _record_terminal_status(ticket_id: str, status: str) -> None:
 
 
 def _parse_event_datetime(value) -> datetime | None:
-    """Converte createdAt de um evento em `datetime` aware em UTC.
-
-    A comparação cronológica de eventos é feita SEMPRE entre objetos
-    `datetime` aware: strings ISO permanecem apenas em persistência/transporte
-    (inclusive no cursor do PostgREST). Isso preserva microssegundos e evita
-    que formatos como `...00+00:00` e `...00.500000+00:00` sejam comparados
-    como texto. Valores ausentes, sem timezone ou corruptos retornam None.
-    """
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        dt = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
-    except (TypeError, ValueError):
-        return None
-    if dt.tzinfo is None:
-        # Sem timezone não há como comparar com segurança contra o relógio
-        # dos demais eventos/servidores.
-        return None
-    return dt.astimezone(timezone.utc)
+    return _events_parse_event_datetime(value)
 
 
 def _status_tie_is_ambiguous(rows: list[dict]) -> bool:
-    """Detecta empate de createdAt que possa definir o ciclo vigente.
-
-    Quando um status terminal e um `aberto` compartilham o mesmo instante, o
-    schema atual não oferece sequência para dizer qual veio primeiro — e o
-    UUID não é relógio. A verificação é independente da ordem de retorno:
-
-      · empate NÃO sucedido por um terminal posterior ⇒ inconclusivo (pode
-        ser a reabertura vigente);
-      · empate antigo, sucedido por um terminal posterior ⇒ irrelevante,
-        pois esse ciclo já foi encerrado.
-
-    Assim um empate antigo não contamina um ciclo atual inequívoco (M1), sem
-    transformar a ordem arbitrária de UUIDs em uma decisão cronológica.
-    """
-    closed_statuses = {'resolvido', 'fechado', 'indeferido'}
-    kinds_by_timestamp: dict[datetime, set[str]] = {}
-
-    for row in rows:
-        status = str(row.get('newStatus') or '').strip() or None
-        at = row.get('createdAt')
-        if not isinstance(at, datetime) or at.tzinfo is None:
-            continue
-        if status in closed_statuses:
-            kinds_by_timestamp.setdefault(at, set()).add('terminal')
-        elif status == 'aberto':
-            kinds_by_timestamp.setdefault(at, set()).add('aberto')
-
-    for at, kinds in kinds_by_timestamp.items():
-        if kinds != {'terminal', 'aberto'}:
-            continue
-        # Um terminal posterior encerra inequivocamente aquele ciclo, mesmo que
-        # a ordem interna do empate seja ambígua. Sem terminal posterior, o
-        # empate ainda pode definir o ciclo vigente ⇒ inconclusivo.
-        if any(
-            later_at > at and 'terminal' in later_kinds
-            for later_at, later_kinds in kinds_by_timestamp.items()
-        ):
-            continue
-        return True
-    return False
+    return _events_status_tie_is_ambiguous(rows)
 
 
 def _interpret_event_status(raw: dict) -> str | None:
-    """Interpreta `newStatus` de um evento de status de forma conservadora.
-
-    Eventos anteriores à migration 101 gravavam apenas `content`. Só um
-    rótulo presente na allowlist explícita é convertido em status; texto
-    arbitrário e valores desconhecidos retornam None (histórico inconclusivo).
-    """
-    status_raw = raw.get('newStatus')
-    if status_raw is None:
-        content = str(raw.get('content') or '').strip()
-        return REMINDER_LEGACY_STATUS_BY_CONTENT.get(content)
-    if not isinstance(status_raw, str):
-        return None
-    status = status_raw.strip().lower()
-    return status if status in REMINDER_KNOWN_STATUSES else None
+    return _events_interpret_event_status(
+        raw, REMINDER_KNOWN_STATUSES, REMINDER_LEGACY_STATUS_BY_CONTENT,
+    )
 
 
 def _normalize_event_row(raw: dict, ticket_id: str) -> dict | None:
-    """Valida e normaliza uma linha de ticket_events; None ⇒ inconclusivo."""
-    if not isinstance(raw, dict):
-        return None
-    event_id = raw.get('id')
-    created_at = _parse_event_datetime(raw.get('createdAt'))
-    if not isinstance(event_id, str) or not event_id or created_at is None:
-        return None
-    status = _interpret_event_status(raw)
-    if status is None:
-        logger.warning(
-            "[chamados-reminder] status de evento não interpretável em %s: %r",
-            ticket_id, raw.get('newStatus'),
-        )
-        return None
-    return {'id': event_id, 'newStatus': status, 'createdAt': created_at}
+    return _events_normalize_event_row(
+        raw, ticket_id, known_statuses=REMINDER_KNOWN_STATUSES,
+        legacy_status_by_content=REMINDER_LEGACY_STATUS_BY_CONTENT, logger=logger,
+    )
 
 
 def _fetch_ticket_events_page(ticket_id: str, cursor_at: datetime | None = None,
