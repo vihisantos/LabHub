@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.access import is_super_admin as _is_super_admin_policy
 from modules.chamados.photo_purge_event_refs import parse_photo_event_urls as _parse_photo_event_urls
 from modules.chamados.photo_purge_read import read_photo_references
 from modules.chamados.photo_purge_refs import add_photo_purge_reference
@@ -8061,7 +8062,7 @@ _UUID_RE = re.compile(
 def _require_super_admin():
     """Return None if the current user is super_admin, otherwise a 403 response."""
     user = getattr(g, 'user', None) or {}
-    if not user.get('is_super_admin'):
+    if not _is_super_admin_policy(user):
         return _forbidden('Super admin access required')
     return None
 
