@@ -94,6 +94,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.backup_ids import is_valid_backup_id as _is_valid_backup_id
 from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
 from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
 from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
@@ -8138,7 +8139,7 @@ def admin_backups_restore(backup_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not backup_id or not _UUID_RE.match(backup_id):
+    if not _is_valid_backup_id(backup_id):
         return jsonify({'error': 'ID de backup inválido'}), 400
     try:
         # 1. Read backup
@@ -8212,7 +8213,7 @@ def admin_backups_delete(backup_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not backup_id or not _UUID_RE.match(backup_id):
+    if not _is_valid_backup_id(backup_id):
         return jsonify({'error': 'ID de backup inválido'}), 400
     try:
         resp = requests.delete(
