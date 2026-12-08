@@ -94,6 +94,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.identifiers import is_valid_admin_uuid as _is_valid_admin_uuid
 from modules.admin.backup_ids import is_valid_backup_id as _is_valid_backup_id
 from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
 from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
@@ -8267,7 +8268,7 @@ def admin_workspace_delete_with_backup(workspace_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not workspace_id or not _UUID_RE.match(workspace_id):
+    if not _is_valid_admin_uuid(workspace_id):
         return jsonify({'error': 'ID de workspace inválido'}), 400
 
     try:
@@ -8386,7 +8387,7 @@ def admin_upsert_membership(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
@@ -8422,7 +8423,7 @@ def admin_remove_membership(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
@@ -8455,7 +8456,7 @@ def admin_set_manager(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
@@ -8523,7 +8524,7 @@ def admin_reject_user(user_id):
     """
     if not _require_supabase():
         return _supabase_unavailable()
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
 
     actor = g.user or {}
