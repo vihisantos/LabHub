@@ -109,8 +109,20 @@ from modules.chamados.reports import (
     _service_minutes_by_ticket,
     _time_to_first_assignment_minutes,
 )
-from modules.chamados.events import event_id as _chamados_event_id
+from modules.chamados.events import (
+    event_id as _chamados_event_id,
+    parse_event_datetime as _events_parse_event_datetime,
+    status_tie_is_ambiguous as _events_status_tie_is_ambiguous,
+    interpret_event_status as _events_interpret_event_status,
+    normalize_event_row as _events_normalize_event_row,
+)
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.chamados.tracking import (
+    TRACKING_RATE_WINDOW,
+    TRACKING_RATE_MAX,
+    _TRACKING_RATE_STORE,
+    check_tracking_rate_limit as _check_tracking_rate_limit,
+)
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -466,25 +478,8 @@ def _resolve_assignee_profile(assignee_id, workspace_id):
 # O professor NÃO tem conta autenticada. Cada chamado gera um token
 # criptograficamente aleatório cujo hash SHA-256 fica no banco. O token dá
 # acesso SOMENTE ao chamado associado — nunca ao workspace nem a APIs internas.
-#
-# Rate limiting separado (por IP + hash de token) para os endpoints públicos,
-# para mitigar enumeração e abuso. In-memory — adequado a single-worker;
-# em multi-worker o Redis seria a evolução natural (já disponível p/ push).
-
-_TRACKING_RATE_STORE: dict[str, list[float]] = defaultdict(list)
-TRACKING_RATE_WINDOW = 60             # 60 segundos
-TRACKING_RATE_MAX = 30                # 30 requisições por janela por chave (IP/hash)
-
-
-def _check_tracking_rate_limit(key: str) -> bool:
-    """Rate limit específico para endpoints públicos do tracking token."""
-    now = datetime.now(timezone.utc).timestamp()
-    window_start = now - TRACKING_RATE_WINDOW
-    _TRACKING_RATE_STORE[key] = [t for t in _TRACKING_RATE_STORE[key] if t > window_start]
-    if len(_TRACKING_RATE_STORE[key]) >= TRACKING_RATE_MAX:
-        return False
-    _TRACKING_RATE_STORE[key].append(now)
-    return True
+# A política de rate limit fica em modules.chamados.tracking; o alias importado
+# acima preserva os pontos de integração legados.
 
 
 def require_tracking_token(f):
@@ -4798,103 +4793,24 @@ def _record_terminal_status(ticket_id: str, status: str) -> None:
 
 
 def _parse_event_datetime(value) -> datetime | None:
-    """Converte createdAt de um evento em `datetime` aware em UTC.
-
-    A comparação cronológica de eventos é feita SEMPRE entre objetos
-    `datetime` aware: strings ISO permanecem apenas em persistência/transporte
-    (inclusive no cursor do PostgREST). Isso preserva microssegundos e evita
-    que formatos como `...00+00:00` e `...00.500000+00:00` sejam comparados
-    como texto. Valores ausentes, sem timezone ou corruptos retornam None.
-    """
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        dt = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
-    except (TypeError, ValueError):
-        return None
-    if dt.tzinfo is None:
-        # Sem timezone não há como comparar com segurança contra o relógio
-        # dos demais eventos/servidores.
-        return None
-    return dt.astimezone(timezone.utc)
+    return _events_parse_event_datetime(value)
 
 
 def _status_tie_is_ambiguous(rows: list[dict]) -> bool:
-    """Detecta empate de createdAt que possa definir o ciclo vigente.
-
-    Quando um status terminal e um `aberto` compartilham o mesmo instante, o
-    schema atual não oferece sequência para dizer qual veio primeiro — e o
-    UUID não é relógio. A verificação é independente da ordem de retorno:
-
-      · empate NÃO sucedido por um terminal posterior ⇒ inconclusivo (pode
-        ser a reabertura vigente);
-      · empate antigo, sucedido por um terminal posterior ⇒ irrelevante,
-        pois esse ciclo já foi encerrado.
-
-    Assim um empate antigo não contamina um ciclo atual inequívoco (M1), sem
-    transformar a ordem arbitrária de UUIDs em uma decisão cronológica.
-    """
-    closed_statuses = {'resolvido', 'fechado', 'indeferido'}
-    kinds_by_timestamp: dict[datetime, set[str]] = {}
-
-    for row in rows:
-        status = str(row.get('newStatus') or '').strip() or None
-        at = row.get('createdAt')
-        if not isinstance(at, datetime) or at.tzinfo is None:
-            continue
-        if status in closed_statuses:
-            kinds_by_timestamp.setdefault(at, set()).add('terminal')
-        elif status == 'aberto':
-            kinds_by_timestamp.setdefault(at, set()).add('aberto')
-
-    for at, kinds in kinds_by_timestamp.items():
-        if kinds != {'terminal', 'aberto'}:
-            continue
-        # Um terminal posterior encerra inequivocamente aquele ciclo, mesmo que
-        # a ordem interna do empate seja ambígua. Sem terminal posterior, o
-        # empate ainda pode definir o ciclo vigente ⇒ inconclusivo.
-        if any(
-            later_at > at and 'terminal' in later_kinds
-            for later_at, later_kinds in kinds_by_timestamp.items()
-        ):
-            continue
-        return True
-    return False
+    return _events_status_tie_is_ambiguous(rows)
 
 
 def _interpret_event_status(raw: dict) -> str | None:
-    """Interpreta `newStatus` de um evento de status de forma conservadora.
-
-    Eventos anteriores à migration 101 gravavam apenas `content`. Só um
-    rótulo presente na allowlist explícita é convertido em status; texto
-    arbitrário e valores desconhecidos retornam None (histórico inconclusivo).
-    """
-    status_raw = raw.get('newStatus')
-    if status_raw is None:
-        content = str(raw.get('content') or '').strip()
-        return REMINDER_LEGACY_STATUS_BY_CONTENT.get(content)
-    if not isinstance(status_raw, str):
-        return None
-    status = status_raw.strip().lower()
-    return status if status in REMINDER_KNOWN_STATUSES else None
+    return _events_interpret_event_status(
+        raw, REMINDER_KNOWN_STATUSES, REMINDER_LEGACY_STATUS_BY_CONTENT,
+    )
 
 
 def _normalize_event_row(raw: dict, ticket_id: str) -> dict | None:
-    """Valida e normaliza uma linha de ticket_events; None ⇒ inconclusivo."""
-    if not isinstance(raw, dict):
-        return None
-    event_id = raw.get('id')
-    created_at = _parse_event_datetime(raw.get('createdAt'))
-    if not isinstance(event_id, str) or not event_id or created_at is None:
-        return None
-    status = _interpret_event_status(raw)
-    if status is None:
-        logger.warning(
-            "[chamados-reminder] status de evento não interpretável em %s: %r",
-            ticket_id, raw.get('newStatus'),
-        )
-        return None
-    return {'id': event_id, 'newStatus': status, 'createdAt': created_at}
+    return _events_normalize_event_row(
+        raw, ticket_id, known_statuses=REMINDER_KNOWN_STATUSES,
+        legacy_status_by_content=REMINDER_LEGACY_STATUS_BY_CONTENT, logger=logger,
+    )
 
 
 def _fetch_ticket_events_page(ticket_id: str, cursor_at: datetime | None = None,
