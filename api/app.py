@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.audit import actor_display_name as _admin_actor_display_name
 from modules.admin.access import is_super_admin as _is_super_admin_policy
 from modules.chamados.photo_purge_event_refs import parse_photo_event_urls as _parse_photo_event_urls
 from modules.chamados.photo_purge_read import read_photo_references
@@ -8168,7 +8169,7 @@ def admin_backups_restore(backup_id):
 
         # 3. Audit log
         user = g.user or {}
-        actor_name = user.get('name') or user.get('id') or 'desconhecido'
+        actor_name = _admin_actor_display_name(user)
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
@@ -8281,7 +8282,7 @@ def admin_workspace_delete_with_backup(workspace_id):
         # 2. Create backup
         expires_at = (datetime.now(timezone.utc) + timedelta(days=_BACKUP_TTL_DAYS)).isoformat()
         user = g.user or {}
-        actor_name = user.get('name') or user.get('id') or 'desconhecido'
+        actor_name = _admin_actor_display_name(user)
         backup_resp = requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_backups',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
