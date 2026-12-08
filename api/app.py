@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.photo_purge import photo_purge_eligible as _chamados_photo_purge_eligible
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -561,6 +562,8 @@ def _get_client_ip() -> str:
         except ValueError:
             continue
     return 'unknown'
+
+
 
 
 # ── Cloudinary (helpers compartilhados) ──
@@ -8020,14 +8023,7 @@ def chamados_reports_weekly_email():
 
 
 def _photo_purge_eligible(ticket, cutoff):
-    """Indeferido has no closedAt; updatedAt is a conservative retention bound."""
-    status = ticket.get('status')
-    stamp = ticket.get('closedAt') if status == 'fechado' else ticket.get('updatedAt') if status == 'indeferido' else None
-    try:
-        dt = datetime.fromisoformat(str(stamp).replace('Z', '+00:00'))
-        return dt.tzinfo is not None and dt < cutoff
-    except (TypeError, ValueError):
-        return False
+    return _chamados_photo_purge_eligible(ticket, cutoff)
 
 
 def _photo_purge_read(table, params):
