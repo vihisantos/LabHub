@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.photo_purge_read import read_photo_references
 from modules.chamados.photo_purge import photo_purge_eligible as _chamados_photo_purge_eligible
 from modules.chamados.reminder_state import (
     valid_reminder_count as _reminder_state_valid_count,
@@ -7883,23 +7884,10 @@ def _photo_purge_eligible(ticket, cutoff):
     return _chamados_photo_purge_eligible(ticket, cutoff)
 
 def _photo_purge_read(table, params):
-    # No destructive work starts until a complete bounded reference snapshot exists.
-    rows = []
-    for offset in range(0, 10000, 500):
-        response = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/{table}',
-            params={**params, 'order': 'id.asc', 'limit': 500, 'offset': offset},
-            headers=_supabase_headers(), timeout=15,
-        )
-        if not response.ok:
-            raise RuntimeError('photo reference read failed')
-        page = response.json()
-        if not isinstance(page, list):
-            raise RuntimeError('invalid photo reference response')
-        rows.extend(page)
-        if len(page) < 500:
-            return rows
-    raise RuntimeError('photo reference scan limit exceeded')
+    return read_photo_references(
+        table, params, base_url=_SUPABASE_URL,
+        headers=_supabase_headers(), get=requests.get,
+    )
 
 
 @_route_once('/api/chamados/photos/purge', methods=['POST'])
