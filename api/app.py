@@ -103,7 +103,13 @@ from modules.chamados.reports import (
     _service_minutes_by_ticket,
     _time_to_first_assignment_minutes,
 )
-from modules.chamados.events import event_id as _chamados_event_id
+from modules.chamados.events import (
+    event_id as _chamados_event_id,
+    parse_event_datetime as _events_parse_event_datetime,
+    status_tie_is_ambiguous as _events_status_tie_is_ambiguous,
+    interpret_event_status as _events_interpret_event_status,
+    normalize_event_row as _events_normalize_event_row,
+)
 from modules.chamados.validation import validate_field_length as _validate_field_length
 from modules.chamados.tracking import (
     TRACKING_RATE_WINDOW,
