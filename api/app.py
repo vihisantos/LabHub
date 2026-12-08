@@ -77,6 +77,9 @@ from notification_tick import (
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.photo_purge_read import read_photo_references
 from modules.chamados.photo_purge_refs import add_photo_purge_reference
+from modules.chamados.photo_purge_candidates import (
+    eligible_photo_purge_candidates as _eligible_photo_purge_candidates,
+)
 from modules.chamados.photo_purge import photo_purge_eligible as _chamados_photo_purge_eligible
 from modules.chamados.reminder_state import (
     valid_reminder_count as _reminder_state_valid_count,
@@ -7998,9 +8001,7 @@ def _photo_purge_impl(*, dry_run):
                 raise RuntimeError('ambiguous photo reference')
             for url in urls:
                 add(url, e.get('ticket_id'), 'ticket_events', e, raw)
-        candidates = {pid: refs for pid, refs in references.items()
-                      if all(parent in eligible and row.get('workspace_id') == by_id[parent].get('workspace_id')
-                             and row.get('workspace_id') for _, parent, _, row, _ in refs)}
+        candidates = _eligible_photo_purge_candidates(references, eligible, by_id)
         result = {'tickets_scanned': len(eligible), 'tickets_cleared': 0, 'events_cleared': 0,
                   'photos_deleted': 0, 'eligible_assets': len(candidates), 'failures': 0,
                   'dry_run': dry_run}
