@@ -94,6 +94,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
 from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
@@ -8394,11 +8395,9 @@ def admin_upsert_membership(user_id):
         if not slug:
             return jsonify({'error': 'Cargo desconhecido ou sem representação no servidor'}), 400
 
-        resp = _rpc('admin_upsert_membership', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-            'p_role_slug': slug,
-        })
+        resp = _rpc('admin_upsert_membership', _build_membership_rpc_payload(
+            'upsert', user_id, workspace_id, role_slug=slug
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'upsert_membership')
             error_message, error_status = _membership_rpc_failure('upsert', msg)
@@ -8429,10 +8428,9 @@ def admin_remove_membership(user_id):
         if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
 
-        resp = _rpc('admin_remove_membership', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-        })
+        resp = _rpc('admin_remove_membership', _build_membership_rpc_payload(
+            'remove', user_id, workspace_id
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'remove_membership')
             error_message, error_status = _membership_rpc_failure('remove', msg)
@@ -8466,11 +8464,9 @@ def admin_set_manager(user_id):
         if manager_id is not None and (not isinstance(manager_id, str) or not _UUID_RE.match(manager_id)):
             return jsonify({'error': 'manager_membership_id inválido'}), 400
 
-        resp = _rpc('admin_set_manager', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-            'p_manager_membership_id': str(manager_id) if manager_id else None,
-        })
+        resp = _rpc('admin_set_manager', _build_membership_rpc_payload(
+            'set_manager', user_id, workspace_id, manager_id=manager_id
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'set_manager')
             error_message, error_status = _membership_rpc_failure('set_manager', msg)
