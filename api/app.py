@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
 from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
 from modules.admin.audit import actor_display_name as _admin_actor_display_name
 from modules.admin.access import is_super_admin as _is_super_admin_policy
@@ -8565,13 +8566,16 @@ def admin_reject_user(user_id):
         current = target.get('status')
 
         # 2. Valida a transição.
-        if current == _REJECTED_STATUS:
+        rejection_status = _classify_rejection_status(
+            current, _REJECTED_STATUS, _REJECTABLE_STATUS
+        )
+        if rejection_status == 'idempotent':
             return jsonify({
                 'ok': True,
                 'status': _REJECTED_STATUS,
                 'idempotent': True,
             })
-        if current != _REJECTABLE_STATUS:
+        if rejection_status == 'conflict':
             return jsonify({
                 'error': ('Conta não está pendente; rejeição só se aplica a '
                           'contas aguardando decisão'),
@@ -8613,7 +8617,9 @@ def admin_reject_user(user_id):
             if not fresh_rows:
                 return jsonify({'error': 'Conta não encontrada'}), 404
             now = fresh_rows[0].get('status')
-            if now == _REJECTED_STATUS:
+            if _classify_rejection_status(
+                    now, _REJECTED_STATUS, _REJECTABLE_STATUS
+            ) == 'idempotent':
                 return jsonify({
                     'ok': True,
                     'status': _REJECTED_STATUS,
