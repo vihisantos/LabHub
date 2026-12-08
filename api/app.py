@@ -7978,7 +7978,7 @@ def _photo_purge_impl(*, dry_run):
         for event in events:
             # LEFT embedding preserves missing parents for fail-closed validation.
             # Event-only attachments are included even without ticket photos.
-_merge_photo_event_parent_snapshot(by_id, event)
+            _merge_photo_event_parent_snapshot(by_id, event)
         eligible = {t['id'] for t in by_id.values() if _photo_purge_eligible(t, cutoff)}
         references = {}
         failures = 0
