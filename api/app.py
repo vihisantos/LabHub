@@ -76,6 +76,13 @@ from notification_tick import (
 )
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.photo_purge_read import read_photo_references
+from modules.chamados.photo_purge import photo_purge_eligible as _chamados_photo_purge_eligible
+from modules.chamados.reminder_state import (
+    valid_reminder_count as _reminder_state_valid_count,
+    valid_reminder_state_shape as _reminder_state_valid_shape,
+    valid_reminder_generation as _reminder_state_valid_generation,
+    reminder_transition_generation as _reminder_state_transition_generation,
+)
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -104,8 +111,20 @@ from modules.chamados.reports import (
     _service_minutes_by_ticket,
     _time_to_first_assignment_minutes,
 )
-from modules.chamados.events import event_id as _chamados_event_id
+from modules.chamados.events import (
+    event_id as _chamados_event_id,
+    parse_event_datetime as _events_parse_event_datetime,
+    status_tie_is_ambiguous as _events_status_tie_is_ambiguous,
+    interpret_event_status as _events_interpret_event_status,
+    normalize_event_row as _events_normalize_event_row,
+)
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.chamados.tracking import (
+    TRACKING_RATE_WINDOW,
+    TRACKING_RATE_MAX,
+    _TRACKING_RATE_STORE,
+    check_tracking_rate_limit as _check_tracking_rate_limit,
+)
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -461,25 +480,8 @@ def _resolve_assignee_profile(assignee_id, workspace_id):
 # O professor NÃO tem conta autenticada. Cada chamado gera um token
 # criptograficamente aleatório cujo hash SHA-256 fica no banco. O token dá
 # acesso SOMENTE ao chamado associado — nunca ao workspace nem a APIs internas.
-#
-# Rate limiting separado (por IP + hash de token) para os endpoints públicos,
-# para mitigar enumeração e abuso. In-memory — adequado a single-worker;
-# em multi-worker o Redis seria a evolução natural (já disponível p/ push).
-
-_TRACKING_RATE_STORE: dict[str, list[float]] = defaultdict(list)
-TRACKING_RATE_WINDOW = 60             # 60 segundos
-TRACKING_RATE_MAX = 30                # 30 requisições por janela por chave (IP/hash)
-
-
-def _check_tracking_rate_limit(key: str) -> bool:
-    """Rate limit específico para endpoints públicos do tracking token."""
-    now = datetime.now(timezone.utc).timestamp()
-    window_start = now - TRACKING_RATE_WINDOW
-    _TRACKING_RATE_STORE[key] = [t for t in _TRACKING_RATE_STORE[key] if t > window_start]
-    if len(_TRACKING_RATE_STORE[key]) >= TRACKING_RATE_MAX:
-        return False
-    _TRACKING_RATE_STORE[key].append(now)
-    return True
+# A política de rate limit fica em modules.chamados.tracking; o alias importado
+# acima preserva os pontos de integração legados.
 
 
 def require_tracking_token(f):
@@ -4554,53 +4556,14 @@ def _reminder_lock_key(ticket_id: str) -> str:
 
 
 def _valid_reminder_count(value) -> bool:
-    """Validação estrita de `reminder_count` (espelho do Lua `reminder-count-strict`).
-
-    Aceita somente `int` não-booleano em [0, REMINDER_MAX_COUNT]. Strings
-    numéricas, floats (mesmo integrais), booleanos, negativos e valores acima
-    do teto são rejeitados — `int()` nunca é usado como validação.
-    """
-    if isinstance(value, bool) or not isinstance(value, int):
-        return False
-    return 0 <= value <= REMINDER_MAX_COUNT
+    return _reminder_state_valid_count(value, REMINDER_MAX_COUNT)
 
 
 def _valid_reminder_state_shape(state) -> bool:
-    """Formato mínimo aceito para o estado do lembrete no PostgreSQL.
-
-    Um objeto vazio ou com apenas campos desconhecidos NÃO é estado válido —
-    é exigido pelo menos um dos campos conhecidos (`reminder_count`,
-    `cycle_id`, `last_reminder_at`, `last_known_status`) com o tipo correto.
-
-    A geração também é validada aqui — antes de qualquer push — para que um
-    estado corrompido nunca seja descoberto apenas na escrita final: geração
-    presente e válida, ou geração ausente apenas no formato legado (sem
-    marcador de migração).
-    """
-    if not isinstance(state, dict):
-        return False
-
-    known = False
-    if 'reminder_count' in state:
-        if not _valid_reminder_count(state['reminder_count']):
-            return False
-        known = True
-    for campo in ('cycle_id', 'last_reminder_at', 'last_known_status'):
-        if campo in state:
-            if not isinstance(state[campo], str):
-                return False
-            known = True
-    if not known:
-        return False
-
-    if 'transition_generation' in state:
-        if not _valid_reminder_generation(state['transition_generation']):
-            return False
-    elif 'legacy_generation_migrated' in state:
-        # O marcador só pode existir acompanhado da geração migrada. Geração
-        # ausente após a migração é corrupção e falha fechada.
-        return False
-    return True
+    return _reminder_state_valid_shape(
+        state, max_count=REMINDER_MAX_COUNT,
+        max_generation=REMINDER_GENERATION_MAX,
+    )
 
 
 def _read_reminder_state_result(ticket_id: str, lock_token: str | None = None) -> tuple[dict | None, bool]:
@@ -4641,39 +4604,13 @@ def _read_reminder_state(ticket_id: str, lock_token: str | None = None) -> dict 
 
 
 def _valid_reminder_generation(value) -> bool:
-    """Espelho Python da validação `valid_generation` dos scripts Lua.
-
-    Aceita apenas inteiros (ou floats integralmente representáveis) no
-    intervalo [0, REMINDER_GENERATION_MAX]. Booleanos, strings, arrays,
-    objetos, negativos, fracionários e NaN são rejeitados.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    if value != value:  # NaN
-        return False
-    if isinstance(value, float) and not value.is_integer():
-        return False
-    return 0 <= value <= REMINDER_GENERATION_MAX
+    return _reminder_state_valid_generation(value, REMINDER_GENERATION_MAX)
 
 
 def _reminder_transition_generation(state: dict | None) -> int:
-    """Geração do estado, sem fallback silencioso para zero.
-
-    Estado sem geração é o formato legado: é promovido a 0 uma única vez, com
-    o mesmo marcador usado no Lua. Qualquer valor presente e inválido levanta
-    exceção — a operação falha fechada em vez de normalizar corrupção.
-    """
-    if not isinstance(state, dict):
-        raise ValueError('estado inválido para leitura de geração')
-    # JSON `null` é valor presente e inválido — não é o mesmo que chave ausente.
-    if 'transition_generation' not in state:
-        if 'legacy_generation_migrated' in state:
-            raise ValueError('geração ausente após migração legada')
-        return 0
-    value = state['transition_generation']
-    if not _valid_reminder_generation(value):
-        raise ValueError('geração de transição inválida')
-    return int(value)
+    return _reminder_state_transition_generation(
+        state, max_generation=REMINDER_GENERATION_MAX,
+    )
 
 
 def _write_reminder_state(ticket_id: str, state: dict, lock_token: str,
@@ -4858,103 +4795,24 @@ def _record_terminal_status(ticket_id: str, status: str) -> None:
 
 
 def _parse_event_datetime(value) -> datetime | None:
-    """Converte createdAt de um evento em `datetime` aware em UTC.
-
-    A comparação cronológica de eventos é feita SEMPRE entre objetos
-    `datetime` aware: strings ISO permanecem apenas em persistência/transporte
-    (inclusive no cursor do PostgREST). Isso preserva microssegundos e evita
-    que formatos como `...00+00:00` e `...00.500000+00:00` sejam comparados
-    como texto. Valores ausentes, sem timezone ou corruptos retornam None.
-    """
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        dt = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
-    except (TypeError, ValueError):
-        return None
-    if dt.tzinfo is None:
-        # Sem timezone não há como comparar com segurança contra o relógio
-        # dos demais eventos/servidores.
-        return None
-    return dt.astimezone(timezone.utc)
+    return _events_parse_event_datetime(value)
 
 
 def _status_tie_is_ambiguous(rows: list[dict]) -> bool:
-    """Detecta empate de createdAt que possa definir o ciclo vigente.
-
-    Quando um status terminal e um `aberto` compartilham o mesmo instante, o
-    schema atual não oferece sequência para dizer qual veio primeiro — e o
-    UUID não é relógio. A verificação é independente da ordem de retorno:
-
-      · empate NÃO sucedido por um terminal posterior ⇒ inconclusivo (pode
-        ser a reabertura vigente);
-      · empate antigo, sucedido por um terminal posterior ⇒ irrelevante,
-        pois esse ciclo já foi encerrado.
-
-    Assim um empate antigo não contamina um ciclo atual inequívoco (M1), sem
-    transformar a ordem arbitrária de UUIDs em uma decisão cronológica.
-    """
-    closed_statuses = {'resolvido', 'fechado', 'indeferido'}
-    kinds_by_timestamp: dict[datetime, set[str]] = {}
-
-    for row in rows:
-        status = str(row.get('newStatus') or '').strip() or None
-        at = row.get('createdAt')
-        if not isinstance(at, datetime) or at.tzinfo is None:
-            continue
-        if status in closed_statuses:
-            kinds_by_timestamp.setdefault(at, set()).add('terminal')
-        elif status == 'aberto':
-            kinds_by_timestamp.setdefault(at, set()).add('aberto')
-
-    for at, kinds in kinds_by_timestamp.items():
-        if kinds != {'terminal', 'aberto'}:
-            continue
-        # Um terminal posterior encerra inequivocamente aquele ciclo, mesmo que
-        # a ordem interna do empate seja ambígua. Sem terminal posterior, o
-        # empate ainda pode definir o ciclo vigente ⇒ inconclusivo.
-        if any(
-            later_at > at and 'terminal' in later_kinds
-            for later_at, later_kinds in kinds_by_timestamp.items()
-        ):
-            continue
-        return True
-    return False
+    return _events_status_tie_is_ambiguous(rows)
 
 
 def _interpret_event_status(raw: dict) -> str | None:
-    """Interpreta `newStatus` de um evento de status de forma conservadora.
-
-    Eventos anteriores à migration 101 gravavam apenas `content`. Só um
-    rótulo presente na allowlist explícita é convertido em status; texto
-    arbitrário e valores desconhecidos retornam None (histórico inconclusivo).
-    """
-    status_raw = raw.get('newStatus')
-    if status_raw is None:
-        content = str(raw.get('content') or '').strip()
-        return REMINDER_LEGACY_STATUS_BY_CONTENT.get(content)
-    if not isinstance(status_raw, str):
-        return None
-    status = status_raw.strip().lower()
-    return status if status in REMINDER_KNOWN_STATUSES else None
+    return _events_interpret_event_status(
+        raw, REMINDER_KNOWN_STATUSES, REMINDER_LEGACY_STATUS_BY_CONTENT,
+    )
 
 
 def _normalize_event_row(raw: dict, ticket_id: str) -> dict | None:
-    """Valida e normaliza uma linha de ticket_events; None ⇒ inconclusivo."""
-    if not isinstance(raw, dict):
-        return None
-    event_id = raw.get('id')
-    created_at = _parse_event_datetime(raw.get('createdAt'))
-    if not isinstance(event_id, str) or not event_id or created_at is None:
-        return None
-    status = _interpret_event_status(raw)
-    if status is None:
-        logger.warning(
-            "[chamados-reminder] status de evento não interpretável em %s: %r",
-            ticket_id, raw.get('newStatus'),
-        )
-        return None
-    return {'id': event_id, 'newStatus': status, 'createdAt': created_at}
+    return _events_normalize_event_row(
+        raw, ticket_id, known_statuses=REMINDER_KNOWN_STATUSES,
+        legacy_status_by_content=REMINDER_LEGACY_STATUS_BY_CONTENT, logger=logger,
+    )
 
 
 def _fetch_ticket_events_page(ticket_id: str, cursor_at: datetime | None = None,
@@ -8023,15 +7881,7 @@ def chamados_reports_weekly_email():
 
 
 def _photo_purge_eligible(ticket, cutoff):
-    """Indeferido has no closedAt; updatedAt is a conservative retention bound."""
-    status = ticket.get('status')
-    stamp = ticket.get('closedAt') if status == 'fechado' else ticket.get('updatedAt') if status == 'indeferido' else None
-    try:
-        dt = datetime.fromisoformat(str(stamp).replace('Z', '+00:00'))
-        return dt.tzinfo is not None and dt < cutoff
-    except (TypeError, ValueError):
-        return False
-
+    return _chamados_photo_purge_eligible(ticket, cutoff)
 
 def _photo_purge_read(table, params):
     return read_photo_references(
