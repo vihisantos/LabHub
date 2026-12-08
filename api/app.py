@@ -105,6 +105,12 @@ from modules.chamados.reports import (
 )
 from modules.chamados.events import event_id as _chamados_event_id
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.chamados.tracking import (
+    TRACKING_RATE_WINDOW,
+    TRACKING_RATE_MAX,
+    _TRACKING_RATE_STORE,
+    check_tracking_rate_limit as _check_tracking_rate_limit,
+)
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -460,25 +466,8 @@ def _resolve_assignee_profile(assignee_id, workspace_id):
 # O professor NÃO tem conta autenticada. Cada chamado gera um token
 # criptograficamente aleatório cujo hash SHA-256 fica no banco. O token dá
 # acesso SOMENTE ao chamado associado — nunca ao workspace nem a APIs internas.
-#
-# Rate limiting separado (por IP + hash de token) para os endpoints públicos,
-# para mitigar enumeração e abuso. In-memory — adequado a single-worker;
-# em multi-worker o Redis seria a evolução natural (já disponível p/ push).
-
-_TRACKING_RATE_STORE: dict[str, list[float]] = defaultdict(list)
-TRACKING_RATE_WINDOW = 60             # 60 segundos
-TRACKING_RATE_MAX = 30                # 30 requisições por janela por chave (IP/hash)
-
-
-def _check_tracking_rate_limit(key: str) -> bool:
-    """Rate limit específico para endpoints públicos do tracking token."""
-    now = datetime.now(timezone.utc).timestamp()
-    window_start = now - TRACKING_RATE_WINDOW
-    _TRACKING_RATE_STORE[key] = [t for t in _TRACKING_RATE_STORE[key] if t > window_start]
-    if len(_TRACKING_RATE_STORE[key]) >= TRACKING_RATE_MAX:
-        return False
-    _TRACKING_RATE_STORE[key].append(now)
-    return True
+# A política de rate limit fica em modules.chamados.tracking; o alias importado
+# acima preserva os pontos de integração legados.
 
 
 def require_tracking_token(f):
