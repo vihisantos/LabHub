@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
 from modules.admin.audit import actor_display_name as _admin_actor_display_name
 from modules.admin.access import is_super_admin as _is_super_admin_policy
 from modules.chamados.photo_purge_event_refs import parse_photo_event_urls as _parse_photo_event_urls
@@ -8368,10 +8369,7 @@ _ROLE_ID_TO_SLUG = {
 
 def _admin_membership_rpc_error(resp, log_tag):
     """Extrai a mensagem de erro da RPC (sem vazar SQL) para mapeamento."""
-    try:
-        msg = (resp.json() or {}).get('message') or ''
-    except Exception:
-        msg = ''
+    msg = _membership_rpc_error_message(resp)
     logger.error("[admin] %s rpc %s: %s", log_tag, resp.status_code, (resp.text or '')[:300])
     return msg
 
