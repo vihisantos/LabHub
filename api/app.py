@@ -104,6 +104,7 @@ from modules.chamados.reports import (
     _time_to_first_assignment_minutes,
 )
 from modules.chamados.events import event_id as _chamados_event_id
+from modules.chamados.validation import validate_field_length as _validate_field_length
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
                                        parse_payload as _parse_workflow_payload,
@@ -560,31 +561,6 @@ def _get_client_ip() -> str:
         except ValueError:
             continue
     return 'unknown'
-
-
-# ── Limites de tamanho de texto ──
-MAX_FIELD_LENGTHS = {
-    'workspace_id': 50,
-    'roomName': 100,
-    'reportedBy': 100,
-    'reportedByEmail': 150,
-    'problemCategory': 100,
-    'problemArea': 20,
-    'problemDescription': 2000,
-    'assignedTo': 100,
-    'assignedToUserId': 50,
-    'statusNote': 1000,
-    'author': 100,
-    'content': 2000,
-}
-
-
-def _validate_field_length(key: str, value: str) -> str | None:
-    """Valida o comprimento de um campo. Retorna mensagem de erro ou None."""
-    max_len = MAX_FIELD_LENGTHS.get(key)
-    if max_len and len(value) > max_len:
-        return f'Campo {key} muito longo (máximo {max_len} caracteres)'
-    return None
 
 
 # ── Cloudinary (helpers compartilhados) ──
