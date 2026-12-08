@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.photo_purge_event_refs import parse_photo_event_urls as _parse_photo_event_urls
 from modules.chamados.photo_purge_read import read_photo_references
 from modules.chamados.photo_purge_refs import add_photo_purge_reference
 from modules.chamados.photo_purge_candidates import (
@@ -7988,17 +7989,9 @@ def _photo_purge_impl(*, dry_run):
             add(t.get('photos'), t['id'], 'chamados_tickets', t, t.get('photos'))
         for e in events:
             raw = e.get('photo_urls')
-            try:
-                urls = json.loads(raw or '[]')
-            except (TypeError, ValueError):
-                urls = None
-            # Legacy single data URLs are local-only and cannot refer to a
-            # remote asset. All other malformed records block deletion rather
-            # than guessing whether a substring represents a Cloudinary URL.
-            if isinstance(urls, str) and urls.startswith('data:image/'):
+            urls = _parse_photo_event_urls(raw)
+            if urls is None:
                 continue
-            if not isinstance(urls, list) or any(not isinstance(u, str) for u in urls):
-                raise RuntimeError('ambiguous photo reference')
             for url in urls:
                 add(url, e.get('ticket_id'), 'ticket_events', e, raw)
         candidates = _eligible_photo_purge_candidates(references, eligible, by_id)
