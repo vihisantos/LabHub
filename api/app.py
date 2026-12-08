@@ -127,6 +127,7 @@ from modules.chamados.events import (
     normalize_event_row as _events_normalize_event_row,
 )
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.admin.backup_payloads import build_workspace_backup_payload, build_workspace_audit_payload
 from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
 from modules.chamados.photo_purge_update import build_photo_purge_update
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
@@ -8170,13 +8171,13 @@ def admin_backups_restore(backup_id):
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'action': 'restore',
-                'workspace_id': workspace_data.get('id'),
-                'workspace_name': workspace_data.get('name'),
-                'actor_id': g.user_id,
-                'actor_name': actor_name,
-            },
+            json=build_workspace_audit_payload(
+                action='restore',
+                workspace_id=workspace_data.get('id'),
+                workspace_name=workspace_data.get('name'),
+                actor_id=g.user_id,
+                actor_name=actor_name,
+            ),
             timeout=15,
         )
 
@@ -8283,14 +8284,14 @@ def admin_workspace_delete_with_backup(workspace_id):
         backup_resp = requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_backups',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'workspace_id': workspace_id,
-                'workspace_name': ws_name,
-                'workspace_data': ws_data,
-                'deleted_by': g.user_id,
-                'deleted_by_name': actor_name,
-                'expires_at': expires_at,
-            },
+            json=build_workspace_backup_payload(
+                workspace_id=workspace_id,
+                workspace_name=ws_name,
+                workspace_data=ws_data,
+                deleted_by=g.user_id,
+                deleted_by_name=actor_name,
+                expires_at=expires_at,
+            ),
             timeout=15,
         )
         if not backup_resp.ok:
@@ -8309,13 +8310,13 @@ def admin_workspace_delete_with_backup(workspace_id):
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'action': 'delete',
-                'workspace_id': workspace_id,
-                'workspace_name': ws_name,
-                'actor_id': g.user_id,
-                'actor_name': actor_name,
-            },
+            json=build_workspace_audit_payload(
+                action='delete',
+                workspace_id=workspace_id,
+                workspace_name=ws_name,
+                actor_id=g.user_id,
+                actor_name=actor_name,
+            ),
             timeout=15,
         )
 
