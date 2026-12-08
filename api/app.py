@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.membership_roles import membership_role_slug as _membership_role_slug
 from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
 from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
 from modules.admin.audit import actor_display_name as _admin_actor_display_name
@@ -8350,13 +8351,7 @@ def admin_workspace_delete_with_backup(workspace_id):
 # Cargo do frontend (roleId) → slug estável de public.roles. Cargos
 # personalizados não têm representação no servidor (o trigger 041 também os
 # ignora) — nesses casos o endpoint responde 400 em vez de atribuir errado.
-_ROLE_ID_TO_SLUG = {
-    'role-technician': 'tec',
-    'role-viewer': 'vis',
-    'role-admin': 'adm',
-    'role-coordinator': 'coordinator',
-    'role-lider': 'lider',
-}
+# O mapeamento de cargos por unidade fica no módulo Admin.
 
 
 # ── Admin: membership por unidade (RBAC 2.0, PR #284) ──
@@ -8394,7 +8389,7 @@ def admin_upsert_membership(user_id):
         workspace_id = body.get('workspace_id')
         if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
-        slug = _ROLE_ID_TO_SLUG.get(str(body.get('role') or ''))
+        slug = _membership_role_slug(body.get('role'))
         if not slug:
             return jsonify({'error': 'Cargo desconhecido ou sem representação no servidor'}), 400
 
