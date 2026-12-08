@@ -75,6 +75,7 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.chamados.photo_purge_refs import add_photo_purge_reference
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -561,6 +562,8 @@ def _get_client_ip() -> str:
         except ValueError:
             continue
     return 'unknown'
+
+
 
 
 # ── Cloudinary (helpers compartilhados) ──
@@ -8137,12 +8140,9 @@ def _photo_purge_impl(*, dry_run):
         references = {}
         failures = 0
         def add(url, parent, table, row, original):
-            if not isinstance(url, str) or not url.startswith('https://res.cloudinary.com/'):
-                return
-            public_id = _cloudinary_public_id(url)
-            if not public_id or not re.fullmatch(r'chamados/[A-Za-z0-9_-]+', public_id):
-                return  # Never purge avatars, stock, other clouds or ambiguous URLs.
-            references.setdefault(public_id, []).append((url, parent, table, row, original))
+            add_photo_purge_reference(
+                references, url, parent, table, row, original, _cloudinary_public_id,
+            )
         for t in by_id.values():
             add(t.get('photos'), t['id'], 'chamados_tickets', t, t.get('photos'))
         for e in events:
