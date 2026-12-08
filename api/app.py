@@ -94,6 +94,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
 from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
 from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
@@ -8389,7 +8390,7 @@ def admin_upsert_membership(user_id):
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
         slug = _membership_role_slug(body.get('role'))
         if not slug:
@@ -8425,7 +8426,7 @@ def admin_remove_membership(user_id):
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
 
         resp = _rpc('admin_remove_membership', _build_membership_rpc_payload(
@@ -8458,7 +8459,7 @@ def admin_set_manager(user_id):
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
         manager_id = body.get('manager_membership_id')
         if manager_id is not None and (not isinstance(manager_id, str) or not _UUID_RE.match(manager_id)):
