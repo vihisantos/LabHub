@@ -94,6 +94,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
@@ -8400,13 +8401,8 @@ def admin_upsert_membership(user_id):
         })
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'upsert_membership')
-            if 'profile not found' in msg:
-                return jsonify({'error': 'Usuário não encontrado'}), 404
-            if 'workspace not found' in msg:
-                return jsonify({'error': 'Unidade não encontrada'}), 404
-            if 'not active' in msg:
-                return jsonify({'error': 'A conta precisa estar ativa para receber acesso'}), 403
-            return jsonify({'error': 'Não foi possível gravar a membership'}), 502
+            error_message, error_status = _membership_rpc_failure('upsert', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'membership': resp.json() or {}})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8439,9 +8435,8 @@ def admin_remove_membership(user_id):
         })
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'remove_membership')
-            if 'profile not found' in msg:
-                return jsonify({'error': 'Usuário não encontrado'}), 404
-            return jsonify({'error': 'Não foi possível remover a membership'}), 502
+            error_message, error_status = _membership_rpc_failure('remove', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'removed': bool(resp.json())})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8478,14 +8473,8 @@ def admin_set_manager(user_id):
         })
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'set_manager')
-            if 'profile not found' in msg or 'membership not found' in msg:
-                return jsonify({'error': 'Membership não encontrada'}), 404
-            if 'not active' in msg:
-                return jsonify({'error': 'A conta precisa estar ativa para configurar responsável'}), 403
-            if ('same workspace' in msg or 'must be active' in msg
-                    or 'cycle' in msg or 'itself' in msg):
-                return jsonify({'error': 'Responsável inválido para esta unidade'}), 400
-            return jsonify({'error': 'Não foi possível definir o responsável'}), 502
+            error_message, error_status = _membership_rpc_failure('set_manager', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'membership': resp.json() or {}})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
