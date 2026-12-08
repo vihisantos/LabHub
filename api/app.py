@@ -76,6 +76,7 @@ from notification_tick import (
 )
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.chamados.photo_purge_read import read_photo_references
+from modules.chamados.photo_purge_refs import add_photo_purge_reference
 from modules.chamados.photo_purge import photo_purge_eligible as _chamados_photo_purge_eligible
 from modules.chamados.reminder_state import (
     valid_reminder_count as _reminder_state_valid_count,
@@ -7977,12 +7978,9 @@ def _photo_purge_impl(*, dry_run):
         references = {}
         failures = 0
         def add(url, parent, table, row, original):
-            if not isinstance(url, str) or not url.startswith('https://res.cloudinary.com/'):
-                return
-            public_id = _cloudinary_public_id(url)
-            if not public_id or not re.fullmatch(r'chamados/[A-Za-z0-9_-]+', public_id):
-                return  # Never purge avatars, stock, other clouds or ambiguous URLs.
-            references.setdefault(public_id, []).append((url, parent, table, row, original))
+            add_photo_purge_reference(
+                references, url, parent, table, row, original, _cloudinary_public_id,
+            )
         for t in by_id.values():
             add(t.get('photos'), t['id'], 'chamados_tickets', t, t.get('photos'))
         for e in events:
