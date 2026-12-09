@@ -59,6 +59,14 @@ function rawFile(path: string, name: string) {
 const INFO1 = 'G:\\LabHub-TV\\Informativos\\aviso1.png'
 const INFO2 = 'G:\\LabHub-TV\\Informativos\\aviso2.jpg'
 
+function fixedFile(path: string, name: string) {
+  return {
+    ...rawFile(path, name),
+    relativePath: `Fixos/${name}`,
+    parentFolder: 'Fixos',
+  }
+}
+
 function infoFile(path: string, name: string) {
   return {
     name,
@@ -193,6 +201,27 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     expect(api().queue).toHaveLength(0)
     expect(api().informativoDue).toBe(true)
     expect(api().nextInformativo).not.toBeNull()
+    expect(api().isWaitingForEligible).toBe(false)
+  })
+
+
+  it('libera fixos e informativos quando não há mais conteúdo acadêmico', async () => {
+    const fixedPath = 'G:\\LabHub-TV\\Fixos\\comercial.mp4'
+    rig.files = [
+      fixedFile(fixedPath, 'comercial.mp4'),
+      infoFile(INFO1, 'aviso1.png'),
+    ]
+    rig.savedState = emptyState()
+    renderProvider()
+    await waitFor(() => {
+      expect(api().ready).toBe(true)
+      expect(api().nextFixedId).not.toBeNull()
+      expect(api().nextInformativo).not.toBeNull()
+    })
+
+    expect(api().queue).toHaveLength(0)
+    expect(api().isFixedDue).toBe(true)
+    expect(api().informativoDue).toBe(true)
     expect(api().isWaitingForEligible).toBe(false)
   })
 
