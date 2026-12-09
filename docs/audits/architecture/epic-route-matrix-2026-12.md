@@ -74,7 +74,7 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | 7553 | POST `/api/chamados/<ticket_id>/transfer` | `chamados_transfer` | `require_auth` | Transferência; preservar escopo e eventos | Alto |
 | 7851 | POST `/api/chamados/reports/weekly-email` | `chamados_reports_weekly_email` | auth, admin, `ticket.weeklyEmail` global | E-mail externo; revisar rate limit e execução | Alto |
 | 7919 | POST `/api/chamados/photos/purge` | `chamados_photos_purge` | `require_cron` | Cron legado; confirmar schedule ativo antes de qualquer mudança | Alto |
-| 7933 | POST `_QSTASH_PHOTO_PURGE_PATH` | `chamados_photos_qstash_purge` | nenhum declarado | Callback QStash assinado dentro do handler; preservar verificação/replay | Alto |
+| 7933 | POST `/api/chamados/photos/qstash/purge` | `chamados_photos_qstash_purge` | nenhum declarado | Callback QStash; `PHOTO_PURGE_PATH` definido em `src/apps/reservalab/api/notification_tick.py`; preservar verificação/replay | Alto |
 
 **Invariante Chamados:** manter contratos, autorização por workspace/usuário, ownership, transições, eventos, timeline, outbox, notificações, retries e comportamento após reconexão. A presença de `require_auth` não substitui RBAC/ownership dentro do handler.
 
@@ -83,7 +83,7 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | Linha | Método e path | Handler | Decorators externos | Consumidor / observação inicial | Risco |
 |---:|---|---|---|---|---|
 | 6377 | POST `/api/notifications/worker` | `notifications_worker` | `require_cron` | Worker operacional; confirmar se é fallback/legado frente ao QStash | Alto |
-| 6444 | POST `_QSTASH_TICK_PATH` | `notifications_qstash_tick` | nenhum declarado | Callback QStash; validação de assinatura no handler | Alto |
+| 6444 | POST `/api/notifications/qstash/tick` | `notifications_qstash_tick` | nenhum declarado | Callback QStash; `TICK_PATH` definido em `src/apps/reservalab/api/notification_tick.py`; validação de assinatura no handler | Alto |
 | 6536 | POST `/api/app-notifications` | `app_notifications_persist` | auth, admin | Persistência de notificações in-app; revisar quem realmente chama | Médio |
 | 6588 | GET `/api/app-notifications` | `app_notifications_list` | `require_auth` | Leitura do sino; preservar isolamento por usuário/workspace | Médio |
 
