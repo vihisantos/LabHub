@@ -994,8 +994,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     return last === undefined || cooldownNow - last >= VIDEO_COOLDOWN_MS
   })
   const isFixedDue = playableFixed.length > 0 && (
-    academicSinceLastFixed >= FIXED_INTERVAL ||
-    (academicQueueExhausted && (!fixedRoundDrained || fixedVideoReleased || nextFixedId !== null))
+    academicSinceLastFixed >= FIXED_INTERVAL || nextFixedId !== null ||
+    (academicQueueExhausted && (!fixedRoundDrained || fixedVideoReleased))
   )
   // Mantém a escolha durante a sequência; re-render do relógio ou do contador
   // não pode substituir a mídia no meio da reprodução. Mídia que falhou é
@@ -1025,8 +1025,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     return last === undefined || cooldownNow - last >= VIDEO_COOLDOWN_MS
   })
   const informativoDue = playableInformativos.length > 0 && (
-    academicSinceLastInformativo >= INFORMATIVO_INTERVAL ||
-    (academicQueueExhausted && (!informativoRoundDrained || informativoVideoReleased || nextInformativoId !== null))
+    academicSinceLastInformativo >= INFORMATIVO_INTERVAL || nextInformativoId !== null ||
+    (academicQueueExhausted && (!informativoRoundDrained || informativoVideoReleased))
   )
   /**
    * Sem conteúdo acadêmico elegível, ainda tenta especiais pendentes. Só entra
