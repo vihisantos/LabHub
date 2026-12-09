@@ -294,7 +294,6 @@ def _route_once(rule, **options):
 import requests
 from collections import defaultdict
 from flask import jsonify, request, g
-from openpyxl import load_workbook
 
 
 # ── Rate limiting (distribuído via Upstash Redis; fallback em memória) ──
