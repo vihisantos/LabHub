@@ -200,3 +200,17 @@ Antes de escolher a primeira extração, localizar módulos de domínio sem I/O 
 - [ ] Só então classificar rotas sem consumidor como remover/descontinuar, com janela de observação e rollback.
 
 **Status desta rodada:** evidências internas adicionadas; consumidores externos e logs operacionais ainda pendentes. Nenhuma rota, schedule, segredo, migration, contrato ou runtime foi alterado.
+
+
+### 11.6 Schedules QStash conferidos ao vivo (conta Primary / região US)
+
+Consulta somente leitura realizada em 09/12/2026. Foram encontrados exatamente dois schedules ativos, ambos sem pausa:
+
+| Schedule | Cron UTC | Destino | Body fixo | Retry |
+|---|---|---|---|---:|
+| `scd_5i69LyhPtLo9X9V6BJrqJ9ET9uzX` | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | `{"job":"labhub-notifications-periodic","version":1}` | 3 |
+| `scd_5eNNwdKJgsMLVH3tYYp1MieM1atT` | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | `{"job":"labhub-chamados-photos-purge","version":1}` | 3 |
+
+O schedule periódico de notificações retornou último estado `SUCCESS` na consulta. Não foi encontrado schedule QStash apontando para `/api/notifications/worker`, `/api/push/check-all`, rotas individuais de Push ou TV. Isso reduz a hipótese de que essas rotas sejam acionadas por QStash, mas não exclui cron-jobs.org, Vercel Cron, GitHub Actions, clientes externos ou chamadas manuais.
+
+**Decisão:** manter os dois schedules sem alteração. Considerar QStash mapeado para esta conta/região; cron-jobs.org e outros provedores ainda pendentes.
