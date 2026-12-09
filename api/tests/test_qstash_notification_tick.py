@@ -690,6 +690,40 @@ def test_periodic_bell_is_persisted_without_push_subscription(api_module, monkey
     send.assert_not_called()
 
 
+def test_periodic_inventory_event_persists_bell_and_sends_scoped_push(api_module, monkeypatch):
+    subscriber = {"user": {"id": "user-a"}}
+    monkeypatch.setattr(
+        api_module, "revalidate_inventory_event",
+        Mock(return_value=("Validade próxima", "Projetor vence em 2 dias (11/12/2026)")),
+    )
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_safe_push_action_url", lambda url: True)
+    monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[subscriber]))
+    post = Mock(return_value=Mock(ok=True))
+    monkeypatch.setattr(api_module.requests, "post", post)
+    send = Mock(return_value=(1, 0, 0, 0, 0))
+    monkeypatch.setattr(api_module, "_push_notify_subs_dedup", send)
+
+    payload = {
+        "module": "stock", "context": "stock-expiry", "workspace_id": "ws-a",
+        "persist_inapp": True, "title": "Título original", "body": "Mensagem original",
+        "action_url": "/stock/items/item-a",
+    }
+    assert api_module._deliver_outbox_notification("event-push", payload) is True
+
+    assert post.call_args.kwargs["json"]["workspace_id"] == "ws-a"
+    assert post.call_args.kwargs["json"]["title"] == "Validade próxima"
+    assert api_module._target_subs.call_args.kwargs == {
+        "module": "stock", "workspace_id": "ws-a", "user_id": None,
+        "role": None, "min_level": None, "strict": True,
+    }
+    assert send.call_args.args[:4] == (
+        [subscriber], "event-push", 86400, "Validade próxima",
+    )
+    assert send.call_args.args[4] == "Projetor vence em 2 dias (11/12/2026)"
+    assert send.call_args.kwargs["workspace_id"] == "ws-a"
+
+
 def test_periodic_bell_rejects_unscoped_or_unknown_events(api_module, monkeypatch):
     post = Mock()
     monkeypatch.setattr(api_module.requests, "post", post)
