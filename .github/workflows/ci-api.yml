@@ -1,16 +1,9 @@
 name: CI API (Python / Flask)
 
 # Suíte backend `api/tests` (Flask, Chamados, ReservaLab, SSRF, RBAC e as
-# verificações ESTÁTICAS das migrations).
-#
-# Este workflow existia apenas como rascunho local e estava no `.gitignore`,
-# então o GitHub nunca executou a suíte: os checks podiam ficar verdes sem
-# nenhum teste Python de API rodar (foi assim que a falha do teste 082 passou
-# despercebida). É a versão oficial, versionada no repositório.
-#
-# Sem `paths`: a suíte lê `supabase/migrations/**` por análise estática
-# (ex.: `test_044_*`, `test_082_*`) — filtrar por caminho deixaria mudanças de
-# DDL sem cobertura. A execução leva ~40s.
+# verificações ESTÁTICAS das migrations). A detecção abaixo só pula a suíte
+# quando a PR altera exclusivamente documentação; migrations e scripts
+# continuam acionando os testes.
 #
 # Sem secrets e sem acesso a ambientes reais: os únicos valores de env são
 # dummies (ver `env` do job). `requests` é substituído por mocks e os
@@ -31,8 +24,38 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect backend changes
+    runs-on: ubuntu-latest
+    outputs:
+      run_api_tests: ${{ steps.detect.outputs.run_api_tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect API, migration and Python tooling changes
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "run_api_tests=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          if grep -Eq '^(api/|src/apps/.*/api/|supabase/migrations/|scripts/|requirements[^/]*\.txt$|pyproject\.toml$|pytest\.ini$|setup\.cfg$|conftest\.py$|\.github/workflows/ci-api\.yml$)' "$RUNNER_TEMP/changed-files.txt"; then
+            echo "run_api_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_api_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
   api-test:
     name: Python API tests (api/tests)
+    needs: changes
+    if: needs.changes.outputs.run_api_tests == 'true'
     runs-on: ubuntu-latest
     # Valores DUMMY, não secrets: a suíte é hermética e essas variáveis só
     # precisam existir para os testes que verificam caminhos "configurado".
