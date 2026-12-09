@@ -46,7 +46,7 @@ jobs:
           fi
           python - <<'PY'
           import os, re, subprocess
-          pattern = re.compile(r"^(api/|src/apps/.*/api/|supabase/migrations/|scripts/|requirements[^/]*\\.txt$|pyproject\\.toml$|pytest\\.ini$|setup\\.cfg$|conftest\\.py$|\\.github/workflows/ci-api\\.yml$)")
+          pattern = re.compile(r"^(api/|src/apps/.*/api/|supabase/migrations/|scripts/|requirements[^/]*\.txt$|pyproject\.toml$|pytest\.ini$|setup\.cfg$|conftest\.py$|\.github/workflows/ci-api\.yml$)")
           fixtures = [
               (["docs/guide.md"], False), (["README.md"], False),
               (["src/App.tsx"], False), (["api/app.py"], True),
@@ -60,10 +60,10 @@ jobs:
               if actual != expected:
                   raise SystemExit(f"API classification regression: {paths}: expected {expected}, got {actual}")
           raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
-          changed = [p for p in raw.decode("utf-8", "surrogateescape").split("\\0") if p]
+          changed = [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
           run_tests = any(pattern.search(p) for p in changed)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"run_api_tests={str(run_tests).lower()}\\n")
+              output.write(f"run_api_tests={str(run_tests).lower()}\n")
           print(f"Classified {len(changed)} file(s): api_tests={run_tests}")
           PY
 
