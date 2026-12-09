@@ -153,6 +153,7 @@ from modules.chamados.validation import validate_field_length as _validate_field
 from modules.admin.backup_payloads import build_workspace_backup_payload, build_workspace_audit_payload
 from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
 from modules.chamados.photo_purge_update import build_photo_purge_update
+from modules.core.route_registry import register_route_once as _register_route_once
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
 from modules.core.cloudinary_media import (
     cloudinary_public_id as _cloudinary_public_id_from_url,
