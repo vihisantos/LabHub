@@ -143,6 +143,10 @@ pub struct ProgrammingState {
     pub cycle: u32,
     pub position: usize,
     pub academic_completed: u32,
+    #[serde(default)]
+    pub content_shown: u64,
+    #[serde(default)]
+    pub academic_round_exhausted: bool,
     pub academic_since_last_fixed: u32,
     pub completed_ids: Vec<String>,
     pub pending_queue: Vec<String>,
