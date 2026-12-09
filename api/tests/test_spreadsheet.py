@@ -463,6 +463,23 @@ def test_api_reservas_retorna_lab_reservas_e_lab_count(cache_isolado, monkeypatc
 # ── Horário (início/fim) e chave determinística da reserva (FASE 2.2, Issue #222) ──
 
 
+
+def test_parse_horario_inicio_preserva_formatos_aceitos(spread_module):
+    assert spread_module.parse_horario_inicio('07h30 às 09h20') == 450
+    assert spread_module.parse_horario_inicio('07:30 até 09:20') == 450
+    assert spread_module.parse_horario_inicio('07h30 - 09h20') == 450
+    assert spread_module.parse_horario_inicio('07h30 as 09h20') == 450
+    assert spread_module.parse_horario_inicio('09:35h') == 575
+    assert spread_module.parse_horario_inicio('11h') == 660
+    assert spread_module.parse_horario_inicio('11') == 660
+
+
+def test_parse_horario_inicio_entrada_vazia_ou_invalida_retorna_none(spread_module):
+    assert spread_module.parse_horario_inicio('') is None
+    assert spread_module.parse_horario_inicio(None) is None
+    assert spread_module.parse_horario_inicio('sem horário') is None
+
+
 def test_parse_horario_fim_extrai_fim_do_intervalo(spread_module):
     # A planilha usa formato local "07h30 às 09h20" → fim = 560 min
     assert spread_module.parse_horario_fim('07h30 às 09h20') == 560
