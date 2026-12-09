@@ -20,6 +20,7 @@ import type { AppNotification } from '../types'
 const mocks = vi.hoisted(() => ({
   getAll: vi.fn(() => [] as AppNotification[]),
   ingestRemote: vi.fn((_item: AppNotification): boolean => false),
+  reconcilePeriodic: vi.fn((_ids: Set<string>): boolean => false),
   getCurrentUser: vi.fn(() => ({ id: 'user-1', is_super_admin: false }) as any),
   authListeners: [] as Array<(user: any) => void>,
   onAuthChange: vi.fn((callback: (user: any) => void) => {
@@ -43,6 +44,7 @@ vi.mock('../service', () => ({
   notificationService: {
     getAll: mocks.getAll,
     ingestRemote: mocks.ingestRemote,
+    reconcilePeriodic: mocks.reconcilePeriodic,
     create: vi.fn(),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
@@ -114,6 +116,7 @@ beforeEach(() => {
   }))
   mocks.getAll.mockReturnValue([])
   mocks.ingestRemote.mockReturnValue(false)
+  mocks.reconcilePeriodic.mockReturnValue(false)
   mocks.fetchMock.mockResolvedValue({
     ok: true,
     json: async () => ({ notifications: [] }),
@@ -354,6 +357,79 @@ describe('useNotifications — polling remoto compartilhado', () => {
     await flushFetch()
 
     expect(mocks.ingestRemote).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('invalidação consulta somente notificações posteriores ao cursor', async () => {
+    mocks.fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          notifications: [{ id: 'n0', created_at: '2026-12-06T19:00:00Z' }],
+          cursor: { created_at: '2026-12-06T19:00:00Z', id: 'n0' },
+          periodic_window: true,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          notifications: [{ id: 'n1', created_at: '2026-12-06T19:00:01Z' }],
+          cursor: { created_at: '2026-12-06T19:00:01Z', id: 'n1' },
+          has_more: false,
+          periodic_window: false,
+        }),
+      })
+    const { unmount } = renderHook(() => useNotifications())
+    await flushFetch()
+    expect(mocks.reconcilePeriodic).toHaveBeenCalledTimes(1)
+    act(() => requestNotificationRefresh('incremental'))
+    await advance(250)
+    expect(mocks.fetchMock.mock.calls[1][0]).toBe(
+      '/api/app-notifications?after_created_at=2026-12-06T19%3A00%3A00Z&after_id=n0',
+    )
+    expect(mocks.ingestRemote).toHaveBeenCalledWith({ id: 'n1', created_at: '2026-12-06T19:00:01Z' })
+    expect(mocks.reconcilePeriodic).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('continua a paginação incremental sem pular o cursor entre páginas', async () => {
+    mocks.fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          notifications: [],
+          cursor: { created_at: '2026-12-06T19:00:00Z', id: 'base' },
+          periodic_window: true,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          notifications: [{ id: 'n1' }],
+          cursor: { created_at: '2026-12-06T19:00:01Z', id: 'n1' },
+          has_more: true,
+          periodic_window: false,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          notifications: [{ id: 'n2' }],
+          cursor: { created_at: '2026-12-06T19:00:02Z', id: 'n2' },
+          has_more: false,
+          periodic_window: false,
+        }),
+      })
+    const { unmount } = renderHook(() => useNotifications())
+    await flushFetch()
+    act(() => requestNotificationRefresh('incremental'))
+    await advance(250)
+    expect(mocks.fetchMock).toHaveBeenCalledTimes(3)
+    expect(mocks.fetchMock.mock.calls[2][0]).toBe(
+      '/api/app-notifications?after_created_at=2026-12-06T19%3A00%3A01Z&after_id=n1',
+    )
+    expect(mocks.ingestRemote).toHaveBeenCalledTimes(2)
+    expect(mocks.reconcilePeriodic).toHaveBeenCalledTimes(1)
     unmount()
   })
 

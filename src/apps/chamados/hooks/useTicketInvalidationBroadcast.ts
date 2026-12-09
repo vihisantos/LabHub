@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { defaultDb } from '../../../lib/supabase'
+import { recordTicketSyncSignal } from '../services/ticketSyncMetrics'
 
 /**
  * Invalidação leve da fila por campus. Nunca recebe o registro do chamado:
@@ -45,11 +46,16 @@ export function useTicketInvalidationBroadcast(
       })
       channel
         .on('broadcast', { event: 'changed' }, () => {
-          if (active) invalidateRef.current()
+          if (active) {
+            recordTicketSyncSignal('broadcastInvalidations')
+            invalidateRef.current()
+          }
         })
         .subscribe((status) => {
           if (!active) return
           const connected = status === 'SUBSCRIBED'
+          if (connected) recordTicketSyncSignal('broadcastConnected')
+          else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') recordTicketSyncSignal('broadcastFailures')
           connectedRef.current(connected)
           // Cobrir alterações durante login/reconexão antes do canal estar pronto.
           if (connected) invalidateRef.current()
@@ -57,7 +63,10 @@ export function useTicketInvalidationBroadcast(
     }
 
     void subscribe().catch(() => {
-      if (active) connectedRef.current(false)
+      if (active) {
+        recordTicketSyncSignal('broadcastFailures')
+        connectedRef.current(false)
+      }
     })
 
     return () => {

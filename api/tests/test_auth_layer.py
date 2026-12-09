@@ -1375,6 +1375,61 @@ class TestAppNotifications:
         assert resp.status_code == 200
         assert len(resp.get_json()["notifications"]) == 2
 
+    def test_list_incremental_uses_compound_cursor_and_stable_order(
+        self, root_client, fake_requests, monkeypatch
+    ):
+        headers = self._auth(fake_requests, monkeypatch, is_super=True)
+        fake_requests.route("GET", "app_notifications", FakeResponse([
+            {"id": "periodic:alpha", "workspace_id": None,
+             "created_at": "2026-12-06T19:00:00+00:00"},
+            {"id": "periodic:beta", "workspace_id": None,
+             "created_at": "2026-12-06T19:00:00+00:00"},
+        ]))
+        response = root_client.get(
+            "/api/app-notifications",
+            query_string={
+                "after_created_at": "2026-12-06T19:00:00+00:00",
+                "after_id": "periodic:before",
+            },
+            headers=headers,
+        )
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["periodic_window"] is False
+        assert payload["has_more"] is False
+        assert payload["cursor"] == {
+            "created_at": "2026-12-06T19:00:00+00:00",
+            "id": "periodic:beta",
+        }
+        call = fake_requests.calls_for("GET", "app_notifications")[-1]
+        params = call["kwargs"]["params"]
+        assert params["order"] == "created_at.asc,id.asc"
+        assert params["limit"] == 100
+        assert params["or"] == (
+            "(created_at.gt.2026-12-06T19:00:00+00:00,"
+            "and(created_at.eq.2026-12-06T19:00:00+00:00,id.gt.\"periodic:before\"))"
+        )
+
+    def test_list_incremental_rejects_partial_or_invalid_cursor(
+        self, root_client, fake_requests, monkeypatch
+    ):
+        headers = self._auth(fake_requests, monkeypatch, is_super=True)
+        partial = root_client.get(
+            "/api/app-notifications?after_created_at=2026-12-06T19:00:00Z",
+            headers=headers,
+        )
+        invalid_id = root_client.get(
+            "/api/app-notifications",
+            query_string={
+                "after_created_at": "2026-12-06T19:00:00Z",
+                "after_id": 'bad")',
+            },
+            headers=headers,
+        )
+        assert partial.status_code == 400
+        assert invalid_id.status_code == 400
+        assert fake_requests.calls_for("GET", "app_notifications") == []
+
     def test_list_caps_response_at_fifty(self, root_client, fake_requests, monkeypatch):
         headers = self._auth(fake_requests, monkeypatch, is_super=True)
         fake_requests.route("GET", "app_notifications", FakeResponse([

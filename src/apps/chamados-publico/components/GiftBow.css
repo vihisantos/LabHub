@@ -1,0 +1,55 @@
+/*
+ * Laço decorativo dos botões selecionáveis do formulário público.
+ * O botão precisa ser `position: relative` e `overflow: visible`: o laço
+ * ultrapassa de propósito a borda superior direita, como se o botão tivesse
+ * sido embrulhado para presente.
+ */
+.gift-bow {
+  position: absolute;
+  top: -12px;
+  right: -2px;
+  z-index: 10;
+  width: 38px;
+  pointer-events: none;
+  transform-origin: 72% 78%;
+  animation: gift-bow-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35));
+}
+
+.gift-bow img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  transform: rotate(-6deg);
+  transform-origin: 72% 78%;
+}
+
+@keyframes gift-bow-in {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-0.5px) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gift-bow {
+    animation: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .gift-bow {
+    width: 42px;
+    top: -13px;
+  }
+}

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { workspaceStore } from '../../../core/workspaces/store'
 import { usePublicWorkspaces } from '../hooks/usePublicWorkspaces'
+import { CampusHero } from '../components/CampusBackdrop'
+import { campusArtworkKey, rememberTicketCampus } from '../utils/campusArtwork'
+import { rememberRecentTicket } from '../utils/recentTickets'
 import { useAuth } from '../../../core/auth/useAuth'
 import { ticketService } from '../../chamados/services/ticketService'
 import { roomService } from '../../chamados/services/roomService'
@@ -9,6 +12,7 @@ import { PROBLEM_AREA_LABELS, TICKET_PROBLEM_CATEGORIES } from '../../chamados/t
 import type { TicketFormData, TicketProblemArea } from '../../chamados/types'
 import { OnboardingTour, markTourDone } from '../components/OnboardingTour'
 import { icons } from '../../../lib/icons'
+import { GiftBow } from '../components/GiftBow'
 import { uploadPhoto } from '../utils/photo'
 
 const AREA_OPTIONS: { value: TicketProblemArea; label: string; icon: (typeof icons.ui)[keyof typeof icons.ui] }[] = [
@@ -236,6 +240,8 @@ export function RoomTicketForm() {
       // O tracking token é a credencial do professor (acesso ao próprio chamado).
       // Persistimos para conveniência e passamos pela URL para o success page.
       safeLocalStorageSet(`chamado_token_${ticket.id}`, trackingToken)
+      rememberTicketCampus(ticket.id, campusArtworkKey(campus?.name))
+      rememberRecentTicket(ticket, trackingToken, campus?.name)
       navigate(`/chamados-publico/success/${ticket.id}?token=${encodeURIComponent(trackingToken)}`)
     } catch (err) {
       setSubmitting(false)
@@ -267,10 +273,10 @@ export function RoomTicketForm() {
   }
 
   return (
-    <div className="min-h-dvh bg-surface px-4 pt-6 pb-10">
-      <div className="mb-6 text-center">
-        <h1 className="text-xl font-bold text-fg">Abrir Chamado</h1>
-        <p className="mt-1 text-sm text-fg-muted">Leva menos de 1 minuto</p>
+    <div className="min-h-dvh bg-surface px-4 pb-10">
+      <CampusHero campus={campusArtworkKey(campus?.name)} className="-mx-4 mb-6">
+        <h1 className="campus-hero__title text-xl font-bold text-fg">Abrir Chamado</h1>
+        <p className="campus-hero__subtitle mt-1 text-sm text-fg-muted">Leva menos de 1 minuto</p>
         <button
           type="button"
           onClick={() => setTourVisible(true)}
@@ -279,7 +285,7 @@ export function RoomTicketForm() {
           <icons.ui.alertCircle size={12} />
           Como funciona?
         </button>
-      </div>
+      </CampusHero>
 
       {error && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3">
@@ -332,7 +338,7 @@ export function RoomTicketForm() {
                     key={w.id}
                     type="button"
                     onClick={() => { setCampusId(w.id); clearFieldError('campus') }}
-                    className={`flex items-center gap-2 rounded-xl border p-3 text-left text-sm transition-all ${
+                    className={`relative flex items-center gap-2 overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${
                       campusId === w.id
                         ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                         : fieldErrors.campus
@@ -340,6 +346,7 @@ export function RoomTicketForm() {
                           : 'border-line bg-card text-fg hover:border-fg-muted'
                     }`}
                   >
+                    {campusId === w.id && <GiftBow />}
                     <icons.ui.mapPin size={16} className="shrink-0" />
                     <span className="line-clamp-2">{w.name}</span>
                   </button>
@@ -436,7 +443,7 @@ export function RoomTicketForm() {
                   key={opt.value}
                   type="button"
                   onClick={() => { setArea(opt.value); clearFieldError('area') }}
-                  className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition-all ${
+                  className={`relative flex flex-col items-center gap-2 overflow-visible rounded-xl border p-4 text-center transition-all ${
                     selected
                       ? 'border-emerald-500 bg-emerald-500/10'
                       : fieldErrors.area
@@ -444,6 +451,7 @@ export function RoomTicketForm() {
                         : 'border-line bg-card hover:border-fg-muted'
                   }`}
                 >
+                  {selected && <GiftBow />}
                   <Icon size={20} className={selected ? 'text-emerald-500' : 'text-fg-muted'} />
                   <span
                     className={`text-xs leading-snug ${
@@ -472,7 +480,7 @@ export function RoomTicketForm() {
                   key={cat}
                   type="button"
                   onClick={() => { setCategory(cat); clearFieldError('category') }}
-                  className={`flex items-center gap-2 rounded-xl border p-3 text-left text-sm transition-all ${
+                  className={`relative flex items-center gap-2 overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${
                     selected
                       ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                       : fieldErrors.category
@@ -480,6 +488,7 @@ export function RoomTicketForm() {
                         : 'border-line bg-card text-fg hover:border-fg-muted'
                   }`}
                 >
+                  {selected && <GiftBow />}
                   <Icon size={16} className="shrink-0" />
                   {cat}
                 </button>

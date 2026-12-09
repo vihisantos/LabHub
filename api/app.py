@@ -37,7 +37,7 @@ from app import (
     _profiles_patch,
     _log_rejection_audit,
 )
-from auth import (
+from core.security.auth import (
     require_auth,
     require_module as require_module_auth,
     require_cron,
@@ -52,15 +52,15 @@ from auth import (
     _is_module_enabled,
     _forbidden,
 )
-from rbac import (
+from core.security.rbac import (
     require_action as require_action_rbac,
     rbac_can as rbac_two_can,
     record_rbac_audit as rbac_record_audit,
 )
 import pg_store
 from notification_periodic import due_inventory_check, run_inventory_check
-from notification_queue import NotificationQueue
-from notification_dispatcher import publish_pending, process_pending
+from core.notifications.queue import NotificationQueue
+from core.notifications.dispatcher import publish_pending, process_pending
 from notification_tick import (
     TICK_PATH as _QSTASH_TICK_PATH,
     PERIODIC_BODY as _QSTASH_PERIODIC_BODY,
@@ -69,12 +69,96 @@ from notification_tick import (
     verify_signed_tick as _verify_qstash_tick,
     request_tick_for_created_ticket as _request_tick_for_created_ticket,
     request_tick_for_chamados_event as _request_tick_for_chamados_event,
+    PHOTO_PURGE_PATH as _QSTASH_PHOTO_PURGE_PATH,
+    PHOTO_PURGE_BODY as _QSTASH_PHOTO_PURGE_BODY,
+    photo_purge_destination as _qstash_photo_purge_destination,
+    verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
-from chamados_workflow import (schedule as _schedule_chamado_workflow,
-                              register as _register_chamado_workflow,
-                              parse_payload as _parse_workflow_payload,
-                              current_job as _chamados_workflow_current_job,
-                              drain_pending as _drain_chamado_workflow_outbox)
+from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.membership_roles import membership_role_slug as _membership_role_slug
+from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
+from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
+from modules.admin.audit import actor_display_name as _admin_actor_display_name
+from modules.admin.access import is_super_admin as _is_super_admin_policy
+from modules.chamados.photo_purge_event_refs import parse_photo_event_urls as _parse_photo_event_urls
+from modules.chamados.photo_purge_read import read_photo_references
+from modules.chamados.photo_purge_refs import add_photo_purge_reference
+from modules.chamados.photo_purge_candidates import (
+    eligible_photo_purge_candidates as _eligible_photo_purge_candidates,
+)
+from modules.chamados.photo_purge import photo_purge_eligible as _chamados_photo_purge_eligible
+from modules.chamados.reminder_state import (
+    valid_reminder_count as _reminder_state_valid_count,
+    valid_reminder_state_shape as _reminder_state_valid_shape,
+    valid_reminder_generation as _reminder_state_valid_generation,
+    reminder_transition_generation as _reminder_state_transition_generation,
+)
+from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.identifiers import is_valid_admin_uuid as _is_valid_admin_uuid
+from modules.admin.backup_ids import is_valid_backup_id as _is_valid_backup_id
+from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
+from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
+from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
+from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
+from modules.admin.backups import is_backup_expired as _is_backup_expired
+from modules.admin.app_data import build_app_data_purge_payload as _build_app_data_purge_payload
+from modules.admin.app_data_errors import app_data_purge_error_response as _app_data_purge_error_response
+from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
+from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
+from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
+from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
+from modules.admin.app_data_describe_rpc import build_app_data_describe_rpc_payload as _build_app_data_describe_rpc_payload
+from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
+from modules.chamados.ticket_schema import (
+    CHAMADOS_PRIORITIES,
+    CHAMADOS_STATUSES,
+    CHAMADOS_TRANSITIONS,
+    CHAMADOS_INDEFERIMENTO_REASONS,
+    CHAMADOS_ESPERA_REASONS,
+    CHAMADOS_STATUS_REASONS,
+    CHAMADOS_TICKET_READ_COLS,
+    CHAMADOS_TICKET_READ_SELECT,
+    CHAMADOS_TICKET_INTERNAL_ONLY,
+    CHAMADOS_EVENT_READ_SELECT,
+    CHAMADOS_REQUESTER_EVENT_TYPES,
+    CHAMADOS_STATUS_LABELS,
+    CHAMADOS_SUBS_PER_TICKET,
+    _CHAMADOS_TICKET_READ_SET,
+    _CHAMADOS_REQUESTER_EVENT_TYPE_SET,
+    _CHAMADOS_REQUESTER_EVENT_TYPE_FILTER,
+    _project_internal_ticket,
+    _parse_content_range_total,
+)
+
+
+from modules.chamados.reports import (
+    _aggregate_ticket_reports,
+    _service_minutes_by_ticket,
+    _time_to_first_assignment_minutes,
+)
+from modules.chamados.events import (
+    event_id as _chamados_event_id,
+    parse_event_datetime as _events_parse_event_datetime,
+    status_tie_is_ambiguous as _events_status_tie_is_ambiguous,
+    interpret_event_status as _events_interpret_event_status,
+    normalize_event_row as _events_normalize_event_row,
+)
+from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.admin.backup_payloads import build_workspace_backup_payload, build_workspace_audit_payload
+from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
+from modules.chamados.photo_purge_update import build_photo_purge_update
+from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
+from modules.chamados.tracking import (
+    TRACKING_RATE_WINDOW,
+    TRACKING_RATE_MAX,
+    _TRACKING_RATE_STORE,
+    check_tracking_rate_limit as _check_tracking_rate_limit,
+)
+from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
+                                       register as _register_chamado_workflow,
+                                       parse_payload as _parse_workflow_payload,
+                                       current_job as _chamados_workflow_current_job,
+                                       drain_pending as _drain_chamado_workflow_outbox)
 
 
 def _enqueue_push_event(event_id, payload):
@@ -113,54 +197,12 @@ def _enqueue_push_event(event_id, payload):
         logger.exception("[notifications] falha ao persistir evento %s: %s", event_id, exc)
         return False
 
-def _chamados_event_id(event_type, ticket, discriminator=""):
-    ticket_id = str(ticket.get("id") or "").strip()
-    revision = (
-        ticket.get("updatedAt") or ticket.get("updated_at")
-        or ticket.get("updated_at_iso") or ticket.get("statusUpdatedAt")
-        or discriminator or json.dumps(
-            {k: ticket.get(k) for k in ("status", "assignedToUserId", "statusNote")},
-            sort_keys=True, ensure_ascii=False,
-        )
-    )
-    material = f"chamados:{event_type}:{ticket_id}:{revision}:{discriminator}"
-    return "chamados:" + hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 # O motor de lembretes e as inscrições por chamado usam PostgreSQL (Supabase).
 # O `redis` legado continua existindo apenas para rate-limit/cache antigos.
 reminder_store = pg_store.reminder_store
 push_store = pg_store.push_store
-
-
-class _LegacyChamadoSubsStore:
-    """Adapter para fakes/implantações que ainda expõem apenas SMEMBERS/SADD.
-
-    Mantém a compatibilidade com testes e clients antigos sem reintroduzir
-    acesso direto a Redis no caminho de produção: quando `redis` é None, o
-    store PostgreSQL é usado.
-    """
-
-    def __init__(self, client):
-        self._client = client
-
-    def chamado_subs_list(self, ticket_id):
-        subs = []
-        for raw in self._client.smembers(f'push:chamado:{ticket_id}'):
-            try:
-                subs.append(json.loads(raw) if isinstance(raw, str) else raw)
-            except Exception:
-                continue
-        return subs
-
-    def chamado_subs_save(self, ticket_id, subs):
-        key = f'push:chamado:{ticket_id}'
-        self._client.delete(key)
-        for sub in subs[:CHAMADOS_SUBS_PER_TICKET]:
-            self._client.sadd(key, json.dumps(sub, ensure_ascii=False))
-
-    def chamado_subs_expire(self, ticket_id, seconds):
-        return self._client.expire(f'push:chamado:{ticket_id}', seconds)
 
 
 def _active_reminder_store():
@@ -376,29 +418,15 @@ def _is_assigner(user, workspace_id):
     return bool(rbac_two_can(user, workspace_id, 'ticket.assign', 'workspace'))
 
 
-def _ticket_owner(ticket):
-    """Id do usuário que detém o atendimento (string vazia ⇒ sem responsável)."""
-    return str(ticket.get('assignedToUserId') or '').strip()
+from modules.chamados.ownership import (
+    can_operate_ticket as _can_operate_ticket_impl,
+    eligible_to_attend as _eligible_to_attend_policy,
+    ticket_owner as _ticket_owner,
+)
 
 
 def _can_operate_ticket(actor, ticket, workspace_id):
-    """Ownership: o ator pode executar operações operacionais no chamado?
-
-    Retorna True quando o chamado não tem responsável, ou o ator é o
-    responsável, ou é um assigner (líder/admin/super). O check de assigner só
-    é consultado quando o chamado tem responsável de outro — evita custo RBAC
-    desnecessário quando ainda não há dono.
-    """
-    if not actor:
-        return False
-    if actor.get('is_super_admin'):
-        return True
-    owner = _ticket_owner(ticket)
-    if not owner:
-        return True
-    if str(actor.get('id') or '') == owner:
-        return True
-    return _is_assigner(actor, workspace_id)
+    return _can_operate_ticket_impl(actor, ticket, workspace_id, _is_assigner)
 
 
 def _enforce_ownership(actor, ticket, workspace_id, resource_id):
@@ -409,24 +437,10 @@ def _enforce_ownership(actor, ticket, workspace_id, resource_id):
 
 
 def _eligible_to_attend(profile_id, workspace_id, is_super_admin=False):
-    """O perfil pode ATENDER chamados neste workspace (RBAC 2.0)?
-
-    Regra derivada do fluxo operacional de Chamados (migration 038,
-    ``ticket_claim_ownership.sql``): "começar atendimento / assumir o chamado
-    para si" é a Action ``ticket.claim`` (scope ``workspace``). Ela é o que
-    distingue quem ATENDE de quem apenas gerencia (assigner/coordenação) ou só
-    visualiza. Super admin tem bypass global (mesma 1ª regra do motor `rbac_can`).
-
-    Fail-closed: contexto ausente ou erro de resolução ⇒ False.
-    """
-    if not profile_id or not workspace_id:
-        return False
-    return bool(rbac_two_can(
-        {'id': profile_id, 'is_super_admin': bool(is_super_admin)},
-        workspace_id,
-        'ticket.claim',
-        'workspace',
-    ))
+    """O perfil pode ATENDER chamados neste workspace (RBAC 2.0)."""
+    return _eligible_to_attend_policy(
+        profile_id, workspace_id, is_super_admin, rbac_two_can
+    )
 
 
 def _resolve_assignee_profile(assignee_id, workspace_id):
@@ -495,25 +509,8 @@ def _resolve_assignee_profile(assignee_id, workspace_id):
 # O professor NÃO tem conta autenticada. Cada chamado gera um token
 # criptograficamente aleatório cujo hash SHA-256 fica no banco. O token dá
 # acesso SOMENTE ao chamado associado — nunca ao workspace nem a APIs internas.
-#
-# Rate limiting separado (por IP + hash de token) para os endpoints públicos,
-# para mitigar enumeração e abuso. In-memory — adequado a single-worker;
-# em multi-worker o Redis seria a evolução natural (já disponível p/ push).
-
-_TRACKING_RATE_STORE: dict[str, list[float]] = defaultdict(list)
-TRACKING_RATE_WINDOW = 60             # 60 segundos
-TRACKING_RATE_MAX = 30                # 30 requisições por janela por chave (IP/hash)
-
-
-def _check_tracking_rate_limit(key: str) -> bool:
-    """Rate limit específico para endpoints públicos do tracking token."""
-    now = datetime.now(timezone.utc).timestamp()
-    window_start = now - TRACKING_RATE_WINDOW
-    _TRACKING_RATE_STORE[key] = [t for t in _TRACKING_RATE_STORE[key] if t > window_start]
-    if len(_TRACKING_RATE_STORE[key]) >= TRACKING_RATE_MAX:
-        return False
-    _TRACKING_RATE_STORE[key].append(now)
-    return True
+# A política de rate limit fica em modules.chamados.tracking; o alias importado
+# acima preserva os pontos de integração legados.
 
 
 def require_tracking_token(f):
@@ -598,29 +595,6 @@ def _get_client_ip() -> str:
     return 'unknown'
 
 
-# ── Limites de tamanho de texto ──
-MAX_FIELD_LENGTHS = {
-    'workspace_id': 50,
-    'roomName': 100,
-    'reportedBy': 100,
-    'reportedByEmail': 150,
-    'problemCategory': 100,
-    'problemArea': 20,
-    'problemDescription': 2000,
-    'assignedTo': 100,
-    'assignedToUserId': 50,
-    'statusNote': 1000,
-    'author': 100,
-    'content': 2000,
-}
-
-
-def _validate_field_length(key: str, value: str) -> str | None:
-    """Valida o comprimento de um campo. Retorna mensagem de erro ou None."""
-    max_len = MAX_FIELD_LENGTHS.get(key)
-    if max_len and len(value) > max_len:
-        return f'Campo {key} muito longo (máximo {max_len} caracteres)'
-    return None
 
 
 # ── Cloudinary (helpers compartilhados) ──
@@ -661,9 +635,9 @@ def _cloudinary_destroy(image_url: str) -> bool:
     if not cloud_name or not api_key or not api_secret:
         return False
     # Upload API destroy requires signed parameters, not Admin API Basic auth.
-    fields = {'public_id': public_id, 'invalidate': 'true', 'timestamp': str(int(time.time()))}
-    signed = '&'.join(f'{key}={fields[key]}' for key in sorted(fields))
-    signature = hashlib.sha256((signed + api_secret).encode()).hexdigest()
+    fields, signature = build_cloudinary_destroy_signature(
+        public_id, api_secret, int(time.time())
+    )
     destroy_url = f'https://api.cloudinary.com/v1_1/{cloud_name}/image/destroy'
     try:
         resp = requests.post(
@@ -2740,164 +2714,6 @@ def public_request_create():
 
 # ── Chamados (formulário público via QR) ──
 
-CHAMADOS_PRIORITIES = ('baixa', 'normal', 'alta', 'urgente')
-CHAMADOS_STATUSES = (
-    'aberto', 'a_caminho', 'em_atendimento', 'em_espera', 'resolvido', 'indeferido', 'fechado',
-)
-
-# ── Estados EM_ESPERA / INDEFERIDO (issue #367) ──────────────────────────────
-# Estado próprio para cada um — nem RESOLVIDO nem ARQUIVADO:
-#   · `em_espera`   — pausa do atendimento; SAI da fila operacional ativa
-#                     (fora de `_CHAMADOS_ACTIVE_STATUSES`), permanece no
-#                     histórico e é retomável (→ em_atendimento).
-#   · `indeferido`  — estado FINAL próprio: sai da fila ativa, não arquiva,
-#                     não conta como resolvido e não é retomável.
-# Transições válidas (validadas no backend, fail-closed — issue #367 §6):
-#   · → em_espera:    somente a partir de um estado ativo da fila.
-#   · → indeferido:   somente a partir de um estado ativo da fila.
-#   · em_espera → em_atendimento: retomada (única saída de em_espera).
-#   · indeferido: NENHUMA transição de saída (estado final).
-CHAMADOS_TRANSITIONS = {
-    'em_espera': ('aberto', 'a_caminho', 'em_atendimento'),
-    'indeferido': ('aberto', 'a_caminho', 'em_atendimento'),
-}
-
-# Catálogo PREDEFINIDO de motivos (issue #367). O cliente envia apenas o
-# `reasonCode`; o rótulo (`reasonLabel`) é resolvido AQUI, no servidor — o
-# texto livre nunca identifica o motivo. Persistido de forma estruturada:
-# reasonCode + reasonLabel (+ reasonNote opcional) na linha do chamado e no
-# evento de status do histórico.
-CHAMADOS_INDEFERIMENTO_REASONS = {
-    'OUT_OF_SCOPE': 'Fora do escopo de atendimento da TI',
-    'DUPLICATE': 'Solicitação duplicada',
-    'NOT_IT_REQUEST': 'Solicitação não caracteriza incidente/requisição de TI',
-    'INSTITUTIONAL_RESOURCE': 'Equipamento ou recurso não pertence à instituição',
-    'OTHER_DEPARTMENT': 'Solicitação deve ser realizada por outro setor',
-    'INSUFFICIENT_INFORMATION': 'Informações insuficientes para atendimento',
-    'OTHER': 'Outro motivo',
-}
-CHAMADOS_ESPERA_REASONS = {
-    'WAITING_REQUESTER': 'Aguardando retorno do solicitante',
-    'WAITING_EQUIPMENT': 'Aguardando equipamento/peça',
-    'WAITING_VENDOR': 'Aguardando terceiro/fornecedor',
-    'WAITING_AUTHORIZATION': 'Aguardando autorização',
-    'WAITING_SCHEDULE': 'Aguardando agendamento',
-    'OTHER': 'Outro motivo',
-}
-# Motivo é OBRIGATÓRIO para estes status (catálogo por status, um lugar só).
-CHAMADOS_STATUS_REASONS = {
-    'em_espera': CHAMADOS_ESPERA_REASONS,
-    'indeferido': CHAMADOS_INDEFERIMENTO_REASONS,
-}
-
-# ── Projeção de leitura de chamado (allowlist explícita) ─────────────────────
-# Havia `select=*` na lista e no detalhe, o que devolvia a linha INTEIRA. Dois
-# campos dessa linha não são de apresentação e não têm consumidor em lugar
-# nenhum do produto:
-#
-#   · `tracking_token_hash` — SHA-256 da credencial de acompanhamento do
-#     professor. É segredo de autenticação, usado só para validar o token. A
-#     criação e a consulta por token já o tratavam corretamente; a leitura
-#     interna é que o vazava.
-#   · `reportedByUserId` — UUID do solicitante autenticado. É identidade
-#     INTERNA: o backend a usa para o escopo pessoal de `mine=true` (#331) e
-#     para a via pessoal do detalhe (#339). O frontend não lê o campo em
-#     runtime em lugar nenhum — as ocorrências em `src/` são comentários.
-#
-# Os demais campos têm consumidor comprovado (fila OU detalhe), e é por isso que
-# a MESMA allowlist serve aos dois: a lista alimenta o cache local, de onde o
-# `TicketDetail` também lê. Uma projeção mais estreita na lista faria a tela de
-# detalhe abrir incompleta quando o chamado vier do cache.
-CHAMADOS_TICKET_READ_COLS = (
-    'id', 'workspace_id', 'roomId', 'roomName', 'assetId', 'assetSource',
-    'assetName', 'assetPatrimony', 'problemCategory', 'problemArea',
-    'problemDescription', 'status', 'priority', 'reportedBy', 'reportedByEmail',
-    'assignedTo', 'assignedToUserId', 'ticketNumber', 'createdAt', 'updatedAt',
-    'resolvedAt', 'archived', 'closedAt', 'closedBy', 'statusNote', 'photos',
-    'feedbackRating', 'feedbackComment', 'feedbackAt',
-    # Motivo estruturado de espera/indeferimento (issue #367).
-    'reasonCode', 'reasonLabel', 'reasonNote',
-)
-CHAMADOS_TICKET_READ_SELECT = ','.join(CHAMADOS_TICKET_READ_COLS)
-_CHAMADOS_TICKET_READ_SET = frozenset(CHAMADOS_TICKET_READ_COLS)
-
-# Colunas que nunca podem sair de uma resposta, por nenhum caminho interno.
-CHAMADOS_TICKET_INTERNAL_ONLY = ('tracking_token_hash', 'reportedByUserId')
-
-# Projeção da timeline. Espelha a do endpoint público: o frontend declara
-# `ticket_id`/`workspace_id` no tipo `TicketEvent` mas não os lê em runtime, e
-# `workspace_id` é dado de escopo interno. reasonCode/reasonLabel saem para o
-# histórico registrar o motivo estruturado da espera/indeferimento (#367).
-CHAMADOS_EVENT_READ_SELECT = 'id,type,content,author,photo_urls,createdAt,reasonCode,reasonLabel'
-
-# ── Tipos de evento visíveis ao SOLICITANTE do próprio chamado ───────────────
-# `ticket_events.type` é `TEXT NOT NULL DEFAULT 'comentario'`, sem CHECK e sem
-# enum (migration 000) — ou seja, a coluna aceita qualquer valor. Só três tipos
-# são gravados hoje (todos via `_record_ticket_event`):
-#
-#   · `status`     — PATCH: `statusNote` do técnico ou o rótulo do status.
-#   · `atribuicao` — claim: "{técnico} assumiu o chamado e está a caminho".
-#   · `comentario` — POST /events: conversa, até 2 fotos.
-#
-# Os três são seguros para o solicitante porque não acrescentam nada ao que ele
-# JÁ enxerga no detalhe: `status`/`statusNote`/`resolvedAt` e `assignedTo` estão
-# na allowlist de leitura do #346, e o comentário é conversa — a docstring do
-# próprio POST é "solicitante ou técnico".
-#
-# A allowlist é controle FAIL-CLOSED, não decoração: como `type` é texto livre,
-# uma linha legada ou um tipo novo (ex.: um diagnóstico interno gravado no
-# futuro) NÃO pode vazar só porque o `select=` pediu a linha. Unknown = não sai.
-#
-# tightened aqui se a decisão de produto mudar: é esta tupla, um lugar só.
-CHAMADOS_REQUESTER_EVENT_TYPES = ('comentario', 'status', 'atribuicao')
-_CHAMADOS_REQUESTER_EVENT_TYPE_SET = frozenset(CHAMADOS_REQUESTER_EVENT_TYPES)
-
-# Filtro PostgREST equivalente, para a Via pessoal não BUSCAR no banco o que
-# não vai devolver. Camada 2 é o `if` na montagem do evento.
-_CHAMADOS_REQUESTER_EVENT_TYPE_FILTER = (
-    'in.(' + ','.join(CHAMADOS_REQUESTER_EVENT_TYPES) + ')'
-)
-
-
-def _project_internal_ticket(row):
-    """Aplica a allowlist de leitura a uma linha vinda do banco.
-
-    Usado nos caminhos que PEDEM a representação completa ao Postgres
-    (`Prefer: return=representation`): criação, PATCH e claim. Nesses casos o
-    `select=` não se aplica, então o filtro acontece aqui — a linha crua nunca é
-    devolvida ao cliente.
-    """
-    if not isinstance(row, dict):
-        return row
-    return {k: v for k, v in row.items() if k in _CHAMADOS_TICKET_READ_SET}
-
-
-def _parse_content_range_total(content_range):
-    """Extrai o total de registros do header `Content-Range` do PostgREST.
-
-    Formato: `start-end/total`, ex.: `0-19/125`. Devolve `None` quando o
-    header está ausente/malformado (página então depende de `hasMore`).
-    """
-    if not content_range:
-        return None
-    try:
-        return int(str(content_range).split('/')[-1])
-    except (TypeError, ValueError, IndexError):
-        return None
-
-CHAMADOS_STATUS_LABELS = {
-    'aberto': 'Aguardando técnico',
-    'a_caminho': 'Técnico a caminho',
-    'em_atendimento': 'Atendendo agora',
-    'em_espera': 'Em espera',
-    'resolvido': 'Chamado resolvido',
-    'indeferido': 'Chamado indeferido',
-    'fechado': 'Chamado concluído',
-}
-
-CHAMADOS_SUBS_PER_TICKET = 10
-
-
 def _chamado_subs(ticket_id):
     """Inscrições de push registradas para um chamado (professor, página pública)."""
     try:
@@ -4280,225 +4096,6 @@ def chamados_manage(ticket_id):
         return jsonify({'error': 'Erro interno'}), 500
 
 
-def _aggregate_ticket_reports(rows, service_minutes_by_ticket=None, assignment_minutes_by_ticket=None):
-    """Agrega chamados do período em métricas para a página de relatórios."""
-    total = len(rows)
-    by_status = {}
-    by_priority = {}
-    by_category = {}
-    by_area = {}
-    by_room = {}
-    tech = {}
-    resolution_total_ms = 0
-    resolution_count = 0
-    service_total_minutes = 0
-    service_count = 0
-    assignment_total_minutes = 0
-    assignment_count = 0
-    rating_sum = 0
-    rating_count = 0
-    rating_distribution = {str(star): 0 for star in range(1, 6)}
-    by_month = {}
-    ticket_summaries = []
-    service_minutes_by_ticket = service_minutes_by_ticket or {}
-    assignment_minutes_by_ticket = assignment_minutes_by_ticket or {}
-
-    for t in rows:
-        status = t.get('status') or 'aberto'
-        by_status[status] = by_status.get(status, 0) + 1
-        priority = t.get('priority') or 'normal'
-        by_priority[priority] = by_priority.get(priority, 0) + 1
-        category = t.get('problemCategory') or 'Outros'
-        by_category[category] = by_category.get(category, 0) + 1
-        area = t.get('problemArea') or ''
-        if area:
-            by_area[area] = by_area.get(area, 0) + 1
-        room = t.get('roomName') or ''
-        if room:
-            by_room[room] = by_room.get(room, 0) + 1
-        name = (t.get('assignedTo') or '').strip()
-        created_at = t.get('createdAt')
-        start_dt = _parse_iso(created_at, 'createdAt') if created_at else None
-        end_dt = _parse_iso(t.get('resolvedAt'), 'resolvedAt') if t.get('resolvedAt') else None
-        resolution_minutes = round((end_dt - start_dt).total_seconds() / 60) if start_dt and end_dt else None
-        if created_at:
-            month = str(created_at)[:7]
-            by_month.setdefault(month, {'created': 0, 'resolved': 0})['created'] += 1
-        if t.get('resolvedAt'):
-            resolved_month = str(t['resolvedAt'])[:7]
-            by_month.setdefault(resolved_month, {'created': 0, 'resolved': 0})['resolved'] += 1
-        ticket_summaries.append({
-            'id': t.get('id'), 'ticketNumber': t.get('ticketNumber'), 'status': status,
-            'priority': priority, 'workspaceId': t.get('workspace_id'),
-            'category': category, 'area': area, 'roomName': room, 'technician': name,
-            'createdAt': created_at, 'resolvedAt': t.get('resolvedAt'),
-            'rating': t.get('feedbackRating'), 'comment': (t.get('feedbackComment') or '').strip(), 'feedbackAt': t.get('feedbackAt'),
-            'resolutionMinutes': resolution_minutes,
-            'serviceMinutes': service_minutes_by_ticket.get(str(t.get('id'))),
-            'timeToAssignedMinutes': assignment_minutes_by_ticket.get(str(t.get('id'))),
-        })
-        assigned_minutes = assignment_minutes_by_ticket.get(str(t.get('id')))
-        if assigned_minutes is not None:
-            assignment_total_minutes += assigned_minutes
-            assignment_count += 1
-
-        if name:
-            # Agrupa variações de caixa/espaçamento do mesmo nome e mantém uma apresentação consistente.
-            display_name = ' '.join(name.split())
-            key = display_name.casefold()
-            row = tech.setdefault(key, {'name': display_name, 'open': 0, 'resolved': 0, 'total': 0, 'resolutionMs': 0, 'ratingSum': 0, 'ratingCount': 0, 'reviews': [], 'serviceMinutes': 0, 'serviceCount': 0, 'assignmentMinutes': 0, 'assignmentCount': 0})
-            row['total'] += 1
-            if status in ('aberto', 'a_caminho', 'em_atendimento'):
-                row['open'] += 1
-            if status in ('resolvido', 'fechado') or t.get('resolvedAt'):
-                row['resolved'] += 1
-            if t.get('resolvedAt') and t.get('createdAt'):
-                try:
-                    row['resolutionMs'] += (_parse_iso(t['resolvedAt'], 'resolvedAt') - _parse_iso(t['createdAt'], 'createdAt')).total_seconds() * 1000
-                except Exception:
-                    pass
-            service_minutes = service_minutes_by_ticket.get(str(t.get('id')))
-            if service_minutes is not None:
-                row['serviceMinutes'] += service_minutes
-                row['serviceCount'] += 1
-            assigned_minutes = assignment_minutes_by_ticket.get(str(t.get('id')))
-            if assigned_minutes is not None:
-                row['assignmentMinutes'] += assigned_minutes
-                row['assignmentCount'] += 1
-            rating = t.get('feedbackRating')
-            if rating:
-                try:
-                    rating_value = float(rating)
-                    row['ratingSum'] += rating_value
-                    row['ratingCount'] += 1
-                    row['reviews'].append({
-                        'rating': int(rating_value),
-                        'comment': (t.get('feedbackComment') or '').strip(),
-                        'ticketNumber': t.get('ticketNumber'),
-                        'feedbackAt': t.get('feedbackAt'),
-                    })
-                except (TypeError, ValueError):
-                    pass
-
-        if t.get('resolvedAt') and t.get('createdAt'):
-            try:
-                ms = _parse_iso(t['resolvedAt'], 'resolvedAt') - _parse_iso(t['createdAt'], 'createdAt')
-                resolution_total_ms += ms.total_seconds() * 1000
-                resolution_count += 1
-            except Exception:
-                pass
-
-        service_minutes = service_minutes_by_ticket.get(str(t.get('id')))
-        if service_minutes is not None:
-            service_total_minutes += service_minutes
-            service_count += 1
-
-        rating = t.get('feedbackRating')
-        if rating:
-            try:
-                rating_sum += float(rating)
-                rating_count += 1
-                star_key = str(max(1, min(5, int(float(rating)))))
-                rating_distribution[star_key] += 1
-            except (TypeError, ValueError):
-                pass
-
-    by_technician = []
-    for row in tech.values():
-        by_technician.append({
-            'name': row['name'],
-            'open': row['open'],
-            'resolved': row['resolved'],
-            'total': row['total'],
-            'avgResolutionHours': round(row['resolutionMs'] / row['resolved'] / 3600000, 1) if row['resolved'] else None,
-            'avgResolutionMinutes': round(row['resolutionMs'] / row['resolved'] / 60000) if row['resolved'] else None,
-            'rating': round(row['ratingSum'] / row['ratingCount'], 2) if row['ratingCount'] else None,
-            'ratingCount': row['ratingCount'],
-            'reviews': row['reviews'],
-            'avgServiceMinutes': round(row['serviceMinutes'] / row['serviceCount']) if row['serviceCount'] else None,
-            'avgTimeToAssignedMinutes': round(row['assignmentMinutes'] / row['assignmentCount']) if row['assignmentCount'] else None,
-        })
-    by_technician.sort(key=lambda r: -r['total'])
-
-    return {
-        'total': total,
-        'byStatus': by_status,
-        'byPriority': by_priority,
-        'byCategory': by_category,
-        'byArea': by_area,
-        'byRoom': sorted(by_room.items(), key=lambda kv: -kv[1]),
-        'byTechnician': by_technician,
-        'tickets': ticket_summaries,
-        'byMonth': [{'month': month, **counts} for month, counts in sorted(by_month.items())],
-        'avgResolutionHours': round(resolution_total_ms / resolution_count / 3600000, 1) if resolution_count else None,
-        'avgResolutionMinutes': round(resolution_total_ms / resolution_count / 60000) if resolution_count else None,
-        'avgServiceMinutes': round(service_total_minutes / service_count) if service_count else None,
-        'avgTimeToAssignedMinutes': round(assignment_total_minutes / assignment_count) if assignment_count else None,
-        'feedback': {'count': rating_count, 'average': round(rating_sum / rating_count, 2) if rating_count else None, 'byRating': rating_distribution},
-    }
-
-
-def _parse_iso(value, label):
-    try:
-        s = value.replace('Z', '+00:00') if isinstance(value, str) else ''
-        return datetime.fromisoformat(s)
-    except (ValueError, TypeError):
-        return None
-
-
-def _service_minutes_by_ticket(rows, events):
-    """Tempo acumulado em `em_atendimento`, baseado em transições de status registradas."""
-    legacy_status = {
-        'Aguardando técnico': 'aberto', 'Técnico a caminho': 'a_caminho',
-        'Atendendo agora': 'em_atendimento', 'Em espera': 'em_espera',
-        'Chamado resolvido': 'resolvido', 'Chamado indeferido': 'indeferido',
-        'Chamado concluído': 'fechado',
-    }
-    tickets = {str(row.get('id')): row for row in rows if row.get('id')}
-    timeline = {}
-    for event in events:
-        ticket_id = str(event.get('ticket_id') or '')
-        at = _parse_iso(event.get('createdAt'), 'createdAt')
-        status = event.get('newStatus') or legacy_status.get(str(event.get('content') or '').strip())
-        if ticket_id in tickets and at and status:
-            timeline.setdefault(ticket_id, []).append((at, status))
-    now = datetime.now(timezone.utc)
-    durations = {}
-    for ticket_id, ticket in tickets.items():
-        ordered = sorted(timeline.get(ticket_id, []), key=lambda item: item[0])
-        active_since = None
-        elapsed = 0.0
-        for at, status in ordered:
-            if active_since is not None and status != 'em_atendimento':
-                elapsed += max(0.0, (at - active_since).total_seconds())
-                active_since = None
-            if status == 'em_atendimento' and active_since is None:
-                active_since = at
-        if active_since is not None and ticket.get('status') == 'em_atendimento':
-            end = _parse_iso(ticket.get('resolvedAt'), 'resolvedAt') or now
-            elapsed += max(0.0, (end - active_since).total_seconds())
-        durations[ticket_id] = round(elapsed / 60) if ordered else None
-    return durations
-
-
-def _time_to_first_assignment_minutes(rows, events):
-    assignments = {}
-    for event in events:
-        if event.get('type') != 'atribuicao':
-            continue
-        ticket_id = str(event.get('ticket_id') or '')
-        at = _parse_iso(event.get('createdAt'), 'createdAt')
-        if ticket_id and at and (ticket_id not in assignments or at < assignments[ticket_id]):
-            assignments[ticket_id] = at
-    result = {}
-    for row in rows:
-        ticket_id = str(row.get('id') or '')
-        created = _parse_iso(row.get('createdAt'), 'createdAt')
-        assigned = assignments.get(ticket_id)
-        result[ticket_id] = max(0, round((assigned - created).total_seconds() / 60)) if created and assigned else None
-    return result
-
-
 @_route_once('/api/chamados/reports', methods=['GET'])
 @require_auth
 def chamados_reports():
@@ -4609,7 +4206,11 @@ def chamados_reports():
 
 def _project_public_ticket(t: dict) -> dict:
     """Projeção segura do chamado para o professor (sem campos internos)."""
+    # Nome de exibição associado ao responsável validado pelo servidor.
+    # Não exponha o UUID, e-mail, perfil ou o campo interno de atribuição.
+    technician_name = str(t.get('assignedTo') or '').strip() if t.get('assignedToUserId') else ''
     return {
+        'technicianName': technician_name or None,
         'id': t.get('id'),
         'ticketNumber': t.get('ticketNumber'),
         'status': t.get('status'),
@@ -4984,53 +4585,14 @@ def _reminder_lock_key(ticket_id: str) -> str:
 
 
 def _valid_reminder_count(value) -> bool:
-    """Validação estrita de `reminder_count` (espelho do Lua `reminder-count-strict`).
-
-    Aceita somente `int` não-booleano em [0, REMINDER_MAX_COUNT]. Strings
-    numéricas, floats (mesmo integrais), booleanos, negativos e valores acima
-    do teto são rejeitados — `int()` nunca é usado como validação.
-    """
-    if isinstance(value, bool) or not isinstance(value, int):
-        return False
-    return 0 <= value <= REMINDER_MAX_COUNT
+    return _reminder_state_valid_count(value, REMINDER_MAX_COUNT)
 
 
 def _valid_reminder_state_shape(state) -> bool:
-    """Formato mínimo aceito para o estado do lembrete no PostgreSQL.
-
-    Um objeto vazio ou com apenas campos desconhecidos NÃO é estado válido —
-    é exigido pelo menos um dos campos conhecidos (`reminder_count`,
-    `cycle_id`, `last_reminder_at`, `last_known_status`) com o tipo correto.
-
-    A geração também é validada aqui — antes de qualquer push — para que um
-    estado corrompido nunca seja descoberto apenas na escrita final: geração
-    presente e válida, ou geração ausente apenas no formato legado (sem
-    marcador de migração).
-    """
-    if not isinstance(state, dict):
-        return False
-
-    known = False
-    if 'reminder_count' in state:
-        if not _valid_reminder_count(state['reminder_count']):
-            return False
-        known = True
-    for campo in ('cycle_id', 'last_reminder_at', 'last_known_status'):
-        if campo in state:
-            if not isinstance(state[campo], str):
-                return False
-            known = True
-    if not known:
-        return False
-
-    if 'transition_generation' in state:
-        if not _valid_reminder_generation(state['transition_generation']):
-            return False
-    elif 'legacy_generation_migrated' in state:
-        # O marcador só pode existir acompanhado da geração migrada. Geração
-        # ausente após a migração é corrupção e falha fechada.
-        return False
-    return True
+    return _reminder_state_valid_shape(
+        state, max_count=REMINDER_MAX_COUNT,
+        max_generation=REMINDER_GENERATION_MAX,
+    )
 
 
 def _read_reminder_state_result(ticket_id: str, lock_token: str | None = None) -> tuple[dict | None, bool]:
@@ -5071,39 +4633,13 @@ def _read_reminder_state(ticket_id: str, lock_token: str | None = None) -> dict 
 
 
 def _valid_reminder_generation(value) -> bool:
-    """Espelho Python da validação `valid_generation` dos scripts Lua.
-
-    Aceita apenas inteiros (ou floats integralmente representáveis) no
-    intervalo [0, REMINDER_GENERATION_MAX]. Booleanos, strings, arrays,
-    objetos, negativos, fracionários e NaN são rejeitados.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    if value != value:  # NaN
-        return False
-    if isinstance(value, float) and not value.is_integer():
-        return False
-    return 0 <= value <= REMINDER_GENERATION_MAX
+    return _reminder_state_valid_generation(value, REMINDER_GENERATION_MAX)
 
 
 def _reminder_transition_generation(state: dict | None) -> int:
-    """Geração do estado, sem fallback silencioso para zero.
-
-    Estado sem geração é o formato legado: é promovido a 0 uma única vez, com
-    o mesmo marcador usado no Lua. Qualquer valor presente e inválido levanta
-    exceção — a operação falha fechada em vez de normalizar corrupção.
-    """
-    if not isinstance(state, dict):
-        raise ValueError('estado inválido para leitura de geração')
-    # JSON `null` é valor presente e inválido — não é o mesmo que chave ausente.
-    if 'transition_generation' not in state:
-        if 'legacy_generation_migrated' in state:
-            raise ValueError('geração ausente após migração legada')
-        return 0
-    value = state['transition_generation']
-    if not _valid_reminder_generation(value):
-        raise ValueError('geração de transição inválida')
-    return int(value)
+    return _reminder_state_transition_generation(
+        state, max_generation=REMINDER_GENERATION_MAX,
+    )
 
 
 def _write_reminder_state(ticket_id: str, state: dict, lock_token: str,
@@ -5288,103 +4824,24 @@ def _record_terminal_status(ticket_id: str, status: str) -> None:
 
 
 def _parse_event_datetime(value) -> datetime | None:
-    """Converte createdAt de um evento em `datetime` aware em UTC.
-
-    A comparação cronológica de eventos é feita SEMPRE entre objetos
-    `datetime` aware: strings ISO permanecem apenas em persistência/transporte
-    (inclusive no cursor do PostgREST). Isso preserva microssegundos e evita
-    que formatos como `...00+00:00` e `...00.500000+00:00` sejam comparados
-    como texto. Valores ausentes, sem timezone ou corruptos retornam None.
-    """
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        dt = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
-    except (TypeError, ValueError):
-        return None
-    if dt.tzinfo is None:
-        # Sem timezone não há como comparar com segurança contra o relógio
-        # dos demais eventos/servidores.
-        return None
-    return dt.astimezone(timezone.utc)
+    return _events_parse_event_datetime(value)
 
 
 def _status_tie_is_ambiguous(rows: list[dict]) -> bool:
-    """Detecta empate de createdAt que possa definir o ciclo vigente.
-
-    Quando um status terminal e um `aberto` compartilham o mesmo instante, o
-    schema atual não oferece sequência para dizer qual veio primeiro — e o
-    UUID não é relógio. A verificação é independente da ordem de retorno:
-
-      · empate NÃO sucedido por um terminal posterior ⇒ inconclusivo (pode
-        ser a reabertura vigente);
-      · empate antigo, sucedido por um terminal posterior ⇒ irrelevante,
-        pois esse ciclo já foi encerrado.
-
-    Assim um empate antigo não contamina um ciclo atual inequívoco (M1), sem
-    transformar a ordem arbitrária de UUIDs em uma decisão cronológica.
-    """
-    closed_statuses = {'resolvido', 'fechado', 'indeferido'}
-    kinds_by_timestamp: dict[datetime, set[str]] = {}
-
-    for row in rows:
-        status = str(row.get('newStatus') or '').strip() or None
-        at = row.get('createdAt')
-        if not isinstance(at, datetime) or at.tzinfo is None:
-            continue
-        if status in closed_statuses:
-            kinds_by_timestamp.setdefault(at, set()).add('terminal')
-        elif status == 'aberto':
-            kinds_by_timestamp.setdefault(at, set()).add('aberto')
-
-    for at, kinds in kinds_by_timestamp.items():
-        if kinds != {'terminal', 'aberto'}:
-            continue
-        # Um terminal posterior encerra inequivocamente aquele ciclo, mesmo que
-        # a ordem interna do empate seja ambígua. Sem terminal posterior, o
-        # empate ainda pode definir o ciclo vigente ⇒ inconclusivo.
-        if any(
-            later_at > at and 'terminal' in later_kinds
-            for later_at, later_kinds in kinds_by_timestamp.items()
-        ):
-            continue
-        return True
-    return False
+    return _events_status_tie_is_ambiguous(rows)
 
 
 def _interpret_event_status(raw: dict) -> str | None:
-    """Interpreta `newStatus` de um evento de status de forma conservadora.
-
-    Eventos anteriores à migration 101 gravavam apenas `content`. Só um
-    rótulo presente na allowlist explícita é convertido em status; texto
-    arbitrário e valores desconhecidos retornam None (histórico inconclusivo).
-    """
-    status_raw = raw.get('newStatus')
-    if status_raw is None:
-        content = str(raw.get('content') or '').strip()
-        return REMINDER_LEGACY_STATUS_BY_CONTENT.get(content)
-    if not isinstance(status_raw, str):
-        return None
-    status = status_raw.strip().lower()
-    return status if status in REMINDER_KNOWN_STATUSES else None
+    return _events_interpret_event_status(
+        raw, REMINDER_KNOWN_STATUSES, REMINDER_LEGACY_STATUS_BY_CONTENT,
+    )
 
 
 def _normalize_event_row(raw: dict, ticket_id: str) -> dict | None:
-    """Valida e normaliza uma linha de ticket_events; None ⇒ inconclusivo."""
-    if not isinstance(raw, dict):
-        return None
-    event_id = raw.get('id')
-    created_at = _parse_event_datetime(raw.get('createdAt'))
-    if not isinstance(event_id, str) or not event_id or created_at is None:
-        return None
-    status = _interpret_event_status(raw)
-    if status is None:
-        logger.warning(
-            "[chamados-reminder] status de evento não interpretável em %s: %r",
-            ticket_id, raw.get('newStatus'),
-        )
-        return None
-    return {'id': event_id, 'newStatus': status, 'createdAt': created_at}
+    return _events_normalize_event_row(
+        raw, ticket_id, known_statuses=REMINDER_KNOWN_STATUSES,
+        legacy_status_by_content=REMINDER_LEGACY_STATUS_BY_CONTENT, logger=logger,
+    )
 
 
 def _fetch_ticket_events_page(ticket_id: str, cursor_at: datetime | None = None,
@@ -7100,17 +6557,31 @@ def app_notifications_persist():
 @_route_once('/api/app-notifications', methods=['GET'])
 @require_auth
 def app_notifications_list():
-    """Lista as notificações in-app recentes aplicáveis ao usuário logado.
+    """Lista notificações recentes ou somente as posteriores a um cursor autenticado.
 
-    Escopo (defesa em profundidade):
-      - Super admin vê todas.
-      - Demais veem as globais (workspace_id NULL) + as dos próprios
-        workspaces (memberships ativas). A segmentação fina por audience
-        (role/user) é reaplicada no cliente (notificationAppliesTo).
+    O snapshot completo mantém a reconciliação periódica. Leituras incrementais
+    usam cursor composto (created_at, id), com ordem estável para empates.
     """
     if not _require_supabase():
         return jsonify({'error': 'Serviço de notificações indisponível'}), 503
     try:
+        cursor_created_at = request.args.get('after_created_at')
+        cursor_id = request.args.get('after_id')
+        incremental = cursor_created_at is not None or cursor_id is not None
+        if incremental:
+            if not cursor_created_at or not cursor_id or len(cursor_created_at) > 64:
+                return jsonify({'error': 'Cursor inválido'}), 400
+            try:
+                parsed_cursor = datetime.fromisoformat(
+                    cursor_created_at.replace('Z', '+00:00')
+                )
+                if parsed_cursor.tzinfo is None:
+                    raise ValueError('timezone required')
+            except (TypeError, ValueError):
+                return jsonify({'error': 'Cursor inválido'}), 400
+            if not re.fullmatch(r'[A-Za-z0-9:_-]{1,128}', cursor_id):
+                return jsonify({'error': 'Cursor inválido'}), 400
+
         user = g.user or {}
         is_super = bool(user.get('is_super_admin'))
         ws_ids = set(_get_user_workspace_ids(g.user_id)) if not is_super else None
@@ -7129,12 +6600,20 @@ def app_notifications_list():
             scopes = ','.join(safe_id(w) for w in sorted(ws_ids))
             filters.append(f'or(workspace_id.is.null,workspace_id.in.({scopes}))'
                            if scopes else 'workspace_id.is.null')
+        page_limit = 100 if incremental else 50
         params = {
             'select': '*',
-            'order': 'created_at.desc,id.desc',
-            'limit': 50,
+            'order': 'created_at.asc,id.asc' if incremental else 'created_at.desc,id.desc',
+            'limit': page_limit,
             'and': '(' + ','.join(filters) + ')',
         }
+        if incremental:
+            # Cursor IDs are restricted above to a PostgREST-safe alphabet.
+            # The OR expression handles multiple rows sharing the same timestamp.
+            params['or'] = (
+                f'(created_at.gt.{cursor_created_at},'
+                f'and(created_at.eq.{cursor_created_at},id.gt."{cursor_id}"))'
+            )
         resp = requests.get(
             f'{_SUPABASE_URL}/rest/v1/app_notifications',
             params=params,
@@ -7168,7 +6647,23 @@ def app_notifications_list():
                 out.append(r)
             elif w is None or (w and str(w) in ws_ids):
                 out.append(r)
-        return jsonify({'notifications': out[:50], 'periodic_window': True})
+
+        # Cursor avança pela última linha consultada, mesmo quando a linha é
+        # descartada por uma regra fina de autorização. Isso evita repetir a
+        # mesma linha em todas as leituras incrementais.
+        cursor_row = (rows[-1] if incremental else (rows[0] if rows else None))
+        next_cursor = None
+        if isinstance(cursor_row, dict) and cursor_row.get('id') and cursor_row.get('created_at'):
+            next_cursor = {
+                'created_at': str(cursor_row['created_at']),
+                'id': str(cursor_row['id']),
+            }
+        return jsonify({
+            'notifications': out[:page_limit],
+            'cursor': next_cursor,
+            'has_more': bool(incremental and len(rows) == page_limit),
+            'periodic_window': not incremental,
+        })
     except Exception as e:
         logger.error("app notifications error: %s", e)
         return jsonify({'error': 'Falha ao consultar notificações'}), 503
@@ -7305,14 +6800,13 @@ def _validate_purge_app_id():
     ignorados como autoridade — quem manda é g.workspace_id.
     """
     body = request.get_json(silent=True) or {}
-    app_id = str(body.get('appId') or body.get('app_id') or '').strip()
-    if not app_id:
-        return None, (jsonify({'error': 'appId é obrigatório'}), 400)
-    if app_id not in SUPPORTED_PURGE_APPS:
-        return None, (jsonify({'error': f'App "{app_id}" não suporta limpeza de dados'}), 400)
-    if body.get('workspaceId') and str(body['workspaceId']) != str(g.workspace_id):
-        # Rejeita explicitamente tentativa de apontar outro workspace.
-        return None, _forbidden('Access denied to this workspace')
+    app_id, error_kind, error_message = _validate_app_data_purge_input(
+        body, g.workspace_id, SUPPORTED_PURGE_APPS
+    )
+    if error_kind in ('required', 'unsupported'):
+        return None, (jsonify({'error': error_message}), 400)
+    if error_kind == 'workspace':
+        return None, _forbidden(error_message)
     return app_id, None
 
 
@@ -7353,19 +6847,12 @@ def admin_app_data_describe():
         return err
 
     try:
-        resp = _rpc('describe_tv_app_data', {'p_workspace': g.workspace_id})
+        resp = _rpc('describe_tv_app_data', _build_app_data_describe_rpc_payload(g.workspace_id))
         if resp.status_code != 200:
             logger.error("[app-data] describe rpc %s: %s", resp.status_code, resp.text[:300])
             return jsonify({'error': 'Não foi possível calcular as contagens'}), 502
         data = resp.json() or {}
-        tables = data.get('tables') or {}
-        return jsonify({
-            'ok': True,
-            'appId': app_id,
-            'workspaceId': g.workspace_id,
-            'tables': tables,
-            'total': data.get('total', 0),
-        })
+        return jsonify(_build_app_data_describe_payload(app_id, g.workspace_id, data))
     except Exception as e:
         logger.error("[app-data] describe error: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
@@ -7399,53 +6886,27 @@ def admin_app_data_purge():
         return err
 
     actor = g.user or {}
-    actor_name = actor.get('name') or actor.get('email') or ''
+    actor_name = _app_data_actor_name(actor)
 
     try:
-        resp = _rpc('purge_tv_app_data', {
-            'p_workspace': g.workspace_id,
-            'p_actor_id': g.user_id,
-            'p_actor_name': actor_name,
-            'p_max_rows': APP_DATA_PURGE_MAX_ROWS,
-            'p_max_bytes': APP_DATA_PURGE_MAX_BYTES,
-        })
+        resp = _rpc('purge_tv_app_data', _build_app_data_purge_rpc_payload(
+            g.workspace_id, g.user_id, actor_name, APP_DATA_PURGE_MAX_ROWS, APP_DATA_PURGE_MAX_BYTES,
+        ))
 
         if resp.status_code == 200:
             data = resp.json() or {}
-            result_kind = data.get('result')
-            deleted = data.get('deleted') or {}
-            total = int(data.get('totalDeleted') or 0)
-            payload = {
-                'ok': True,
-                'appId': app_id,
-                'backupId': data.get('backupId'),
-                'backupExpiresAt': data.get('backupExpiresAt'),
-                'deleted': deleted,
-                'totalDeleted': total,
-                'auditId': data.get('auditId'),
-            }
-            if result_kind == 'empty':
-                payload['empty'] = True
+            payload = _build_app_data_purge_payload(app_id, data)
+            total = payload['totalDeleted']
             logger.info(
                 "[app-data] purge ws=%s app=%s total=%s backup=%s audit=%s actor=%s",
-                g.workspace_id, app_id, total, data.get('backupId'), data.get('auditId'), g.user_id,
+                g.workspace_id, app_id, total, payload.get('backupId'), payload.get('auditId'), g.user_id,
             )
             return jsonify(payload)
 
         text = resp.text or ''
         logger.error("[app-data] purge rpc %s: %s", resp.status_code, text[:300])
-        if 'APP_DATA_BACKUP_TOO_LARGE' in text:
-            return jsonify({
-                'error': (
-                    'O volume de dados excede o limite seguro de backup. '
-                    'Nada foi removido. Solicite limpeza administrativa específica.'
-                ),
-                'code': 'backup_too_large',
-            }), 413
-        if 'WORKSPACE_NOT_FOUND' in text:
-            return jsonify({'error': 'Workspace não encontrado'}), 404
-        # Qualquer outro erro ⇒ rollback total no banco; mensagem segura.
-        return jsonify({'error': 'Não foi possível concluir a limpeza. Nenhum dado foi removido.'}), 500
+        error_payload, error_status = _app_data_purge_error_response(text)
+        return jsonify(error_payload), error_status
     except Exception as e:
         logger.error("[app-data] purge error: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
@@ -8415,34 +7876,13 @@ def chamados_reports_weekly_email():
 
 
 def _photo_purge_eligible(ticket, cutoff):
-    """Indeferido has no closedAt; updatedAt is a conservative retention bound."""
-    status = ticket.get('status')
-    stamp = ticket.get('closedAt') if status == 'fechado' else ticket.get('updatedAt') if status == 'indeferido' else None
-    try:
-        dt = datetime.fromisoformat(str(stamp).replace('Z', '+00:00'))
-        return dt.tzinfo is not None and dt < cutoff
-    except (TypeError, ValueError):
-        return False
-
+    return _chamados_photo_purge_eligible(ticket, cutoff)
 
 def _photo_purge_read(table, params):
-    # No destructive work starts until a complete bounded reference snapshot exists.
-    rows = []
-    for offset in range(0, 10000, 500):
-        response = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/{table}',
-            params={**params, 'order': 'id.asc', 'limit': 500, 'offset': offset},
-            headers=_supabase_headers(), timeout=15,
-        )
-        if not response.ok:
-            raise RuntimeError('photo reference read failed')
-        page = response.json()
-        if not isinstance(page, list):
-            raise RuntimeError('invalid photo reference response')
-        rows.extend(page)
-        if len(page) < 500:
-            return rows
-    raise RuntimeError('photo reference scan limit exceeded')
+    return read_photo_references(
+        table, params, base_url=_SUPABASE_URL,
+        headers=_supabase_headers(), get=requests.get,
+    )
 
 
 @_route_once('/api/chamados/photos/purge', methods=['POST'])
@@ -8456,46 +7896,89 @@ def chamados_photos_purge():
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         return jsonify({'error': 'Invalid body'}), 400
-    dry_run = body.get('dry_run') is True
+    return _run_photo_purge(dry_run=body.get('dry_run') is True)
+
+
+@_route_once(_QSTASH_PHOTO_PURGE_PATH, methods=['POST'])
+def chamados_photos_qstash_purge():
+    if not _qstash_photo_purge_destination():
+        return jsonify({'error': 'Não encontrado'}), 404
+    if request.content_length is not None and request.content_length > 256:
+        return jsonify({'error': 'Assinatura inválida'}), 401
+    raw = request.get_data(cache=False)
+    try:
+        verified = _verify_qstash_photo_purge(raw, request.headers.get('Upstash-Signature', ''))
+    except (RuntimeError, ImportError):
+        return jsonify({'error': 'Agendador indisponível'}), 503
+    if not verified:
+        return jsonify({'error': 'Assinatura inválida'}), 401
+    if not _require_supabase():
+        return jsonify({'error': 'Supabase não configurado'}), 503
+    # Until explicit activation, signed scheduled messages are audit-only.
+    dry_run = raw != _QSTASH_PHOTO_PURGE_BODY or os.environ.get('LABHUB_QSTASH_PHOTO_PURGE_ENABLED') != '1'
+    return _run_photo_purge(dry_run=dry_run)
+
+
+def _run_photo_purge(*, dry_run):
+    # Both the signed scheduler and manual recovery share a lease when active.
+    # Dry runs never mutate; the legacy job remains unchanged until cutover.
+    if dry_run or os.environ.get('LABHUB_QSTASH_PHOTO_PURGE_ENABLED') != '1':
+        return _photo_purge_impl(dry_run=dry_run)
+    if redis is None:
+        return jsonify({'error': 'Photo purge lease unavailable'}), 503
+    key = 'labhub:chamados:photo-purge:lease:v1'
+    owner = uuid.uuid4().hex
+    try:
+        if redis.set(key, owner, ex=900, nx=True) != 'OK':
+            return jsonify({'error': 'Photo purge busy; retry'}), 503
+    except Exception:
+        return jsonify({'error': 'Photo purge lease unavailable'}), 503
+    try:
+        return _photo_purge_impl(dry_run=False)
+    finally:
+        try:
+            redis.eval("if redis.call('GET', KEYS[1]) == ARGV[1] then "
+                       "return redis.call('DEL', KEYS[1]) end return 0", [key], [owner])
+        except Exception:
+            logger.warning('[photo-purge] lease release failed; TTL will expire')
+
+
+def _photo_purge_impl(*, dry_run):
     cutoff = datetime.now(timezone.utc) - timedelta(days=2)
     try:
+        # Fetch only photo-bearing records, regardless of status.
+        # An active ticket may share an asset with a closed one.
+        ticket_fields = 'id,workspace_id,status,closedAt,updatedAt,photos'
         tickets = _photo_purge_read('chamados_tickets', {
-            'select': 'id,workspace_id,status,closedAt,updatedAt,photos',
+            'select': ticket_fields, 'photos': 'neq.',
         })
         events = _photo_purge_read('ticket_events', {
-            'select': 'id,ticket_id,workspace_id,photo_urls', 'photo_urls': 'neq.',
+            'select': 'id,ticket_id,workspace_id,photo_urls,'
+                      'parent:chamados_tickets!ticket_events_ticket_id_fkey(' + ticket_fields + ')',
+            'photo_urls': 'not.in.("","[]")',
         })
         by_id = {t['id']: t for t in tickets}
-        eligible = {t['id'] for t in tickets if _photo_purge_eligible(t, cutoff)}
+        for event in events:
+            # LEFT embedding preserves missing parents for fail-closed validation.
+            # Event-only attachments are included even without ticket photos.
+            _merge_photo_event_parent_snapshot(by_id, event)
+        eligible = {t['id'] for t in by_id.values() if _photo_purge_eligible(t, cutoff)}
         references = {}
         failures = 0
         def add(url, parent, table, row, original):
-            if not isinstance(url, str) or not url.startswith('https://res.cloudinary.com/'):
-                return
-            public_id = _cloudinary_public_id(url)
-            if not public_id or not re.fullmatch(r'chamados/[A-Za-z0-9_-]+', public_id):
-                return  # Never purge avatars, stock, other clouds or ambiguous URLs.
-            references.setdefault(public_id, []).append((url, parent, table, row, original))
-        for t in tickets:
+            add_photo_purge_reference(
+                references, url, parent, table, row, original, _cloudinary_public_id,
+            )
+        for t in by_id.values():
             add(t.get('photos'), t['id'], 'chamados_tickets', t, t.get('photos'))
         for e in events:
             raw = e.get('photo_urls')
-            try:
-                urls = json.loads(raw or '[]')
-            except (TypeError, ValueError):
-                urls = None
-            # Legacy single data URLs are local-only and cannot refer to a
-            # remote asset. All other malformed records block deletion rather
-            # than guessing whether a substring represents a Cloudinary URL.
-            if isinstance(urls, str) and urls.startswith('data:image/'):
+            urls = _parse_photo_event_urls(raw)
+            if urls is None:
                 continue
-            if not isinstance(urls, list) or any(not isinstance(u, str) for u in urls):
-                raise RuntimeError('ambiguous photo reference')
             for url in urls:
                 add(url, e.get('ticket_id'), 'ticket_events', e, raw)
-        candidates = {pid: refs for pid, refs in references.items()
-                      if all(parent in eligible and row.get('workspace_id') == by_id[parent].get('workspace_id')
-                             and row.get('workspace_id') for _, parent, _, row, _ in refs)}
+        candidates = _eligible_photo_purge_candidates(references, eligible, by_id)
         result = {'tickets_scanned': len(eligible), 'tickets_cleared': 0, 'events_cleared': 0,
                   'photos_deleted': 0, 'eligible_assets': len(candidates), 'failures': 0,
                   'dry_run': dry_run}
@@ -8511,8 +7994,9 @@ def chamados_photos_purge():
                 'select': 'id,workspace_id,status,closedAt,updatedAt,photos',
             })
             current_by_id = {t['id']: t for t in current}
-            if any(not _photo_purge_eligible(current_by_id.get(parent, {}), cutoff)
-                   or current_by_id[parent] != by_id[parent] for parent in parents):
+            if not photo_purge_parents_unchanged(
+                current_by_id, parents, by_id, cutoff, _photo_purge_eligible,
+            ):
                 failures += 1
                 continue
             if _cloudinary_destroy(refs[0][0]):
@@ -8525,17 +8009,9 @@ def chamados_photos_purge():
                 entry = updates.setdefault((table, row['id']), (parent, row, original, set()))
                 entry[3].add(url)
         for (table, row_id), (parent, row, original, urls_removed) in updates.items():
-            field = 'photos' if table == 'chamados_tickets' else 'photo_urls'
-            params = {'id': 'eq.' + row_id, 'workspace_id': 'eq.' + row['workspace_id'],
-                      field: 'eq.' + original}
-            if table == 'chamados_tickets':
-                params['status'] = 'eq.' + row['status']
-                stamp = 'closedAt' if row['status'] == 'fechado' else 'updatedAt'
-                params[stamp] = 'eq.' + row[stamp]
-                value = ''
-            else:
-                params['ticket_id'] = 'eq.' + parent
-                value = json.dumps([u for u in json.loads(original) if u not in urls_removed], ensure_ascii=False)
+            field, params, value = build_photo_purge_update(
+                table, row_id, parent, row, original, urls_removed,
+            )
             response = requests.patch(
                 f'{_SUPABASE_URL}/rest/v1/{table}', params=params,
                 headers={**_supabase_headers(), 'Prefer': 'return=representation'},
@@ -8568,7 +8044,7 @@ _UUID_RE = re.compile(
 def _require_super_admin():
     """Return None if the current user is super_admin, otherwise a 403 response."""
     user = getattr(g, 'user', None) or {}
-    if not user.get('is_super_admin'):
+    if not _is_super_admin_policy(user):
         return _forbidden('Super admin access required')
     return None
 
@@ -8637,7 +8113,7 @@ def admin_backups_restore(backup_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not backup_id or not _UUID_RE.match(backup_id):
+    if not _is_valid_backup_id(backup_id):
         return jsonify({'error': 'ID de backup inválido'}), 400
     try:
         # 1. Read backup
@@ -8655,11 +8131,11 @@ def admin_backups_restore(backup_id):
 
         backup = rows[0]
         expires_at = backup.get('expires_at', '')
-        if expires_at and datetime.fromisoformat(expires_at.replace('Z', '+00:00')) < datetime.now(timezone.utc):
+        if _is_backup_expired(expires_at, datetime.now(timezone.utc)):
             return jsonify({'error': 'Backup expirado'}), 410
 
         workspace_data = backup.get('workspace_data')
-        if not workspace_data or not isinstance(workspace_data, dict):
+        if not _is_valid_workspace_backup_data(workspace_data):
             return jsonify({'error': 'Dados do backup inválidos'}), 422
 
         # 2. Restore workspace via upsert
@@ -8674,17 +8150,17 @@ def admin_backups_restore(backup_id):
 
         # 3. Audit log
         user = g.user or {}
-        actor_name = user.get('name') or user.get('id') or 'desconhecido'
+        actor_name = _admin_actor_display_name(user)
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'action': 'restore',
-                'workspace_id': workspace_data.get('id'),
-                'workspace_name': workspace_data.get('name'),
-                'actor_id': g.user_id,
-                'actor_name': actor_name,
-            },
+            json=build_workspace_audit_payload(
+                action='restore',
+                workspace_id=workspace_data.get('id'),
+                workspace_name=workspace_data.get('name'),
+                actor_id=g.user_id,
+                actor_name=actor_name,
+            ),
             timeout=15,
         )
 
@@ -8711,7 +8187,7 @@ def admin_backups_delete(backup_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not backup_id or not _UUID_RE.match(backup_id):
+    if not _is_valid_backup_id(backup_id):
         return jsonify({'error': 'ID de backup inválido'}), 400
     try:
         resp = requests.delete(
@@ -8765,7 +8241,7 @@ def admin_workspace_delete_with_backup(workspace_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not workspace_id or not _UUID_RE.match(workspace_id):
+    if not _is_valid_admin_uuid(workspace_id):
         return jsonify({'error': 'ID de workspace inválido'}), 400
 
     try:
@@ -8787,18 +8263,18 @@ def admin_workspace_delete_with_backup(workspace_id):
         # 2. Create backup
         expires_at = (datetime.now(timezone.utc) + timedelta(days=_BACKUP_TTL_DAYS)).isoformat()
         user = g.user or {}
-        actor_name = user.get('name') or user.get('id') or 'desconhecido'
+        actor_name = _admin_actor_display_name(user)
         backup_resp = requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_backups',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'workspace_id': workspace_id,
-                'workspace_name': ws_name,
-                'workspace_data': ws_data,
-                'deleted_by': g.user_id,
-                'deleted_by_name': actor_name,
-                'expires_at': expires_at,
-            },
+            json=build_workspace_backup_payload(
+                workspace_id=workspace_id,
+                workspace_name=ws_name,
+                workspace_data=ws_data,
+                deleted_by=g.user_id,
+                deleted_by_name=actor_name,
+                expires_at=expires_at,
+            ),
             timeout=15,
         )
         if not backup_resp.ok:
@@ -8817,13 +8293,13 @@ def admin_workspace_delete_with_backup(workspace_id):
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'action': 'delete',
-                'workspace_id': workspace_id,
-                'workspace_name': ws_name,
-                'actor_id': g.user_id,
-                'actor_name': actor_name,
-            },
+            json=build_workspace_audit_payload(
+                action='delete',
+                workspace_id=workspace_id,
+                workspace_name=ws_name,
+                actor_id=g.user_id,
+                actor_name=actor_name,
+            ),
             timeout=15,
         )
 
@@ -8853,13 +8329,7 @@ def admin_workspace_delete_with_backup(workspace_id):
 # Cargo do frontend (roleId) → slug estável de public.roles. Cargos
 # personalizados não têm representação no servidor (o trigger 041 também os
 # ignora) — nesses casos o endpoint responde 400 em vez de atribuir errado.
-_ROLE_ID_TO_SLUG = {
-    'role-technician': 'tec',
-    'role-viewer': 'vis',
-    'role-admin': 'adm',
-    'role-coordinator': 'coordinator',
-    'role-lider': 'lider',
-}
+# O mapeamento de cargos por unidade fica no módulo Admin.
 
 
 # ── Admin: membership por unidade (RBAC 2.0, PR #284) ──
@@ -8873,10 +8343,7 @@ _ROLE_ID_TO_SLUG = {
 
 def _admin_membership_rpc_error(resp, log_tag):
     """Extrai a mensagem de erro da RPC (sem vazar SQL) para mapeamento."""
-    try:
-        msg = (resp.json() or {}).get('message') or ''
-    except Exception:
-        msg = ''
+    msg = _membership_rpc_error_message(resp)
     logger.error("[admin] %s rpc %s: %s", log_tag, resp.status_code, (resp.text or '')[:300])
     return msg
 
@@ -8893,31 +8360,24 @@ def admin_upsert_membership(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
-        slug = _ROLE_ID_TO_SLUG.get(str(body.get('role') or ''))
+        slug = _membership_role_slug(body.get('role'))
         if not slug:
             return jsonify({'error': 'Cargo desconhecido ou sem representação no servidor'}), 400
 
-        resp = _rpc('admin_upsert_membership', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-            'p_role_slug': slug,
-        })
+        resp = _rpc('admin_upsert_membership', _build_membership_rpc_payload(
+            'upsert', user_id, workspace_id, role_slug=slug
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'upsert_membership')
-            if 'profile not found' in msg:
-                return jsonify({'error': 'Usuário não encontrado'}), 404
-            if 'workspace not found' in msg:
-                return jsonify({'error': 'Unidade não encontrada'}), 404
-            if 'not active' in msg:
-                return jsonify({'error': 'A conta precisa estar ativa para receber acesso'}), 403
-            return jsonify({'error': 'Não foi possível gravar a membership'}), 502
+            error_message, error_status = _membership_rpc_failure('upsert', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'membership': resp.json() or {}})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8936,23 +8396,21 @@ def admin_remove_membership(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
 
-        resp = _rpc('admin_remove_membership', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-        })
+        resp = _rpc('admin_remove_membership', _build_membership_rpc_payload(
+            'remove', user_id, workspace_id
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'remove_membership')
-            if 'profile not found' in msg:
-                return jsonify({'error': 'Usuário não encontrado'}), 404
-            return jsonify({'error': 'Não foi possível remover a membership'}), 502
+            error_message, error_status = _membership_rpc_failure('remove', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'removed': bool(resp.json())})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8971,32 +8429,24 @@ def admin_set_manager(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
         manager_id = body.get('manager_membership_id')
         if manager_id is not None and (not isinstance(manager_id, str) or not _UUID_RE.match(manager_id)):
             return jsonify({'error': 'manager_membership_id inválido'}), 400
 
-        resp = _rpc('admin_set_manager', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-            'p_manager_membership_id': str(manager_id) if manager_id else None,
-        })
+        resp = _rpc('admin_set_manager', _build_membership_rpc_payload(
+            'set_manager', user_id, workspace_id, manager_id=manager_id
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'set_manager')
-            if 'profile not found' in msg or 'membership not found' in msg:
-                return jsonify({'error': 'Membership não encontrada'}), 404
-            if 'not active' in msg:
-                return jsonify({'error': 'A conta precisa estar ativa para configurar responsável'}), 403
-            if ('same workspace' in msg or 'must be active' in msg
-                    or 'cycle' in msg or 'itself' in msg):
-                return jsonify({'error': 'Responsável inválido para esta unidade'}), 400
-            return jsonify({'error': 'Não foi possível definir o responsável'}), 502
+            error_message, error_status = _membership_rpc_failure('set_manager', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'membership': resp.json() or {}})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -9047,7 +8497,7 @@ def admin_reject_user(user_id):
     """
     if not _require_supabase():
         return _supabase_unavailable()
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
 
     actor = g.user or {}
@@ -9072,13 +8522,16 @@ def admin_reject_user(user_id):
         current = target.get('status')
 
         # 2. Valida a transição.
-        if current == _REJECTED_STATUS:
+        rejection_status = _classify_rejection_status(
+            current, _REJECTED_STATUS, _REJECTABLE_STATUS
+        )
+        if rejection_status == 'idempotent':
             return jsonify({
                 'ok': True,
                 'status': _REJECTED_STATUS,
                 'idempotent': True,
             })
-        if current != _REJECTABLE_STATUS:
+        if rejection_status == 'conflict':
             return jsonify({
                 'error': ('Conta não está pendente; rejeição só se aplica a '
                           'contas aguardando decisão'),
@@ -9120,7 +8573,9 @@ def admin_reject_user(user_id):
             if not fresh_rows:
                 return jsonify({'error': 'Conta não encontrada'}), 404
             now = fresh_rows[0].get('status')
-            if now == _REJECTED_STATUS:
+            if _classify_rejection_status(
+                    now, _REJECTED_STATUS, _REJECTABLE_STATUS
+            ) == 'idempotent':
                 return jsonify({
                     'ok': True,
                     'status': _REJECTED_STATUS,

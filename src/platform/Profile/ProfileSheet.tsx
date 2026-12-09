@@ -3,9 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../../core/auth/AuthContext'
 import { authService } from '../../core/auth/service'
-import type { Accent, ThemeVariant } from '../../core/auth/types'
-import { themeStore } from '../../core/theme/store'
-import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
+import { AppearanceSheet } from './AppearanceSheet'
+import { accentColor } from '../../core/theme/constants'
 import { uploadAvatarToCloudinary, uploadBannerToCloudinary } from '../../lib/cloudinary'
 import { icons } from '../../lib/icons'
 import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
@@ -42,6 +41,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const avatarRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLInputElement>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
@@ -49,6 +49,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
+
 
   useEffect(() => {
     let cancelled = false
@@ -161,6 +162,8 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   if (!user) return null
 
+  // O evento global define o tema efetivo; a preferência permanente do usuário
+  // não é alterada e será restaurada quando o evento terminar.
   const accent = accentColor(user.accent)
   const emailInstitucional = user.institutionalEmail?.trim() || ''
 
@@ -250,18 +253,6 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setSaving(false)
   }
 
-  async function handleAccentChange(a: Accent) {
-    if (!user) return
-    themeStore.apply(user.theme_variant, a)
-    await authService.updateProfile({ accent: a })
-  }
-
-  async function handleThemeChange(t: ThemeVariant) {
-    if (!user) return
-    themeStore.apply(t, user.accent)
-    await authService.updateProfile({ theme_variant: t })
-  }
-
   async function handleSignOut() {
     await signOut()
     navigate('/login')
@@ -290,7 +281,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   return (
     <>
-      <BottomSheet open={open} onClose={onClose}>
+      <BottomSheet open={open && !appearanceOpen} onClose={onClose}>
       <div data-testid="perfil-conteudo" className="profile-panel-scrollbar flex-1 overflow-y-auto">
               {/* Banner */}
               <div className="relative h-40 w-full overflow-hidden sm:h-48">
@@ -521,61 +512,23 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               )}
 
               <div className="space-y-5 px-5 pb-6">
-                {/* Aparência */}
+                {/* Aparência: personalização fica em uma área dedicada. */}
                 <section>
-                  <SectionTitle>Aparência</SectionTitle>
-                  <div className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Cor de destaque</p>
-                    <div className="mb-4 flex flex-wrap gap-3">
-                      {ACCENTS.map((a) => {
-                        const ativo = user.accent === a.value
-                        return (
-                          <button
-                            key={a.value}
-                            type="button"
-                            // O nome vem por aria-label/title porque não há texto
-                            // visível: a cor É a amostra, e o texto repetia a cor
-                            // duas vezes (no rótulo e no ponto) — malhando.
-                            aria-label={a.label}
-                            aria-pressed={ativo}
-                            title={a.label}
-                            onClick={() => handleAccentChange(a.value)}
-                            onMouseEnter={() => themeStore.previewAccent(a.value)}
-                            onMouseLeave={() => themeStore.resetAccent()}
-                            className={`h-11 w-11 shrink-0 rounded-full transition-transform motion-reduce:hover:scale-100 ${
-                              ativo
-                                ? 'ring-2 ring-fg ring-offset-2 ring-offset-card'
-                                : 'hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: a.color }}
-                          />
-                        )
-                      })}
+                  <SectionTitle>Personalização</SectionTitle>
+                  <button
+                    type="button"
+                    onClick={() => setAppearanceOpen(true)}
+                    className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                  >
+                    <div className={tileClass('muted')}>
+                      <icons.nav.settings size={18} />
                     </div>
-
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Tema</p>
-                    <div className="flex gap-2">
-                      {THEMES.map((t) => {
-                        const Icon = t.icon
-                        const isActive = user.theme_variant === t.value
-                        return (
-                          <button
-                            key={t.value}
-                            type="button"
-                            aria-pressed={isActive}
-                            onClick={() => handleThemeChange(t.value)}
-                            className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-medium transition-all ${
-                              isActive ? 'ring-2 ring-offset-2 ring-offset-card' : 'bg-input text-fg-muted hover:text-fg'
-                            }`}
-                            style={isActive ? { backgroundColor: accent + '1a', color: accent } : undefined}
-                          >
-                            <Icon size={15} />
-                            {t.label}
-                          </button>
-                        )
-                      })}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-fg">Aparência</p>
+                      <p className="text-[11px] text-fg-muted">Temas, cores e personalização</p>
                     </div>
-                  </div>
+                    <icons.ui.chevronRight size={16} className="shrink-0 text-fg-muted" />
+                  </button>
                 </section>
 
                 {/* Conta */}
@@ -742,6 +695,8 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               </div>
             </div>
       </BottomSheet>
+
+      <AppearanceSheet open={open && appearanceOpen} onClose={() => setAppearanceOpen(false)} />
 
       <WorkspaceSwitcherSheet
         open={switcherOpen}
