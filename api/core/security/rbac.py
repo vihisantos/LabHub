@@ -75,11 +75,11 @@ def _query(table: str, params: dict):
 
 
 def _fetch_membership(profile_id: str, workspace_id: str):
+    """Return the active membership row for (profile, workspace) or None."""
     cache = _request_cache("memberships")
     cache_key = (str(profile_id), str(workspace_id))
     if cache is not None and cache_key in cache:
         return cache[cache_key]
-    """Return the active membership row for (profile, workspace) or None."""
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
         if cache is not None:
             cache[cache_key] = None
@@ -108,10 +108,6 @@ def _fetch_membership(profile_id: str, workspace_id: str):
 
 
 def _fetch_role_permissions(role_id: str, scope: str = 'workspace'):
-    cache = _request_cache("role_permissions")
-    cache_key = (str(role_id), str(scope))
-    if cache is not None and cache_key in cache:
-        return cache[cache_key]
     """Return the set of allowed action names for a role (base), filtered to
     the requested scope.
 
@@ -121,6 +117,10 @@ def _fetch_role_permissions(role_id: str, scope: str = 'workspace'):
     ``scope`` filter is exact on the real scope values ('workspace' | 'global'
     | 'self'); anything else yields no base permission (deny-by-default).
     """
+    cache = _request_cache("role_permissions")
+    cache_key = (str(role_id), str(scope))
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
         if cache is not None:
             cache[cache_key] = set()
@@ -155,11 +155,11 @@ def _fetch_role_permissions(role_id: str, scope: str = 'workspace'):
 
 
 def _fetch_overrides(membership_id: str):
+    """Return per-action overrides for a membership: {action: 'allow'|'deny'}."""
     cache = _request_cache("membership_overrides")
     cache_key = str(membership_id)
     if cache is not None and cache_key in cache:
         return cache[cache_key]
-    """Return per-action overrides for a membership: {action: 'allow'|'deny'}."""
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
         if cache is not None:
             cache[cache_key] = {}
