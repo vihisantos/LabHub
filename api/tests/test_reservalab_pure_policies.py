@@ -17,7 +17,7 @@ from spreadsheet_policies import (
     spreadsheet_alert_key,
     spreadsheet_status_key,
 )
-from serialization import DateEncoder, excel_time_to_text
+from reservalab_serialization import DateEncoder, excel_time_to_text
 
 
 def test_safe_url_for_log_discards_sensitive_url_parts():
