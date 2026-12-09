@@ -101,6 +101,13 @@ from modules.admin.membership_payloads import build_membership_rpc_payload as _b
 from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
+from modules.admin.app_data import build_app_data_purge_payload as _build_app_data_purge_payload
+from modules.admin.app_data_errors import app_data_purge_error_response as _app_data_purge_error_response
+from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
+from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
+from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
+from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
+from modules.admin.app_data_describe_rpc import build_app_data_describe_rpc_payload as _build_app_data_describe_rpc_payload
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -6793,14 +6800,13 @@ def _validate_purge_app_id():
     ignorados como autoridade — quem manda é g.workspace_id.
     """
     body = request.get_json(silent=True) or {}
-    app_id = str(body.get('appId') or body.get('app_id') or '').strip()
-    if not app_id:
-        return None, (jsonify({'error': 'appId é obrigatório'}), 400)
-    if app_id not in SUPPORTED_PURGE_APPS:
-        return None, (jsonify({'error': f'App "{app_id}" não suporta limpeza de dados'}), 400)
-    if body.get('workspaceId') and str(body['workspaceId']) != str(g.workspace_id):
-        # Rejeita explicitamente tentativa de apontar outro workspace.
-        return None, _forbidden('Access denied to this workspace')
+    app_id, error_kind, error_message = _validate_app_data_purge_input(
+        body, g.workspace_id, SUPPORTED_PURGE_APPS
+    )
+    if error_kind in ('required', 'unsupported'):
+        return None, (jsonify({'error': error_message}), 400)
+    if error_kind == 'workspace':
+        return None, _forbidden(error_message)
     return app_id, None
 
 
@@ -6841,19 +6847,12 @@ def admin_app_data_describe():
         return err
 
     try:
-        resp = _rpc('describe_tv_app_data', {'p_workspace': g.workspace_id})
+        resp = _rpc('describe_tv_app_data', _build_app_data_describe_rpc_payload(g.workspace_id))
         if resp.status_code != 200:
             logger.error("[app-data] describe rpc %s: %s", resp.status_code, resp.text[:300])
             return jsonify({'error': 'Não foi possível calcular as contagens'}), 502
         data = resp.json() or {}
-        tables = data.get('tables') or {}
-        return jsonify({
-            'ok': True,
-            'appId': app_id,
-            'workspaceId': g.workspace_id,
-            'tables': tables,
-            'total': data.get('total', 0),
-        })
+        return jsonify(_build_app_data_describe_payload(app_id, g.workspace_id, data))
     except Exception as e:
         logger.error("[app-data] describe error: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
@@ -6887,53 +6886,27 @@ def admin_app_data_purge():
         return err
 
     actor = g.user or {}
-    actor_name = actor.get('name') or actor.get('email') or ''
+    actor_name = _app_data_actor_name(actor)
 
     try:
-        resp = _rpc('purge_tv_app_data', {
-            'p_workspace': g.workspace_id,
-            'p_actor_id': g.user_id,
-            'p_actor_name': actor_name,
-            'p_max_rows': APP_DATA_PURGE_MAX_ROWS,
-            'p_max_bytes': APP_DATA_PURGE_MAX_BYTES,
-        })
+        resp = _rpc('purge_tv_app_data', _build_app_data_purge_rpc_payload(
+            g.workspace_id, g.user_id, actor_name, APP_DATA_PURGE_MAX_ROWS, APP_DATA_PURGE_MAX_BYTES,
+        ))
 
         if resp.status_code == 200:
             data = resp.json() or {}
-            result_kind = data.get('result')
-            deleted = data.get('deleted') or {}
-            total = int(data.get('totalDeleted') or 0)
-            payload = {
-                'ok': True,
-                'appId': app_id,
-                'backupId': data.get('backupId'),
-                'backupExpiresAt': data.get('backupExpiresAt'),
-                'deleted': deleted,
-                'totalDeleted': total,
-                'auditId': data.get('auditId'),
-            }
-            if result_kind == 'empty':
-                payload['empty'] = True
+            payload = _build_app_data_purge_payload(app_id, data)
+            total = payload['totalDeleted']
             logger.info(
                 "[app-data] purge ws=%s app=%s total=%s backup=%s audit=%s actor=%s",
-                g.workspace_id, app_id, total, data.get('backupId'), data.get('auditId'), g.user_id,
+                g.workspace_id, app_id, total, payload.get('backupId'), payload.get('auditId'), g.user_id,
             )
             return jsonify(payload)
 
         text = resp.text or ''
         logger.error("[app-data] purge rpc %s: %s", resp.status_code, text[:300])
-        if 'APP_DATA_BACKUP_TOO_LARGE' in text:
-            return jsonify({
-                'error': (
-                    'O volume de dados excede o limite seguro de backup. '
-                    'Nada foi removido. Solicite limpeza administrativa específica.'
-                ),
-                'code': 'backup_too_large',
-            }), 413
-        if 'WORKSPACE_NOT_FOUND' in text:
-            return jsonify({'error': 'Workspace não encontrado'}), 404
-        # Qualquer outro erro ⇒ rollback total no banco; mensagem segura.
-        return jsonify({'error': 'Não foi possível concluir a limpeza. Nenhum dado foi removido.'}), 500
+        error_payload, error_status = _app_data_purge_error_response(text)
+        return jsonify(error_payload), error_status
     except Exception as e:
         logger.error("[app-data] purge error: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
