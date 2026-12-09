@@ -168,9 +168,9 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
               aria-checked={seasonalEffectsEnabled}
               aria-label="Ativar efeitos sazonais"
               onClick={() => toggleSeasonalEffects(!seasonalEffectsEnabled)}
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${seasonalEffectsEnabled ? 'bg-[var(--accent)]' : 'bg-input'}`}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-card ${seasonalEffectsEnabled ? 'bg-[var(--accent)]' : 'bg-input'}`}
             >
-              <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${seasonalEffectsEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+              <span className={`pointer-events-none absolute left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${seasonalEffectsEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
             </button>
           </div>
         </section>
