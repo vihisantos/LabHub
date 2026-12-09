@@ -1,6 +1,6 @@
 # Epic LabHub — matriz inicial de rotas do backend
 
-**Base:** `main` em `f156e2bcb607be9ddd8f4fc3e45ae20755a14ce4` (09/12/2026)  
+**Base:** `main` em `a5896e9c4a957d246390c619d2ae437951323b63` (09/12/2026)  
 **Escopo:** inventário estático das declarações Flask em `api/app.py` e `src/apps/reservalab/api/app.py`.  
 **Objetivo:** estabelecer uma matriz verificável para mapear consumidores, dependências, efeitos colaterais, contratos e risco de migração Cloudflare.
 
@@ -214,3 +214,38 @@ Consulta somente leitura realizada em 09/12/2026. Foram encontrados exatamente d
 O schedule periódico de notificações retornou último estado `SUCCESS` na consulta. Não foi encontrado schedule QStash apontando para `/api/notifications/worker`, `/api/push/check-all`, rotas individuais de Push ou TV. Isso reduz a hipótese de que essas rotas sejam acionadas por QStash, mas não exclui cron-jobs.org, Vercel Cron, GitHub Actions, clientes externos ou chamadas manuais.
 
 **Decisão:** manter os dois schedules sem alteração. Considerar QStash mapeado para esta conta/região; cron-jobs.org e outros provedores ainda pendentes.
+
+### 11.7 Workflow GitHub Actions e cron efetivamente configurados (09/12/2026)
+
+Leitura somente dos arquivos da branch-base atual. O diff entre a base anterior da matriz
+(`f156e2b`) e `bc576067` não contém alterações em `api/app.py` nem em
+`src/apps/reservalab/api/app.py`; as 72 declarações e linhas registradas permanecem
+válidas para esses dois arquivos. A base documental, porém, foi atualizada para o HEAD
+atual da `main`.
+
+| Origem | Frequência / modo | Endpoint chamado | Observação operacional |
+|---|---|---|---|
+| `.github/workflows/push-cron.yml` | `3-59/5 * * * *` UTC + `workflow_dispatch` | `GET /api/push/check-all` | Chama o agregador; com QStash como owner dos produtores periódicos, ele pula os cinco produtores periódicos e mantém a limpeza de tablets. |
+| Mesmo workflow | Mesma execução | `POST /api/notifications/worker` | Envia `publish_limit=5` e `consume_limit=5`; usa `CRON_SECRET`. |
+| Mesmo workflow | Mesma execução | `POST /api/chamados/workflow/outbox/dispatch` | Dispatcher de Chamados; valida resposta JSON e erros/reconciliação. |
+| `.github/workflows/tv-auto-advance.yml` | `*/5 * * * *` UTC + `workflow_dispatch` | `POST /api/tv/station/auto-advance/backstop` | Backstop da estação TV; usa `CRON_SECRET`. |
+| QStash (Primary / US) | `*/5 * * * *` UTC | `POST /api/notifications/qstash/tick` | Body fixo `labhub-notifications-periodic`; assinatura QStash. |
+| QStash (Primary / US) | `30 6 * * 0` UTC | `POST /api/chamados/photos/qstash/purge` | Purge semanal assinado; schedule ativo confirmado em consulta somente leitura. |
+| Vercel Cron (`vercel.json`) | `0 6 * * *` UTC | `GET /api/push/tablets/cleanup` | Retenção diária de reservas canceladas. |
+| `.github/workflows/photos-cleanup.yml` | Somente `workflow_dispatch` | `POST /api/chamados/photos/purge` | Caminho manual de recuperação; não possui schedule no YAML atual. |
+
+**Interpretação segura:** o workflow `push-cron.yml` continua agendado e não é apenas manual.
+Ele executa três endpoints na mesma execução. O schedule QStash periódico também está ativo;
+a guarda `periodic_producers_enabled()` evita que `check-all` repita os cinco produtores
+periódicos quando QStash é o owner, mas não desativa o worker legado nem o dispatcher
+do workflow. Não presumir que esses caminhos são redundantes ou removíveis sem analisar
+locks, deduplicação, outbox, logs e comportamento de falha.
+
+**Correção documental necessária:** a seção de agendamentos em
+`docs/operations/deployment.md` listava apenas `check-all` para o GitHub Actions e
+omitia os dois endpoints adicionais, QStash e o backstop da TV. A tabela foi corrigida
+nesta mesma etapa. Nenhum schedule, segredo, endpoint, workflow ou runtime foi alterado.
+
+**Pendências:** confirmar cron-jobs.org e outros provedores externos; observar logs reais
+de execução e duração; revisar a interação worker/QStash/dispatcher antes de qualquer
+desativação. Não alterar a configuração atual como parte desta auditoria.
