@@ -41,8 +41,8 @@ jobs:
           import os, re, subprocess
 
           def classify(paths):
-              code_exclusions = re.compile(r"(^docs/|(^|/)[^/]+\\.md$|^\\.github/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)/)")
-              migrations = re.compile(r"^(scripts/|supabase/migrations/|api/tests/test_tv_station_migration\\.py$|\\.github/workflows/migrations\\.yml$|requirements[^/]*\\.txt$)")
+              code_exclusions = re.compile(r"(^docs/|(^|/)[^/]+\.md$|^\.github/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)/)")
+              migrations = re.compile(r"^(scripts/|supabase/migrations/|api/tests/test_tv_station_migration\.py$|\.github/workflows/migrations\.yml$|requirements[^/]*\.txt$)")
               is_docs = lambda p: p.startswith("docs/") or p.endswith(".md") or p.startswith((".github/ISSUE_TEMPLATE/", ".github/PULL_REQUEST_TEMPLATE/"))
               return (any(not code_exclusions.search(p) for p in paths), any(migrations.search(p) for p in paths), any(is_docs(p) for p in paths))
 
@@ -61,10 +61,10 @@ jobs:
                   raise SystemExit(f"Classification regression: {paths}: expected {expected}, got {actual}")
 
           raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
-          changed = [p for p in raw.decode("utf-8", "surrogateescape").split("\\0") if p]
+          changed = [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
           code, migrations, docs = classify(changed)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"run_code_ci={str(code).lower()}\\nrun_migration_tests={str(migrations).lower()}\\nrun_docs_validation={str(docs).lower()}\\n")
+              output.write(f"run_code_ci={str(code).lower()}\nrun_migration_tests={str(migrations).lower()}\nrun_docs_validation={str(docs).lower()}\n")
           print(f"Classified {len(changed)} file(s): code={code}, migrations={migrations}, docs={docs}")
           PY
 
@@ -89,8 +89,8 @@ jobs:
           python - <<'PY'
           import os, re, subprocess, sys
           raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
-          paths = [p for p in raw.decode("utf-8", "surrogateescape").split("\\0") if p.endswith(".md")]
-          fence = re.compile(r"^\\s{0,3}(`{3,}|~{3,})(.*)$")
+          paths = [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p.endswith(".md")]
+          fence = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
           errors = []
           for path in paths:
               try:
@@ -112,7 +112,7 @@ jobs:
               if active:
                   errors.append(f"{path}:{active[2]}: unclosed fenced code block")
           if errors:
-              print("\\n".join(errors), file=sys.stderr)
+              print("\n".join(errors), file=sys.stderr)
               raise SystemExit(1)
           print(f"Validated fenced code blocks in {len(paths)} Markdown file(s).")
           PY
