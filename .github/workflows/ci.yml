@@ -71,7 +71,7 @@ jobs:
   docs-validation:
     name: Diff and documentation validation
     needs: changes
-    if: always() && needs.changes.result == 'success'
+    if: always() && needs.changes.result == 'success' && (needs.changes.outputs.run_docs_validation == 'true' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
