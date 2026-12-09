@@ -33,7 +33,7 @@ def safe_url_for_log(url):
 
 def is_spreadsheet_link_access_error(error):
     """Only HTTP 401/403/404 is sufficient evidence of an access problem."""
-    return bool(re.search(r'HTTP (401|403|404)\\b', str(error or '')))
+    return bool(re.search(r'HTTP (401|403|404)\b', str(error or '')))
 
 
 def is_spreadsheet_login_response(content):
