@@ -89,6 +89,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.backups import is_backup_expired as _is_backup_expired
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -8145,7 +8146,7 @@ def admin_backups_restore(backup_id):
 
         backup = rows[0]
         expires_at = backup.get('expires_at', '')
-        if expires_at and datetime.fromisoformat(expires_at.replace('Z', '+00:00')) < datetime.now(timezone.utc):
+        if _is_backup_expired(expires_at, datetime.now(timezone.utc)):
             return jsonify({'error': 'Backup expirado'}), 410
 
         workspace_data = backup.get('workspace_data')
