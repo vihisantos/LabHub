@@ -81,11 +81,20 @@ jobs:
       - name: Check changed documentation whitespace
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: git diff --check "$BASE_SHA" "$GITHUB_SHA"
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "No valid base SHA; skipping diff-only whitespace check."
+            exit 0
+          fi
+          git diff --check "$BASE_SHA" "$GITHUB_SHA"
       - name: Check Markdown fenced code blocks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "No valid base SHA; skipping diff-only Markdown check."
+            exit 0
+          fi
           python - <<'PY'
           import os, re, subprocess, sys
           raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
