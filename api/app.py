@@ -89,6 +89,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
 from modules.chamados.ticket_schema import (
@@ -8150,7 +8151,7 @@ def admin_backups_restore(backup_id):
             return jsonify({'error': 'Backup expirado'}), 410
 
         workspace_data = backup.get('workspace_data')
-        if not workspace_data or not isinstance(workspace_data, dict):
+        if not _is_valid_workspace_backup_data(workspace_data):
             return jsonify({'error': 'Dados do backup inválidos'}), 422
 
         # 2. Restore workspace via upsert
