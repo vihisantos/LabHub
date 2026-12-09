@@ -164,6 +164,10 @@ from modules.tv.parsing import (
     iso_duration_to_seconds,
     parse_youtube_url,
 )
+from modules.tv.chamados_projection import (
+    project_tv_ticket as _tv_project_ticket,
+    summarize_tv_chamados as _tv_chamados_summary,
+)
 
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
                                        register as _register_chamado_workflow,
@@ -1767,61 +1771,6 @@ def _resolve_tv_device_workspace(user_id) -> str | None:
         return None
     workspace_id = rows[0].get('workspace_id')
     return str(workspace_id) if workspace_id else None
-
-
-def _tv_project_ticket(row: dict) -> dict:
-    """Serializer allowlist do chamado para TV — campos explícitos, nunca bruto.
-
-    Proibidos por design (presentes no banco, ausentes aqui): reportedBy,
-    reportedByEmail, problemDescription, assetPatrimony/asset*, photos,
-    statusNote, assignedTo*, feedbackComment/feedbackAt/feedbackRating,
-    id, roomId, workspace_id e metadados.
-    """
-    return {
-        'ticketNumber': row.get('ticketNumber'),
-        'roomName': row.get('roomName') or '',
-        'problemArea': row.get('problemArea') or '',
-        'problemCategory': row.get('problemCategory') or '',
-        'priority': row.get('priority') or 'normal',
-        'status': row.get('status') or 'aberto',
-        'createdAt': row.get('createdAt'),
-        'resolvedAt': row.get('resolvedAt'),
-    }
-
-
-def _tv_chamados_summary(active_rows: list, window_rows: list) -> dict:
-    """Métricas agregadas sem nomes: contagens da fila ativa + janela de histórico."""
-    open_count = sum(1 for t in active_rows if t.get('status') == 'aberto')
-    in_progress = sum(1 for t in active_rows if t.get('status') in _CHAMADOS_ACTIVE_STATUSES[1:])
-    high_priority = sum(1 for t in active_rows if t.get('priority') in _CHAMADOS_HIGH_PRIORITIES)
-
-    resolution_total_s = 0.0
-    resolution_count = 0
-    rating_sum = 0.0
-    rating_count = 0
-    for t in window_rows:
-        if t.get('resolvedAt') and t.get('createdAt'):
-            created = _parse_iso(t['createdAt'], 'createdAt')
-            resolved = _parse_iso(t['resolvedAt'], 'resolvedAt')
-            if created and resolved:
-                resolution_total_s += max(0.0, (resolved - created).total_seconds())
-                resolution_count += 1
-        rating = t.get('feedbackRating')
-        if rating:
-            try:
-                rating_sum += float(rating)
-                rating_count += 1
-            except (TypeError, ValueError):
-                pass
-
-    return {
-        'total': len(active_rows),
-        'open': open_count,
-        'inProgress': in_progress,
-        'highPriority': high_priority,
-        'avgResolutionHours': round(resolution_total_s / resolution_count / 3600, 1) if resolution_count else None,
-        'satisfaction': round(rating_sum / rating_count, 2) if rating_count else None,
-    }
 
 
 @_route_once('/api/tv/chamados/display', methods=['GET'])
