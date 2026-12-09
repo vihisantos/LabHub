@@ -45,6 +45,35 @@ def test_real_case_sensitive_stock_filters():
     assert params["deletedAt"] == "is.null"
     assert "expectedReturnAt" in params
 
+@pytest.mark.parametrize("kind,fields,expected_title,expected_message", [
+    ("stock-loans", {"itemName": "Projetor", "borrowedBy": "Ana",
+                     "expectedReturnAt": "2026-11-23T12:00:00Z"},
+     "Prazo de devolução: Projetor", "Emprestado para Ana — Vence 23/11/2026"),
+    ("stock-expiry", {"name": "HDMI", "expiresAt": "2026-12-01"},
+     "Validade próxima", "HDMI vence em 7 dias (01/12/2026)"),
+    ("stock-expiry", {"name": "Bateria", "expiresAt": "2026-11-24"},
+     "Validade próxima", "Bateria vence hoje"),
+    ("stock-expiry", {"name": "Cabo", "expiresAt": "2026-11-20"},
+     "Item vencido", "Cabo venceu em 20/11/2026"),
+    ("pcare-parts", {"name": "Memória RAM", "quantity": 1, "minQuantity": 4},
+     "🔧 Estoque baixo: Memória RAM", "Quantidade: 1 | Mínimo: 4"),
+    ("pcare-maint", {"pcNumber": "PC-12", "labName": "Lab 2",
+                     "type": "Preventiva", "scheduledDate": "2026-11-25"},
+     "🔧 Manutenção: PC-12", "Lab 2 — Preventiva — 25/11/2026"),
+])
+def test_periodic_occurrences_use_standard_module_messages(
+    kind, fields, expected_title, expected_message,
+):
+    enqueue = Mock(return_value="queued")
+    result = run_inventory_check(
+        kind, NOW,
+        read=Mock(return_value=[{"id": "item-1", "workspace_id": "ws-a", **fields}]),
+        enqueue=enqueue,
+    )
+    assert result["queued"] == 1
+    assert enqueue.call_args.args[1:3] == (expected_title, expected_message)
+
+
 def test_no_low_stock_no_notification():
     enqueue = Mock()
     run_inventory_check("pcare-parts", NOW, read=Mock(return_value=[
@@ -94,7 +123,7 @@ def test_revalidate_inventory_uses_same_identity_and_fresh_scope():
     payload = {**enqueue.call_args.kwargs}
     read = Mock(return_value=[row])
     assert revalidate_inventory_event(event_id, payload, NOW, read=read) == (
-        "Estoque baixo: Peça", "Quantidade: 1 | Mínimo: 5")
+        "🔧 Estoque baixo: Peça", "Quantidade: 1 | Mínimo: 5")
     assert read.call_args.args[2]["id"] == "eq." + item
     assert read.call_args.args[2]["workspace_id"] == "eq." + workspace
     read.return_value = [{**row, "quantity": 5}]
