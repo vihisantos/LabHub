@@ -614,7 +614,6 @@ SPREADSHEET_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 # também existem). Preservar o path seria guardar o segredo comProbability alta.
 # Host + porta sozinhos bastam para diagnosticar, e não são segredo.
 
-# Teto do host no log: um hostname patológico não deve poder inchar o log.
 _SPREADSHEET_LINK_ERRORS = {}
 _SPREADSHEET_LINK_SUCCESSES = set()
 _SPREADSHEET_WORKSPACE_STATUS_KEYS = {}
