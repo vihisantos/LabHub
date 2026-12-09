@@ -124,7 +124,7 @@ from modules.chamados.events import (
     normalize_event_row as _events_normalize_event_row,
 )
 from modules.chamados.validation import validate_field_length as _validate_field_length
-from modules.chamados.photo_purge_event_payload import remaining_event_photo_urls
+from modules.chamados.photo_purge_update import build_photo_purge_update
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
 from modules.chamados.tracking import (
     TRACKING_RATE_WINDOW,
@@ -8026,17 +8026,9 @@ def _photo_purge_impl(*, dry_run):
                 entry = updates.setdefault((table, row['id']), (parent, row, original, set()))
                 entry[3].add(url)
         for (table, row_id), (parent, row, original, urls_removed) in updates.items():
-            field = 'photos' if table == 'chamados_tickets' else 'photo_urls'
-            params = {'id': 'eq.' + row_id, 'workspace_id': 'eq.' + row['workspace_id'],
-                      field: 'eq.' + original}
-            if table == 'chamados_tickets':
-                params['status'] = 'eq.' + row['status']
-                stamp = 'closedAt' if row['status'] == 'fechado' else 'updatedAt'
-                params[stamp] = 'eq.' + row[stamp]
-                value = ''
-            else:
-                params['ticket_id'] = 'eq.' + parent
-                value = remaining_event_photo_urls(original, urls_removed)
+            field, params, value = build_photo_purge_update(
+                table, row_id, parent, row, original, urls_removed,
+            )
             response = requests.patch(
                 f'{_SUPABASE_URL}/rest/v1/{table}', params=params,
                 headers={**_supabase_headers(), 'Prefer': 'return=representation'},
