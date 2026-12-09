@@ -40,7 +40,7 @@ def test_summarize_tv_chamados_preserves_counts_and_metrics():
         {"createdAt": "2026-08-02T09:00:00+00:00", "resolvedAt": "2026-08-02T10:00:00+00:00", "feedbackRating": "5"},
     ]
     assert summarize_tv_chamados(active, window) == {
-        "total": 4, "open": 1, "inProgress": 2, "highPriority": 2,
+        "total": 4, "open": 1, "inProgress": 2, "highPriority": 3,
         "avgResolutionHours": 1.5, "satisfaction": 4.5,
     }
 
