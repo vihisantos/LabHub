@@ -238,6 +238,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   // academicCompleted, que só conta acadêmicos e serve às regras 5:1 e 7:1.
   const [contentShown, setContentShown] = useState(0)
   const [academicRoundExhausted, setAcademicRoundExhausted] = useState(false)
+  /** Relógio reativo para detectar a liberação individual de cooldowns. */
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now())
   const [academicSinceLastFixed, setAcademicSinceLastFixed] = useState(0)
   const [completedIds, setCompletedIds] = useState<string[]>([])
   /** Rodada determinística de fixos: ordem, cursor e concluídos persistidos. */
@@ -986,9 +988,14 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const fixedRoundDrained = playableFixed.length === 0 || playableFixed.every(function(item) {
     return fixedRotation.playedIds.includes(item.id)
   })
+  const fixedVideoReleased = playableFixed.some(function(item) {
+    if (item.file_type !== 'video') return false
+    const last = historyRef.current[item.id]
+    return last === undefined || cooldownNow - last >= VIDEO_COOLDOWN_MS
+  })
   const isFixedDue = playableFixed.length > 0 && (
     academicSinceLastFixed >= FIXED_INTERVAL ||
-    (academicQueueExhausted && (!fixedRoundDrained || nextFixedId !== null))
+    (academicQueueExhausted && (!fixedRoundDrained || fixedVideoReleased || nextFixedId !== null))
   )
   // Mantém a escolha durante a sequência; re-render do relógio ou do contador
   // não pode substituir a mídia no meio da reprodução. Mídia que falhou é
@@ -1012,9 +1019,14 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const informativoRoundDrained = playableInformativos.length === 0 || playableInformativos.every(function(item) {
     return informativoRotation.playedIds.includes(item.id)
   })
+  const informativoVideoReleased = playableInformativos.some(function(item) {
+    if (item.file_type !== 'video') return false
+    const last = historyRef.current[item.id]
+    return last === undefined || cooldownNow - last >= VIDEO_COOLDOWN_MS
+  })
   const informativoDue = playableInformativos.length > 0 && (
     academicSinceLastInformativo >= INFORMATIVO_INTERVAL ||
-    (academicQueueExhausted && (!informativoRoundDrained || nextInformativoId !== null))
+    (academicQueueExhausted && (!informativoRoundDrained || informativoVideoReleased || nextInformativoId !== null))
   )
   /**
    * Sem conteúdo acadêmico elegível, ainda tenta especiais pendentes. Só entra
@@ -1035,7 +1047,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     reevaluateSpecialSelection(isFixedDue, informativoDue)
   }, [
     reevaluateSpecialSelection, ready, readError, academicSinceLastFixed,
-    academicSinceLastInformativo, fixedContent, informativos, lastVideoPlayedAt,
+    academicSinceLastInformativo, cooldownNow, fixedContent, informativos, lastVideoPlayedAt,
     failedIds, nextFixedId, nextInformativoId, fixedRotation, informativoRotation,
     isFixedDue, informativoDue,
   ])
@@ -1046,6 +1058,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   useEffect(function() {
     if (!ready || readError || (currentItem !== null && !specialPending)) return
     const timer = window.setInterval(function() {
+      setCooldownNow(Date.now())
       if (!queueRef.current[positionRef.current]) resumeFromIdle()
       reevaluateSpecialSelection(isFixedDueRef.current, informativoDueRef.current)
     }, COOLDOWN_RECHECK_MS)
