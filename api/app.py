@@ -277,32 +277,12 @@ def _push_store_available():
 
 
 def _route_once(rule, **options):
-    """Registro idempotente de rotas: este arquivo é carregado pelos testes via
-    importlib.exec_module sobre o mesmo objeto `app` (singleton do ReservaLab,
-    issue #413). Sem isso, re-executar o arquivo levantaria AssertionError ao
-    re-registrar endpoints já existentes no Flask.
+    """Registro idempotente no singleton Flask importado do ReservaLab.
 
-    Fail-loud preservado: se o MESMO endpoint aparecer em uma rota DIFERENTE
-    (colisão real, ex. erro de copy-paste), levanta AssertionError — o mesmo
-    comportamento do `@app.route` padrão. Só é tolerada a re-execução com a
-    MESMA rota e endpoint.
+    A implementação compartilhada recebe o app explicitamente; este wrapper
+    mantém compatibilidade com decorators, testes e consumidores existentes.
     """
-    def decorator(f):
-        endpoint = options.pop('endpoint', None) or getattr(f, '__name__', 'route')
-        if endpoint in app.view_functions:
-            same_rule = any(
-                r.endpoint == endpoint and r.rule == rule
-                for r in app.url_map.iter_rules()
-            )
-            if same_rule:
-                return f
-            raise AssertionError(
-                f'colisão de endpoint: {endpoint!r} já registrado em rota '
-                f'diferente (tentando registrar {rule!r})'
-            )
-        app.add_url_rule(rule, endpoint=endpoint, view_func=f, **options)
-        return f
-    return decorator
+    return _register_route_once(app, rule, **options)
 
 import requests
 from collections import defaultdict
@@ -8281,4 +8261,3 @@ def admin_reject_user(user_id):
 
 if __name__ == '__main__':
     app.run(debug=False, host='0.0.0.0', port=5000, use_reloader=False)
-
