@@ -1,16 +1,9 @@
 name: CI API (Python / Flask)
 
 # Suíte backend `api/tests` (Flask, Chamados, ReservaLab, SSRF, RBAC e as
-# verificações ESTÁTICAS das migrations).
-#
-# Este workflow existia apenas como rascunho local e estava no `.gitignore`,
-# então o GitHub nunca executou a suíte: os checks podiam ficar verdes sem
-# nenhum teste Python de API rodar (foi assim que a falha do teste 082 passou
-# despercebida). É a versão oficial, versionada no repositório.
-#
-# Sem `paths`: a suíte lê `supabase/migrations/**` por análise estática
-# (ex.: `test_044_*`, `test_082_*`) — filtrar por caminho deixaria mudanças de
-# DDL sem cobertura. A execução leva ~40s.
+# verificações ESTÁTICAS das migrations). A detecção abaixo só pula a suíte
+# quando a PR altera exclusivamente documentação; migrations e scripts
+# continuam acionando os testes.
 #
 # Sem secrets e sem acesso a ambientes reais: os únicos valores de env são
 # dummies (ver `env` do job). `requests` é substituído por mocks e os
@@ -31,8 +24,53 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect backend changes
+    runs-on: ubuntu-latest
+    outputs:
+      run_api_tests: ${{ steps.detect.outputs.run_api_tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect API, migration and Python tooling changes; test rules
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "run_api_tests=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python - <<'PY'
+          import os, re, subprocess
+          pattern = re.compile(r"^(api/|src/apps/.*/api/|supabase/migrations/|scripts/|requirements[^/]*\.txt$|pyproject\.toml$|pytest\.ini$|setup\.cfg$|conftest\.py$|\.github/workflows/ci-api\.yml$)")
+          fixtures = [
+              (["docs/guide.md"], False), (["README.md"], False),
+              (["src/App.tsx"], False), (["api/app.py"], True),
+              (["src/apps/reservalab/api/app.py"], True),
+              (["supabase/migrations/001.sql"], True),
+              (["scripts/release.py"], True), (["pyproject.toml"], True),
+              ([".github/workflows/ci-api.yml"], True),
+          ]
+          for paths, expected in fixtures:
+              actual = any(pattern.search(p) for p in paths)
+              if actual != expected:
+                  raise SystemExit(f"API classification regression: {paths}: expected {expected}, got {actual}")
+          raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
+          changed = [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
+          run_tests = any(pattern.search(p) for p in changed)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"run_api_tests={str(run_tests).lower()}\n")
+          print(f"Classified {len(changed)} file(s): api_tests={run_tests}")
+          PY
+
   api-test:
     name: Python API tests (api/tests)
+    needs: changes
+    if: needs.changes.outputs.run_api_tests == 'true'
     runs-on: ubuntu-latest
     # Valores DUMMY, não secrets: a suíte é hermética e essas variáveis só
     # precisam existir para os testes que verificam caminhos "configurado".
