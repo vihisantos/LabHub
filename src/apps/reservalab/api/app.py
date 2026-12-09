@@ -44,6 +44,15 @@ from rbac import require_action as require_action_rbac
 from upstash_redis import create_redis_client
 from notification_tick import periodic_producers_enabled
 from spreadsheet_time import parse_horario_inicio, parse_horario_fim
+from reservation_identity import reservation_key as _reservation_key
+from serialization import DateEncoder, excel_time_to_text as _excel_time_to_text
+from spreadsheet_policies import (
+    safe_url_for_log as _safe_url_for_log,
+    is_spreadsheet_link_access_error as _is_spreadsheet_link_access_error,
+    is_spreadsheet_login_response as _is_spreadsheet_login_response,
+    spreadsheet_status_key as _spreadsheet_status_key,
+    spreadsheet_alert_key as _spreadsheet_alert_key,
+)
 
 # Detecta caminho correto quando rodando de exe
 if getattr(sys, 'frozen', False):
@@ -91,23 +100,6 @@ for h in logger.handlers:
     h.setFormatter(JSONFormatter())
 
 CACHE_TTL = 60  # segundos
-
-def _excel_time_to_text(value):
-    """Normaliza horário nativo do openpyxl sem descartar segundos informados."""
-    if value.second or value.microsecond:
-        return value.isoformat()
-    return value.isoformat(timespec='minutes')
-
-
-class DateEncoder(json.JSONEncoder):
-    """Serializa datas e horários nativos de células Excel."""
-    def default(self, obj):
-        if isinstance(obj, datetime_time):
-            return _excel_time_to_text(obj)
-        if isinstance(obj, (date, datetime)):
-            return obj.strftime('%d/%m/%Y')
-        return super().default(obj)
-
 
 def _cache_key_for(workspace_slug=None):
     """Chave de cache por workspace — cada campus tem sua própria planilha/cache."""
@@ -623,74 +615,10 @@ SPREADSHEET_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 # Host + porta sozinhos bastam para diagnosticar, e não são segredo.
 
 # Teto do host no log: um hostname patológico não deve poder inchar o log.
-_LOG_HOST_MAX = 120
-
-
-def _safe_url_for_log(url):
-    """Representação de uma URL segura para log: `scheme://host[:porta]`.
-
-    Descarta query string, fragment, userinfo, credenciais e path. `hostname` do
-    `urlparse` já vem sem userinfo e sem porta, o que evita ter de remontar a
-    string — e evita reintroduzir a senha de `https://user:pass@host/`.
-
-    Devolve um marcador quando a URL não é interpretável, para nunca ecoar
-    entrada crua como fallback.
-    """
-    if not isinstance(url, str) or not url:
-        return '<sem url>'
-    try:
-        parsed = urlparse(url)
-    except Exception:
-        return '<url invalida>'
-    scheme = (parsed.scheme or '').lower()
-    try:
-        # `.hostname` já exclui userinfo; `.port` pode levantar em porta inválida.
-        host = parsed.hostname or ''
-        port = parsed.port
-    except ValueError:
-        return '<url invalida>'
-    if not host:
-        return '<sem host>'
-    if len(host) > _LOG_HOST_MAX:
-        host = host[:_LOG_HOST_MAX] + '…'
-    if not scheme:
-        return host
-    return f'{scheme}://{host}' if not port else f'{scheme}://{host}:{port}'
-
-
-def _is_spreadsheet_link_access_error(error):
-    """Só HTTP 401/403/404 é evidência suficiente para alertar sobre acesso."""
-    return bool(re.search(r'HTTP (401|403|404)\b', str(error or '')))
-
-
-def _is_spreadsheet_login_response(content):
-    """Reconhece HTML de login; bytes inválidos genéricos não provam link expirado."""
-    if not isinstance(content, (bytes, bytearray)):
-        return False
-    sample = bytes(content[:4096]).lstrip().lower()
-    return (
-        sample.startswith(b'<!doctype html')
-        or sample.startswith(b'<html')
-        or b'<html' in sample[:512]
-    )
-
-
 _SPREADSHEET_LINK_ERRORS = {}
 _SPREADSHEET_LINK_SUCCESSES = set()
 _SPREADSHEET_WORKSPACE_STATUS_KEYS = {}
 _SPREADSHEET_ALERT_ACTIVE = set()
-
-
-def _spreadsheet_status_key(spreadsheet_url):
-    # Só o hash fica em memória; a URL pode conter o token do compartilhamento.
-    digest = hashlib.sha256(str(spreadsheet_url or '').encode('utf-8')).hexdigest()[:24]
-    return f'reservalab:spreadsheet-status:{digest}'
-
-
-def _spreadsheet_alert_key(workspace_slug):
-    safe_slug = str(workspace_slug or 'default').strip().lower()
-    digest = hashlib.sha256(safe_slug.encode('utf-8')).hexdigest()[:24]
-    return f'reservalab:spreadsheet-link-alert:{digest}'
 
 
 def _clear_spreadsheet_link_alert(workspace_slug):
@@ -1033,31 +961,6 @@ def health():
 
 # ─── Push Notifications ──────────────────────────────────────────
 
-
-def _reservation_key(data, labs, horario, responsavel, email, reserva_feita_por,
-                     horario_inicio=None, horario_fim=None):
-    """Chave determinística da reserva (a planilha NÃO tem ID estável).
-
-    Identidade de uma reserva = quando (data) + onde (labs normalizados) + horário
-    (normalizado em minutos; fallback texto bruto) + professor + email + quem reservou.
-    O escopo por campus é garantido no banco (tv_events UNIQUE(workspace_id,
-    reservation_id)), então a chave é campus-agnóstica. Estável entre re-fetches da
-    planilha; qualquer mudança real de data/lab/horário/professor gera nova reserva.
-    """
-    if horario_inicio is not None and horario_fim is not None:
-        horario_norm = f"{horario_inicio}-{horario_fim}"
-    else:
-        horario_norm = str(horario or '').strip()
-    labs_norm = ','.join(sorted({str(l).strip() for l in (labs or []) if l}))
-    seed = '|'.join([
-        data.isoformat() if hasattr(data, 'isoformat') else str(data or ''),
-        labs_norm,
-        horario_norm,
-        str(responsavel or '').strip(),
-        str(email or '').strip(),
-        str(reserva_feita_por or '').strip(),
-    ])
-    return hashlib.md5(seed.encode('utf-8')).hexdigest()
 
 @app.route('/api/push/subscribe', methods=['POST'])
 @require_auth
