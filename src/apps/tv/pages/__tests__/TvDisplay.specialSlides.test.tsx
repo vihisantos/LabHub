@@ -175,6 +175,13 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     vi.useRealTimers()
   })
 
+  it('usa 12 segundos para o relógio e 15 para o clima, inclusive na espera', () => {
+    expect(CLOCK_DISPLAY_MS).toBe(12_000)
+    expect(WEATHER_DISPLAY_MS).toBe(15_000)
+    expect(CLOCK_WAIT_DISPLAY_MS).toBe(12_000)
+    expect(WEATHER_WAIT_DISPLAY_MS).toBe(15_000)
+  })
+
   it('não exibe slides especiais antes do 4º conteúdo', () => {
     programming.contentShown = 2 // o próximo conteúdo é o 3º
 
