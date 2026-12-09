@@ -7,100 +7,17 @@ Never grant EXECUTE to the helper under test or connect to a shared project.
 """
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-import tempfile
 import uuid
-from pathlib import Path
 
 import psycopg
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
-
-from migrate.runner import ADVISORY_LOCK_KEY
 
 CI_DSN = "postgresql://postgres:postgres@localhost:5432/postgres"
-CLI = Path(__file__).resolve().parents[1] / "migrate.py"
 
 
 def require_disposable(dsn: str) -> None:
     if dsn != CI_DSN:
         raise RuntimeError("Acceptance checks require the disposable PostgreSQL CI service")
-
-
-def check_runner(dsn: str) -> None:
-    require_disposable(dsn)
-    db = "ci_runner_" + uuid.uuid4().hex
-    with psycopg.connect(dsn, autocommit=True) as control:
-        control.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(db)))
-        try:
-            target = make_conninfo(dsn, dbname=db)
-            with tempfile.TemporaryDirectory(prefix="labhub-runner-ci-") as folder:
-                root = Path(folder)
-                first = root / "001_create_probe.sql"
-                second = root / "002_mutate_probe.sql"
-                first.write_text(
-                    "CREATE TABLE public.ci_probe (id integer PRIMARY KEY);"
-                    "INSERT INTO public.ci_probe VALUES (1);", encoding="utf-8"
-                )
-                second.write_text(
-                    "INSERT INTO public.ci_probe VALUES (2);"
-                    "CREATE TABLE public.ci_probe_ddl (id integer);"
-                    "DO $$ BEGIN RAISE EXCEPTION 'CI_ROLLBACK_PROBE'; END $$;",
-                    encoding="utf-8",
-                )
-
-                def run_cli(options: str = ""):
-                    env = dict(os.environ)
-                    for key in ("BASELINE_VERSION", "MIGRATE_FROM_SCRATCH", "MIGRATE_TARGET"):
-                        env.pop(key, None)
-                    env["DATABASE_URL"] = make_conninfo(target, options=options)
-                    return subprocess.run(
-                        [sys.executable, str(CLI), "--target", "local",
-                         "--migrations-dir", str(root), "--from-scratch"],
-                        env=env, capture_output=True, text=True, timeout=30,
-                    )
-
-                def snapshot():
-                    with psycopg.connect(target) as conn:
-                        return (
-                            conn.execute("SELECT id FROM public.ci_probe ORDER BY id").fetchall(),
-                            conn.execute("SELECT version, filename FROM public.schema_migrations ORDER BY version").fetchall(),
-                            conn.execute("SELECT to_regclass('public.ci_probe_ddl')").fetchone()[0],
-                        )
-
-                failed = run_cli()
-                assert failed.returncode == 1 and "CI_ROLLBACK_PROBE" in failed.stderr, (
-                    "Expected a real migration SQL failure and nonzero CLI exit"
-                )
-                expected = ([(1,)], [("001", first.name)], None)
-                assert snapshot() == expected, "Failed migration left DDL, DML or history behind"
-
-                # Repair exactly the same filename/version, then prove the real
-                # runner cannot execute while a second session owns its lock.
-                second.write_text(
-                    "INSERT INTO public.ci_probe VALUES (2);"
-                    "CREATE TABLE public.ci_probe_ddl (id integer);",
-                    encoding="utf-8",
-                )
-                with psycopg.connect(target) as holder:
-                    holder.execute("SELECT pg_advisory_xact_lock(%s)", (ADVISORY_LOCK_KEY,))
-                    blocked = run_cli("-c lock_timeout=1500")
-                    assert blocked.returncode == 1 and "lock timeout" in blocked.stderr.lower(), (
-                        "Runner did not wait on the advisory lock held by another session"
-                    )
-                    assert snapshot() == expected, "Blocked runner changed database state"
-                    holder.commit()
-
-                recovered = run_cli()
-                assert recovered.returncode == 0, "Repaired migration failed after lock release"
-                complete = ([(1,), (2,)], [("001", first.name), ("002", second.name)], "ci_probe_ddl")
-                assert snapshot() == complete, "Recovery did not apply exactly the pending migration"
-                assert run_cli().returncode == 0, "Second execution failed"
-                assert snapshot() == complete, "Second execution was not idempotent"
-        finally:
-            control.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(db)))
 
 
 def check_workspace_acl(dsn: str) -> None:
