@@ -124,6 +124,7 @@ from modules.chamados.events import (
     normalize_event_row as _events_normalize_event_row,
 )
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
 from modules.chamados.photo_purge_update import build_photo_purge_update
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
 from modules.chamados.tracking import (
@@ -8012,8 +8013,9 @@ def _photo_purge_impl(*, dry_run):
                 'select': 'id,workspace_id,status,closedAt,updatedAt,photos',
             })
             current_by_id = {t['id']: t for t in current}
-            if any(not _photo_purge_eligible(current_by_id.get(parent, {}), cutoff)
-                   or current_by_id[parent] != by_id[parent] for parent in parents):
+            if not photo_purge_parents_unchanged(
+                current_by_id, parents, by_id, cutoff, _photo_purge_eligible,
+            ):
                 failures += 1
                 continue
             if _cloudinary_destroy(refs[0][0]):
