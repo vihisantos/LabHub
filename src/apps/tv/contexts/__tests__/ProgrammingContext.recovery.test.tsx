@@ -227,6 +227,36 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     expect(api().academicSinceLastFixed).toBe(2)
   })
 
+
+  it('libera somente o vídeo fixo cujo próprio cooldown terminou', async () => {
+    vi.useFakeTimers()
+    const fixedPath = 'G:\\LabHub-TV\\Fixos\\comercial.mp4'
+    const fixedId = localId(fixedPath)
+    const playedAt = Date.now()
+    rig.files = [fixedFile(fixedPath, 'comercial.mp4')]
+    rig.savedState = {
+      ...emptyState(),
+      library_version: 'v1',
+      pending_queue: [],
+      academic_round_exhausted: true,
+      fixed_round_ids: [fixedId],
+      fixed_round_cursor: 0,
+      completed_fixed_ids: [fixedId],
+      last_video_played_at: { [fixedId]: playedAt },
+    }
+
+    renderProvider()
+    await flushInitialLoad()
+    expect(api().nextFixedId).toBeNull()
+    expect(api().isWaitingForEligible).toBe(true)
+
+    vi.setSystemTime(playedAt + VIDEO_COOLDOWN_MS)
+    await act(async () => { await vi.advanceTimersByTimeAsync(COOLDOWN_RECHECK_MS) })
+
+    expect(api().nextFixedId).toBe(fixedId)
+    expect(api().isWaitingForEligible).toBe(false)
+  })
+
   it('libera fixos e informativos quando não há mais conteúdo acadêmico', async () => {
     const fixedPath = 'G:\\LabHub-TV\\Fixos\\comercial.mp4'
     rig.files = [
