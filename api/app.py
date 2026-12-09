@@ -89,6 +89,7 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
     CHAMADOS_STATUSES,
@@ -7974,13 +7975,7 @@ def _photo_purge_impl(*, dry_run):
         for event in events:
             # LEFT embedding preserves missing parents for fail-closed validation.
             # Event-only attachments are included even without ticket photos.
-            parent = event.get('parent')
-            parent_id = event.get('ticket_id')
-            if not isinstance(parent, dict) or not parent_id or parent.get('id') != parent_id:
-                raise RuntimeError('photo event parent unavailable')
-            if parent_id in by_id and by_id[parent_id] != parent:
-                raise RuntimeError('photo reference changed during scan')
-            by_id[parent_id] = parent
+            _merge_photo_event_parent_snapshot(by_id, event)
         eligible = {t['id'] for t in by_id.values() if _photo_purge_eligible(t, cutoff)}
         references = {}
         failures = 0
