@@ -35,6 +35,19 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
   const [seasonalState, setSeasonalState] = useState<SeasonalThemeState>(() => seasonalThemeService.getState())
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [seasonalEffectsEnabled, setSeasonalEffectsEnabled] = useState(() => {
+    try { return window.localStorage.getItem('labhub:seasonal-effects-enabled') === 'true' } catch { return false }
+  })
+
+  function toggleSeasonalEffects(enabled: boolean) {
+    setSeasonalEffectsEnabled(enabled)
+    try {
+      window.localStorage.setItem('labhub:seasonal-effects-enabled', String(enabled))
+      window.dispatchEvent(new CustomEvent('labhub:seasonal-effects-change', { detail: enabled }))
+    } catch {
+      setFeedback('Não foi possível salvar essa preferência neste navegador.')
+    }
+  }
 
   useEffect(() => seasonalThemeService.subscribe(setSeasonalState), [])
 
@@ -141,6 +154,25 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-fg">Efeitos sazonais</h3>
+              <p className="mt-1 text-xs text-fg-muted">Ative o clima visual do tema atual neste dispositivo. Ex.: neve no GrinchHub.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={seasonalEffectsEnabled}
+              aria-label="Ativar efeitos sazonais"
+              onClick={() => toggleSeasonalEffects(!seasonalEffectsEnabled)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-card ${seasonalEffectsEnabled ? 'bg-[var(--accent)]' : 'bg-input'}`}
+            >
+              <span className={`pointer-events-none absolute left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${seasonalEffectsEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+            </button>
+          </div>
         </section>
 
         <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">

@@ -14,6 +14,7 @@ import { AdminGuard } from './core/auth/AdminGuard'
 import { AppGuard } from './core/auth/AppGuard'
 import { LeadershipAreaGuard } from './core/permissions/LeadershipAreaGuard'
 import { ThemeProvider } from './lib/ThemeContext'
+import { SeasonalThemeEffects } from './core/theme/SeasonalThemeEffects'
 
 const LoginPage = lazy(() => import('./platform/Login/LoginPage').then(m => ({ default: m.LoginPage })))
 const DashboardPage = lazy(() => import('./platform/Dashboard/DashboardPage').then(m => ({ default: m.DashboardPage })))
@@ -156,6 +157,7 @@ export default function App() {
             <GlobalPresenceIndicator />
             <MarkNotificationsReadOnVisit />
             <TechnicianPushReminder />
+            <SeasonalThemeEffects />
             </OnboardingPromptProvider>
           </WorkspaceProvider>
         </ThemeProvider>
