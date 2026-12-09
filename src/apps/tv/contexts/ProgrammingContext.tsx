@@ -1058,8 +1058,12 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   useEffect(function() {
     if (!ready || readError || (currentItem !== null && !specialPending)) return
     const timer = window.setInterval(function() {
-      setCooldownNow(Date.now())
-      if (!queueRef.current[positionRef.current]) resumeFromIdle()
+      if (!queueRef.current[positionRef.current]) {
+        // Só força render durante a espera real: em reprodução normal, a
+        // reavaliação usa Date.now() sem re-renderizar o player a cada segundo.
+        if (!nextFixedIdRef.current && !nextInformativoIdRef.current) setCooldownNow(Date.now())
+        resumeFromIdle()
+      }
       reevaluateSpecialSelection(isFixedDueRef.current, informativoDueRef.current)
     }, COOLDOWN_RECHECK_MS)
     return function() { window.clearInterval(timer) }
