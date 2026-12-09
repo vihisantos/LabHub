@@ -26,7 +26,7 @@ legacy authorization path in this engine.
 import functools
 from datetime import datetime, timezone
 
-from flask import g, jsonify
+from flask import g, has_request_context, jsonify
 
 import requests
 
@@ -36,6 +36,22 @@ from .auth import (
     _SUPABASE_SERVICE_KEY,
     _SUPABASE_URL,
 )
+
+
+def _request_cache(namespace: str):
+    """Retorna cache isolado à requisição Flask atual.
+
+    Nunca persiste decisões entre requisições: alterações de membership,
+    role_permissions ou overrides passam a valer na próxima chamada HTTP.
+    Fora de um request context (ex.: testes unitários), não aplica cache.
+    """
+    if not has_request_context():
+        return None
+    caches = getattr(g, "_labhub_rbac_request_cache", None)
+    if caches is None:
+        caches = {}
+        g._labhub_rbac_request_cache = caches
+    return caches.setdefault(namespace, {})
 
 
 def _supabase_headers():
@@ -60,7 +76,13 @@ def _query(table: str, params: dict):
 
 def _fetch_membership(profile_id: str, workspace_id: str):
     """Return the active membership row for (profile, workspace) or None."""
+    cache = _request_cache("memberships")
+    cache_key = (str(profile_id), str(workspace_id))
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
+        if cache is not None:
+            cache[cache_key] = None
         return None
     try:
         resp = _query(
@@ -72,12 +94,16 @@ def _fetch_membership(profile_id: str, workspace_id: str):
             },
         )
         if not resp.ok:
-            return None
-        rows = resp.json() or []
-        if not rows:
-            return None
-        return rows[0]
+            result = None
+        else:
+            rows = resp.json() or []
+            result = rows[0] if rows else None
+        if cache is not None:
+            cache[cache_key] = result
+        return result
     except Exception:
+        if cache is not None:
+            cache[cache_key] = None
         return None
 
 
@@ -91,7 +117,13 @@ def _fetch_role_permissions(role_id: str, scope: str = 'workspace'):
     ``scope`` filter is exact on the real scope values ('workspace' | 'global'
     | 'self'); anything else yields no base permission (deny-by-default).
     """
+    cache = _request_cache("role_permissions")
+    cache_key = (str(role_id), str(scope))
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
+        if cache is not None:
+            cache[cache_key] = set()
         return set()
     try:
         resp = _query(
@@ -102,24 +134,35 @@ def _fetch_role_permissions(role_id: str, scope: str = 'workspace'):
             },
         )
         if not resp.ok:
-            return set()
-        rows = resp.json() or []
-        allowed = set()
-        for row in rows:
-            row_scope = str(row.get('scope') or 'workspace').strip()
-            if row_scope != str(scope).strip():
-                continue
-            action = str(row.get('action') or '').strip()
-            if action:
-                allowed.add(action)
+            allowed = set()
+        else:
+            rows = resp.json() or []
+            allowed = set()
+            for row in rows:
+                row_scope = str(row.get('scope') or 'workspace').strip()
+                if row_scope != str(scope).strip():
+                    continue
+                action = str(row.get('action') or '').strip()
+                if action:
+                    allowed.add(action)
+        if cache is not None:
+            cache[cache_key] = allowed
         return allowed
     except Exception:
+        if cache is not None:
+            cache[cache_key] = set()
         return set()
 
 
 def _fetch_overrides(membership_id: str):
     """Return per-action overrides for a membership: {action: 'allow'|'deny'}."""
+    cache = _request_cache("membership_overrides")
+    cache_key = str(membership_id)
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
+        if cache is not None:
+            cache[cache_key] = {}
         return {}
     try:
         resp = _query(
@@ -130,14 +173,19 @@ def _fetch_overrides(membership_id: str):
             },
         )
         if not resp.ok:
-            return {}
-        rows = resp.json() or []
-        overrides = {}
-        for row in rows:
-            if row.get('effect') in ('allow', 'deny') and row.get('action'):
-                overrides[str(row['action']).strip()] = row['effect']
+            overrides = {}
+        else:
+            rows = resp.json() or []
+            overrides = {}
+            for row in rows:
+                if row.get('effect') in ('allow', 'deny') and row.get('action'):
+                    overrides[str(row['action']).strip()] = row['effect']
+        if cache is not None:
+            cache[cache_key] = overrides
         return overrides
     except Exception:
+        if cache is not None:
+            cache[cache_key] = {}
         return {}
 
 
