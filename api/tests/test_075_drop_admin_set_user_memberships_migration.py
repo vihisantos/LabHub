@@ -14,7 +14,7 @@ O que é verificado aqui (mesmo padrão de `api/tests`: leitura estática):
   6. o teste estrutural da 052 foi invertido: passa a exigir AUSÊNCIA;
   7. nenhum consumidor runtime restou — endpoint legado, métodos do
      `adminService` e o `scripts/e2e_db.py` não mencionam mais a 052;
-  8. as rotas 072/074 e o `_ROLE_ID_TO_SLUG` continuam no `api/app.py`.
+  8. as rotas 072/074 continuam no `api/app.py`; o mapeamento de cargos pode ser extraído para o módulo Admin.
 
 LIMITAÇÃO (comportamental): provar que a função não existe no banco final
 exige PostgreSQL. Feito em `supabase/migrations/tests/052_admin_set_memberships.sql`
@@ -285,9 +285,9 @@ class TestRotasPreservadas:
         assert re.search(rota, _read(API_APP)), f"rota ausente: {rota}"
 
     def test_role_id_to_slug_preservado_e_usado(self):
-        """`_ROLE_ID_TO_SLUG` é compartilhado com a rota 072 — não pode sair."""
+        """O mapeamento extraído continua sendo usado pela rota 072."""
         app = _read(API_APP)
-        assert "_ROLE_ID_TO_SLUG = {" in app
-        assert len(re.findall(r"_ROLE_ID_TO_SLUG\.get\(", app)) >= 1, (
-            "a 072 (admin_upsert_membership) precisa continuar usando _ROLE_ID_TO_SLUG"
-        )
+        roles = _read(ROOT / "api" / "modules" / "admin" / "membership_roles.py")
+        assert "ROLE_ID_TO_SLUG = {" in roles
+        assert "membership_role_slug as _membership_role_slug" in app
+        assert "_membership_role_slug(body.get('role'))" in app

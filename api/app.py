@@ -75,6 +75,11 @@ from notification_tick import (
     verify_signed_photo_purge as _verify_qstash_photo_purge,
 )
 from core.utils.datetime import parse_iso as _parse_iso
+from modules.admin.membership_roles import membership_role_slug as _membership_role_slug
+from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
+from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
+from modules.admin.audit import actor_display_name as _admin_actor_display_name
+from modules.admin.access import is_super_admin as _is_super_admin_policy
 from modules.chamados.photo_purge_event_refs import parse_photo_event_urls as _parse_photo_event_urls
 from modules.chamados.photo_purge_read import read_photo_references
 from modules.chamados.photo_purge_refs import add_photo_purge_reference
@@ -89,6 +94,11 @@ from modules.chamados.reminder_state import (
     reminder_transition_generation as _reminder_state_transition_generation,
 )
 from modules.chamados.stores import LegacyChamadoSubsStore as _LegacyChamadoSubsStore
+from modules.admin.identifiers import is_valid_admin_uuid as _is_valid_admin_uuid
+from modules.admin.backup_ids import is_valid_backup_id as _is_valid_backup_id
+from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
+from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
+from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
@@ -127,6 +137,7 @@ from modules.chamados.events import (
     normalize_event_row as _events_normalize_event_row,
 )
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.admin.backup_payloads import build_workspace_backup_payload, build_workspace_audit_payload
 from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
 from modules.chamados.photo_purge_update import build_photo_purge_update
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
@@ -8060,7 +8071,7 @@ _UUID_RE = re.compile(
 def _require_super_admin():
     """Return None if the current user is super_admin, otherwise a 403 response."""
     user = getattr(g, 'user', None) or {}
-    if not user.get('is_super_admin'):
+    if not _is_super_admin_policy(user):
         return _forbidden('Super admin access required')
     return None
 
@@ -8129,7 +8140,7 @@ def admin_backups_restore(backup_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not backup_id or not _UUID_RE.match(backup_id):
+    if not _is_valid_backup_id(backup_id):
         return jsonify({'error': 'ID de backup inválido'}), 400
     try:
         # 1. Read backup
@@ -8166,17 +8177,17 @@ def admin_backups_restore(backup_id):
 
         # 3. Audit log
         user = g.user or {}
-        actor_name = user.get('name') or user.get('id') or 'desconhecido'
+        actor_name = _admin_actor_display_name(user)
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'action': 'restore',
-                'workspace_id': workspace_data.get('id'),
-                'workspace_name': workspace_data.get('name'),
-                'actor_id': g.user_id,
-                'actor_name': actor_name,
-            },
+            json=build_workspace_audit_payload(
+                action='restore',
+                workspace_id=workspace_data.get('id'),
+                workspace_name=workspace_data.get('name'),
+                actor_id=g.user_id,
+                actor_name=actor_name,
+            ),
             timeout=15,
         )
 
@@ -8203,7 +8214,7 @@ def admin_backups_delete(backup_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not backup_id or not _UUID_RE.match(backup_id):
+    if not _is_valid_backup_id(backup_id):
         return jsonify({'error': 'ID de backup inválido'}), 400
     try:
         resp = requests.delete(
@@ -8257,7 +8268,7 @@ def admin_workspace_delete_with_backup(workspace_id):
         return admin_err
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not workspace_id or not _UUID_RE.match(workspace_id):
+    if not _is_valid_admin_uuid(workspace_id):
         return jsonify({'error': 'ID de workspace inválido'}), 400
 
     try:
@@ -8279,18 +8290,18 @@ def admin_workspace_delete_with_backup(workspace_id):
         # 2. Create backup
         expires_at = (datetime.now(timezone.utc) + timedelta(days=_BACKUP_TTL_DAYS)).isoformat()
         user = g.user or {}
-        actor_name = user.get('name') or user.get('id') or 'desconhecido'
+        actor_name = _admin_actor_display_name(user)
         backup_resp = requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_backups',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'workspace_id': workspace_id,
-                'workspace_name': ws_name,
-                'workspace_data': ws_data,
-                'deleted_by': g.user_id,
-                'deleted_by_name': actor_name,
-                'expires_at': expires_at,
-            },
+            json=build_workspace_backup_payload(
+                workspace_id=workspace_id,
+                workspace_name=ws_name,
+                workspace_data=ws_data,
+                deleted_by=g.user_id,
+                deleted_by_name=actor_name,
+                expires_at=expires_at,
+            ),
             timeout=15,
         )
         if not backup_resp.ok:
@@ -8309,13 +8320,13 @@ def admin_workspace_delete_with_backup(workspace_id):
         requests.post(
             f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
             headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={
-                'action': 'delete',
-                'workspace_id': workspace_id,
-                'workspace_name': ws_name,
-                'actor_id': g.user_id,
-                'actor_name': actor_name,
-            },
+            json=build_workspace_audit_payload(
+                action='delete',
+                workspace_id=workspace_id,
+                workspace_name=ws_name,
+                actor_id=g.user_id,
+                actor_name=actor_name,
+            ),
             timeout=15,
         )
 
@@ -8345,13 +8356,7 @@ def admin_workspace_delete_with_backup(workspace_id):
 # Cargo do frontend (roleId) → slug estável de public.roles. Cargos
 # personalizados não têm representação no servidor (o trigger 041 também os
 # ignora) — nesses casos o endpoint responde 400 em vez de atribuir errado.
-_ROLE_ID_TO_SLUG = {
-    'role-technician': 'tec',
-    'role-viewer': 'vis',
-    'role-admin': 'adm',
-    'role-coordinator': 'coordinator',
-    'role-lider': 'lider',
-}
+# O mapeamento de cargos por unidade fica no módulo Admin.
 
 
 # ── Admin: membership por unidade (RBAC 2.0, PR #284) ──
@@ -8365,10 +8370,7 @@ _ROLE_ID_TO_SLUG = {
 
 def _admin_membership_rpc_error(resp, log_tag):
     """Extrai a mensagem de erro da RPC (sem vazar SQL) para mapeamento."""
-    try:
-        msg = (resp.json() or {}).get('message') or ''
-    except Exception:
-        msg = ''
+    msg = _membership_rpc_error_message(resp)
     logger.error("[admin] %s rpc %s: %s", log_tag, resp.status_code, (resp.text or '')[:300])
     return msg
 
@@ -8385,31 +8387,24 @@ def admin_upsert_membership(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
-        slug = _ROLE_ID_TO_SLUG.get(str(body.get('role') or ''))
+        slug = _membership_role_slug(body.get('role'))
         if not slug:
             return jsonify({'error': 'Cargo desconhecido ou sem representação no servidor'}), 400
 
-        resp = _rpc('admin_upsert_membership', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-            'p_role_slug': slug,
-        })
+        resp = _rpc('admin_upsert_membership', _build_membership_rpc_payload(
+            'upsert', user_id, workspace_id, role_slug=slug
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'upsert_membership')
-            if 'profile not found' in msg:
-                return jsonify({'error': 'Usuário não encontrado'}), 404
-            if 'workspace not found' in msg:
-                return jsonify({'error': 'Unidade não encontrada'}), 404
-            if 'not active' in msg:
-                return jsonify({'error': 'A conta precisa estar ativa para receber acesso'}), 403
-            return jsonify({'error': 'Não foi possível gravar a membership'}), 502
+            error_message, error_status = _membership_rpc_failure('upsert', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'membership': resp.json() or {}})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8428,23 +8423,21 @@ def admin_remove_membership(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
 
-        resp = _rpc('admin_remove_membership', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-        })
+        resp = _rpc('admin_remove_membership', _build_membership_rpc_payload(
+            'remove', user_id, workspace_id
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'remove_membership')
-            if 'profile not found' in msg:
-                return jsonify({'error': 'Usuário não encontrado'}), 404
-            return jsonify({'error': 'Não foi possível remover a membership'}), 502
+            error_message, error_status = _membership_rpc_failure('remove', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'removed': bool(resp.json())})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8463,32 +8456,24 @@ def admin_set_manager(user_id):
     """
     if not _require_supabase():
         return jsonify({'error': 'Supabase não configurado'}), 503
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
     try:
         body = request.get_json(silent=True) or {}
         workspace_id = body.get('workspace_id')
-        if not isinstance(workspace_id, str) or not _UUID_RE.match(workspace_id):
+        if not _validate_membership_workspace_id(workspace_id):
             return jsonify({'error': 'workspace_id inválido'}), 400
         manager_id = body.get('manager_membership_id')
         if manager_id is not None and (not isinstance(manager_id, str) or not _UUID_RE.match(manager_id)):
             return jsonify({'error': 'manager_membership_id inválido'}), 400
 
-        resp = _rpc('admin_set_manager', {
-            'p_user_id': user_id,
-            'p_workspace_id': str(workspace_id),
-            'p_manager_membership_id': str(manager_id) if manager_id else None,
-        })
+        resp = _rpc('admin_set_manager', _build_membership_rpc_payload(
+            'set_manager', user_id, workspace_id, manager_id=manager_id
+        ))
         if resp.status_code != 200:
             msg = _admin_membership_rpc_error(resp, 'set_manager')
-            if 'profile not found' in msg or 'membership not found' in msg:
-                return jsonify({'error': 'Membership não encontrada'}), 404
-            if 'not active' in msg:
-                return jsonify({'error': 'A conta precisa estar ativa para configurar responsável'}), 403
-            if ('same workspace' in msg or 'must be active' in msg
-                    or 'cycle' in msg or 'itself' in msg):
-                return jsonify({'error': 'Responsável inválido para esta unidade'}), 400
-            return jsonify({'error': 'Não foi possível definir o responsável'}), 502
+            error_message, error_status = _membership_rpc_failure('set_manager', msg)
+            return jsonify({'error': error_message}), error_status
         return jsonify({'ok': True, 'membership': resp.json() or {}})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
@@ -8539,7 +8524,7 @@ def admin_reject_user(user_id):
     """
     if not _require_supabase():
         return _supabase_unavailable()
-    if not user_id or not _UUID_RE.match(user_id):
+    if not _is_valid_admin_uuid(user_id):
         return jsonify({'error': 'ID de usuário inválido'}), 400
 
     actor = g.user or {}
@@ -8564,13 +8549,16 @@ def admin_reject_user(user_id):
         current = target.get('status')
 
         # 2. Valida a transição.
-        if current == _REJECTED_STATUS:
+        rejection_status = _classify_rejection_status(
+            current, _REJECTED_STATUS, _REJECTABLE_STATUS
+        )
+        if rejection_status == 'idempotent':
             return jsonify({
                 'ok': True,
                 'status': _REJECTED_STATUS,
                 'idempotent': True,
             })
-        if current != _REJECTABLE_STATUS:
+        if rejection_status == 'conflict':
             return jsonify({
                 'error': ('Conta não está pendente; rejeição só se aplica a '
                           'contas aguardando decisão'),
@@ -8612,7 +8600,9 @@ def admin_reject_user(user_id):
             if not fresh_rows:
                 return jsonify({'error': 'Conta não encontrada'}), 404
             now = fresh_rows[0].get('status')
-            if now == _REJECTED_STATUS:
+            if _classify_rejection_status(
+                    now, _REJECTED_STATUS, _REJECTABLE_STATUS
+            ) == 'idempotent':
                 return jsonify({
                     'ok': True,
                     'status': _REJECTED_STATUS,
