@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { useTheme } from '../../lib/ThemeContext'
 
 const STORAGE_KEY = 'labhub:seasonal-effects-enabled'
-const FLAKES = Array.from({ length: 32 }, (_, index) => ({
+const SNOW = Array.from({ length: 28 }, (_, index) => ({
   id: index,
   left: (index * 37.7) % 100,
-  delay: -((index * 1.73) % 18),
-  duration: 12 + ((index * 1.31) % 12),
-  size: 8 + ((index * 7) % 10),
-  opacity: 0.35 + ((index * 13) % 55) / 100,
+  delay: -((index * 1.91) % 22),
+  duration: 14 + ((index * 1.37) % 13),
+  size: 3 + ((index * 11) % 7),
+  opacity: 0.28 + ((index * 17) % 43) / 100,
+  drift: ((index * 19) % 61) - 30,
 }))
 
 function readPreference() {
@@ -40,27 +41,34 @@ export function SeasonalThemeEffects() {
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
       <style>{`
         @keyframes labhub-seasonal-snowfall {
-          0% { transform: translate3d(0, -8vh, 0) rotate(0deg); }
-          50% { transform: translate3d(22px, 50vh, 0) rotate(180deg); }
-          100% { transform: translate3d(-12px, 108vh, 0) rotate(360deg); }
+          0% { transform: translate3d(0, -12vh, 0); }
+          50% { transform: translate3d(var(--snow-drift), 48vh, 0); }
+          100% { transform: translate3d(calc(var(--snow-drift) * -0.45), 112vh, 0); }
+        }
+        .labhub-seasonal-snowflake {
+          border-radius: 9999px;
+          background: rgba(255, 255, 255, 0.96);
+          filter: blur(2px);
+          box-shadow: 0 0 7px rgba(255, 255, 255, 0.55);
+          will-change: transform;
         }
         @media (prefers-reduced-motion: reduce) {
           .labhub-seasonal-snowflake { animation: none !important; display: none; }
         }
       `}</style>
-      {FLAKES.map((flake) => (
+      {SNOW.map((flake) => (
         <span
           key={flake.id}
-          className="labhub-seasonal-snowflake absolute -top-8 select-none text-white drop-shadow-sm"
+          className="labhub-seasonal-snowflake absolute -top-4 block"
           style={{
             left: `${flake.left}%`,
-            fontSize: flake.size,
+            width: flake.size,
+            height: flake.size,
             opacity: flake.opacity,
+            ['--snow-drift' as string]: `${flake.drift}px`,
             animation: `labhub-seasonal-snowfall ${flake.duration}s linear ${flake.delay}s infinite`,
           }}
-        >
-          ❄
-        </span>
+        />
       ))}
     </div>
   )
