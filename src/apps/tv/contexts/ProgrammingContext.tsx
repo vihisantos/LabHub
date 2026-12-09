@@ -448,7 +448,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
         const queueValid = !!saved
           && Array.isArray(saved.pending_queue)
-          && saved.pending_queue.length > 0
+          && (saved.pending_queue.length > 0 || discovery.courses.length === 0)
 
         // Um arquivo reparado enquanto o app estava desligado não pode ficar
         // preso em error_contents para sempre: modifiedAt posterior ao último
@@ -464,7 +464,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         if (saved && queueValid && saved.library_version) {
           // Retomada: restaura contadores e reconstrói a fila pelos IDs.
           const restored = rebuildQueueFromIds(saved.pending_queue, restoredFailed)
-          if (restored.length > 0) {
+          if (restored.length > 0 || discovery.courses.length === 0) {
             setQueue(restored)
             const start = Math.min(saved.position, restored.length)
             let eligible = nextEligiblePosition(restored, start, historyRef.current, restoredFailed)
@@ -514,7 +514,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         setAcademicSinceLastFixed(0)
         setCompletedIds([])
         setAcademicSinceLastInformativo(0)
-        setContentShown(0)
+        // A cadência global sobrevive a alterações da biblioteca e reinícios.
         setAcademicRoundExhausted(false)
         setFixedRotation(freshFixedRotation)
         setInformativoRotation(freshInformativoRotation)
@@ -524,6 +524,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         persistState({
           ...emptyTauriState(),
           pending_queue: newQueue.map(function(i) { return i.id }),
+          content_shown: saved?.content_shown ?? 0,
+          academic_round_exhausted: false,
           library_version: version,
           error_contents: restoredFailed,
           last_video_played_at: historyRef.current,
