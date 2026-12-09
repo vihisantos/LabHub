@@ -1,5 +1,5 @@
 """Periodic inventory producers: bounded, campus-scoped, outbox only."""
-from datetime import timedelta
+from datetime import date, timedelta
 import hashlib
 import uuid
 
@@ -9,6 +9,14 @@ PAGE_LIMIT = 100
 
 def due_inventory_check(now):
     return SLOTS.get((now.minute // 5) * 5)
+
+
+def _format_date_br(value):
+    raw = str(value or "")[:10]
+    try:
+        return date.fromisoformat(raw).strftime("%d/%m/%Y")
+    except ValueError:
+        return raw
 
 def run_inventory_check(kind, now, *, read, enqueue, cursor=None):
     today = now.date()
@@ -58,23 +66,32 @@ def run_inventory_check(kind, now, *, read, enqueue, cursor=None):
             bucket = int(now.timestamp() // 43200)
             key = f"overdue|{identifier}|{bucket}"
             title = f"Prazo de devolução: {row.get('itemName') or 'Item'}"
-            message = f"Emprestado para {row.get('borrowedBy') or 'Responsável'} — prazo {str(deadline)[:10]}"
+            message = f"Emprestado para {row.get('borrowedBy') or 'Alguém'} — Vence {_format_date_br(deadline)}"
             module, context, url, ttl = "stock", "overdue", "/stock/loans", 43200
         elif kind == "stock-expiry":
             deadline = row.get("expiresAt")
             if not deadline:
                 continue
-            from datetime import date
             try:
-                days = (date.fromisoformat(str(deadline)[:10]) - today).days
+                expiry_date = date.fromisoformat(str(deadline)[:10])
+                days = (expiry_date - today).days
             except ValueError:
                 failures += 1
                 continue
             if days > 30:
                 continue
             key = f"expiry|{identifier}|{day}"
-            title = "Item vencido" if days < 0 else "Validade próxima"
-            message = f"{row.get('name') or 'Item'} — validade {str(deadline)[:10]}"
+            name = row.get('name') or 'Item'
+            formatted_date = _format_date_br(deadline)
+            if days < 0:
+                title = "Item vencido"
+                message = f"{name} venceu em {formatted_date}"
+            elif days == 0:
+                title = "Validade próxima"
+                message = f"{name} vence hoje"
+            else:
+                title = "Validade próxima"
+                message = f"{name} vence em {days} {'dia' if days == 1 else 'dias'} ({formatted_date})"
             module, context, url, ttl = "stock", "stock-expiry", f"/stock/items/{identifier}", 86400
         elif kind == "pcare-parts":
             quantity, minimum = row.get("quantity"), row.get("minQuantity")
@@ -84,7 +101,7 @@ def run_inventory_check(kind, now, *, read, enqueue, cursor=None):
             if quantity >= minimum:
                 continue
             key = f"pcare|part|{identifier}|{day}"
-            title = f"Estoque baixo: {row.get('name') or 'Peça'}"
+            title = f"🔧 Estoque baixo: {row.get('name') or 'Peça'}"
             message = f"Quantidade: {quantity} | Mínimo: {minimum}"
             module, context, url, ttl = "pc-care", "pcare-part", "/pc-care", 86400
         else:
@@ -92,8 +109,8 @@ def run_inventory_check(kind, now, *, read, enqueue, cursor=None):
             if not day <= scheduled <= tomorrow:
                 continue
             key = f"pcare|maint|{identifier}|{scheduled}"
-            title = f"Manutenção: {row.get('pcNumber') or 'PC'}"
-            message = f"{row.get('labName') or 'Lab'} — {row.get('type') or ''} — {scheduled}"
+            title = f"🔧 Manutenção: {row.get('pcNumber') or 'PC'}"
+            message = f"{row.get('labName') or 'Lab'} — {row.get('type') or ''} — {_format_date_br(scheduled)}"
             module, context, url, ttl = "pc-care", "pcare-maint", "/pc-care", 86400
         eligible += 1
         event_id = hashlib.md5(key.encode(), usedforsecurity=False).hexdigest()
