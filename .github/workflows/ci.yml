@@ -19,12 +19,13 @@ jobs:
     outputs:
       run_code_ci: ${{ steps.detect.outputs.run_code_ci }}
       run_migration_tests: ${{ steps.detect.outputs.run_migration_tests }}
+      run_docs_validation: ${{ steps.detect.outputs.run_docs_validation }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Classify changed files
+      - name: Classify changed files and test classification rules
         id: detect
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -33,22 +34,88 @@ jobs:
           if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
             echo "run_code_ci=true" >> "$GITHUB_OUTPUT"
             echo "run_migration_tests=true" >> "$GITHUB_OUTPUT"
+            echo "run_docs_validation=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          python - <<'PY'
+          import os, re, subprocess
 
-          git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          def classify(paths):
+              code_exclusions = re.compile(r"(^docs/|(^|/)[^/]+\\.md$|^\\.github/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)/)")
+              migrations = re.compile(r"^(scripts/|supabase/migrations/|api/tests/test_tv_station_migration\\.py$|\\.github/workflows/migrations\\.yml$|requirements[^/]*\\.txt$)")
+              is_docs = lambda p: p.startswith("docs/") or p.endswith(".md") or p.startswith((".github/ISSUE_TEMPLATE/", ".github/PULL_REQUEST_TEMPLATE/"))
+              return (any(not code_exclusions.search(p) for p in paths), any(migrations.search(p) for p in paths), any(is_docs(p) for p in paths))
 
-          if grep -Eqv '(^docs/|(^|/)[^/]+\.md$|^\.github/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)/)' "$RUNNER_TEMP/changed-files.txt"; then
-            echo "run_code_ci=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run_code_ci=false" >> "$GITHUB_OUTPUT"
-          fi
+          fixtures = [
+              (["docs/guide.md"], (False, False, True)),
+              (["README.md"], (False, False, True)),
+              ([".github/ISSUE_TEMPLATE/bug.md"], (False, False, True)),
+              (["src/App.tsx"], (True, False, False)),
+              (["supabase/migrations/001.sql"], (True, True, False)),
+              ([".github/workflows/ci.yml"], (True, False, False)),
+              (["docs/guide.md", "src/App.tsx"], (True, False, True)),
+          ]
+          for paths, expected in fixtures:
+              actual = classify(paths)
+              if actual != expected:
+                  raise SystemExit(f"Classification regression: {paths}: expected {expected}, got {actual}")
 
-          if grep -Eq '^(scripts/|supabase/migrations/|api/tests/test_tv_station_migration\.py$|\.github/workflows/migrations\.yml$|requirements[^/]*\.txt$)' "$RUNNER_TEMP/changed-files.txt"; then
-            echo "run_migration_tests=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run_migration_tests=false" >> "$GITHUB_OUTPUT"
-          fi
+          raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
+          changed = [p for p in raw.decode("utf-8", "surrogateescape").split("\\0") if p]
+          code, migrations, docs = classify(changed)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"run_code_ci={str(code).lower()}\\nrun_migration_tests={str(migrations).lower()}\\nrun_docs_validation={str(docs).lower()}\\n")
+          print(f"Classified {len(changed)} file(s): code={code}, migrations={migrations}, docs={docs}")
+          PY
+
+  docs-validation:
+    name: Documentation validation
+    needs: changes
+    if: needs.changes.outputs.run_docs_validation == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed documentation whitespace
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: git diff --check "$BASE_SHA" "$GITHUB_SHA"
+      - name: Check Markdown fenced code blocks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, sys
+          raw = subprocess.check_output(["git", "diff", "--name-only", "-z", os.environ["BASE_SHA"], os.environ["GITHUB_SHA"]])
+          paths = [p for p in raw.decode("utf-8", "surrogateescape").split("\\0") if p.endswith(".md")]
+          fence = re.compile(r"^\\s{0,3}(`{3,}|~{3,})(.*)$")
+          errors = []
+          for path in paths:
+              try:
+                  with open(path, encoding="utf-8") as source:
+                      lines = source.read().splitlines()
+              except (OSError, UnicodeError) as exc:
+                  errors.append(f"{path}: cannot read Markdown file: {exc}")
+                  continue
+              active = None
+              for number, line in enumerate(lines, 1):
+                  match = fence.match(line)
+                  if not match:
+                      continue
+                  marker, info = match.groups()
+                  if active is None:
+                      active = (marker[0], len(marker), number)
+                  elif marker[0] == active[0] and len(marker) >= active[1] and not info.strip():
+                      active = None
+              if active:
+                  errors.append(f"{path}:{active[2]}: unclosed fenced code block")
+          if errors:
+              print("\\n".join(errors), file=sys.stderr)
+              raise SystemExit(1)
+          print(f"Validated fenced code blocks in {len(paths)} Markdown file(s).")
+          PY
 
   lint:
     name: Lint
