@@ -124,6 +124,7 @@ from modules.chamados.events import (
     normalize_event_row as _events_normalize_event_row,
 )
 from modules.chamados.validation import validate_field_length as _validate_field_length
+from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
 from modules.chamados.tracking import (
     TRACKING_RATE_WINDOW,
     TRACKING_RATE_MAX,
@@ -611,9 +612,9 @@ def _cloudinary_destroy(image_url: str) -> bool:
     if not cloud_name or not api_key or not api_secret:
         return False
     # Upload API destroy requires signed parameters, not Admin API Basic auth.
-    fields = {'public_id': public_id, 'invalidate': 'true', 'timestamp': str(int(time.time()))}
-    signed = '&'.join(f'{key}={fields[key]}' for key in sorted(fields))
-    signature = hashlib.sha256((signed + api_secret).encode()).hexdigest()
+    fields, signature = build_cloudinary_destroy_signature(
+        public_id, api_secret, int(time.time())
+    )
     destroy_url = f'https://api.cloudinary.com/v1_1/{cloud_name}/image/destroy'
     try:
         resp = requests.post(
