@@ -56,12 +56,28 @@ Os secrets de CI ficam nas configurações do repositório no GitHub.
 
 ## Agendamentos (cron)
 
-| Origem | Agendamento | Endpoint | Propósito |
-|--------|-------------|----------|-----------|
-| GitHub Actions (`.github/workflows/push-cron.yml`) | A cada 5 minutos | `GET /api/push/check-all` | Executa todos os checks de push em uma chamada |
-| Vercel (`vercel.json`) | Diariamente às 06:00 | `GET /api/push/tablets/cleanup` | Limpa reservas de tablet canceladas há mais de um mês |
+Os agendamentos abaixo foram conferidos nos arquivos versionados e, para QStash, na
+configuração ativa da conta Primary / região US em 09/12/2026. Horários em UTC.
 
-Os endpoints de cron exigem `Authorization: Bearer ${CRON_SECRET}`.
+| Origem | Frequência / modo | Endpoint(s) | Propósito |
+|--------|-------------------|-------------|-----------|
+| GitHub Actions (`.github/workflows/push-cron.yml`) | `3-59/5 * * * *` + manual | `GET /api/push/check-all`; `POST /api/notifications/worker`; `POST /api/chamados/workflow/outbox/dispatch` | Checks de Push, worker de notificações e dispatcher da outbox de Chamados na mesma execução. |
+| GitHub Actions (`.github/workflows/tv-auto-advance.yml`) | `*/5 * * * *` + manual | `POST /api/tv/station/auto-advance/backstop` | Backstop de avanço automático da estação TV. |
+| QStash (Primary / US) | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | Tick assinado para notificações periódicas e recuperação das outboxes. |
+| QStash (Primary / US) | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | Limpeza semanal assinada de fotos elegíveis de Chamados. |
+| Vercel (`vercel.json`) | `0 6 * * *` | `GET /api/push/tablets/cleanup` | Limpeza diária de reservas de tablet canceladas. |
+| GitHub Actions (`.github/workflows/photos-cleanup.yml`) | Somente manual | `POST /api/chamados/photos/purge` | Recuperação manual; o workflow atual não tem schedule. |
+
+O workflow `push-cron.yml` continua agendado, além de permitir execução manual. Quando
+`periodic_producers_enabled()` indica QStash como owner, `check-all` pula os cinco
+produtores periódicos e mantém a limpeza de tablets. Isso não desativa o endpoint
+`/api/notifications/worker` nem o dispatcher de Chamados, que continuam sendo chamados
+pelo workflow. Não remova nem desative nenhum caminho sem revisar outbox, locks,
+deduplicação, retries, logs e plano de rollback.
+
+Os endpoints de cron do GitHub Actions e da Vercel usam
+`Authorization: Bearer ${CRON_SECRET}`; o tick e o purge do QStash validam assinatura
+QStash no corpo e na URL fixa. O workflow manual de purge também usa `CRON_SECRET`.
 
 ## Checklist antes do deploy
 
