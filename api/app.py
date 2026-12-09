@@ -154,6 +154,10 @@ from modules.admin.backup_payloads import build_workspace_backup_payload, build_
 from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
 from modules.chamados.photo_purge_update import build_photo_purge_update
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
+from modules.core.cloudinary_media import (
+    cloudinary_public_id as _cloudinary_public_id_from_url,
+    is_valid_photo as _is_valid_photo_value,
+)
 from modules.chamados.tracking import (
     TRACKING_RATE_WINDOW,
     TRACKING_RATE_MAX,
@@ -619,28 +623,9 @@ def _get_client_ip() -> str:
 # ── Cloudinary (helpers compartilhados) ──
 
 def _cloudinary_public_id(image_url: str) -> str | None:
-    """Extrai o public_id de uma URL do Cloudinary (folder/public_id.sem_ext).
-
-    Usa apenas operações de string (sem regex) para evitar ReDoS com URLs
-    controladas pelo usuário.
-    """
+    """Extrai o public_id de uma URL do Cloudinary (folder/public_id.sem_ext)."""
     cloud_name = os.environ.get('VITE_CLOUDINARY_CLOUD_NAME') or os.environ.get('CLOUDINARY_CLOUD_NAME', '')
-    prefix = f'https://res.cloudinary.com/{cloud_name}/image/upload/'
-    if not cloud_name or not isinstance(image_url, str) or not image_url.startswith(prefix):
-        return None
-    raw = image_url[len(prefix):]
-    # Remove o prefixo de versão opcional (ex.: v1234567890/)
-    slash = raw.find('/')
-    if raw[:1] == 'v' and slash > 0 and raw[1:slash].isdigit():
-        raw = raw[slash + 1:]
-    # Remove query string e fragmento
-    raw = raw.split('?', 1)[0].split('#', 1)[0]
-    # Remove a extensão de imagem
-    for ext in ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.pdf', '.heic', '.heif', '.avif', '.bmp', '.tif', '.tiff', '.ico'):
-        if raw.lower().endswith(ext):
-            raw = raw[:-len(ext)]
-            break
-    return raw or None
+    return _cloudinary_public_id_from_url(image_url, cloud_name)
 
 
 def _cloudinary_destroy(image_url: str) -> bool:
@@ -676,15 +661,8 @@ def _cloudinary_destroy(image_url: str) -> bool:
 
 def _is_valid_photo(value: str) -> bool:
     """Aceita base64 (fallback) ou URL do Cloudinary. Rejeita URLs arbitrárias."""
-    value = (value or '').strip()
-    if not value:
-        return True
-    if value.startswith('data:image/'):
-        return True
     cloud_name = os.environ.get('VITE_CLOUDINARY_CLOUD_NAME') or os.environ.get('CLOUDINARY_CLOUD_NAME', '')
-    if cloud_name and value.startswith(f'https://res.cloudinary.com/{cloud_name}/image/upload/'):
-        return True
-    return False
+    return _is_valid_photo_value(value, cloud_name)
 
 
 # ── TV: YouTube API ──
