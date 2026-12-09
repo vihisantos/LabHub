@@ -987,7 +987,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     return fixedRotation.playedIds.includes(item.id)
   })
   const isFixedDue = playableFixed.length > 0 && (
-    academicSinceLastFixed >= FIXED_INTERVAL || (academicQueueExhausted && !fixedRoundDrained)
+    academicSinceLastFixed >= FIXED_INTERVAL ||
+    (academicQueueExhausted && (!fixedRoundDrained || nextFixedId !== null))
   )
   // Mantém a escolha durante a sequência; re-render do relógio ou do contador
   // não pode substituir a mídia no meio da reprodução. Mídia que falhou é
@@ -1013,7 +1014,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   })
   const informativoDue = playableInformativos.length > 0 && (
     academicSinceLastInformativo >= INFORMATIVO_INTERVAL ||
-    (academicQueueExhausted && !informativoRoundDrained)
+    (academicQueueExhausted && (!informativoRoundDrained || nextInformativoId !== null))
   )
   /**
    * Sem conteúdo acadêmico elegível, ainda tenta especiais pendentes. Só entra
