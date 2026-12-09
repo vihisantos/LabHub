@@ -43,6 +43,7 @@ from auth import (
 from rbac import require_action as require_action_rbac
 from upstash_redis import create_redis_client
 from notification_tick import periodic_producers_enabled
+from spreadsheet_time import parse_horario_inicio, parse_horario_fim
 
 # Detecta caminho correto quando rodando de exe
 if getattr(sys, 'frozen', False):
@@ -1032,43 +1033,6 @@ def health():
 
 # ─── Push Notifications ──────────────────────────────────────────
 
-def parse_horario_inicio(horario):
-    if not horario:
-        return None
-    s = str(horario).strip().lower()
-    # Pega apenas a primeira parte do horário (antes de "até", "as", "às", "a", "-", etc.)
-    parts = re.split(r'\s+(?:até|ate|as|às|a)\s+|(?:\s+-\s+)|-', s)
-    s = parts[0].strip() if parts else s
-    
-    # Formatos: "11:30", "11h30", "11h", "11", "09:35h"
-    match = re.match(r'^(\d{1,2})(?:\s*[:h]\s*(\d{2}))?', s)
-    if match:
-        hora = int(match.group(1))
-        minuto = int(match.group(2)) if match.group(2) else 0
-        return hora * 60 + minuto
-    return None
-
-def parse_horario_fim(horario):
-    """Minutos desde meia-noite do FIM do intervalo ("07h30 às 09h20" → 560).
-
-    Espelho de parse_horario_inicio: pega a ÚLTIMA parte do intervalo. Só retorna
-    um valor quando o texto contém um separador de intervalo ("às"/"até"/"a"/"−");
-    sem intervalo (ex.: "11h30" avulso) retorna None para não mentir um fim.
-    """
-    if not horario:
-        return None
-    s = str(horario).strip().lower()
-    # Sem separador de intervalo → não há fim declarado.
-    if not re.search(r'\s+(?:até|ate|as|às|a)\s+|(?:\s+-\s+)|-', s):
-        return None
-    parts = re.split(r'\s+(?:até|ate|as|às|a)\s+|(?:\s+-\s+)|-', s)
-    s = parts[-1].strip() if parts else s
-    match = re.match(r'^(\d{1,2})(?:\s*[:h]\s*(\d{2}))?', s)
-    if match:
-        hora = int(match.group(1))
-        minuto = int(match.group(2)) if match.group(2) else 0
-        return hora * 60 + minuto
-    return None
 
 def _reservation_key(data, labs, horario, responsavel, email, reserva_feita_por,
                      horario_inicio=None, horario_fim=None):
