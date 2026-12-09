@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { useTheme } from '../../../lib/ThemeContext'
 import { SeasonalThemeEffects } from '../SeasonalThemeEffects'
 
@@ -37,7 +37,7 @@ describe('SeasonalThemeEffects', () => {
     expect(container.querySelector('.labhub-seasonal-snowflake')).not.toBeInTheDocument()
   })
 
-  it('atualiza o efeito quando o switch emite uma mudança local', () => {
+  it('atualiza o efeito quando o switch emite uma mudança local', async () => {
     mockedUseTheme.mockReturnValue({ theme: 'grinch' } as ReturnType<typeof useTheme>)
     const { container } = render(<SeasonalThemeEffects />)
     expect(container.querySelector('.labhub-seasonal-snowflake')).not.toBeInTheDocument()
@@ -45,6 +45,8 @@ describe('SeasonalThemeEffects', () => {
     localStorage.setItem('labhub:seasonal-effects-enabled', 'true')
     window.dispatchEvent(new CustomEvent('labhub:seasonal-effects-change', { detail: true }))
 
-    expect(container.querySelectorAll('.labhub-seasonal-snowflake')).toHaveLength(28)
+    await waitFor(() => {
+      expect(container.querySelectorAll('.labhub-seasonal-snowflake')).toHaveLength(28)
+    })
   })
 })
