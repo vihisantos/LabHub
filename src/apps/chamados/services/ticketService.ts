@@ -5,6 +5,7 @@ import { getCol, setCol } from '../../../lib/db'
 import { currentUserCollectionKey } from '../../../lib/cacheNamespace'
 import { logService } from '../../../core/logs/service'
 import { defaultDb } from '../../../lib/supabase'
+import { recordTicketRequest } from './ticketSyncMetrics'
 
 /**
  * Fila operacional de Chamados — cache namespaced por usuário (#344).
@@ -72,20 +73,37 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 export type TicketRequestError = Error & { status?: number }
 
 async function request<T>(url: string, init?: RequestInit, extraHeaders?: Record<string, string>): Promise<T> {
-  const authHeaders = await getAuthHeaders()
-  const res = await fetch(url, {
-    headers: { ...authHeaders, ...extraHeaders },
-    ...init,
-  })
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const err = new Error(
-      (body as { error?: string }).error || `Erro na requisição (${res.status})`,
-    ) as TicketRequestError
-    err.status = res.status
-    throw err
+  const method = init?.method ?? 'GET'
+  const sentBytes = typeof init?.body === 'string' ? new TextEncoder().encode(init.body).byteLength : 0
+  let requestStartedAt: number | null = null
+  let receivedBytes = 0
+  let failed = false
+  try {
+    const authHeaders = await getAuthHeaders()
+    // Measure the API round-trip, not the preceding Supabase session lookup.
+    requestStartedAt = Date.now()
+    const res = await fetch(url, {
+      headers: { ...authHeaders, ...extraHeaders },
+      ...init,
+    })
+    const body = await res.json().catch(() => ({}))
+    receivedBytes = new TextEncoder().encode(JSON.stringify(body)).byteLength
+    if (!res.ok) {
+      const err = new Error(
+        (body as { error?: string }).error || `Erro na requisição (${res.status})`,
+      ) as TicketRequestError
+      err.status = res.status
+      throw err
+    }
+    return body as T
+  } catch (error) {
+    failed = true
+    throw error
+  } finally {
+    if (requestStartedAt !== null) {
+      recordTicketRequest(method, Date.now() - requestStartedAt, sentBytes, receivedBytes, failed)
+    }
   }
-  return body as T
 }
 
 /** Lê o status HTTP de um erro do serviço, se houver. */

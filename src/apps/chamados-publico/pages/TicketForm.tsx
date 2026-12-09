@@ -4,7 +4,11 @@ import { useRoomAssets } from '../../chamados/hooks/useRoomAssets'
 import { roomService } from '../../chamados/services/roomService'
 import { ticketService } from '../../chamados/services/ticketService'
 import { usePublicWorkspaces } from '../hooks/usePublicWorkspaces'
+import { CampusHero } from '../components/CampusBackdrop'
+import { campusArtworkKey, rememberTicketCampus } from '../utils/campusArtwork'
+import { rememberRecentTicket } from '../utils/recentTickets'
 import { icons } from '../../../lib/icons'
+import { GiftBow } from '../components/GiftBow'
 import type { TicketFormData } from '../../chamados/types'
 
 type FieldKey = 'campus' | 'category' | 'reportedBy'
@@ -139,6 +143,8 @@ export function TicketForm() {
       } catch {
         // Storage indisponível — token segue apenas na URL.
       }
+      rememberTicketCampus(ticket.id, campusArtworkKey(workspaces.find((w) => w.id === campusId)?.name))
+      rememberRecentTicket(ticket, trackingToken, workspaces.find((w) => w.id === campusId)?.name)
       navigate(`/chamados-publico/success/${ticket.id}?token=${encodeURIComponent(trackingToken)}`)
     } catch {
       setSubmitError('Não foi possível abrir o chamado. Verifique sua conexão e tente novamente.')
@@ -186,10 +192,10 @@ export function TicketForm() {
   }
 
   return (
-    <div className="min-h-dvh bg-surface px-4 pt-6 pb-8">
-      <div className="mb-6 text-center">
-        <h1 className="text-xl font-bold text-fg">Abrir Chamado</h1>
-      </div>
+    <div className="min-h-dvh bg-surface px-4 pb-8">
+      <CampusHero campus={campusArtworkKey(workspaces.find((w) => w.id === campusId)?.name)} className="-mx-4 mb-6">
+        <h1 className="campus-hero__title text-xl font-bold text-fg">Abrir Chamado</h1>
+      </CampusHero>
 
       {Object.keys(fieldErrors).length > 0 && (
         <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3">
@@ -243,13 +249,14 @@ export function TicketForm() {
                   key={w.id}
                   type="button"
                   onClick={() => { setCampusId(w.id); clearFieldError('campus') }}
-                  className={`flex items-center gap-2 rounded-xl border p-3 text-left text-sm transition-all ${campusId === w.id
+                  className={`relative flex items-center gap-2 overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${campusId === w.id
                     ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                     : fieldErrors.campus
                       ? 'border-red-500/50 bg-card text-fg hover:border-fg-muted'
                       : 'border-line bg-card text-fg hover:border-fg-muted'
                     }`}
                 >
+                  {campusId === w.id && <GiftBow />}
                   <icons.ui.mapPin size={16} className="shrink-0" />
                   <span className="line-clamp-2">{w.name}</span>
                 </button>
@@ -297,13 +304,14 @@ export function TicketForm() {
                 key={cat}
                 type="button"
                 onClick={() => { setSelectedCategory(cat); clearFieldError('category') }}
-                className={`rounded-xl border p-3 text-left text-sm transition-all ${selectedCategory === cat
+                className={`relative overflow-visible rounded-xl border p-3 text-left text-sm transition-all ${selectedCategory === cat
                   ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-600 dark:text-emerald-400'
                   : fieldErrors.category
                     ? 'border-red-500/50 bg-card text-fg hover:border-fg-muted'
                     : 'border-line bg-card text-fg hover:border-fg-muted'
                   }`}
               >
+                {selectedCategory === cat && <GiftBow />}
                 {cat}
               </button>
             ))}

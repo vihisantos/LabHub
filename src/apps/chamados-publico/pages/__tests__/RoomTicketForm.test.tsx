@@ -275,4 +275,34 @@ describe('RoomTicketForm (criação de chamado)', () => {
 
     expect(ticketService.createWithToken).toHaveBeenCalledWith(expect.objectContaining({ photos: '' }))
   })
+
+  it('exibe o laço natalino só na opção selecionada e o move ao trocar a escolha', () => {
+    renderForm()
+    expect(screen.queryAllByTestId('gift-bow')).toHaveLength(0)
+
+    fireEvent.click(screen.getByText('Campus A'))
+    expect(screen.getAllByTestId('gift-bow')).toHaveLength(1)
+    const bowImage = screen.getByText('Campus A').closest('button')?.querySelector('[data-testid="gift-bow"] img')
+    expect(bowImage).toHaveAttribute('src', '/banners/grinchhub/la%C3%A7o.svg')
+    expect(bowImage).toHaveAttribute('alt', '')
+
+    fireEvent.click(screen.getByText('Campus B'))
+    expect(screen.getAllByTestId('gift-bow')).toHaveLength(1)
+    expect(screen.getByText('Campus B').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+    expect(screen.getByText('Campus A').closest('button')?.querySelector('[data-testid="gift-bow"]')).toBeNull()
+
+    fireEvent.click(screen.getByText('Área Acadêmica'))
+    expect(screen.getByText('Área Acadêmica').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+
+    fireEvent.click(screen.getByText('Área Administrativa'))
+    expect(screen.getByText('Área Administrativa').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+    expect(screen.getByText('Área Acadêmica').closest('button')?.querySelector('[data-testid="gift-bow"]')).toBeNull()
+
+    fireEvent.click(screen.getByText('Computador'))
+    expect(screen.getByText('Computador').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+
+    fireEvent.click(screen.getByText('Internet'))
+    expect(screen.getByText('Internet').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+    expect(screen.getByText('Computador').closest('button')?.querySelector('[data-testid="gift-bow"]')).toBeNull()
+  })
 })
