@@ -153,3 +153,64 @@ Para cada rota, completar as colunas ainda pendentes com evidência do HEAD:
 Não selecionar ainda uma rota HTTP para migração. Primeiro fechar o mapa de consumidores e dependências. A primeira extração de código deve ser um serviço puro e já coberto por testes, sem alterar o bootstrap Flask, o contrato HTTP, o estado persistido ou o comportamento de produção.
 
 **Status:** 72/72 declarações de rota extraídas e agrupadas; consumidores/dependências/efeitos completos ainda pendentes. Documento de trabalho, não autorização para remoção ou mudança de runtime.
+
+
+## 11. Segunda rodada — evidências de consumidores e operação (09/12/2026)
+
+Esta rodada complementa a matriz com buscas no código e leitura dos consumidores/configurações. A busca textual é evidência negativa limitada: não prova ausência de consumidores externos, URLs construídas dinamicamente ou chamadas feitas por integrações fora do repositório.
+
+### 11.1 TV legado
+
+| Rota | Evidência encontrada no repositório | Decisão provisória |
+|---|---|---|
+| POST `/api/tv/youtube/fetch` | Busca por handler/path encontrou somente teste de autenticação em `api/tests/test_auth_layer.py`; não foi encontrado consumidor runtime no índice consultado. | Candidata a descontinuação, ainda bloqueada por confirmação de consumidores externos e histórico operacional. |
+| POST `/api/tv/youtube/search` | Busca encontrou somente teste de autenticação em `api/tests/test_auth_layer.py`. | Mesma decisão: não remover ainda. |
+| POST `/api/tv/calendar/extract` | Busca encontrou testes de autenticação e proteção SSRF em `api/tests/test_auth_layer.py`; nenhum consumidor runtime encontrado. | Manter proteção SSRF; avaliar descontinuação somente após confirmação externa. |
+| POST `/api/tv/source/fetch` | Busca pelo handler não retornou referência indexada. | Evidência insuficiente; revisar manualmente referências de path, strings dinâmicas e logs antes de qualquer decisão. |
+
+A remoção da UI web de TV e a arquitetura Tauri-only reduzem a probabilidade de uso dessas rotas, mas não comprovam que estejam sem consumidores externos. Não remover neste PR.
+
+### 11.2 Push legado de movimentação do Estoque
+
+- `push_notify_loan` e `push_notify_return` delegam para `_notify_stock_movement` e exigem autenticação, conta ativa, workspace, módulo Stock e RBAC `stock.movement.create`.
+- `src/apps/stock/utils/movementEffects.ts` declara explicitamente que o Push legado foi removido porque disparos sem token/workspace/confirmação de persistência eram descartados ou arriscados; novos avisos devem nascer de evento persistido no backend.
+- A busca por símbolos localizou as declarações das rotas, mas nenhum consumidor frontend atual. Isso reforça a hipótese de legado, não autoriza remoção enquanto não forem verificados clientes externos e chamadas por path.
+- Decisão provisória: manter as rotas protegidas, não reativar o fluxo antigo e planejar remoção em PR isolada depois da confirmação externa.
+
+### 11.3 Worker de notificações e cron
+
+- `POST /api/notifications/worker` é descrito no próprio handler como endpoint legado protegido por `CRON_SECRET` e chama `_run_notification_worker`.
+- O callback QStash `POST /api/notifications/qstash/tick` também chama o mesmo núcleo de worker e drena o workflow outbox. Portanto, o núcleo não é exclusivo do endpoint legado e não deve ser movido/removido junto com ele.
+- `vercel.json` declara somente o cron `/api/push/tablets/cleanup` em `0 6 * * *`; não declara `/api/push/check-all`. O workflow `.github/workflows/tv-auto-advance.yml` chama `/api/tv/station/auto-advance/backstop` a cada 5 minutos com `CRON_SECRET`.
+- `GET /api/push/check-all` agrega seis verificações, mas quando `periodic_producers_enabled()` está ativo pula cinco produtores e preserva somente a limpeza de tablets. Isso é uma proteção de coexistência/fallback, não prova de que cron externo foi desativado.
+- Decisão provisória: não remover rotas de cron até conferir schedules ativos no provedor, cron-jobs.org, QStash, GitHub Actions e histórico de execução. Preservar a limpeza de tablets e o backstop de TV.
+
+### 11.4 Candidata para extração pura
+
+A lógica de autenticação e verificação de assinatura em `src/apps/reservalab/api/notification_tick.py` já está separada do handler Flask e recebe `receiver_factory`/funções injetáveis em pontos críticos. Entretanto, o módulo ainda lê ambiente e contém publicação de rede; não classificá-lo como serviço puro integral.
+
+Antes de escolher a primeira extração, localizar módulos de domínio sem I/O (especialmente cálculos/seleção de periodicidade e validação de payload), conferir seus testes atuais e provar que a extração não altera os contratos. A separação do worker/outbox, QStash ou bootstrap Flask não é candidata de baixo risco.
+
+### 11.5 Pendências para fechar consumidores externos
+
+- [ ] Conferir todos os schedules QStash ativos e seus destinos/body/cron, sem alterar configuração.
+- [ ] Conferir cron-jobs.org e outros agendadores externos para rotas de Push/TV/notificações.
+- [ ] Procurar chamadas por path em scripts, dispositivos instalados e integrações fora do GitHub.
+- [ ] Verificar logs agregados de acesso por rota, se a retenção permitir, sem expor payloads/PII.
+- [ ] Só então classificar rotas sem consumidor como remover/descontinuar, com janela de observação e rollback.
+
+**Status desta rodada:** evidências internas adicionadas; consumidores externos e logs operacionais ainda pendentes. Nenhuma rota, schedule, segredo, migration, contrato ou runtime foi alterado.
+
+
+### 11.6 Schedules QStash conferidos ao vivo (conta Primary / região US)
+
+Consulta somente leitura realizada em 09/12/2026. Foram encontrados exatamente dois schedules ativos, ambos sem pausa:
+
+| Schedule | Cron UTC | Destino | Body fixo | Retry |
+|---|---|---|---|---:|
+| `scd_5i69LyhPtLo9X9V6BJrqJ9ET9uzX` | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | `{"job":"labhub-notifications-periodic","version":1}` | 3 |
+| `scd_5eNNwdKJgsMLVH3tYYp1MieM1atT` | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | `{"job":"labhub-chamados-photos-purge","version":1}` | 3 |
+
+O schedule periódico de notificações retornou último estado `SUCCESS` na consulta. Não foi encontrado schedule QStash apontando para `/api/notifications/worker`, `/api/push/check-all`, rotas individuais de Push ou TV. Isso reduz a hipótese de que essas rotas sejam acionadas por QStash, mas não exclui cron-jobs.org, Vercel Cron, GitHub Actions, clientes externos ou chamadas manuais.
+
+**Decisão:** manter os dois schedules sem alteração. Considerar QStash mapeado para esta conta/região; cron-jobs.org e outros provedores ainda pendentes.
