@@ -19,6 +19,8 @@ interface SavedState {
   informativo_round_ids?: string[]
   next_informativo_id?: string | null
   last_video_played_at?: Record<string, number>
+  content_shown?: number
+  academic_round_exhausted?: boolean
 }
 
 function emptyState(): SavedState {
@@ -34,6 +36,8 @@ function emptyState(): SavedState {
     error_contents: [],
     completed_fixed_ids: [],
     academic_since_last_informativo: 0,
+    content_shown: 0,
+    academic_round_exhausted: false,
   }
 }
 
@@ -166,6 +170,30 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
         }),
       )
     })
+  })
+
+
+  it('persiste e restaura o contador global de conteúdos', async () => {
+    rig.savedState = { ...emptyState(), content_shown: 11 }
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+    expect(api().contentShown).toBe(11)
+
+    act(() => api().markContentShown())
+    expect(api().contentShown).toBe(12)
+    await waitFor(() => expect(rig.savedState?.content_shown).toBe(12))
+  })
+
+  it('libera informativos quando não existe fila acadêmica', async () => {
+    rig.files = [infoFile(INFO1, 'aviso1.png'), infoFile(INFO2, 'aviso2.jpg')]
+    rig.savedState = emptyState()
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+
+    expect(api().queue).toHaveLength(0)
+    expect(api().informativoDue).toBe(true)
+    expect(api().nextInformativo).not.toBeNull()
+    expect(api().isWaitingForEligible).toBe(false)
   })
 
   it('pasta indisponível preserva o último estado e não sobrescreve o arquivo', async () => {
