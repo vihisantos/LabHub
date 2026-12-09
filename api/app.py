@@ -132,6 +132,10 @@ from modules.chamados.ticket_schema import (
 )
 
 
+from modules.chamados.public_projection import (
+    project_public_ticket as _project_public_ticket,
+    parse_feedback_rating as _parse_feedback_rating,
+)
 from modules.chamados.reports import (
     _aggregate_ticket_reports,
     _service_minutes_by_ticket,
@@ -4040,40 +4044,6 @@ def chamados_reports():
 # derivado do token em g.tracking_ticket; nunca confiamos em ticket_id enviado
 # pelo cliente. RLS permanece fechado; estas rotas são a única porta pública.
 
-def _project_public_ticket(t: dict) -> dict:
-    """Projeção segura do chamado para o professor (sem campos internos)."""
-    # Nome de exibição associado ao responsável validado pelo servidor.
-    # Não exponha o UUID, e-mail, perfil ou o campo interno de atribuição.
-    technician_name = str(t.get('assignedTo') or '').strip() if t.get('assignedToUserId') else ''
-    return {
-        'technicianName': technician_name or None,
-        'id': t.get('id'),
-        'ticketNumber': t.get('ticketNumber'),
-        'status': t.get('status'),
-        'roomName': t.get('roomName'),
-        'problemCategory': t.get('problemCategory'),
-        'problemArea': t.get('problemArea'),
-        'problemDescription': t.get('problemDescription'),
-        'reportedBy': t.get('reportedBy'),
-        'photos': t.get('photos'),
-        'feedbackRating': t.get('feedbackRating'),
-        # A avaliação do professor é DELE: devolvê-la é o que permite à tela
-        # "Avaliação enviada" mostrar o comentário e a data que a própria pessoa
-        # escreveu. Sem estes dois campos o card existia mas nunca renderizava.
-        'feedbackComment': t.get('feedbackComment'),
-        'feedbackAt': t.get('feedbackAt'),
-        'createdAt': t.get('createdAt'),
-        'updatedAt': t.get('updatedAt'),
-        'closedAt': t.get('closedAt'),
-        # Motivo estruturado da espera/indeferimento (#367): é o que permite à
-        # consulta do solicitante mostrar CHAMADO INDEFERIDO + motivo +
-        # observação, sem apresentar indeferimento como chamado resolvido.
-        'reasonCode': t.get('reasonCode'),
-        'reasonLabel': t.get('reasonLabel'),
-        'reasonNote': t.get('reasonNote'),
-    }
-
-
 @_route_once('/api/public/chamados/<tracking_token>', methods=['GET'])
 @require_tracking_token
 def public_chamados_detail(tracking_token):
@@ -4122,39 +4092,6 @@ def public_chamados_events(tracking_token):
             'reasonLabel': ev.get('reasonLabel'),
         })
     return jsonify({'events': events})
-
-
-def _parse_feedback_rating(raw):
-    """Normaliza a nota recebida para 1..5; qualquer outra coisa devolve 0.
-
-    Aceita SOMENTE um inteiro de 1 a 5 — inclusive quando chega como string
-    numérica (`"5"`), comportamento que o fluxo público já tinha. Rejeita:
-      · booleanos: `True`/`False` são subtipo de `int` em Python e, sem a guarda
-        explícita, `True` viraria silenciosamente a nota 1;
-      · frações (`4.5`, `5.0001`); floats inteiros (`5.0`) continuam aceitos,
-        como antes;
-      · `NaN`/`Infinity`/`-Infinity`: `int(nan)` levanta `ValueError` e
-        `int(inf)` levanta `OverflowError` — antes essas exceções escapavam e
-        viravam HTTP 500; agora devolvem 0;
-      · qualquer tipo incompatível (lista, dicionário, `None`, etc.).
-
-    Nunca lança: 0 é sempre transformado em HTTP 400 pelo chamador
-    (`_write_chamado_feedback`), que restringe de novo a `{1,2,3,4,5}`.
-    """
-    if isinstance(raw, bool):
-        return 0
-    if isinstance(raw, float):
-        if not math.isfinite(raw) or not raw.is_integer():
-            return 0
-        raw = int(raw)
-    if isinstance(raw, int):
-        value = raw
-    else:
-        try:
-            value = int(raw)
-        except (TypeError, ValueError, OverflowError):
-            return 0
-    return value if 1 <= value <= 5 else 0
 
 
 def _write_chamado_feedback(ticket_id, body):
