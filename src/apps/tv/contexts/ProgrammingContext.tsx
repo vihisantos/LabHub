@@ -974,7 +974,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const currentItem = queue[position] ?? null
   // Uma rodada só é considerada encerrada quando todos os itens acadêmicos
   // válidos foram concluídos; apenas estarem em cooldown não basta.
-  const academicQueueExhausted = queue.length === 0 || (academicRoundExhausted && currentItem === null)
+  const playableAcademicCount = queue.filter(function(item) { return !failedIds.includes(item.id) }).length
+  const academicQueueExhausted = playableAcademicCount === 0 || (academicRoundExhausted && currentItem === null)
   useEffect(function() {
     // Assim que qualquer conteúdo acadêmico volta a ficar elegível, inicia-se
     // uma nova rodada normal e a descarga de especiais deixa de ser forçada.
