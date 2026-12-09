@@ -205,6 +205,28 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
   })
 
 
+
+  it('drena informativos quando uma pequena rodada acadêmica termina antes do intervalo', async () => {
+    rig.files = [
+      rawFile(A, 'A.mp4'),
+      rawFile(B, 'B.mp4'),
+      infoFile(INFO1, 'aviso1.png'),
+    ]
+    rig.savedState = emptyState()
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+
+    act(() => api().markCurrentCompleted())
+    act(() => api().markCurrentCompleted())
+
+    await waitFor(() => {
+      expect(api().currentItem).toBeNull()
+      expect(api().informativoDue).toBe(true)
+      expect(api().nextInformativo).not.toBeNull()
+    })
+    expect(api().academicSinceLastFixed).toBe(2)
+  })
+
   it('libera fixos e informativos quando não há mais conteúdo acadêmico', async () => {
     const fixedPath = 'G:\\LabHub-TV\\Fixos\\comercial.mp4'
     rig.files = [
