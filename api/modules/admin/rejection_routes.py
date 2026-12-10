@@ -31,7 +31,7 @@ def register_admin_rejection_routes(
     @require_admin
     def admin_reject_user(user_id):
         """Rejeita uma conta pendente: status terminal + identidade Auth desativada.
-    
+
         Super-admin-only (require_admin). Só transiciona `pending` -> `rejected`.
         `rejected` -> `rejected` é idempotente (200, sem nova escrita); qualquer
         outro estado (`active`, `blocked`) é 409 — não há transição silenciosa.
@@ -41,9 +41,9 @@ def register_admin_rejection_routes(
             return _supabase_unavailable()
         if not _is_valid_admin_uuid(user_id):
             return jsonify({'error': 'ID de usuário inválido'}), 400
-    
+
         actor = g.user or {}
-    
+
         try:
             # 1. Carrega o alvo (service_role, ignora RLS).
             resp = requests.get(
@@ -59,10 +59,10 @@ def register_admin_rejection_routes(
             rows = resp.json() or []
             if not rows:
                 return jsonify({'error': 'Conta não encontrada'}), 404
-    
+
             target = rows[0]
             current = target.get('status')
-    
+
             # 2. Valida a transição.
             rejection_status = _classify_rejection_status(
                 current, _REJECTED_STATUS, _REJECTABLE_STATUS
@@ -79,7 +79,7 @@ def register_admin_rejection_routes(
                               'contas aguardando decisão'),
                     'status': current,
                 }), 409
-    
+
             # 3. pending -> rejected. A escrita é CONDICIONAL: a condição
             #    `status = 'pending'` mora no próprio UPDATE (PostgREST), então o
             #    banco decide atomicamente. A leitura acima serve apenas para
@@ -93,7 +93,7 @@ def register_admin_rejection_routes(
                 logger.error("[reject] update do profile falhou: %s %s",
                              upd.status_code, upd.text[:300])
                 return jsonify({'error': 'Não foi possível rejeitar a conta'}), 502
-    
+
             # 3b. HTTP 200 NAO significa transição: a condição pode não ter casado
             #     porque outro fluxo (ex.: aprovação) mudou o registro. Nesse caso
             #     NÃO bane — banir aqui poderia banir uma conta já aprovada.
@@ -128,7 +128,7 @@ def register_admin_rejection_routes(
                               'contas aguardando decisão'),
                     'status': now,
                 }), 409
-    
+
             # 4. Desativa a identidade Auth (nunca apaga).
             ban = _auth_admin_ban(user_id, _REJECT_BAN_DURATION)
             if not ban.ok:
@@ -161,10 +161,10 @@ def register_admin_rejection_routes(
                     'auth_disabled': False,
                     'rolled_back': False,
                 }), 502
-    
+
             # 5. Auditoria (não derruba a operação; o estado já está correto).
             audited = _log_rejection_audit(actor, target, current)
-    
+
             return jsonify({
                 'ok': True,
                 'status': _REJECTED_STATUS,
@@ -174,6 +174,6 @@ def register_admin_rejection_routes(
         except Exception as e:
             logger.error("Erro interno na API: %s", e)
             return jsonify({'error': 'Erro interno'}), 500
-    
+
 
     return {"admin_reject_user": admin_reject_user}
