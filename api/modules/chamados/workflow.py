@@ -89,7 +89,44 @@ def enabled() -> bool:
     return os.environ.get(FLAG, "").strip().lower() in ("1", "true", "yes")
 
 
-def _rpc(name: str, params: dict
+def _config() -> dict:
+    """Fail-closed; nunca deduz destino a partir do Host/cliente."""
+    url = os.environ.get(URL_ENV, "").strip()
+    # Para Preview, a URL exata do deploy muda a cada commit. Usar apenas
+    # VERCEL_URL provida pela plataforma (nunca Host/headers do request).
+    if not url and os.environ.get("VERCEL_ENV") == "preview":
+        host = os.environ.get("VERCEL_URL", "").strip()
+        if host.endswith(".vercel.app") and "/" not in host and ":" not in host:
+            url = f"https://{host}{WORKFLOW_PATH}"
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+            or parsed.password or parsed.query or parsed.fragment
+            or parsed.path != WORKFLOW_PATH):
+        raise ValueError("URL pública HTTPS do workflow não configurada corretamente")
+    environment = os.environ.get("VERCEL_ENV", "").strip()
+    if environment == "production" and parsed.hostname != "lab-hub-pi.vercel.app":
+        raise ValueError("Workflow de produção deve usar o domínio oficial")
+    # Deployment Protection exige bypass apenas na Preview. Produção é
+    # alcançada pelo domínio oficial público; inventar um bypass de produção
+    # impediria o endpoint de ser registrado e o dispatcher de funcionar.
+    keys = ["QSTASH_TOKEN", "QSTASH_CURRENT_SIGNING_KEY", "QSTASH_NEXT_SIGNING_KEY"]
+    if environment != "production":
+        keys.append(VERCEL_BYPASS_ENV)
+    config = {"url": url}
+    for key in keys:
+        value = os.environ.get(key, "").strip()
+        if not value:
+            raise ValueError(f"{key} ausente")
+        config[key] = value
+    if environment != "production":
+        bypass = config[VERCEL_BYPASS_ENV]
+        if len(bypass) < 16 or len(bypass) > 256 or any(ch.isspace() for ch in bypass):
+            raise ValueError("bypass de automação inválido")
+    return config
+
+
+
+
 def _rpc(name: str, params: dict, *, rpc=None, timeout: float = 3.0):
     """Chama uma RPC do PostgreSQL. `rpc` permite injetar transporte nos testes."""
     if rpc is None:
