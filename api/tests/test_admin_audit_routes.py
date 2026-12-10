@@ -81,9 +81,7 @@ def test_lists_latest_100_audit_logs_with_existing_contract(route_context):
 
 def test_rejects_non_super_admin_before_querying_supabase(route_context):
     client, state, _ = route_context
-    from flask import jsonify
-
-    state["admin_error"] = (jsonify({"error": "forbidden"}), 403)
+    state["admin_error"] = ({"error": "forbidden"}, 403)
 
     response = client.get("/api/admin/audit-logs")
 
