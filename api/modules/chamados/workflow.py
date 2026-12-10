@@ -16,15 +16,21 @@ Desenho durável (migrations 115/116):
 O cron legado e os fluxos de notificação das PRs #487/#489 não são alterados.
 Este módulo não executa nenhuma operação externa quando a flag está desligada.
 """
-import hashlib
 import json
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 LOGGER = logging.getLogger(__name__)
+
+from .workflow_policies import (
+    _canonical_uuid,
+    _rpc_scalar,
+    cycle_key,
+    eligible_ticket,
+    parse_payload,
+)
 
 
 class _RedactBypassFilter(logging.Filter):
@@ -83,114 +89,7 @@ def enabled() -> bool:
     return os.environ.get(FLAG, "").strip().lower() in ("1", "true", "yes")
 
 
-def _canonical_uuid(value) -> str:
-    if not isinstance(value, str):
-        raise ValueError("identificador inválido")
-    result = str(uuid.UUID(value))
-    if value.lower() != result:
-        raise ValueError("identificador não canônico")
-    return result
-
-
-def _config() -> dict:
-    """Fail-closed; nunca deduz destino a partir do Host/cliente."""
-    url = os.environ.get(URL_ENV, "").strip()
-    # Para Preview, a URL exata do deploy muda a cada commit. Usar apenas
-    # VERCEL_URL provida pela plataforma (nunca Host/headers do request).
-    if not url and os.environ.get("VERCEL_ENV") == "preview":
-        host = os.environ.get("VERCEL_URL", "").strip()
-        if host.endswith(".vercel.app") and "/" not in host and ":" not in host:
-            url = f"https://{host}{WORKFLOW_PATH}"
-    parsed = urlsplit(url)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username
-            or parsed.password or parsed.query or parsed.fragment
-            or parsed.path != WORKFLOW_PATH):
-        raise ValueError("URL pública HTTPS do workflow não configurada corretamente")
-    environment = os.environ.get("VERCEL_ENV", "").strip()
-    if environment == "production" and parsed.hostname != "lab-hub-pi.vercel.app":
-        raise ValueError("Workflow de produção deve usar o domínio oficial")
-    # Deployment Protection exige bypass apenas na Preview. Produção é
-    # alcançada pelo domínio oficial público; inventar um bypass de produção
-    # impediria o endpoint de ser registrado e o dispatcher de funcionar.
-    keys = ["QSTASH_TOKEN", "QSTASH_CURRENT_SIGNING_KEY", "QSTASH_NEXT_SIGNING_KEY"]
-    if environment != "production":
-        keys.append(VERCEL_BYPASS_ENV)
-    config = {"url": url}
-    for key in keys:
-        value = os.environ.get(key, "").strip()
-        if not value:
-            raise ValueError(f"{key} ausente")
-        config[key] = value
-    if environment != "production":
-        bypass = config[VERCEL_BYPASS_ENV]
-        if len(bypass) < 16 or len(bypass) > 256 or any(ch.isspace() for ch in bypass):
-            raise ValueError("bypass de automação inválido")
-    return config
-
-
-def parse_payload(payload) -> dict:
-    """Aceitar apenas UUIDs internos e nenhum dado sensível no QStash."""
-    if not isinstance(payload, dict):
-        raise ValueError("payload inválido")
-    if set(payload) != {"ticket_id", "workspace_id", "job_id"}:
-        raise ValueError("campos não permitidos")
-    return {
-        "ticket_id": _canonical_uuid(payload.get("ticket_id")),
-        "workspace_id": _canonical_uuid(payload.get("workspace_id")),
-        "job_id": _canonical_uuid(payload.get("job_id")),
-    }
-
-
-def eligible_ticket(ticket) -> bool:
-    return (
-        isinstance(ticket, dict)
-        and ticket.get("status") == "aberto"
-        and not str(ticket.get("assignedToUserId") or "").strip()
-    )
-
-
-def _canonical_revision(value) -> str:
-    """Normaliza o timestamp para que criação e reconciliação gerem o mesmo hash."""
-    text = str(value or "")
-    if not text:
-        return ""
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return text
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds")
-
-
-def cycle_key(ticket) -> str:
-    """Chave estável do ciclo: primeira gravação vence, reabertura cria outra."""
-    payload = parse_payload({
-        "ticket_id": ticket.get("id"),
-        "workspace_id": ticket.get("workspace_id"),
-        "job_id": str(uuid.uuid4()),
-    })
-    # Mesma convenção de revisão de `_chamados_event_id` (api/app.py), com
-    # estado atual incluído: reabertura/remoção de responsável trocam o ciclo
-    # mesmo se o timestamp não for atualizado pelo banco.
-    revision = _canonical_revision(
-        ticket.get("updatedAt") or ticket.get("updated_at")
-        or ticket.get("updated_at_iso") or ticket.get("statusUpdatedAt") or ""
-    )
-    state = json.dumps(
-        {
-            "status": str(ticket.get("status") or ""),
-            "assignedToUserId": str(ticket.get("assignedToUserId") or ""),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-    )
-    material = (
-        f"{payload['ticket_id']}:{payload['workspace_id']}:{revision}:{state}"
-    )
-    return hashlib.sha256(material.encode("utf-8")).hexdigest()
-
-
+def _rpc(name: str, params: dict
 def _rpc(name: str, params: dict, *, rpc=None, timeout: float = 3.0):
     """Chama uma RPC do PostgreSQL. `rpc` permite injetar transporte nos testes."""
     if rpc is None:
