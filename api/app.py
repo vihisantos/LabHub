@@ -79,6 +79,7 @@ from core.utils.datetime import parse_iso as _parse_iso
 from modules.admin.membership_roles import membership_role_slug as _membership_role_slug
 from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
 from modules.admin.audit_routes import register_admin_audit_routes
+from modules.admin.backup_list_routes import register_admin_backup_list_routes
 from modules.admin.rejection_routes import register_admin_rejection_routes
 from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
 from modules.admin.audit import actor_display_name as _admin_actor_display_name
@@ -7678,30 +7679,7 @@ def _require_super_admin():
     return None
 
 
-@_route_once('/api/admin/backups', methods=['GET'])
-@require_auth
-def admin_backups_list():
-    """List non-expired workspace backups. Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?expires_at=gt.{datetime.now(timezone.utc).isoformat()}'
-            f'&select=*&order=created_at.desc',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao buscar backups'}), 502
-        return jsonify({'backups': resp.json() or []})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
+# Route: /api/admin/backups — read-only listing is registered below.
 
 @_route_once('/api/admin/backups/prune', methods=['POST'])
 @require_auth
@@ -7979,6 +7957,21 @@ _admin_audit_route_handlers = register_admin_audit_routes(
     supabase_headers=_supabase_headers,
 )
 admin_audit_logs_list = _admin_audit_route_handlers["admin_audit_logs_list"]
+
+_admin_backup_list_route_handlers = register_admin_backup_list_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    jsonify=jsonify,
+    logger=logger,
+    require_super_admin=_require_super_admin,
+    require_supabase=_require_supabase,
+    get_requests=lambda: requests,
+    supabase_url=_SUPABASE_URL,
+    supabase_headers=_supabase_headers,
+    datetime=datetime,
+    timezone=timezone,
+)
+admin_backups_list = _admin_backup_list_route_handlers["admin_backups_list"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
