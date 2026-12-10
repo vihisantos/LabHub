@@ -105,7 +105,7 @@ def register_admin_rejection_routes(
                 logger.warning(
                     "[reject] transicao condicional nao casou (id=%s, status lido=%s); "
                     "conflito concorrente, sem ban", user_id, current)
-                fresh = requests.get(
+                fresh = get_requests().get(
                     f'{_SUPABASE_URL}/rest/v1/profiles',
                     params={'id': f'eq.{user_id}', 'select': 'id,status'},
                     headers=_supabase_headers(),
