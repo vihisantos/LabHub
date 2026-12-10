@@ -8022,6 +8022,7 @@ admin_set_manager = _admin_membership_route_handlers["admin_set_manager"]
 # este módulo e o contrário criaria import circular. A semântica é idêntica.
 
 
+# Route: /api/admin/users/<user_id>/reject — implementation in rejection_routes.py.
 _admin_rejection_route_handlers = register_admin_rejection_routes(
     _route_once=_route_once,
     require_auth=require_auth,
@@ -8032,7 +8033,7 @@ _admin_rejection_route_handlers = register_admin_rejection_routes(
     _supabase_unavailable=_supabase_unavailable,
     _is_valid_admin_uuid=_is_valid_admin_uuid,
     g=g,
-    requests=requests,
+    get_requests=lambda: requests,
     _SUPABASE_URL=_SUPABASE_URL,
     _supabase_headers=_supabase_headers,
     datetime=datetime,
