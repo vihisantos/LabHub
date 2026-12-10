@@ -22,8 +22,6 @@ import os
 import uuid
 from urllib.parse import urlsplit
 
-LOGGER = logging.getLogger(__name__)
-
 from .workflow_policies import (
     _canonical_uuid,
     _rpc_scalar,
@@ -31,6 +29,8 @@ from .workflow_policies import (
     eligible_ticket,
     parse_payload,
 )
+
+LOGGER = logging.getLogger(__name__)
 
 
 class _RedactBypassFilter(logging.Filter):
