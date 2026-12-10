@@ -1,7 +1,6 @@
 """Cobertura das políticas puras do Workflow de Chamados."""
 import pathlib
 import sys
-import uuid
 
 import pytest
 
