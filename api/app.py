@@ -110,6 +110,7 @@ from modules.admin.app_data import build_app_data_purge_payload as _build_app_da
 from modules.admin.app_data_errors import app_data_purge_error_response as _app_data_purge_error_response
 from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
 from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
+from modules.admin.app_data_describe_routes import register_admin_app_data_describe_routes
 from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
 from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
 from modules.admin.app_data_describe_rpc import build_app_data_describe_rpc_payload as _build_app_data_describe_rpc_payload
@@ -6540,40 +6541,6 @@ def _supabase_unavailable():
     return jsonify({'error': 'Supabase não configurado'}), 503
 
 
-@_route_once('/api/admin/app-data/describe', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-@require_action_rbac('admin.app.purge', scope='workspace')
-def admin_app_data_describe():
-    """Contagens reais dos dados de conteúdo da TV do workspace autenticado.
-
-    Body: {"appId": "tv"} (obrigatório; outros apps → 400).
-    Resposta: { ok, appId, workspaceId, tables:{...}, total }
-    """
-    manager_err = _require_workspace_app_manager()
-    if manager_err:
-        return manager_err
-
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return _supabase_unavailable()
-
-    app_id, err = _validate_purge_app_id()
-    if err:
-        return err
-
-    try:
-        resp = _rpc('describe_tv_app_data', _build_app_data_describe_rpc_payload(g.workspace_id))
-        if resp.status_code != 200:
-            logger.error("[app-data] describe rpc %s: %s", resp.status_code, resp.text[:300])
-            return jsonify({'error': 'Não foi possível calcular as contagens'}), 502
-        data = resp.json() or {}
-        return jsonify(_build_app_data_describe_payload(app_id, g.workspace_id, data))
-    except Exception as e:
-        logger.error("[app-data] describe error: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
 @_route_once('/api/admin/app-data/purge', methods=['POST'])
 @require_auth
 @require_workspace
@@ -7957,6 +7924,26 @@ _admin_audit_route_handlers = register_admin_audit_routes(
     supabase_headers=_supabase_headers,
 )
 admin_audit_logs_list = _admin_audit_route_handlers["admin_audit_logs_list"]
+
+_admin_app_data_describe_route_handlers = register_admin_app_data_describe_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_workspace=require_workspace,
+    require_module_auth=require_module_auth,
+    require_action_rbac=require_action_rbac,
+    jsonify=jsonify,
+    logger=logger,
+    require_workspace_app_manager=_require_workspace_app_manager,
+    supabase_configured=lambda: bool(_SUPABASE_URL and _SUPABASE_SERVICE_KEY),
+    supabase_unavailable=_supabase_unavailable,
+    validate_app_id=_validate_purge_app_id,
+    rpc=_rpc,
+    build_rpc_payload=_build_app_data_describe_rpc_payload,
+    build_response_payload=_build_app_data_describe_payload,
+    get_workspace_id=lambda: g.workspace_id,
+)
+admin_app_data_describe = _admin_app_data_describe_route_handlers["admin_app_data_describe"]
+
 
 _admin_backup_list_route_handlers = register_admin_backup_list_routes(
     route_once=_route_once,
