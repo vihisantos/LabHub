@@ -16,13 +16,20 @@ Desenho durável (migrations 115/116):
 O cron legado e os fluxos de notificação das PRs #487/#489 não são alterados.
 Este módulo não executa nenhuma operação externa quando a flag está desligada.
 """
-import hashlib
 import json
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
 from urllib.parse import urlsplit
+
+from .workflow_policies import (
+    _canonical_revision,  # noqa: F401 - mantém a API interna compatível
+    _canonical_uuid,
+    _rpc_scalar,
+    cycle_key,
+    eligible_ticket,
+    parse_payload,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -83,15 +90,6 @@ def enabled() -> bool:
     return os.environ.get(FLAG, "").strip().lower() in ("1", "true", "yes")
 
 
-def _canonical_uuid(value) -> str:
-    if not isinstance(value, str):
-        raise ValueError("identificador inválido")
-    result = str(uuid.UUID(value))
-    if value.lower() != result:
-        raise ValueError("identificador não canônico")
-    return result
-
-
 def _config() -> dict:
     """Fail-closed; nunca deduz destino a partir do Host/cliente."""
     url = os.environ.get(URL_ENV, "").strip()
@@ -128,67 +126,6 @@ def _config() -> dict:
     return config
 
 
-def parse_payload(payload) -> dict:
-    """Aceitar apenas UUIDs internos e nenhum dado sensível no QStash."""
-    if not isinstance(payload, dict):
-        raise ValueError("payload inválido")
-    if set(payload) != {"ticket_id", "workspace_id", "job_id"}:
-        raise ValueError("campos não permitidos")
-    return {
-        "ticket_id": _canonical_uuid(payload.get("ticket_id")),
-        "workspace_id": _canonical_uuid(payload.get("workspace_id")),
-        "job_id": _canonical_uuid(payload.get("job_id")),
-    }
-
-
-def eligible_ticket(ticket) -> bool:
-    return (
-        isinstance(ticket, dict)
-        and ticket.get("status") == "aberto"
-        and not str(ticket.get("assignedToUserId") or "").strip()
-    )
-
-
-def _canonical_revision(value) -> str:
-    """Normaliza o timestamp para que criação e reconciliação gerem o mesmo hash."""
-    text = str(value or "")
-    if not text:
-        return ""
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return text
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds")
-
-
-def cycle_key(ticket) -> str:
-    """Chave estável do ciclo: primeira gravação vence, reabertura cria outra."""
-    payload = parse_payload({
-        "ticket_id": ticket.get("id"),
-        "workspace_id": ticket.get("workspace_id"),
-        "job_id": str(uuid.uuid4()),
-    })
-    # Mesma convenção de revisão de `_chamados_event_id` (api/app.py), com
-    # estado atual incluído: reabertura/remoção de responsável trocam o ciclo
-    # mesmo se o timestamp não for atualizado pelo banco.
-    revision = _canonical_revision(
-        ticket.get("updatedAt") or ticket.get("updated_at")
-        or ticket.get("updated_at_iso") or ticket.get("statusUpdatedAt") or ""
-    )
-    state = json.dumps(
-        {
-            "status": str(ticket.get("status") or ""),
-            "assignedToUserId": str(ticket.get("assignedToUserId") or ""),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-    )
-    material = (
-        f"{payload['ticket_id']}:{payload['workspace_id']}:{revision}:{state}"
-    )
-    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _rpc(name: str, params: dict, *, rpc=None, timeout: float = 3.0):
