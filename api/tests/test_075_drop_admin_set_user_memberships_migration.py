@@ -272,22 +272,33 @@ class TestSemConsumidorRuntime:
 
 
 class TestRotasPreservadas:
-    @pytest.mark.parametrize(
-        "rota",
-        [
-            r"/api/admin/users/<user_id>/membership', methods=\['POST'\]",
-            r"/api/admin/users/<user_id>/membership', methods=\['DELETE'\]",
-            r"/api/admin/users/<user_id>/manager', methods=\['POST'\]",
-            r"/api/admin/users/<user_id>/reject', methods=\['POST'\]",
-        ],
-    )
-    def test_rota_preservada(self, rota):
-        assert re.search(rota, _read(API_APP)), f"rota ausente: {rota}"
+    def test_rotas_de_membership_registradas_no_modulo_proprio(self):
+        """As três rotas 072 ficam no módulo dedicado e preservam path/método."""
+        routes = _read(ROOT / "api" / "modules" / "admin" / "membership_routes.py")
+        assert '@route_once("/api/admin/users/<user_id>/membership", methods=["POST"])' in routes
+        assert '@route_once("/api/admin/users/<user_id>/membership", methods=["DELETE"])' in routes
+        assert '@route_once("/api/admin/users/<user_id>/manager", methods=["POST"])' in routes
+
+    def test_rota_de_rejeicao_preservada_no_app_composto(self):
+        app = _read(API_APP)
+        assert "/api/admin/users/<user_id>/reject" in app
+
+    def test_app_composto_registra_e_exporta_handlers_de_membership(self):
+        app = _read(API_APP)
+        assert "from modules.admin.membership_routes import register_admin_membership_routes" in app
+        assert "register_admin_membership_routes(" in app
+        for handler in (
+            "admin_upsert_membership",
+            "admin_remove_membership",
+            "admin_set_manager",
+        ):
+            assert f'_admin_membership_route_handlers["{handler}"]' in app
 
     def test_role_id_to_slug_preservado_e_usado(self):
         """O mapeamento extraído continua sendo usado pela rota 072."""
         app = _read(API_APP)
+        routes = _read(ROOT / "api" / "modules" / "admin" / "membership_routes.py")
         roles = _read(ROOT / "api" / "modules" / "admin" / "membership_roles.py")
         assert "ROLE_ID_TO_SLUG = {" in roles
         assert "membership_role_slug as _membership_role_slug" in app
-        assert "_membership_role_slug(body.get('role'))" in app
+        assert 'membership_role_slug(body.get("role"))' in routes
