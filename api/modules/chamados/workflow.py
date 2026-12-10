@@ -23,7 +23,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from .workflow_policies import (
-    _canonical_revision,
+    _canonical_revision,  # noqa: F401 - mantém a API interna compatível
     _canonical_uuid,
     _rpc_scalar,
     cycle_key,
