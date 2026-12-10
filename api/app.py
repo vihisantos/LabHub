@@ -100,6 +100,7 @@ from modules.admin.backup_ids import is_valid_backup_id as _is_valid_backup_id
 from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
 from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
 from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
+from modules.admin.membership_routes import register_admin_membership_routes
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
 from modules.admin.app_data import build_app_data_purge_payload as _build_app_data_purge_payload
@@ -7967,116 +7968,26 @@ def admin_workspace_delete_with_backup(workspace_id):
 # conceder acesso. Super-admin-only (plataforma).
 
 
-def _admin_membership_rpc_error(resp, log_tag):
-    """Extrai a mensagem de erro da RPC (sem vazar SQL) para mapeamento."""
-    msg = _membership_rpc_error_message(resp)
-    logger.error("[admin] %s rpc %s: %s", log_tag, resp.status_code, (resp.text or '')[:300])
-    return msg
-
-
-@_route_once('/api/admin/users/<user_id>/membership', methods=['POST'])
-@require_auth
-@require_admin
-def admin_upsert_membership(user_id):
-    """Cria ou atualiza a membership de UMA unidade (migration 072).
-
-    Body: {"workspace_id": uuid, "role": "role-technician"}.
-    Sempre ativa (reativa suspensas/removidas); managed_by preservado.
-    Exige conta active — pending não recebe acesso (403).
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-    try:
-        body = request.get_json(silent=True) or {}
-        workspace_id = body.get('workspace_id')
-        if not _validate_membership_workspace_id(workspace_id):
-            return jsonify({'error': 'workspace_id inválido'}), 400
-        slug = _membership_role_slug(body.get('role'))
-        if not slug:
-            return jsonify({'error': 'Cargo desconhecido ou sem representação no servidor'}), 400
-
-        resp = _rpc('admin_upsert_membership', _build_membership_rpc_payload(
-            'upsert', user_id, workspace_id, role_slug=slug
-        ))
-        if resp.status_code != 200:
-            msg = _admin_membership_rpc_error(resp, 'upsert_membership')
-            error_message, error_status = _membership_rpc_failure('upsert', msg)
-            return jsonify({'error': error_message}), error_status
-        return jsonify({'ok': True, 'membership': resp.json() or {}})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/users/<user_id>/membership', methods=['DELETE'])
-@require_auth
-@require_admin
-def admin_remove_membership(user_id):
-    """Remove a membership de UMA unidade (migration 072).
-
-    Body: {"workspace_id": uuid}. Idempotente (inexistente → removed=false).
-    Dependentes de managed_by caem para NULL (FK 045). Não exige conta
-    active (limpeza só reduz acesso).
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-    try:
-        body = request.get_json(silent=True) or {}
-        workspace_id = body.get('workspace_id')
-        if not _validate_membership_workspace_id(workspace_id):
-            return jsonify({'error': 'workspace_id inválido'}), 400
-
-        resp = _rpc('admin_remove_membership', _build_membership_rpc_payload(
-            'remove', user_id, workspace_id
-        ))
-        if resp.status_code != 200:
-            msg = _admin_membership_rpc_error(resp, 'remove_membership')
-            error_message, error_status = _membership_rpc_failure('remove', msg)
-            return jsonify({'error': error_message}), error_status
-        return jsonify({'ok': True, 'removed': bool(resp.json())})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/users/<user_id>/manager', methods=['POST'])
-@require_auth
-@require_admin
-def admin_set_manager(user_id):
-    """Define/limpa o responsável (managed_by) da membership da unidade (072).
-
-    Body: {"workspace_id": uuid, "manager_membership_id": uuid|null}.
-    Guarda estrutural no trigger 045 (mesma unidade, gestor ativo, sem
-    ciclo) — violações viram 400. Exige conta active.
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-    try:
-        body = request.get_json(silent=True) or {}
-        workspace_id = body.get('workspace_id')
-        if not _validate_membership_workspace_id(workspace_id):
-            return jsonify({'error': 'workspace_id inválido'}), 400
-        manager_id = body.get('manager_membership_id')
-        if manager_id is not None and (not isinstance(manager_id, str) or not _UUID_RE.match(manager_id)):
-            return jsonify({'error': 'manager_membership_id inválido'}), 400
-
-        resp = _rpc('admin_set_manager', _build_membership_rpc_payload(
-            'set_manager', user_id, workspace_id, manager_id=manager_id
-        ))
-        if resp.status_code != 200:
-            msg = _admin_membership_rpc_error(resp, 'set_manager')
-            error_message, error_status = _membership_rpc_failure('set_manager', msg)
-            return jsonify({'error': error_message}), error_status
-        return jsonify({'ok': True, 'membership': resp.json() or {}})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+_admin_membership_route_handlers = register_admin_membership_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_admin=require_admin,
+    request=request,
+    jsonify=jsonify,
+    logger=logger,
+    require_supabase=_require_supabase,
+    is_valid_admin_uuid=_is_valid_admin_uuid,
+    validate_membership_workspace_id=_validate_membership_workspace_id,
+    membership_role_slug=_membership_role_slug,
+    rpc=_rpc,
+    build_membership_rpc_payload=_build_membership_rpc_payload,
+    membership_rpc_failure=_membership_rpc_failure,
+    membership_rpc_error_message=_membership_rpc_error_message,
+    uuid_re=_UUID_RE,
+)
+admin_upsert_membership = _admin_membership_route_handlers["admin_upsert_membership"]
+admin_remove_membership = _admin_membership_route_handlers["admin_remove_membership"]
+admin_set_manager = _admin_membership_route_handlers["admin_set_manager"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
