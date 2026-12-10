@@ -12,7 +12,7 @@ def register_admin_rejection_routes(
     _supabase_unavailable,
     _is_valid_admin_uuid,
     g,
-    requests,
+    get_requests,
     _SUPABASE_URL,
     _supabase_headers,
     datetime,
@@ -46,7 +46,7 @@ def register_admin_rejection_routes(
 
         try:
             # 1. Carrega o alvo (service_role, ignora RLS).
-            resp = requests.get(
+            resp = get_requests().get(
                 f'{_SUPABASE_URL}/rest/v1/profiles',
                 params={'id': f'eq.{user_id}', 'select': 'id,email,name,status'},
                 headers=_supabase_headers(),
