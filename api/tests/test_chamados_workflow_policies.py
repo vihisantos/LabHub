@@ -61,11 +61,14 @@ def test_payload_rejects_wrong_shape_or_extra_fields(payload):
     "",
     "not-a-uuid",
     "0" * 32,
-    TICKET_ID.upper(),
 ])
-def test_uuid_rejects_invalid_or_noncanonical_values(value):
+def test_uuid_rejects_invalid_values(value):
     with pytest.raises(ValueError):
         policies._canonical_uuid(value)
+
+
+def test_uuid_normalizes_uppercase_to_legacy_canonical_form():
+    assert policies._canonical_uuid(TICKET_ID.upper()) == TICKET_ID
 
 
 def test_eligibility_requires_open_and_unassigned_ticket():
