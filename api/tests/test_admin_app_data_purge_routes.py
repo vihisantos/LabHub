@@ -19,6 +19,12 @@ class FakeResponse:
 @pytest.fixture
 def route_context():
     app = Flask(__name__)
+    @app.before_request
+    def bind_authenticated_context():
+        g.workspace_id = "workspace-authenticated"
+        g.user_id = "user-authenticated"
+        g.user = {"name": "Admin Test"}
+
     state = {
         "manager_error": None,
         "configured": True,
