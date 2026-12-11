@@ -1,10 +1,9 @@
 name: Push Cron
 
-# Único agendamento de push/lembretes. O worker Upstash roda como PASSO EXTRA
-# deste mesmo job (não criamos outro job): não há minutos adicionais de GitHub
-# Actions nem segunda execução concorrente. `concurrency` impede sobreposição
-# entre execuções do schedule, e o worker usa leases no PostgreSQL + consumer
-# group no Redis, então duplicatas são ACKed com segurança.
+# Único agendamento de push/lembretes. O GitHub Actions atua como fallback
+# quando o heartbeat do QStash está ausente/expirado; não duplica o trabalho
+# quando o tick periódico concluiu. `concurrency` impede sobreposição entre
+# execuções do schedule; locks, outbox e consumer group preservam idempotência.
 #
 # Limites pequenos (publish_limit=5, consume_limit=5) mantêm o consumo de
 # comandos do Upstash dentro do plano gratuito mesmo com o intervalo de 5 minutos.
