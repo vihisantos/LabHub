@@ -374,6 +374,11 @@ describe('supabase service', () => {
       expect(mockFrom).not.toHaveBeenCalled()
     })
 
+    it('createTabletReservas não chama Supabase', async () => {
+      await supabaseModule.createTabletReservas([{ sala: 'teste' }])
+      expect(mockFrom).not.toHaveBeenCalled()
+    })
+
     it('updateTabletReserva não chama Supabase', async () => {
       await supabaseModule.updateTabletReserva('11111111-1111-4111-8111-111111111111', {})
       expect(mockFrom).not.toHaveBeenCalled()
