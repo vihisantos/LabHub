@@ -181,6 +181,15 @@ describe('supabase service', () => {
         expect(mockQueryBuilder.range).toHaveBeenCalledWith(0, 999)
       })
 
+      it('inclui reservas canceladas quando solicitado para o histórico', async () => {
+        mockQueryBuilder.then.mockImplementation((resolve: (v: unknown) => void) => resolve({ data: mockTablets }))
+
+        await supabaseModule.fetchAllTabletReservas('ws-explicito', true)
+
+        expect(mockQueryBuilder.eq).toHaveBeenCalledWith('workspace_id', 'ws-explicito')
+        expect(mockQueryBuilder.eq).not.toHaveBeenCalledWith('status', 'ativa')
+      })
+
       it('aceita workspaceId explícito', async () => {
         mockQueryBuilder.then.mockImplementation((resolve: (v: unknown) => void) => resolve({ data: [] }))
 
@@ -233,6 +242,25 @@ describe('supabase service', () => {
       })
     })
 
+    describe('createTabletReservas', () => {
+      it('insere todas as ocorrências recorrentes em uma única operação', async () => {
+        mockQueryBuilder.then.mockImplementation((resolve: (v: unknown) => void) => resolve({ error: null }))
+        const values = [
+          { sala: 'Sala 101', quantidade_tablets: 4, recurrence_group_id: 'series-1' },
+          { sala: 'Sala 101', quantidade_tablets: 4, recurrence_group_id: 'series-1' },
+        ]
+
+        await supabaseModule.createTabletReservas(values)
+
+        expect(mockFrom).toHaveBeenCalledWith('tablet_reservations')
+        expect(mockQueryBuilder.insert).toHaveBeenCalledWith(values.map((value) => expect.objectContaining({
+          ...value,
+          workspace_id: 'ws-test-reservalab',
+          created_at: expect.any(String),
+        })))
+      })
+    })
+
     describe('updateTabletReserva', () => {
       it('atualiza reserva na tabela com id específico', async () => {
         mockQueryBuilder.then.mockImplementation((resolve: (v: unknown) => void) => resolve({ error: null }))
@@ -263,18 +291,7 @@ describe('supabase service', () => {
       })
     })
 
-    describe('cleanupOldCancelledTablets', () => {
-      it('deleta reservas canceladas com mais de 1 mês (30 dias)', async () => {
-        mockQueryBuilder.then.mockImplementation((resolve: (v: unknown) => void) => resolve({ error: null }))
 
-        await supabaseModule.cleanupOldCancelledTablets()
-
-        expect(mockFrom).toHaveBeenCalledWith('tablet_reservations')
-        expect(mockQueryBuilder.delete).toHaveBeenCalled()
-        expect(mockQueryBuilder.eq).toHaveBeenCalledWith('status', 'cancelada')
-        expect(mockQueryBuilder.lt).toHaveBeenCalledWith('horario_inicio', expect.any(String))
-      })
-    })
 
     describe('checkTabletCapacity', () => {
       it('retorna null quando a soma de tablets não ultrapassa o inventário', async () => {
@@ -367,9 +384,6 @@ describe('supabase service', () => {
       expect(mockFrom).not.toHaveBeenCalled()
     })
 
-    it('cleanupOldCancelledTablets não chama Supabase', async () => {
-      await supabaseModule.cleanupOldCancelledTablets()
-      expect(mockFrom).not.toHaveBeenCalled()
-    })
+
   })
 })
