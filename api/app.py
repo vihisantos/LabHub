@@ -112,6 +112,7 @@ from modules.admin.app_data_errors import app_data_purge_error_response as _app_
 from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
 from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
 from modules.admin.app_data_describe_routes import register_admin_app_data_describe_routes
+from modules.admin.app_data_purge_routes import register_admin_app_data_purge_routes
 from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
 from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
 from modules.admin.app_data_describe_rpc import build_app_data_describe_rpc_payload as _build_app_data_describe_rpc_payload
@@ -6542,58 +6543,6 @@ def _supabase_unavailable():
     return jsonify({'error': 'Supabase não configurado'}), 503
 
 
-@_route_once('/api/admin/app-data/purge', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-@require_action_rbac('admin.app.purge', scope='workspace')
-def admin_app_data_purge():
-    """Limpa os dados de conteúdo da TV do workspace autenticado.
-
-    Ordem garantida server-side (uma única transação SQL):
-      contagens → guarda de tamanho → BACKUP → DELETEs → AUDIT.
-    Backup falhou/estourou limite ⇒ nada é apagado.
-
-    Body: {"appId": "tv"}. workspace_id do corpo nunca é autoridade.
-    Concorrência: advisory lock por workspace dentro da função SQL serializa
-    purges simultâneos (o segundo executa depois e encontra zero linhas).
-    """
-    manager_err = _require_workspace_app_manager()
-    if manager_err:
-        return manager_err
-
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return _supabase_unavailable()
-
-    app_id, err = _validate_purge_app_id()
-    if err:
-        return err
-
-    actor = g.user or {}
-    actor_name = _app_data_actor_name(actor)
-
-    try:
-        resp = _rpc('purge_tv_app_data', _build_app_data_purge_rpc_payload(
-            g.workspace_id, g.user_id, actor_name, APP_DATA_PURGE_MAX_ROWS, APP_DATA_PURGE_MAX_BYTES,
-        ))
-
-        if resp.status_code == 200:
-            data = resp.json() or {}
-            payload = _build_app_data_purge_payload(app_id, data)
-            total = payload['totalDeleted']
-            logger.info(
-                "[app-data] purge ws=%s app=%s total=%s backup=%s audit=%s actor=%s",
-                g.workspace_id, app_id, total, payload.get('backupId'), payload.get('auditId'), g.user_id,
-            )
-            return jsonify(payload)
-
-        text = resp.text or ''
-        logger.error("[app-data] purge rpc %s: %s", resp.status_code, text[:300])
-        error_payload, error_status = _app_data_purge_error_response(text)
-        return jsonify(error_payload), error_status
-    except Exception as e:
-        logger.error("[app-data] purge error: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
 
 
 @_route_once('/api/chamados/<ticket_id>/events', methods=['GET'])
@@ -7756,6 +7705,30 @@ _admin_app_data_describe_route_handlers = register_admin_app_data_describe_route
     get_workspace_id=lambda: g.workspace_id,
 )
 admin_app_data_describe = _admin_app_data_describe_route_handlers["admin_app_data_describe"]
+
+_admin_app_data_purge_route_handlers = register_admin_app_data_purge_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_workspace=require_workspace,
+    require_module_auth=require_module_auth,
+    require_action_rbac=require_action_rbac,
+    jsonify=jsonify,
+    logger=logger,
+    request=request,
+    g=g,
+    require_workspace_app_manager=_require_workspace_app_manager,
+    supabase_configured=lambda: bool(_SUPABASE_URL and _SUPABASE_SERVICE_KEY),
+    supabase_unavailable=_supabase_unavailable,
+    validate_app_id=_validate_purge_app_id,
+    actor_name=_app_data_actor_name,
+    rpc=_rpc,
+    build_rpc_payload=_build_app_data_purge_rpc_payload,
+    build_response_payload=_build_app_data_purge_payload,
+    error_response=_app_data_purge_error_response,
+    max_rows=APP_DATA_PURGE_MAX_ROWS,
+    max_bytes=APP_DATA_PURGE_MAX_BYTES,
+)
+admin_app_data_purge = _admin_app_data_purge_route_handlers["admin_app_data_purge"]
 
 
 _admin_backup_list_route_handlers = register_admin_backup_list_routes(
