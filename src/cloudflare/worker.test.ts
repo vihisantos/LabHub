@@ -52,6 +52,21 @@ describe("Cloudflare frontend preview Worker", () => {
     expect(await forwarded.json()).toEqual({ title: "Teste isolado" });
   });
 
+  it("accepts the real Vercel branch Preview hostname for this project", async () => {
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(new Response("api"));
+
+    const previewOrigin = "https://lab-hub-git-feat-epic-515-cloudflare-fr-6a1520-deltaf59592-3090.vercel.app";
+    const response = await worker.fetch(
+      new Request("https://labhub-preview.workers.dev/api/health"),
+      { ...env, LABHUB_API_ORIGIN: previewOrigin },
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstreamFetch).toHaveBeenCalledOnce();
+    expect((upstreamFetch.mock.calls[0]?.[0] as Request).url).toBe(`${previewOrigin}/api/health`);
+  });
+
   it("routes the bare /api path through the API proxy", async () => {
     const upstreamFetch = vi.mocked(fetch);
     upstreamFetch.mockResolvedValueOnce(new Response("api"));
@@ -82,6 +97,8 @@ describe("Cloudflare frontend preview Worker", () => {
       "http://lab-hub-git-feature.vercel.app",
       "https://lab-hub-git-feature.vercel.app.attacker.example",
       "https://lab-hub-git-feature-other-owner.vercel.app",
+      "https://lab-hub-git-feature-evilteam.vercel.app",
+      "https://lab-hub-git-feature-deltaf59592-3090.vercel.app.attacker.example",
     ]) {
       const response = await worker.fetch(
         new Request("https://labhub-preview.workers.dev/api/health"),
