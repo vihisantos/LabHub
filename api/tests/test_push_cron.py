@@ -83,11 +83,11 @@ def test_tablets_cleanup_legacy_endpoint_is_noop(push_module, client, monkeypatc
 
 
 @pytest.mark.parametrize('endpoint', CHECK_ENDPOINTS)
-def test_checks_sem_cron_secret_ficam_abertos(client, monkeypatch, endpoint):
-    """Sem CRON_SECRET os endpoints mantem o comportamento legado (aberto)."""
+def test_checks_sem_cron_secret_ficam_fechados(client, monkeypatch, endpoint):
+    """Sem CRON_SECRET, todos os endpoints protegidos falham fechados com 503."""
     monkeypatch.delenv('CRON_SECRET', raising=False)
     resp = client.get(endpoint)
-    assert resp.status_code != 401
+    assert resp.status_code == 503
 
 
 @pytest.mark.parametrize('endpoint', CHECK_ENDPOINTS)
