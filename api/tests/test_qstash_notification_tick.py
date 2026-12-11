@@ -605,6 +605,9 @@ def test_periodic_checks_are_separate_and_fail_closed(api_module, monkeypatch, s
     monkeypatch.setattr(api_module, "_check_pending_users", approvals)
     monkeypatch.setattr(api_module, "_run_notification_worker", worker)
     monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", dispatch)
+    heartbeat = Mock()
+    heartbeat.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", heartbeat)
     response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
     assert response.status_code == (200 if signed else 401)
     assert reservations.call_count == int(signed)
@@ -641,6 +644,9 @@ def test_no_new_periodic_events_does_not_repeat_worker(api_module, monkeypatch):
     worker = Mock(return_value=({"status": "ok"}, 200))
     monkeypatch.setattr(api_module, "_run_notification_worker", worker)
     monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    heartbeat = Mock()
+    heartbeat.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", heartbeat)
     response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
     assert response.status_code == 200
     worker.assert_called_once_with(5, 5)
@@ -703,6 +709,9 @@ def test_periodic_inventory_runs_only_in_periodic_job(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_run_notification_worker", worker)
     inventory = Mock(return_value={"checked": True, "queued": 1})
     monkeypatch.setattr(api_module, "_periodic_inventory_check", inventory)
+    heartbeat = Mock()
+    heartbeat.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", heartbeat)
     assert api_module.app.test_client().post(TICK_PATH, data=TICK_BODY).status_code == 200
     inventory.assert_not_called()
     assert api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY).status_code == 200
