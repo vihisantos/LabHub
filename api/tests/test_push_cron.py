@@ -728,8 +728,6 @@ def test_legacy_producers_mutually_exclusive_with_qstash(push_module, client, mo
     }
     for fn in producers.values():
         monkeypatch.setattr(push_module, fn, Mock(return_value={"checked": True}))
-    cleanup = Mock(return_value={"checked": True})
-    monkeypatch.setattr(push_module, "_internal_tablets_cleanup", cleanup)
     response = client.get("/api/push/check-all", headers=headers)
     assert response.status_code == 200
     results = response.get_json()["results"]
@@ -737,7 +735,7 @@ def test_legacy_producers_mutually_exclusive_with_qstash(push_module, client, mo
         assert getattr(push_module, fn).call_count == (0 if enabled else 1)
         if enabled:
             assert results[name]["skipped"] == "qstash_owns_periodic_producers"
-    cleanup.assert_called_once()
+    assert "tablets_cleanup" not in results
     for endpoint, fn in (
         ("/api/push/check", "_internal_push_check"),
         ("/api/push/check-overdue", "_internal_push_check_overdue"),
