@@ -54,8 +54,8 @@ npx --yes cf@1 dev
 4. Confirmar que `/sw.js` não fica preso em cache e que a instalação/atualização PWA continua funcionando.
 5. Sem `LABHUB_API_ORIGIN`, confirmar que `/api/health` retorna 503 e não alcança o Vercel.
 6. Confirmar que o hostname Git Preview real do projeto (`lab-hub-git-...-deltaf59592-3090.vercel.app`) é aceito e que o alias de produção continua rejeitado.
-6. Somente após configurar um backend Vercel Preview isolado, testar autenticação, leitura e escrita pelas rotas `/api/*`.
-7. Verificar que respostas de API não são armazenadas em cache.
+7. Somente após configurar um backend Vercel Preview isolado, testar autenticação, leitura e escrita pelas rotas `/api/*`.
+8. Verificar que respostas de API não são armazenadas em cache.
 
 ## Cache
 
