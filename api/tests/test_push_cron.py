@@ -712,8 +712,6 @@ def test_stock_notification_derives_content_and_scope_from_committed_movement(pu
     enqueue.assert_not_called()
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-
 def test_check_all_uses_fallback_when_qstash_heartbeat_expires(push_module, client, monkeypatch):
     import time
     from unittest.mock import Mock
@@ -759,6 +757,7 @@ def test_check_all_fails_open_to_fallback_when_redis_read_fails(push_module, cli
     assert body["qstash_heartbeat_age"] is None
     producer.assert_called_once()
 
+@pytest.mark.parametrize("enabled", [False, True])
 def test_legacy_producers_mutually_exclusive_with_qstash(push_module, client, monkeypatch, enabled):
     from unittest.mock import Mock
     monkeypatch.setenv("VERCEL_ENV", "production")
