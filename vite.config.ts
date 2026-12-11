@@ -7,6 +7,8 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { visualizer } from 'rollup-plugin-visualizer'
 
+const cloudflarePlugins = process.env.VERCEL === '1' ? [] : [cloudflare()]
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -14,7 +16,7 @@ export default defineConfig({
     },
   },
   plugins: [
-    cloudflare(),
+    ...cloudflarePlugins,
     react(),
     tailwindcss(),
     VitePWA({
