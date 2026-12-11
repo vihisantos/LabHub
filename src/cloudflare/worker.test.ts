@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "./worker";
+
+describe("Cloudflare frontend preview Worker", () => {
+  const assetsFetch = vi.fn(
+    async () => new Response("frontend asset", { status: 200 }),
+  );
+  const env: Env = {
+    ASSETS: { fetch: assetsFetch },
+    LABHUB_API_ORIGIN:
+      "https://lab-hub-git-feature-branch-vihisantos.vercel.app",
+  };
+
+  beforeEach(() => {
+    assetsFetch.mockClear();
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("forwards API path, query, method, body and authorization to a Vercel Preview", async () => {
+    const upstreamResponse = new Response('{"ok":true}', {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(upstreamResponse);
+
+    const request = new Request(
+      "https://labhub-preview.workers.dev/api/chamados?limit=5",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer preview-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title: "Teste isolado" }),
+      },
+    );
+
+    const response = await worker.fetch(request, env);
+    const forwarded = upstreamFetch.mock.calls[0]?.[0] as Request;
+
+    expect(response).toBe(upstreamResponse);
+    expect(forwarded.url).toBe(
+      "https://lab-hub-git-feature-branch-vihisantos.vercel.app/api/chamados?limit=5",
+    );
+    expect(forwarded.method).toBe("POST");
+    expect(forwarded.headers.get("Authorization")).toBe("Bearer preview-token");
+    expect(await forwarded.json()).toEqual({ title: "Teste isolado" });
+  });
+
+  it("routes the bare /api path through the API proxy", async () => {
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(new Response("api"));
+
+    await worker.fetch(
+      new Request("https://labhub-preview.workers.dev/api"),
+      env,
+    );
+
+    expect(upstreamFetch).toHaveBeenCalledOnce();
+    expect(assetsFetch).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when no isolated API origin is configured", async () => {
+    const response = await worker.fetch(
+      new Request("https://labhub-preview.workers.dev/api/health"),
+      { ...env, LABHUB_API_ORIGIN: undefined },
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it("rejects the production Vercel alias and non-preview origins", async () => {
+    for (const origin of [
+      "https://lab-hub-pi.vercel.app",
+      "http://lab-hub-git-feature.vercel.app",
+      "https://lab-hub-git-feature.vercel.app.attacker.example",
+    ]) {
+      const response = await worker.fetch(
+        new Request("https://labhub-preview.workers.dev/api/health"),
+        { ...env, LABHUB_API_ORIGIN: origin },
+      );
+
+      expect(response.status).toBe(503);
+    }
+
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it("serves non-API requests from Workers Static Assets", async () => {
+    const request = new Request("https://labhub-preview.workers.dev/chamados/123");
+    const response = await worker.fetch(request, env);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("frontend asset");
+    expect(assetsFetch).toHaveBeenCalledWith(request);
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+});
