@@ -71,7 +71,7 @@ A limpeza automática de reservas de tablet foi desativada: `vercel.json` não a
 
 O workflow `push-cron.yml` continua agendado, além de permitir execução manual. Quando
 `periodic_producers_enabled()` indica QStash como owner, `check-all` pula os cinco
-produtores periódicos e mantém a limpeza de tablets. Isso não desativa o endpoint
+produtores periódicos. A limpeza de tablets não faz parte do agregador. Isso não desativa o endpoint
 `/api/notifications/worker` nem o dispatcher de Chamados, que continuam sendo chamados
 pelo workflow. Não remova nem desative nenhum caminho sem revisar outbox, locks,
 deduplicação, retries, logs e plano de rollback.
