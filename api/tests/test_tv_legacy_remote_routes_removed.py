@@ -16,6 +16,7 @@ def test_rotas_de_ativacao_remota_e_auto_advance_nao_estao_registradas():
         "/api/tv/devices",
         "/api/tv/station/auto-advance",
         "/api/tv/station/auto-advance/backstop",
+        "/api/tv/station/report-failure",
     }
     assert paths.isdisjoint(removed)
 

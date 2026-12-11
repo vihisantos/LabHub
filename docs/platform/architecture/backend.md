@@ -102,10 +102,9 @@ Os gates de autenticação, workspace e módulo valem sempre. O gate de Action (
 | GET | `/api/tv/youtube/live` | Status de transmissão ao vivo | — |
 | POST | `/api/tv/cloudinary/delete` | Excluir imagem da TV | `tv.content.manage` (workspace) |
 | GET | `/api/tv/health` | Status do servidor | — |
-| POST | `/api/tv/activation/create` | Criar código de ativação | — |
-| POST | `/api/tv/activation/redeem` | Resgatar código de ativação | — |
-| POST | `/api/tv/devices/provision` | Provisionar dispositivo | — |
 | GET | `/api/tv/chamados/display` | Exibir chamados na TV | — |
+
+Os endpoints de ativação por código, provisionamento por login humano e listagem remota de dispositivos foram removidos na PR #644. A ativação do LabHub TV Desktop é local por USB. `GET /api/tv/chamados/display` permanece como contrato legado até a migração de seu consumidor.
 
 ### ReservaLab
 

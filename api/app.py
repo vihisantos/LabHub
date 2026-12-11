@@ -1227,16 +1227,6 @@ def _require_supabase():
     return True
 
 
-_uuid_re = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
-
-
-def _validate_device_id(device_id):
-    """Valida UUID vindo do cliente; retorna string normalizada ou None."""
-    if not isinstance(device_id, str) or not _uuid_re.match(device_id.strip()):
-        return None
-    return device_id.strip().lower()
-
-
 def require_module(workspace, module_id):
     """Verifica se module_id está habilitado no workspace.
 
@@ -1365,46 +1355,6 @@ def tv_chamados_display():
 
     except Exception as exc:
         logger.error("Erro em /api/tv/chamados/display: %s", exc)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-# ── TV: relatório de falha de mídia na estação (Fase 1.5 / B1) ──
-STATION_REPORT_FAILURE_RATE_LIMIT_PER_HOUR = 120
-#
-# Endpoint análogo a /api/tv/station/auto-advance: device-auth, workspace
-# resolvido pelo vínculo de dispositivo, rate-limited. Chama
-# station_report_track_failure (service_role) com a faixa que falhou.
-
-@_route_once('/api/tv/station/report-failure', methods=['POST'])
-@require_auth
-def tv_station_report_failure():
-    if not _require_supabase():
-        return _supabase_unavailable()
-    try:
-        workspace_id = _resolve_tv_device_workspace(g.user_id)
-        if not workspace_id:
-            return jsonify({'error': 'Sessão não corresponde a um dispositivo TV válido'}), 403
-
-        if not _check_rate_limit(f'tv-station-report-failure:{workspace_id}:{_get_client_ip()}', STATION_REPORT_FAILURE_RATE_LIMIT_PER_HOUR):
-            return jsonify({'error': 'Muitas requisições. Aguarde alguns instantes.'}), 429
-
-        body = request.get_json(silent=True) or {}
-        current_track = body.get('current_snapshot_track_id')
-        if current_track is not None:
-            current_track = _validate_device_id(str(current_track))
-            if not current_track:
-                return jsonify({'error': 'current_snapshot_track_id inválido'}), 400
-
-        resp = _rpc('station_report_track_failure', {
-            'p_workspace': workspace_id,
-            'p_snapshot_track_id': current_track,
-        })
-        if resp.status_code == 200:
-            return jsonify(resp.json() or {})
-        logger.warning('[tv-station] report-failure rpc %s: %s', resp.status_code, (resp.text or '')[:300])
-        return jsonify({'error': 'Falha ao reportar falha de mídia'}), 502
-    except Exception as exc:
-        logger.error('Erro em /api/tv/station/report-failure: %s', exc)
         return jsonify({'error': 'Erro interno'}), 500
 
 
