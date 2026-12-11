@@ -164,7 +164,7 @@ describe('TabletCalendar', () => {
 
   it('exibe dia sem reservas selecionado com mensagem vazia', () => {
     renderCalendar({ selectedDay: '2026-06-10', selectedDayItems: [] })
-    expect(screen.getByText('Nenhuma reserva de tablets neste dia')).toBeInTheDocument()
+    expect(screen.getByText('Nenhuma reserva neste dia')).toBeInTheDocument()
     expect(screen.getByText('0 reservas')).toBeInTheDocument()
   })
 
