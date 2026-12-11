@@ -154,7 +154,7 @@ describe('TabletsView', () => {
     })
   })
 
-  it('remove reserva somente após confirmar no modal', async () => {
+  it('preserva a reserva cancelada no histórico após confirmar no modal', async () => {
     ;(deleteTabletReserva as any).mockResolvedValue(undefined)
     renderTablets()
     const cancelBtns = await screen.findAllByText('Cancelar')
@@ -163,6 +163,8 @@ describe('TabletsView', () => {
     await waitFor(() => {
       expect(deleteTabletReserva).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111')
     })
+    fireEvent.click(screen.getByText('Arquivadas'))
+    expect(await screen.findByText('Sala 1')).toBeInTheDocument()
   })
 
   it('exibe nome da sala nas reservas', async () => {
@@ -194,6 +196,16 @@ describe('TabletsView', () => {
     renderTablets()
     fireEvent.click(await screen.findByText('Nova reserva'))
     expect(await screen.findByPlaceholderText('Digite ou selecione uma sala')).toBeInTheDocument()
+  })
+
+  it('permite apagar e redigitar a quantidade de tablets', async () => {
+    renderTablets()
+    fireEvent.click(await screen.findByText('Nova reserva'))
+    const quantity = document.querySelector('input[type="number"]') as HTMLInputElement
+    fireEvent.change(quantity, { target: { value: '' } })
+    expect(quantity.value).toBe('')
+    fireEvent.change(quantity, { target: { value: '12' } })
+    expect(quantity.value).toBe('12')
   })
 
   it('exibe campo de formulário Professor ao abrir', async () => {
