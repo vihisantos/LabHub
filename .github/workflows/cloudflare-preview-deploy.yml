@@ -2,6 +2,16 @@ name: Cloudflare Workers Preview Deploy
 # Preview-only deployment; never targets the production hostname.
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "cloudflare.config.ts"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cloudflare-preview-deploy.yml"
   push:
     branches: [feat/epic-515-cloudflare-frontend-preview]
     paths:
