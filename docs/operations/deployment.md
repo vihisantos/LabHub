@@ -61,18 +61,21 @@ configuração ativa da conta Primary / região US em 09/12/2026. Horários em U
 
 | Origem | Frequência / modo | Endpoint(s) | Propósito |
 |--------|-------------------|-------------|-----------|
-| GitHub Actions (`.github/workflows/push-cron.yml`) | `3-59/5 * * * *` + manual | `GET /api/push/check-all`; `POST /api/notifications/worker`; `POST /api/chamados/workflow/outbox/dispatch` | Checks de Push, worker de notificações e dispatcher da outbox de Chamados na mesma execução. |
+| GitHub Actions (`.github/workflows/push-cron.yml`) | `3-59/5 * * * *` + manual | `GET /api/push/check-all`; fallback condicional para worker e dispatcher | `check-all` usa heartbeat Redis de até 12 min: com QStash saudável, não repete worker/dispatcher; sem heartbeat recente ou sem Redis, executa o fallback. `workflow_dispatch` continua executando worker e dispatcher. |
 | QStash (Primary / US) | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | Tick assinado para notificações periódicas e recuperação das outboxes. |
 | QStash (Primary / US) | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | Limpeza semanal assinada de fotos elegíveis de Chamados. |
 | GitHub Actions (`.github/workflows/photos-cleanup.yml`) | Somente manual | `POST /api/chamados/photos/purge` | Recuperação manual; o workflow atual não tem schedule. |
 
 A limpeza automática de reservas de tablet foi desativada: `vercel.json` não agenda mais `/api/push/tablets/cleanup`, e o endpoint legado é um no-op. Reservas encerradas e canceladas permanecem no banco e no histórico.
 
-O workflow `push-cron.yml` continua agendado, além de permitir execução manual. Quando
-`periodic_producers_enabled()` indica QStash como owner, `check-all` pula os cinco
-produtores periódicos. A limpeza de tablets não faz parte do agregador. Isso não desativa o endpoint
-`/api/notifications/worker` nem o dispatcher de Chamados, que continuam sendo chamados
-pelo workflow. Não remova nem desative nenhum caminho sem revisar outbox, locks,
+O workflow `push-cron.yml` continua agendado, além de permitir execução manual. O tick
+periódico assinado grava um heartbeat no Upstash Redis somente depois de concluir
+produtores, worker e dispatcher sem erro. `check-all` considera QStash saudável por até
+12 minutos; sem heartbeat recente, com leitura Redis indisponível ou com flag de QStash
+desabilitada, assume os produtores legados. O workflow só chama worker e dispatcher
+quando o owner informado é `github_actions`; uma execução manual continua chamando
+ambos mesmo com QStash saudável. A limpeza de tablets não faz parte do agregador.
+Não remova nem desative nenhum caminho sem revisar outbox, locks,
 deduplicação, retries, logs e plano de rollback.
 
 Os endpoints de cron do GitHub Actions e da Vercel usam
