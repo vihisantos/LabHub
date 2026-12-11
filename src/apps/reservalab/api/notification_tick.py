@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
+import time
 
 TICK_PATH = "/api/notifications/qstash/tick"
 TICK_URL = f"https://lab-hub-pi.vercel.app{TICK_PATH}"
@@ -155,3 +156,45 @@ def request_tick_for_chamados_event(event_id: str, *, publish=None) -> bool:
     if not isinstance(event_id, str) or not re.fullmatch(r"chamados:[0-9a-f]{64}", event_id):
         return False
     return _publish_fixed_tick(f"labhub-event-{event_id[9:]}", publish=publish)
+
+
+# A periodic heartbeat is written only by the signed PERIODIC_BODY handler,
+# after every periodic producer, queue worker and workflow dispatch succeeds.
+PERIODIC_HEARTBEAT_TTL_SECONDS = 900
+PERIODIC_HEARTBEAT_MAX_AGE_SECONDS = 720
+
+
+def periodic_heartbeat_key() -> str:
+    prefix = "labhub:staging:" if os.environ.get("VERCEL_ENV") == "preview" else "labhub:"
+    return prefix + "notifications:periodic-heartbeat:v1"
+
+
+def record_periodic_heartbeat(redis_client, *, now=None) -> int:
+    if redis_client is None:
+        raise RuntimeError("Upstash Redis indisponível para heartbeat periódico")
+    timestamp = int(time.time() if now is None else now)
+    result = redis_client.set(
+        periodic_heartbeat_key(), str(timestamp),
+        ex=PERIODIC_HEARTBEAT_TTL_SECONDS,
+    )
+    if result not in ("OK", True):
+        raise RuntimeError("não foi possível persistir heartbeat periódico")
+    return timestamp
+
+
+def periodic_heartbeat_age(redis_client, *, now=None):
+    """Retorna idade em segundos; None significa heartbeat ausente/inválido."""
+    if redis_client is None:
+        raise RuntimeError("Upstash Redis indisponível para leitura do heartbeat")
+    raw = redis_client.get(periodic_heartbeat_key())
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("ascii", errors="strict")
+    try:
+        timestamp = int(str(raw))
+    except (TypeError, ValueError):
+        return None
+    current = int(time.time() if now is None else now)
+    age = current - timestamp
+    return age if age >= 0 else None

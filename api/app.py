@@ -66,6 +66,7 @@ from notification_tick import (
     PERIODIC_BODY as _QSTASH_PERIODIC_BODY,
     tick_destination as _qstash_tick_destination,
     periodic_producers_enabled as _periodic_producers_enabled,
+    record_periodic_heartbeat as _record_periodic_heartbeat,
     verify_signed_tick as _verify_qstash_tick,
     request_tick_for_created_ticket as _request_tick_for_created_ticket,
     request_tick_for_chamados_event as _request_tick_for_chamados_event,
@@ -5028,6 +5029,14 @@ def notifications_qstash_tick():
         failed = (queue_code != 200 or code != 200 or workflow_result.get('error')
                   or workflow_result.get('reconcile_error')
                   or any(result.get('error') for result in results.values()))
+        if not failed:
+            try:
+                # Only the signed periodic schedule can establish ownership.
+                # Event wake-ups use TICK_BODY and never update this heartbeat.
+                _record_periodic_heartbeat(redis)
+            except Exception as exc:
+                logger.warning('[notifications] heartbeat QStash indisponível: %s', type(exc).__name__)
+                failed = True
         return jsonify({
             'status': 'error' if failed else 'ok',
             'periodic': results,
