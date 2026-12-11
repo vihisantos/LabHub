@@ -34,7 +34,10 @@ SUPABASE_JWT_SECRET = "test-jwt-secret-for-testing-only-32chars!!"
 
 WS_A_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 WS_B_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+
+YOUTUBE_INFO = {"video_id": "abc12345678", "title": "Faixa teste", "duration_seconds": 180}
 DEVICE_USER_A = "dev-user-a"
+DEVICE_A_ID = "11111111-1111-1111-1111-111111111111"
 
 
 class FakeResponse:
@@ -129,6 +132,12 @@ def _setup_auth_routes(fake, user_id=DEVICE_USER_A):
         "status": "active",
     }]))
     fake.route("GET", "rest/v1/memberships", FakeResponse([]))
+
+
+def _setup_device(fake, workspace_id=WS_A_ID, user_id=DEVICE_USER_A):
+    fake.route("GET", "rest/v1/tv_devices?user_id=", FakeResponse([
+        {"id": DEVICE_A_ID, "workspace_id": workspace_id},
+    ]))
 
 
 def _qr_token_from_url(url: str) -> str:
