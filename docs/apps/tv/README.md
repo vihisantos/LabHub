@@ -2,8 +2,8 @@
 
 > Player institucional para telas, distribuído como aplicativo Windows com Tauri.
 
-**Aplicativo:** LabHub TV Desktop  
-**Runtime:** Tauri 2 + React + Rust  
+**Aplicativo:** LabHub TV Desktop
+**Runtime:** Tauri 2 + React + Rust
 **Código do player:** `src/tv-desktop` e `src/apps/tv`
 
 ## Arquitetura atual
