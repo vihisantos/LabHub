@@ -229,17 +229,15 @@ export function TabletsView() {
     setSelectedDay(toLocalDateKey(new Date()))
   }
 
-  const reservasHoje = useMemo(
-    () => reservas.filter((r) => {
-      const d = new Date(r.horario_inicio)
-      return r.status === 'ativa' && d >= hoje && d < amanha
-    }),
-    [reservas, hoje, amanha]
-  )
+  const reservasHoje = reservas.filter((r) => {
+    const inicio = new Date(r.horario_inicio)
+    const fim = new Date(r.horario_fim)
+    return r.status === 'ativa' && inicio >= hoje && inicio < amanha && fim.getTime() > Date.now()
+  })
 
-  const reservasArquivadas = useMemo(() => reservas
+  const reservasArquivadas = reservas
     .filter((r) => r.status !== 'ativa' || new Date(r.horario_fim).getTime() <= Date.now())
-    .sort((a, b) => b.horario_inicio.localeCompare(a.horario_inicio)), [reservas])
+    .sort((a, b) => b.horario_inicio.localeCompare(a.horario_inicio))
 
   const gruposArquivados = useMemo(() => {
     const map: Record<string, TabletReserva[]> = {}
