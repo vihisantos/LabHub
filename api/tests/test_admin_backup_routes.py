@@ -71,10 +71,10 @@ def route_context():
         route_once=lambda rule, **options: flask_app.route(rule, **options),
         require_auth=passthrough,
         require_action_rbac=lambda *args, **kwargs: passthrough,
-        require_super_admin=lambda: state["admin_error"],
+        require_super_admin=lambda: (jsonify({"error": "forbidden"}), 403) if state["admin_error"] else None,
         require_supabase=lambda: state["supabase"],
         jsonify=jsonify,
-        requests=state["requests"],
+        get_requests=lambda: state["requests"],
         supabase_url="https://test.supabase.co",
         supabase_headers=lambda: {"apikey": "test-key"},
         quote=lambda value: value,
@@ -112,7 +112,7 @@ def test_prune_preserves_global_authorization_and_request_contract(route_context
 
 def test_backup_mutations_reject_non_super_admin_before_database_access(route_context):
     client, state, _ = route_context
-    state["admin_error"] = (jsonify({"error": "forbidden"}), 403)
+    state["admin_error"] = True
 
     responses = [
         client.post("/api/admin/backups/prune"),

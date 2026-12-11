@@ -9,7 +9,7 @@ def register_admin_backup_routes(
     require_super_admin,
     require_supabase,
     jsonify,
-    requests,
+    get_requests,
     supabase_url,
     supabase_headers,
     quote,
@@ -40,7 +40,7 @@ def register_admin_backup_routes(
         if not require_supabase():
             return jsonify({"error": "Supabase não configurado"}), 503
         try:
-            resp = requests.delete(
+            resp = get_requests().delete(
                 f"{supabase_url}/rest/v1/workspace_backups"
                 f"?expires_at=lt.{datetime.now(timezone.utc).isoformat()}",
                 headers=supabase_headers(),
@@ -71,7 +71,7 @@ def register_admin_backup_routes(
             return jsonify({"error": "ID de backup inválido"}), 400
         try:
             # 1. Read backup
-            resp = requests.get(
+            resp = get_requests().get(
                 f"{supabase_url}/rest/v1/workspace_backups"
                 f"?id=eq.{quote(backup_id)}&select=*",
                 headers=supabase_headers(),
@@ -93,7 +93,7 @@ def register_admin_backup_routes(
                 return jsonify({"error": "Dados do backup inválidos"}), 422
 
             # 2. Restore workspace via upsert
-            upsert_resp = requests.post(
+            upsert_resp = get_requests().post(
                 f"{supabase_url}/rest/v1/workspaces",
                 headers={
                     **supabase_headers(),
@@ -108,7 +108,7 @@ def register_admin_backup_routes(
             # 3. Audit log
             user = g.user or {}
             actor_name = actor_display_name(user)
-            requests.post(
+            get_requests().post(
                 f"{supabase_url}/rest/v1/workspace_audit_logs",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
                 json=build_workspace_audit_payload(
@@ -122,7 +122,7 @@ def register_admin_backup_routes(
             )
 
             # 4. Delete consumed backup
-            requests.delete(
+            get_requests().delete(
                 f"{supabase_url}/rest/v1/workspace_backups?id=eq.{quote(backup_id)}",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
                 timeout=15,
@@ -146,7 +146,7 @@ def register_admin_backup_routes(
         if not is_valid_backup_id(backup_id):
             return jsonify({"error": "ID de backup inválido"}), 400
         try:
-            resp = requests.delete(
+            resp = get_requests().delete(
                 f"{supabase_url}/rest/v1/workspace_backups?id=eq.{quote(backup_id)}",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
                 timeout=15,
@@ -177,7 +177,7 @@ def register_admin_backup_routes(
 
         try:
             # 1. Fetch workspace data for backup
-            ws_resp = requests.get(
+            ws_resp = get_requests().get(
                 f"{supabase_url}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=*",
                 headers=supabase_headers(),
                 timeout=15,
@@ -197,7 +197,7 @@ def register_admin_backup_routes(
             ).isoformat()
             user = g.user or {}
             actor_name = actor_display_name(user)
-            backup_resp = requests.post(
+            backup_resp = get_requests().post(
                 f"{supabase_url}/rest/v1/workspace_backups",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
                 json=build_workspace_backup_payload(
@@ -214,7 +214,7 @@ def register_admin_backup_routes(
                 return jsonify({"error": "Falha ao criar backup"}), 502
 
             # 3. Delete workspace
-            del_resp = requests.delete(
+            del_resp = get_requests().delete(
                 f"{supabase_url}/rest/v1/workspaces?id=eq.{quote(workspace_id)}",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
                 timeout=15,
@@ -223,7 +223,7 @@ def register_admin_backup_routes(
                 return jsonify({"error": "Falha ao excluir workspace"}), 502
 
             # 4. Audit log
-            requests.post(
+            get_requests().post(
                 f"{supabase_url}/rest/v1/workspace_audit_logs",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
                 json=build_workspace_audit_payload(
@@ -237,7 +237,7 @@ def register_admin_backup_routes(
             )
 
             # 5. Prune expired (best-effort)
-            requests.delete(
+            get_requests().delete(
                 f"{supabase_url}/rest/v1/workspace_backups"
                 f"?expires_at=lt.{datetime.now(timezone.utc).isoformat()}",
                 headers={**supabase_headers(), "Prefer": "return=minimal"},
