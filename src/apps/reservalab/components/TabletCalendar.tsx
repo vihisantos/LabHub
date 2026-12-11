@@ -161,7 +161,7 @@ export function TabletCalendar({
                             key={r.id}
                             className={cn(
                               'h-1 w-1 rounded-full',
-                              r.horario_inicio < new Date().toISOString() ? 'bg-fg-muted' : 'bg-indigo-500',
+                              r.status === 'cancelada' || r.horario_fim < new Date().toISOString() ? 'bg-fg-muted' : 'bg-indigo-500',
                               selectedDay === d.date && 'bg-white'
                             )}
                           />
