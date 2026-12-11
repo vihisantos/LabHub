@@ -141,6 +141,86 @@ def test_qstash_tick_fails_for_retry_but_other_subsystem_still_runs(api_module, 
     assert response.status_code == 503
 
 
+
+def test_periodic_signed_tick_records_heartbeat_only_after_full_success(api_module, monkeypatch):
+    import notification_tick as tick
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_check_pending_users", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_internal_push_check", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"status": "ok"}, 200)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    store.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(
+        TICK_PATH, data=tick.PERIODIC_BODY, headers={"Upstash-Signature": "signed"},
+    )
+
+    assert response.status_code == 200
+    store.set.assert_called_once()
+    key, timestamp = store.set.call_args.args
+    assert key == "labhub:notifications:periodic-heartbeat:v1"
+    assert timestamp.isdigit()
+    assert store.set.call_args.kwargs == {"ex": tick.PERIODIC_HEARTBEAT_TTL_SECONDS}
+
+
+def test_periodic_signed_tick_does_not_record_heartbeat_after_partial_failure(api_module, monkeypatch):
+    import notification_tick as tick
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_check_pending_users", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_internal_push_check", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"error": "worker failed"}, 503)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
+
+    assert response.status_code == 503
+    store.set.assert_not_called()
+
+
+def test_event_wakeup_never_refreshes_periodic_heartbeat(api_module, monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"status": "ok"}, 200)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(TICK_PATH, data=TICK_BODY)
+
+    assert response.status_code == 200
+    store.set.assert_not_called()
+
+
+def test_periodic_tick_returns_retryable_error_when_heartbeat_cannot_be_saved(api_module, monkeypatch):
+    import notification_tick as tick
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_check_pending_users", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_internal_push_check", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"status": "ok"}, 200)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    store.set.side_effect = RuntimeError("Redis unavailable")
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
+
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "error"
+    store.set.assert_called_once()
+
 def test_new_ticket_targets_only_claimers_of_campus(api_module, monkeypatch):
     events = []
     monkeypatch.setattr(
