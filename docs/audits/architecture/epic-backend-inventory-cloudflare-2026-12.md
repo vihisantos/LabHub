@@ -34,7 +34,7 @@ O módulo ReservaLab cria a aplicação com `Flask(__name__)`, configura `CORS(a
 
 - Chamados: CRUD, eventos, ownership, feedback, tracking público, relatórios, workflow e lembretes.
 - Notificações: endpoints de worker/tick, outbox, publicação e processamento.
-- Administração: memberships, managers, rejeição de contas, backups, auditoria e limpeza de dados.
+- Administração: memberships, managers, rejeição de contas, backups e auditoria; endpoints de descrição/purge de dados da antiga TV Web removidos na PR #644.
 - TV: endpoints de ativação/provisionamento, estação, projeção de Chamados e conteúdo.
 - Infraestrutura transversal: rate limit, integração Supabase, Redis, QStash e Cloudinary.
 

@@ -92,8 +92,8 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | Linha | Método e path | Handler | Decorators externos | Consumidor / observação inicial | Risco |
 |---:|---|---|---|---|---|
 | 6744 | POST `/api/admin/wipe` | `admin_wipe` | auth, admin, `admin.system.wipe` global | Destrutivo; preservar dupla autorização e auditoria | Crítico |
-| 6858 | POST `/api/admin/app-data/describe` | `admin_app_data_describe` | auth, workspace, módulo TV, `admin.app.purge` workspace | Preparação de purge; revisar escopo | Alto |
-| 6892 | POST `/api/admin/app-data/purge` | `admin_app_data_purge` | mesmos acima | Destrutivo; preservar backup/validação/auditoria | Crítico |
+| 6858 | POST `/api/admin/app-data/describe` | **REMOVIDA #644** | — | Endpoint de descrição de dados da antiga TV Web eliminado; migration histórica mantida. | — |
+| 6892 | POST `/api/admin/app-data/purge` | **REMOVIDA #644** | — | Purge administrativo da antiga TV Web eliminado; sem alteração no banco nesta PR. | — |
 | 8083 | GET `/api/admin/backups` | `admin_backups_list` | `require_auth` | Revisar gate interno e exposição de metadados | Alto |
 | 8108 | POST `/api/admin/backups/prune` | `admin_backups_prune` | auth, `admin.backup.delete` global | Destrutivo; revisar idempotência | Alto |
 | 8133 | POST `/api/admin/backups/<backup_id>/restore` | `admin_backups_restore` | auth, `admin.backup.restore` global | Destrutivo; preservar validação/backup/auditoria | Crítico |

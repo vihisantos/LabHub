@@ -82,14 +82,14 @@ Os gates de autenticação, workspace e módulo valem sempre. O gate de Action (
 | Método | Rota | Propósito | Action de RBAC |
 |--------|------|-----------|----------------|
 | POST | `/api/admin/wipe` | Apagar dados operacionais | `admin.system.wipe` (global) |
-| POST | `/api/admin/app-data/describe` | Descrever dados de uma aplicação | `admin.app.purge` (workspace) |
-| POST | `/api/admin/app-data/purge` | Apagar dados de uma aplicação | `admin.app.purge` (workspace) |
 | GET | `/api/admin/audit-logs` | Listar logs de auditoria do RBAC | `admin.audit.view` (global) |
 | POST | `/api/admin/backups` | Listar backups | — (`require_admin`) |
 | POST | `/api/admin/backups/prune` | Excluir backups expirados | `admin.backup.delete` (global) |
 | POST | `/api/admin/backups/:id/restore` | Restaurar backup | `admin.backup.restore` (global) |
 | DELETE | `/api/admin/backups/:id` | Excluir backup | `admin.backup.delete` (global) |
 | POST | `/api/admin/workspaces/:id/delete` | Excluir workspace | `admin.workspace.delete` (global) |
+
+As rotas administrativas de descrição e purge de dados da antiga TV Web foram removidas na PR #644. As migrations históricas correspondentes permanecem no repositório.
 
 ### TV (`/api/tv/*`)
 

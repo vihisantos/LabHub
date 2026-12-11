@@ -64,8 +64,6 @@ Super Admin **não é uma role**: é a capacidade de plataforma `profiles.is_sup
 |------|--------|--------|
 | `POST /api/tv/cloudinary/delete` | `tv.content.manage` | workspace |
 | `POST /api/admin/wipe` | `admin.system.wipe` | global |
-| `POST /api/admin/app-data/describe` | `admin.app.purge` | workspace |
-| `POST /api/admin/app-data/purge` | `admin.app.purge` | workspace |
 | `POST /api/chamados/reports/weekly-email` | `ticket.weeklyEmail` | global |
 | `POST /api/admin/backups/prune` | `admin.backup.delete` | global |
 | `POST /api/admin/backups/<id>/restore` | `admin.backup.restore` | global |
