@@ -720,7 +720,7 @@ function ReservationRow({
   canCancel: boolean
   canEdit: boolean
 }) {
-  const isEditable = canEdit && isTabletReservaEditable(reservation.horario_fim)
+  const isEditable = canEdit && reservation.status === 'ativa' && isTabletReservaEditable(reservation.horario_fim)
 
   return (
     <div
