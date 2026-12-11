@@ -56,6 +56,7 @@ export function TabletCalendar({
   loadingCalendar,
   formatTime,
   onSelectReservation,
+  onCreateReservation,
 }: TabletCalendarProps) {
   const todayKey = toLocalDateKey(new Date())
   const isCurrentMonth =
