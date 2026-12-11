@@ -47,7 +47,7 @@ Todas as variáveis de produção ficam em **Vercel → Settings → Environment
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Produção |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Produção |
 | `CRON_SECRET` | Produção e secrets do GitHub |
-| `YOUTUBE_API_KEY` | Produção (TV) |
+| `YOUTUBE_API_KEY` | Produção (formulário público de pedidos de música) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Produção (resumo semanal de chamados) |
 
 A lista completa está em [Referência: configuração](../reference/configuration.md).
