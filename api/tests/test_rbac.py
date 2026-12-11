@@ -323,7 +323,7 @@ class TestRequireActionDecorator:
         assert len(audit_calls) == 1
 
 
-class TestRequireWorkspaceAppManager:
+
     """Gateway de describe/purge de dados do app do workspace (RBAC 2.0 ON-only).
 
     Protege os RPCs SECURITY DEFINER purge_tv_app_data / describe_tv_app_data.

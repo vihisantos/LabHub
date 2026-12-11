@@ -164,7 +164,7 @@ class TestPrivilegios:
         )
 
 
-class TestBackendConsumidor:
+
     def test_rota_modular_continua_chamando_a_mesma_rpc(self):
         api_dir = Path(__file__).resolve().parents[1]
         app = (api_dir / "app.py").read_text(encoding="utf-8")

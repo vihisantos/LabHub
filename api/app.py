@@ -107,15 +107,6 @@ from modules.admin.membership_errors import membership_rpc_failure as _membershi
 from modules.admin.membership_routes import register_admin_membership_routes
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
-from modules.admin.app_data import build_app_data_purge_payload as _build_app_data_purge_payload
-from modules.admin.app_data_errors import app_data_purge_error_response as _app_data_purge_error_response
-from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
-from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
-from modules.admin.app_data_describe_routes import register_admin_app_data_describe_routes
-from modules.admin.app_data_purge_routes import register_admin_app_data_purge_routes
-from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
-from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
-from modules.admin.app_data_describe_rpc import build_app_data_describe_rpc_payload as _build_app_data_describe_rpc_payload
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -5853,61 +5844,6 @@ def admin_wipe():
         return jsonify({'error': 'Erro interno'}), 500
 
 
-# ── App data purge (TV) ──────────────────────────────────────────────────────
-#
-# Fluxo do PR 5: describe (contagens reais) → backup obrigatório → purge
-# transacional → audit. Toda a lógica destrutiva vive em UMA função SQL
-# (public.purge_tv_app_data, migration 032) executada via rpc: ou tudo
-# acontece (backup + deletes + audit) ou nada acontece.
-#
-# Autorização: @require_auth + @require_workspace validam identidade e
-# membership; o gate de gerência resolve a Action 'admin.app.purge' (escopo
-# workspace) no RBAC 2.0 (memberships/role_permissions) — super admin ⇒ allow;
-# default deny. Não há fallback por profile.role (F2-C: RBAC 2.0 ON-only).
-#
-# Workspace NUNCA vem do corpo como autoridade: g.workspace_id é resolvido e
-# validado pelo require_workspace (membership contra o JWT); o valor é apenas
-# repassado às funções SQL, que escopam todos os predicates por ele.
-
-APP_DATA_PURGE_MAX_ROWS = 50000
-APP_DATA_PURGE_MAX_BYTES = 32 * 1024 * 1024  # 32 MB de JSONB
-
-SUPPORTED_PURGE_APPS = ('tv',)
-
-
-def _require_workspace_app_manager():
-    """403 a menos que o usuário tenha permissão de gerência do app do workspace.
-
-    Autoridade única do RBAC 2.0 (ON-only): resolve 'admin.app.purge' no
-    workspace via rbac_can — super admin ⇒ allow (bypass); permissões/overrides
-    das tabelas RBAC; default deny. Nenhum fallback por profile.role.
-
-    Retorna Response de erro ou None.
-    """
-    user = getattr(g, 'user', None) or {}
-    result = rbac_two_can(user, getattr(g, 'workspace_id', None), 'admin.app.purge', scope='workspace')
-    if result:
-        return None
-    return _forbidden('Permissão insuficiente')
-
-
-def _validate_purge_app_id():
-    """Valida appId/app_id do corpo contra os apps suportados hoje (apenas tv).
-
-    Retorna (app_id, error_response). Campos workspace_id/workspace no corpo são
-    ignorados como autoridade — quem manda é g.workspace_id.
-    """
-    body = request.get_json(silent=True) or {}
-    app_id, error_kind, error_message = _validate_app_data_purge_input(
-        body, g.workspace_id, SUPPORTED_PURGE_APPS
-    )
-    if error_kind in ('required', 'unsupported'):
-        return None, (jsonify({'error': error_message}), 400)
-    if error_kind == 'workspace':
-        return None, _forbidden(error_message)
-    return app_id, None
-
-
 def _rpc(function_name: str, params: dict):
     """Chama uma função SQL via PostgREST RPC com service_role."""
     return requests.post(
@@ -5916,12 +5852,6 @@ def _rpc(function_name: str, params: dict):
         json=params,
         timeout=60,
     )
-
-
-def _supabase_unavailable():
-    return jsonify({'error': 'Supabase não configurado'}), 503
-
-
 
 
 @_route_once('/api/chamados/<ticket_id>/events', methods=['GET'])
@@ -7065,50 +6995,6 @@ _admin_audit_route_handlers = register_admin_audit_routes(
     supabase_headers=_supabase_headers,
 )
 admin_audit_logs_list = _admin_audit_route_handlers["admin_audit_logs_list"]
-
-_admin_app_data_describe_route_handlers = register_admin_app_data_describe_routes(
-    route_once=_route_once,
-    require_auth=require_auth,
-    require_workspace=require_workspace,
-    require_module_auth=require_module_auth,
-    require_action_rbac=require_action_rbac,
-    jsonify=jsonify,
-    logger=logger,
-    require_workspace_app_manager=_require_workspace_app_manager,
-    supabase_configured=lambda: bool(_SUPABASE_URL and _SUPABASE_SERVICE_KEY),
-    supabase_unavailable=_supabase_unavailable,
-    validate_app_id=_validate_purge_app_id,
-    rpc=_rpc,
-    build_rpc_payload=_build_app_data_describe_rpc_payload,
-    build_response_payload=_build_app_data_describe_payload,
-    get_workspace_id=lambda: g.workspace_id,
-)
-admin_app_data_describe = _admin_app_data_describe_route_handlers["admin_app_data_describe"]
-
-_admin_app_data_purge_route_handlers = register_admin_app_data_purge_routes(
-    route_once=_route_once,
-    require_auth=require_auth,
-    require_workspace=require_workspace,
-    require_module_auth=require_module_auth,
-    require_action_rbac=require_action_rbac,
-    jsonify=jsonify,
-    logger=logger,
-    request=request,
-    g=g,
-    require_workspace_app_manager=_require_workspace_app_manager,
-    supabase_configured=lambda: bool(_SUPABASE_URL and _SUPABASE_SERVICE_KEY),
-    supabase_unavailable=_supabase_unavailable,
-    validate_app_id=_validate_purge_app_id,
-    actor_name=_app_data_actor_name,
-    rpc=_rpc,
-    build_rpc_payload=_build_app_data_purge_rpc_payload,
-    build_response_payload=_build_app_data_purge_payload,
-    error_response=_app_data_purge_error_response,
-    max_rows=APP_DATA_PURGE_MAX_ROWS,
-    max_bytes=APP_DATA_PURGE_MAX_BYTES,
-)
-admin_app_data_purge = _admin_app_data_purge_route_handlers["admin_app_data_purge"]
-
 
 _admin_backup_list_route_handlers = register_admin_backup_list_routes(
     route_once=_route_once,
