@@ -748,6 +748,8 @@ function ReservationRow({
             <span style={{ marginLeft: '8px' }}>{new Date(reservation.horario_inicio).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</span>
           </p>
           <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{reservation.professor}</p>
+          {reservation.status !== 'ativa' && <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>Cancelada</p>}
+          {reservation.status === 'ativa' && new Date(reservation.horario_fim).getTime() <= Date.now() && <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>Arquivada</p>}
           {reservation.recurrence_type && <p style={{ fontSize: '0.7rem', color: 'var(--accent)', marginTop: '2px' }}>Recorrente · {reservation.recurrence_type === 'weekly' ? 'semanal' : 'mensal'} · semestre</p>}
           <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
             <User size={10} style={{ display: 'inline', marginRight: '3px', verticalAlign: 'middle' }} />
