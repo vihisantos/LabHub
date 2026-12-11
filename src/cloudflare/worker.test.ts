@@ -81,6 +81,7 @@ describe("Cloudflare frontend preview Worker", () => {
       "https://lab-hub-pi.vercel.app",
       "http://lab-hub-git-feature.vercel.app",
       "https://lab-hub-git-feature.vercel.app.attacker.example",
+      "https://lab-hub-git-feature-other-owner.vercel.app",
     ]) {
       const response = await worker.fetch(
         new Request("https://labhub-preview.workers.dev/api/health"),
