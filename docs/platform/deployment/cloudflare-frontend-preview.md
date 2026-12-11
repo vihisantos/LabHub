@@ -16,7 +16,7 @@ Executar o frontend React/Vite no Cloudflare Workers Static Assets, preservando 
 
 O Worker não possui origem de API padrão. Sem `LABHUB_API_ORIGIN`, chamadas `/api/*` retornam HTTP 503 com `API_PROXY_NOT_CONFIGURED`, sem tentar acessar o Vercel.
 
-Quando configurada, a origem precisa ser HTTPS e usar um alias Git Preview do projeto Vercel no formato `lab-hub-git-*.vercel.app`. O alias de produção conhecido, `lab-hub-pi.vercel.app`, é rejeitado pelo Worker.
+Quando configurada, a origem precisa ser HTTPS e usar um alias Git Preview do projeto Vercel no formato `lab-hub-git-*-vihisantos.vercel.app`. O Worker valida o prefixo do projeto e o sufixo do proprietário (`-vihisantos.vercel.app`); aliases de outros proprietários e o alias de produção conhecido, `lab-hub-pi.vercel.app`, são rejeitados.
 
 **Antes de configurar a variável**, confirme que o deployment Vercel escolhido é Preview e que as variáveis de ambiente dele apontam para recursos isolados de teste. Não reutilize credenciais de produção, dados reais ou recursos compartilhados. Se não existir backend Preview isolado, deixe a variável ausente: a interface e as rotas SPA ainda podem ser validadas, mas as chamadas de API permanecerão bloqueadas.
 
