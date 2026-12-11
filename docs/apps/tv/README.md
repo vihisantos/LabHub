@@ -32,6 +32,8 @@ O serviço `src/apps/tv/services/supabase.ts` e os tipos compartilhados permanec
 - Rota/administração TV Web e fluxo de display no navegador.
 - Setup por login humano, código de ativação, provisionamento remoto, listagem remota de TVs e heartbeat.
 - Avanço automático remoto da TV Station, backstop cron e reporte remoto de falha de faixa.
+- Gestão web de YouTube/playlists, extração de calendários, fontes externas de eventos e galeria Cloudinary.
+- Rotas administrativas de descrição/purge de dados da antiga TV Web.
 - Dependência de Supabase/PostgREST/RPC/Realtime/Storage para ativar ou reproduzir mídia no Desktop.
 
 Esses fluxos foram removidos ou estão sendo tratados como contratos legados separados. Migrations históricas e dados do Supabase não são apagados nesta limpeza.

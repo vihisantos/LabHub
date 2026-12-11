@@ -42,6 +42,9 @@ A integração de ReservaLab com eventos/dispositivos é compatibilidade de neg�
 - `/api/tv/activation/create`, `/api/tv/activation/redeem`.
 - `/api/tv/devices/provision`, `/api/tv/devices`.
 - Avanço remoto da TV Station, backstop cron e reporte remoto de falha.
+- Endpoints de YouTube, extração de calendário, fonte externa Excel/SharePoint e exclusão de mídia Cloudinary da antiga TV Web.
+- Rotas administrativas de descrição/purge de dados da TV Web.
+- Hooks e componentes sem consumidores runtime da antiga interface Web.
 - Workflow `.github/workflows/tv-auto-advance.yml`.
 
 ## Banco de dados e histórico

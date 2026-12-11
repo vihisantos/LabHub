@@ -52,7 +52,9 @@ A implementação confirmou que o boot Tauri atual não importa o setup remoto a
 - `/api/tv/activation/create` e `/api/tv/activation/redeem`;
 - `/api/tv/devices/provision` e `/api/tv/devices`;
 - `/api/tv/station/auto-advance`, `/api/tv/station/auto-advance/backstop` e `/api/tv/station/report-failure`;
-- `SetupFlow.tsx`, `deviceService.ts`, o workflow cron de auto-advance e os testes exclusivos desses fluxos.
+- `SetupFlow.tsx`, `deviceService.ts`, o workflow cron de auto-advance e os testes exclusivos desses fluxos;
+- endpoints de YouTube, extração de calendário, fonte externa Excel/SharePoint e exclusão Cloudinary da antiga galeria;
+- rotas administrativas de descrição/purge de dados da TV Web e hooks/componentes sem consumidores runtime.
 
 O contrato `GET /api/tv/chamados/display` foi preservado enquanto seu consumidor legado é migrado. As funções compartilhadas com ReservaLab também permanecem. As migrations e tabelas históricas não foram removidas nem alteradas.
 

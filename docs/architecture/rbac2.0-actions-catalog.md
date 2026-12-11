@@ -28,12 +28,15 @@ O presente arquivo (`docs/architecture/rbac2.0-actions-catalog.md`) é o **únic
 - público: `TicketForm.tsx`, `RoomTicketForm.tsx`, `TrackPage.tsx`, `FeedbackPage.tsx`, `TicketSuccess.tsx`
 - API Flask: `api/app.py` (POST/GET/PATCH/DELETE `/api/chamados`, `/events`, `/reports`, `/weekly-email`, endpoints públicos por token)
 
-### TV (`src/apps/tv/**` + `src/pages/MusicRequest.tsx` + `api/app.py`)
-- services: `supabase.ts`, `calendarService.ts`
-- hooks: `useMusicRequests.ts`, `useDevices.ts`, `usePlaylists.ts`, `useEvents.ts`, `useGallery.ts`, `useAnnouncements.ts`, `useUrgentAnnouncements.ts`, `useMusicQueues.ts`, `useAllMusicTracks.ts`, `useNowPlaying.ts`
-- pages/components: `Admin.tsx`, `TvDisplay.tsx`, `MusicRequestManager.tsx`, `MusicQueuePlayer.tsx`, `DeviceManager.tsx`, `EventManager.tsx`, `PlaylistManager.tsx`, `QueueManager.tsx`, `GalleryManager.tsx`, `AnnouncementManager.tsx`
-- API Flask: endpoints de ativação/provisionamento e purge da antiga TV Web removidos na PR #644; contratos compartilhados com ReservaLab preservados.
-- RLS: `supabase/migrations/019_tv_music_requests.sql`, `030_tv_device_identity.sql`, `032_tv_app_data_purge.sql`, `033_workspace_isolation_hardening.sql`, `028_authorization_consolidation.sql`
+### TV Desktop (`src/tv-desktop/**` + `src/apps/tv/**`)
+
+- Runtime local: `DesktopApp.tsx`, ativação USB/Rust, `TvDisplay.tsx`, `ProgrammingContext`, `localProgramming.ts`, `playerSettings.ts`, `specialRotation.ts`, `VideoPlayer`, `PhotoSlideshow`, `ClockSlide`, `WeatherSlideEnhanced`, `ScreenSaver` e `useSignedTvUpdate`.
+- O player descobre mídia do Google Drive local e mantém programação/estado local; não usa Supabase para ativar ou reproduzir conteúdo.
+- Serviços/tipos remanescentes de `src/apps/tv` são compatibilidade histórica/compartilhada e não devem ser removidos sem confirmar consumidores externos.
+- API Flask preservada temporariamente: `GET /api/tv/chamados/display` (consumidor legado) e `GET /api/tv/health` (monitoramento a confirmar).
+- A antiga TV Web, seus hooks/componentes sem consumidores, endpoints remotos de ativação/YouTube/calendário/fontes/galeria, purge administrativo e automação remota foram removidos na PR #644.
+- `src/pages/MusicRequest.tsx` e as rotas públicas de pedidos permanecem separadas do player Tauri.
+- RLS e migrations `tv_*` são histórico; esta PR não apaga schema nem dados.
 
 ### Estoque (`src/apps/stock/**` + `src/apps/reservalab/api/app.py` para push)
 - services: `stockService.ts`, `movementService.ts`, `kitService.ts`, `inventoryService.ts`, `stockMaintenanceService.ts`, `stockPhotoService.ts`, `expiryAlerts.ts`
@@ -130,8 +133,8 @@ Classificação: `ACTION` (capacidade controlável) · `RULE` (regra de negócio
 | `music.request` | Pedir música (rota `/pedir-musica`, só AuthGuard) | `useMusicRequests.request` `hooks/useMusicRequests.ts:50-77` → `createMusicRequest` `services/supabase.ts:443-459`; rota `src/App.tsx:78-82` (sem AppGuard) | tv_music_requests | próprio / ws (insert RLS `auth.uid()=requested_by`, `019:34-38`) | cria pedido status `pending`; sem notificação | `ACTION` (independente do app) |
 | `music.moderate` (aprove/reject) | Aprovar / recusar música | `useMusicRequests.approve/reject` `hooks/useMusicRequests.ts:80-127`; RLS update **is_super_admin only** `019:41-50` | tv_music_requests, tv_music_queues, tv_music_tracks | workspace | aprovação cria fila/track; rejeição só status | `ACTION` (**restrita**) |
 | `tv.manage` | Autoridade de escrita do app TV do workspace (content, playlists, anúncios, galerias, filas, música, estações e schedules) | RLS `tv_can_manage_workspace` `030:64-69` -> `user_can_manage_tv` (`077:152-170`, único `EXISTS` sobre `memberships` ativa JOIN `role_permissions`); ~22 policies + `station_begin_mutation` (`060:110`) + RPCs de schedule (`062`, `064`); UI `useCanAccessAction('tv.manage')` em `src/apps/tv/pages/Admin.tsx:86` e `src/apps/tv/contexts/MusicPlayerCommandContext.tsx:69` | todas as `tv_*` | workspace | insert/update/delete em `tv_*` + comandos de estação | `ACTION` (modulo) |
-| `tv.content.manage` | CRUD de conteúdo (eventos, playlists, anúncios, galerias, filas) | managers → `services/supabase.ts` (ex.: `:37-43` events, `:90-96` playlists, `:198-204` announcements, `:251-257` galleries, queues); RLS `tv_can_manage_workspace` `030:64-69` | tv_events, tv_playlists, tv_announcements, tv_galleries, tv_gallery_photos, tv_music_queues | workspace | inserções/atualizações/exclusões; foto exclui via Cloudinary (`:342-367`) | `ACTION` |
-| `tv.urgentAnnouncement` | Criar / dispensar anúncio urgente | `useUrgentAnnouncements.ts:75-122`; RLS `030:207-215` | tv_urgent_announcements | workspace | insert / `is_active=false` | `ACTION` (alto impacto) |
+| `tv.content.manage` | Action histórica de gestão de conteúdo da antiga TV Web | Sem UI/hooks/endpoints de gestão runtime após PR #644; RLS/migrations `030` preservadas | tv_events, tv_playlists, tv_announcements, tv_galleries, tv_gallery_photos, tv_music_queues | workspace | Contratos de banco históricos | `ACTION` |
+| `tv.urgentAnnouncement` | Action histórica de anúncio urgente da antiga TV Web | Hook/UI removidos na PR #644; RLS/migration `030` preservada | tv_urgent_announcements | workspace | Contrato de banco histórico | `ACTION` (alto impacto) |
 | `tv.device.manage` | Gerir dispositivos kiosk (rename/move/remove/provision) | `useDevices.ts:25-53`; `services/supabase.ts:416-430`; provisão `api/app.py:1107-1204,1207-1296,1299-1373` | tv_devices, tv_activation_codes | workspace | provisão cria kiosk GoTrue; RLS `tv_can_manage_workspace`/`tv_device_owned` `030:220-228` | `ADMIN`/`ACTION` (provisão) |
 | `tv.playback.control` | Controle de playback (broadcast Realtime) | `MusicPlayerContext.tsx:98-107`; `MusicRequestManager.handlePlayNext` `:39-51`; `MusicQueuePlayer.tsx:92-96` | (sem rows) | dispositivo | muda estado do player + broadcast | `RULE`/`ACTION` (sem DB; canal autenticado) |
 | `tv.purge` | Action histórica de purge de conteúdo | Sem endpoint runtime desde PR #644; migration/RPC 032 preservadas como histórico | tv_* | workspace | Contrato SQL histórico de backup+delete+audit | `ADMIN` |
