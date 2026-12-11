@@ -47,7 +47,7 @@ Todas as variáveis de produção ficam em **Vercel → Settings → Environment
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Produção |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Produção |
 | `CRON_SECRET` | Produção e secrets do GitHub |
-| `YOUTUBE_API_KEY` | Produção (TV) |
+| `YOUTUBE_API_KEY` | Produção (formulário público de pedidos de música) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Produção (resumo semanal de chamados) |
 
 A lista completa está em [Referência: configuração](../reference/configuration.md).
@@ -62,7 +62,6 @@ configuração ativa da conta Primary / região US em 09/12/2026. Horários em U
 | Origem | Frequência / modo | Endpoint(s) | Propósito |
 |--------|-------------------|-------------|-----------|
 | GitHub Actions (`.github/workflows/push-cron.yml`) | `3-59/5 * * * *` + manual | `GET /api/push/check-all`; `POST /api/notifications/worker`; `POST /api/chamados/workflow/outbox/dispatch` | Checks de Push, worker de notificações e dispatcher da outbox de Chamados na mesma execução. |
-| GitHub Actions (`.github/workflows/tv-auto-advance.yml`) | `*/5 * * * *` + manual | `POST /api/tv/station/auto-advance/backstop` | Backstop de avanço automático da estação TV. |
 | QStash (Primary / US) | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | Tick assinado para notificações periódicas e recuperação das outboxes. |
 | QStash (Primary / US) | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | Limpeza semanal assinada de fotos elegíveis de Chamados. |
 | GitHub Actions (`.github/workflows/photos-cleanup.yml`) | Somente manual | `POST /api/chamados/photos/purge` | Recuperação manual; o workflow atual não tem schedule. |

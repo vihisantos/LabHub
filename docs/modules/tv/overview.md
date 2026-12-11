@@ -1,83 +1,59 @@
-# TV — Visão geral da aplicação
+# TV — arquitetura atual e compatibilidade legada
 
-> Canal corporativo e murais digitais.
+> O LabHub TV atual é um player institucional Windows, distribuído como aplicativo Desktop Tauri. A antiga TV Web não faz parte do runtime atual.
 
-**Rota:** `/tv`
-**Cor:** `#ef4444` (vermelho)
+## Runtime Tauri
 
-> Este documento é **canônico**: é referenciado por código, migrations e testes, e por isso permanece neste caminho. O índice da aplicação está em [`../../apps/tv/README.md`](../../apps/tv/README.md).
+O fluxo de inicialização e reprodução está separado do backend web:
 
-## Propósito
+- `src/tv-desktop/DesktopApp.tsx`: valida a autorização USB local e carrega a configuração do dispositivo.
+- `src/tv-desktop/components/UsbAuthScreen.tsx` e `usbAuthApi.ts`: interface e contrato de ativação por pendrive.
+- `src-tauri/src/usb_auth.rs`: validação RSA e proteção local via DPAPI.
+- `src/tv-desktop/DisplayShell.tsx` e `ScreenRenderer.tsx`: shell do player.
+- `src/apps/tv/pages/TvDisplay.tsx`: reprodução da programação local.
+- `src/apps/tv/contexts/ProgrammingContext.tsx` e serviços locais: descoberta de arquivos, fila, rotação e estado local.
 
-A TV alimenta os murais digitais dos laboratórios, exibindo eventos, vídeos, música e avisos. Opera em dois modos: **admin**, para gestão de conteúdo, e **display**, para reprodução em tela cheia.
+O player usa a pasta do Google Drive local escolhida no dispositivo. Ativação, configuração e programação são locais. Durante a reprodução, o Desktop não depende de Supabase/PostgREST/RPC/Realtime/Storage nem de endpoints `/api/tv/*` para buscar ou autorizar mídia.
 
-## Principais funcionalidades
+## Conteúdo local
 
-- **Gestão de eventos** — criar, editar e ativar eventos do campus; um evento pode ser direcionado a uma TV específica (`tv_events.device_id`) ou a todo o campus (`NULL`, exibido em todas). O **ReservaLab** cria um evento na TV corporativa direto de uma reserva (título, descrição e horários), com escolha da TV do campus que deve exibi-lo — grava em `tv_events` com `device_id` e `is_active: true`, sem vínculo com a planilha.
-- **Playlists de vídeo** — integração com o YouTube, com busca de metadados
-- **Filas de música** — áudio em segundo plano para os displays
-- **Avisos** — mensagens em rolagem
-- **Alertas urgentes** — mensagens de emergência por severidade
-- **Galerias de fotos** — carrosséis de imagens
-- **Gestão de dispositivos** — códigos de ativação para as TVs
+A programação organiza os arquivos locais em categorias como fixos, cursos e informativos. Conteúdos acadêmicos podem ter uma vinheta por curso. Relógio e clima são slides especiais da programação; vídeos e imagens são reproduzidos pelo player Tauri.
 
-## Modo display
+A pasta de sincronização é configurada no próprio aplicativo e salva localmente. O caminho de uma máquina não deve ser tratado como configuração global de todos os campi.
 
-Apresentação em tela cheia com:
+## Contratos compartilhados com ReservaLab
 
-- Carrossel de eventos com transições
-- Player de vídeo do YouTube
-- Player de música com volume/mudo locais, persistidos no navegador do display
-- Áudio de fundo
-- Layout otimizado para resoluções de TV
+O diretório `src/apps/tv` ainda contém contratos usados fora do player:
 
-## Fonte de dados
+- `src/apps/tv/services/supabase.ts` — ReservaLab utiliza `fetchWorkspaceDevices` e `reserveEventUpsert`.
+- `src/apps/tv/types` — tipos compartilhados com essa integração.
 
-- **Acesso direto ao Supabase**, sem sincronização local
-- Tabelas: `tv_events`, `tv_playlists`, `tv_music_*`, `tv_announcements`, `tv_galleries` etc.
-- API do YouTube para metadados de vídeo
+Esses contratos permanecem até uma refatoração própria do ReservaLab. Não remover o serviço ou os tipos compartilhados apenas porque o diretório contém `tv` no nome.
 
-## Configurações por workspace (`workspace_app_settings`)
+A integração de ReservaLab com eventos/dispositivos é compatibilidade de negócio separada. O player local atual não usa eventos remotos como fonte de sua programação.
 
-A TV registra `settings` e `SettingsPanel` no catálogo de aplicações. Admins configuram por workspace em **Workspace → Apps → TV → Gerenciar → Configurar** (`TvSettingsPanel`). As configurações são lidas e gravadas diretamente pelo frontend via RLS do Supabase (`workspace_app_settings`, migration 031) — **não há CRUD de configuração no Flask**.
+## Contrato legado de Chamados
 
-Estrutura (`app_id = 'tv'`): `eventSource` (habilitado/tipo/URL/nome da aba), `period` (semestre/data final), `display` (`refreshIntervalSeconds`, `weatherCities`, `tickerLabel`) e `syncedAt`. A validação é estrita e vive em `src/apps/tv/settings/definition.ts`; os padrões são seguros (fonte desabilitada, atualização a cada 300 s). Nenhum valor específico de campus é fixado como padrão global.
+`GET /api/tv/chamados/display` permanece temporariamente enquanto o consumidor do Chamados Dashboard é migrado. O helper `src/apps/tv/utils/apiBase.ts` também é compartilhado por esse consumidor e foi preservado. Nenhum dos dois participa do boot USB, da programação local ou da reprodução de mídia do Tauri. Sua remoção/renomeação exige migrar o consumidor antes.
 
-## Fonte externa de eventos — Excel/SharePoint (fase 1)
+## Fluxos remotos removidos na PR #644
 
-**Estratégia da fase 1: link anônimo de compartilhamento do SharePoint/OneDrive** (`?download=1` quando aplicável). Credenciais da Microsoft nunca ficam no frontend; um fluxo futuro com Graph e permissão de aplicação para arquivos privados seria uma fase separada e aditiva.
+- Setup por login humano e código de ativação.
+- `/api/tv/activation/create`, `/api/tv/activation/redeem`.
+- `/api/tv/devices/provision`, `/api/tv/devices`.
+- Avanço remoto da TV Station, backstop cron e reporte remoto de falha.
+- Endpoints de YouTube, extração de calendário, fonte externa Excel/SharePoint e exclusão de mídia Cloudinary da antiga TV Web.
+- Rotas administrativas de descrição/purge de dados da TV Web.
+- Hooks e componentes sem consumidores runtime da antiga interface Web.
+- Workflow `.github/workflows/tv-auto-advance.yml`.
 
-Fluxo ("Testar fonte agora"):
+## Banco de dados e histórico
 
-```text
-Interface admin (TvSettingsPanel)
-  → POST /api/tv/source/fetch   (Bearer JWT; o workspace_id apenas seleciona QUAL
-                                 membership é validada — nunca é autoridade)
-  → @require_auth @require_workspace @require_module('tv')
-  → o servidor lê workspace_app_settings de g.workspace_id (chave de serviço)
-  → validação de SSRF (ver abaixo) → download no servidor → parsing com openpyxl
-  → normalização + externalId determinístico (sha256 de título|data|fim|local)
-  → resposta de pré-visualização { ok, freshness, events[], validCount, ignoredCount, syncedAt }
-```
+As tabelas, RPCs e migrations `tv_*` são mantidas como histórico e compatibilidade. Esta limpeza não apaga dados, não remove migrations históricas e não executa operações no Supabase. Qualquer limpeza de schema/dados precisa de inventário separado, revisão de dependências e autorização própria.
 
-Nada é persistido em `tv_events` nesta fase — não há importação automática. A distinção futura é entre eventos manuais e eventos externos com importação idempotente (usando `externalId`).
+## Documentação relacionada
 
-### Proteção contra SSRF (no servidor, em profundidade)
-
-Implementada em `api/app.py` (`_tv_validate_source_url` / `_tv_fetch_source_bytes`), reaproveitando `_is_safe_url` do ReservaLab com camadas adicionais exigidas pela TV:
-
-1. Somente HTTPS; limite de 2048 caracteres na URL; allow-list de esquemas.
-2. `_is_safe_url`: bloqueia localhost, 127.0.0.1, ::1, `.local`, IPs privados literais, loopback, link-local (incluindo 169.254.169.254), reservados e multicast.
-3. Resolução de DNS: **todos** os endereços resolvidos precisam ser públicos, o que bloqueia *rebinding* de hostname para IP privado.
-4. Tratamento manual de redirecionamentos, com no máximo 3 saltos; cada salto é revalidado de ponta a ponta.
-5. Timeouts de 10 s para conexão e 30 s para leitura; download limitado a 8 MB.
-
-### Cache
-
-Padrão reaproveitado do ReservaLab: Redis primeiro, arquivo como fallback. A chave é `tv_source_{workspace_id}_{hash(eventSource)}` — sempre escopada por workspace, e qualquer alteração na configuração da fonte rotaciona a chave naturalmente (invalidação). O TTL é o `refreshIntervalSeconds` limitado à faixa de 60 a 3600 s, de modo que o usuário não consegue configurar um TTL ilimitado. Dentro do TTL, as respostas vêm do cache sem tocar a rede; em caso de falha na busca, o último resultado válido é servido com `freshness: "stale"`, permitindo à interface informar "Não foi possível atualizar. Exibindo última sincronização válida.".
-
-## Relacionados
-
-- [Índice da aplicação TV](../../apps/tv/README.md)
+- [Índice do LabHub TV Desktop](../../apps/tv/README.md)
 - [Arquitetura de backend](../../platform/architecture/backend.md)
 - [Referência da API](../../reference/api.md)
+- [Referência do banco](../../reference/database.md)

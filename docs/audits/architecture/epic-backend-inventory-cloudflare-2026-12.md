@@ -34,7 +34,7 @@ O módulo ReservaLab cria a aplicação com `Flask(__name__)`, configura `CORS(a
 
 - Chamados: CRUD, eventos, ownership, feedback, tracking público, relatórios, workflow e lembretes.
 - Notificações: endpoints de worker/tick, outbox, publicação e processamento.
-- Administração: memberships, managers, rejeição de contas, backups, auditoria e limpeza de dados.
+- Administração: memberships, managers, rejeição de contas, backups e auditoria; endpoints de descrição/purge de dados da antiga TV Web removidos na PR #644.
 - TV: endpoints de ativação/provisionamento, estação, projeção de Chamados e conteúdo.
 - Infraestrutura transversal: rate limit, integração Supabase, Redis, QStash e Cloudinary.
 
@@ -45,15 +45,18 @@ O módulo ReservaLab cria a aplicação com `Flask(__name__)`, configura `CORS(a
 - Push: subscriptions, envio, ações, deduplicação e verificações periódicas.
 - Integrações transversais: Supabase/PostgREST, Upstash Redis e Web Push.
 
-## 4. Rotas de TV — não classificar como código morto ainda
+## 4. Rotas de TV — atualização após PR #644
 
-Embora o produto LabHub TV tenha sido consolidado como aplicativo desktop Tauri, há referências ativas no repositório aos endpoints:
+A implementação confirmou que o boot Tauri atual não importa o setup remoto antigo: `DesktopApp.tsx` valida a ativação USB local e segue para o player local. Foram removidos nesta PR:
 
-- `/api/tv/activation/redeem` e `/api/tv/devices/provision`: chamados por `src/tv-desktop/deviceService.ts`.
-- `/api/tv/station/auto-advance/backstop`: chamado pelo workflow `.github/workflows/tv-auto-advance.yml`.
-- `/api/tv/chamados/display`: possui suíte de testes específica.
+- `/api/tv/activation/create` e `/api/tv/activation/redeem`;
+- `/api/tv/devices/provision` e `/api/tv/devices`;
+- `/api/tv/station/auto-advance`, `/api/tv/station/auto-advance/backstop` e `/api/tv/station/report-failure`;
+- `SetupFlow.tsx`, `deviceService.ts`, o workflow cron de auto-advance e os testes exclusivos desses fluxos;
+- endpoints de YouTube, extração de calendário, fonte externa Excel/SharePoint e exclusão Cloudinary da antiga galeria;
+- rotas administrativas de descrição/purge de dados da TV Web e hooks/componentes sem consumidores runtime.
 
-Portanto, as 17 rotas `/api/tv/*` não devem ser removidas em bloco. A auditoria precisa separar endpoints ainda usados pelo desktop/automação, endpoints usados apenas por fluxos antigos e endpoints sem consumidores encontrados.
+O contrato `GET /api/tv/chamados/display` foi preservado enquanto seu consumidor legado é migrado. As funções compartilhadas com ReservaLab também permanecem. As migrations e tabelas históricas não foram removidas nem alteradas.
 
 ## 5. Serviços e comportamento que precisam ser preservados
 

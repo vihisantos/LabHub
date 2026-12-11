@@ -292,19 +292,14 @@ Status do servidor e do cache.
 
 ## TV
 
+As rotas antigas de YouTube, extração de calendário, fontes externas e exclusão de mídia Cloudinary foram removidas na PR #644. A validação de metadados de pedidos públicos de música é um fluxo separado e não representa integração do player Tauri.
+
 | Método | Rota | Propósito |
 |--------|------|-----------|
-| POST | `/api/tv/youtube/fetch` | Buscar metadados de vídeos e playlists do YouTube |
-| POST | `/api/tv/youtube/search` | Pesquisar vídeos no YouTube |
-| POST | `/api/tv/calendar/extract` | Extrair eventos de calendário |
-| POST | `/api/tv/source/fetch` | Buscar a fonte externa de eventos |
-| GET | `/api/tv/youtube/live` | Status de transmissão ao vivo |
-| POST | `/api/tv/cloudinary/delete` | Excluir uma imagem da TV (protegido por `tv.content.manage`) |
 | GET | `/api/tv/health` | Status do servidor |
-| POST | `/api/tv/activation/create` | Criar código de ativação de dispositivo |
-| POST | `/api/tv/activation/redeem` | Resgatar código de ativação |
-| POST | `/api/tv/devices/provision` | Provisionar dispositivo |
 | GET | `/api/tv/chamados/display` | Projeção segura de chamados para a TV |
+
+**Compatibilidade:** as rotas de ativação por código/login e provisionamento remoto foram removidas na PR #644. O LabHub TV atual ativa localmente por USB. A projeção de Chamados abaixo permanece temporariamente para `Chamados Dashboard` (`useChamadosDisplay.ts`); não faz parte do player Tauri.
 
 ### GET /api/tv/chamados/display
 

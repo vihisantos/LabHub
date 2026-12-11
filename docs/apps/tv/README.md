@@ -1,86 +1,48 @@
-# TV
+# LabHub TV Desktop
 
-> Canal corporativo e murais digitais dos laboratórios.
+> Player institucional para telas, distribuído como aplicativo Windows com Tauri.
 
-**Rota:** `/tv` (admin) e `/tv/display` (exibição em tela cheia)
-**Cor:** `#ef4444` (vermelho)
-**Código:** `src/apps/tv`
+**Aplicativo:** LabHub TV Desktop
+**Runtime:** Tauri 2 + React + Rust
+**Código do player:** `src/tv-desktop` e `src/apps/tv`
 
-## Propósito
+## Arquitetura atual
 
-A TV alimenta os murais digitais dos laboratórios, exibindo eventos, vídeos, música, avisos e galerias de fotos. Ela opera em dois modos: **admin**, para gestão de conteúdo, e **display**, para reprodução em tela cheia.
+O produto atual é exclusivamente o aplicativo Desktop. Não existe rota TV Web para administração ou reprodução.
 
-## O que resolve
+1. `DesktopApp.tsx` valida a ativação local do dispositivo.
+2. A ativação é feita por pendrive USB, com validação RSA e proteção local via DPAPI no Rust.
+3. A configuração do dispositivo e o estado da programação ficam locais.
+4. `DisplayShell` carrega `ScreenRenderer` e `TvDisplay`.
+5. `ProgrammingContext` descobre e organiza os arquivos do Google Drive local.
+6. O player reproduz vídeos e imagens localmente; a programação não depende de chamadas Supabase/API.
 
-- Informação institucional chega às telas dos laboratórios sem intervenção manual em cada máquina
-- Eventos institucionais, avisos urgentes e conteúdo multimídia têm um canal único
-- Cada campus controla seu próprio conteúdo, isolado por workspace
+A pasta do Google Drive é escolhida no próprio aplicativo e permanece salva na configuração local do dispositivo. A estrutura de conteúdo usa pastas de fixos, cursos e informativos; cada curso pode ter sua própria vinheta.
 
-## Principais funcionalidades
+## Limites de responsabilidade
 
-- **Eventos** — criação, edição e ativação de eventos por campus; um evento pode ser direcionado a uma TV específica (`tv_events.device_id`) ou a todo o campus (`NULL`, exibido em todas). O **ReservaLab** cria um evento diretamente na TV corporativa a partir de uma reserva, escolhendo a TV do campus que deve exibi-lo
-- **Playlists de vídeo** — integração com o YouTube, com busca de metadados
-- **Música** — filas de reprodução em segundo plano e pedidos de música
-- **Avisos** — mensagens em rolagem, incluindo alertas urgentes por severidade
-- **Galerias de fotos** — carrosséis de imagens
-- **Gestão de dispositivos** — códigos de ativação para as TVs
-- **Fonte externa de eventos** — planilha do SharePoint/OneDrive, com validação de URL e cache por workspace
+- **Tauri:** ativação USB, configuração local, descoberta de mídia, programação e reprodução.
+- **ReservaLab:** mantém integração compartilhada para consultar dispositivos do workspace e registrar eventos vinculados a reservas. Essa compatibilidade não transforma o player Tauri em cliente de conteúdo remoto.
+- **Chamados:** `GET /api/tv/chamados/display` foi preservado temporariamente para o Chamados Dashboard. O helper `src/apps/tv/utils/apiBase.ts` também permanece porque esse consumidor usa `tvApi`; nenhum dos dois faz parte do boot ou da reprodução local do Tauri.
 
-## Modo display
+O serviço `src/apps/tv/services/supabase.ts` e os tipos compartilhados permanecem enquanto ReservaLab depender de `fetchWorkspaceDevices` e `reserveEventUpsert`. Não remover esses contratos por causa do nome histórico do diretório.
 
-Apresentação em tela cheia com:
+## O que não faz mais parte do produto atual
 
-- Carrossel de eventos com transições
-- Player de vídeo do YouTube
-- Player de música com volume/mudo locais (persistidos no navegador do display)
-- Áudio de fundo configurável
-- Layout otimizado para resoluções de TV
+- Rota/administração TV Web e fluxo de display no navegador.
+- Setup por login humano, código de ativação, provisionamento remoto, listagem remota de TVs e heartbeat.
+- Avanço automático remoto da TV Station, backstop cron e reporte remoto de falha de faixa.
+- Gestão web de YouTube/playlists, extração de calendários, fontes externas de eventos e galeria Cloudinary.
+- Rotas administrativas de descrição/purge de dados da antiga TV Web.
+- Dependência de Supabase/PostgREST/RPC/Realtime/Storage para ativar ou reproduzir mídia no Desktop.
 
-## Fluxo de conteúdo
+Esses fluxos foram removidos ou estão sendo tratados como contratos legados separados. Migrations históricas e dados do Supabase não são apagados nesta limpeza.
 
-```mermaid
-flowchart LR
-    ADMIN["Modo admin"] -->|grava e lê| SB["Supabase - tabelas tv_*"]
-    SB -->|leitura direta, sem sincronização local| DISP["Modo display"]
-    ADMIN -->|metadados de vídeo e fonte externa| FL["API Flask - /api/tv/*"]
-    FL --> YT["YouTube API"]
-    FL --> SRC["Planilha SharePoint"]
-```
-
-## Criar eventos a partir do ReservaLab
-
-No ReservaLab, uma reserva pode virar um evento na TV corporativa do campus: ao agendar ou visualizar uma reserva, o usuário escolhe **"Criar evento na TV"** e seleciona, entre as TVs ativadas do campus, qual deve exibi-lo. O evento é gravado em `tv_events` com `device_id` da TV escolhida e `is_active: true`, aparecendo no display no intervalo informado.
-
-- Escopo por campus: só aparecem as TVs do workspace da reserva (`fetchWorkspaceDevices`)
-- Se o campus não tem nenhuma TV ativada, o ReservaLab orienta a ativação pelo app TV (código de ativação)
-- O evento é independente da reserva na planilha — não há escrita nem vínculo de volta
-
-## Fonte de dados
-
-- **Acesso direto ao Supabase**, sem sincronização local
-- Tabelas `tv_*` no schema `public` (eventos, playlists, música, avisos, galerias, dispositivos)
-- API do YouTube para metadados de vídeo
-- Configurações por workspace em `workspace_app_settings` (aplicação `tv`), lidas e gravadas pelo frontend via RLS
-
-## Documentação
-
-A visão geral detalhada da aplicação, incluindo configurações por workspace e a integração com a fonte externa de eventos, está no documento canônico:
+## Documentação relacionada
 
 | Documento | Conteúdo |
-|-----------|----------|
-| [`docs/modules/tv/overview.md`](../../modules/tv/overview.md) | Visão geral completa, configurações por workspace, fluxo da fonte externa, proteção contra SSRF e cache |
-| [Referência da API](../../reference/api.md) | Endpoints `/api/tv/*`, incluindo a projeção segura de chamados para a TV |
-| [Referência do banco](../../reference/database.md) | Tabelas `tv_*` |
-| [Referência de configuração](../../reference/configuration.md) | Variáveis de ambiente da TV |
-
-> O caminho `docs/modules/tv/overview.md` é **canônico** e referenciado por migrations. Ele é mantido no local original por compatibilidade; a descoberta se dá por este índice.
-
-## Backend
-
-A TV tem backend próprio para integração com o YouTube e com fontes externas de eventos: `src/apps/tv/api/app.py`. As rotas `/api/tv/*` são servidas pela aplicação Flask principal do projeto (ver [Arquitetura de backend](../../platform/architecture/backend.md)).
-
-## Relacionados
-
-- [Referência da API](../../reference/api.md)
-- [Referência de eventos](../../reference/events.md)
-- [Glossário: Estação TV](../../glossary.md)
+|---|---|
+| [Visão geral canônica](../../modules/tv/overview.md) | Arquitetura atual, contratos compartilhados e histórico legado |
+| [Referência da API](../../reference/api.md) | Endpoints ainda publicados, incluindo o contrato legado de Chamados |
+| [Referência do banco](../../reference/database.md) | Tabelas históricas `tv_*` |
+| [Operações de deploy](../../operations/deployment.md) | Workflows e agendamentos ativos |

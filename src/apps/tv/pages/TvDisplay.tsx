@@ -13,7 +13,6 @@ import { UpdateBadge } from '../components/UpdateBadge'
 import { WeatherSlideEnhanced } from '../components/WeatherSlideEnhanced'
 import { ClockSlide } from '../components/ClockSlide'
 import { ScreenSaver } from '../components/ScreenSaver'
-import { SeasonalEffects } from '../components/SeasonalEffects'
 
 /**
  * Player de exibição da TV — modo LOCAL (Tauri Desktop).
@@ -564,9 +563,6 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       </button>
 
       <UpdateBadge />
-
-      {/* Seasonal particle effects */}
-      <SeasonalEffects />
 
       {/* Empty state → screensaver */}
       {ready && !hasContent && <ScreenSaver />}

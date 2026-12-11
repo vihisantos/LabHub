@@ -128,9 +128,6 @@ vi.mock('../../components/ScreenSaver', () => ({
   ScreenSaver: () => <div data-testid="screensaver" />,
 }))
 
-vi.mock('../../components/SeasonalEffects', () => ({
-  SeasonalEffects: () => null,
-}))
 
 vi.mock('../../utils/kiosk', () => ({
   isKiosk: () => false,

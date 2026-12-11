@@ -28,26 +28,26 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 
 | Linha | Método e path | Handler | Decorators externos | Consumidor / observação inicial | Risco |
 |---:|---|---|---|---|---|
-| 716 | POST `/api/tv/youtube/fetch` | `tv_youtube_fetch` | `require_auth`, `require_workspace`, `require_module_auth('tv')` | Consumidor pendente; revisar dependência YouTube e fluxo legado | Alto |
-| 812 | POST `/api/tv/youtube/search` | `tv_youtube_search` | mesmos acima | Consumidor pendente; revisar fluxo legado | Alto |
-| 861 | POST `/api/tv/calendar/extract` | `tv_calendar_extract` | mesmos acima | Consumidor pendente; revisar integração externa | Alto |
-| 1223 | POST `/api/tv/source/fetch` | `tv_source_fetch` | mesmos acima | Consumidor pendente; revisar SSRF/allowlist e chamadas externas | Alto |
-| 1294 | GET `/api/tv/youtube/live` | `tv_youtube_live` | nenhum declarado | Revisão manual obrigatória do handler e do consumidor | Alto |
-| 1362 | POST `/api/tv/cloudinary/delete` | `tv_cloudinary_delete` | auth, workspace, módulo TV, `tv.content.manage` | Consumidor pendente; efeito destrutivo em mídia | Alto |
+| 716 | POST `/api/tv/youtube/fetch` | **REMOVIDA #644** | — | Busca de metadados da antiga TV Web; sem consumidor runtime. | — |
+| 812 | POST `/api/tv/youtube/search` | **REMOVIDA #644** | — | Pesquisa de playlists/vídeos da antiga TV Web; sem consumidor runtime. | — |
+| 861 | POST `/api/tv/calendar/extract` | **REMOVIDA #644** | — | Extração de calendário externo removida com a TV Web. | — |
+| 1223 | POST `/api/tv/source/fetch` | **REMOVIDA #644** | — | Busca de fonte Excel/SharePoint sem consumidor runtime. | — |
+| 1294 | GET `/api/tv/youtube/live` | **REMOVIDA #644** | — | Status de transmissão da antiga TV Web eliminado. | — |
+| 1362 | POST `/api/tv/cloudinary/delete` | **REMOVIDA #644** | — | Exclusão Cloudinary exclusiva da galeria remota removida; outros usos Cloudinary do LabHub permanecem. | — |
 | 1403 | GET `/api/tv/health` | `tv_health` | nenhum declarado | Endpoint de saúde; confirmar se é usado por monitoramento externo | Baixo |
-| 1533 | POST `/api/tv/activation/create` | `tv_activation_create` | nenhum declarado | Revisar fluxo de ativação legado e validações internas | Alto |
-| 1635 | POST `/api/tv/activation/redeem` | `tv_activation_redeem` | nenhum declarado | **Consumidor confirmado:** `src/tv-desktop/deviceService.ts` | Alto |
-| 1727 | POST `/api/tv/devices/provision` | `tv_device_provision` | nenhum declarado | **Consumidor confirmado:** `src/tv-desktop/deviceService.ts` | Alto |
-| 1805 | GET `/api/tv/devices` | `tv_devices_list` | nenhum declarado | Revisar autenticação/identidade do dispositivo no handler | Alto |
-| 1992 | GET `/api/tv/chamados/display` | `tv_chamados_display` | `require_auth` | **Suíte de testes específica**; consumidor runtime ainda a confirmar | Médio |
-| 2066 | POST `/api/tv/station/auto-advance` | `tv_station_auto_advance` | `require_auth` | Consumidor runtime pendente | Médio |
-| 2140 | POST `/api/tv/station/auto-advance/backstop` | `tv_station_auto_advance_backstop` | `require_cron` | **Consumidor confirmado:** `.github/workflows/tv-auto-advance.yml` | Alto |
-| 2194 | POST `/api/tv/station/report-failure` | `tv_station_report_failure` | `require_auth` | Consumidor runtime pendente | Médio |
+| 1533 | POST `/api/tv/activation/create` | **REMOVIDA #644** | — | Código de ativação remoto eliminado; Tauri usa ativação USB local. | — |
+| 1635 | POST `/api/tv/activation/redeem` | **REMOVIDA #644** | — | `SetupFlow`/`deviceService` excluídos; sem consumidor runtime. | — |
+| 1727 | POST `/api/tv/devices/provision` | **REMOVIDA #644** | — | Provisionamento remoto por login humano eliminado. | — |
+| 1805 | GET `/api/tv/devices` | **REMOVIDA #644** | — | Listagem remota usada somente pelo setup antigo. | — |
+| 1992 | GET `/api/tv/chamados/display` | `tv_chamados_display` | `require_auth` | **Consumidor confirmado:** `src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts`; manter até migração. | Médio |
+| 2066 | POST `/api/tv/station/auto-advance` | **REMOVIDA #644** | — | Avanço remoto substituído pela programação local Tauri. | — |
+| 2140 | POST `/api/tv/station/auto-advance/backstop` | **REMOVIDA #644** | — | Workflow cron de 5 minutos excluído. | — |
+| 2194 | POST `/api/tv/station/report-failure` | **REMOVIDA #644** | — | Tauri registra falhas localmente; sem consumidor runtime. | — |
 | 2289 | GET `/api/tv/request-qr` | `tv_request_qr` | `require_auth` | Revisar cliente que consome QR e fluxo de requisição | Médio |
 | 2475 | GET `/api/tv/public/request/context` | `public_request_context` | nenhum declarado | Rota pública por nome; confirmar validação/limites no handler | Médio |
 | 2549 | POST `/api/tv/public/request` | `public_request_create` | nenhum declarado | Rota pública por nome; confirmar validação, rate limit e efeitos | Alto |
 
-**Decisão provisória TV:** não remover em bloco as rotas restantes por a interface web de TV ter sido retirada. Ativação/provisionamento e backstop têm consumidores concretos. As rotas antigas de YouTube/calendário/fetch precisam de busca adicional e classificação individual.
+**Atualização PR #644:** ativação/provisionamento, rotas de auto-advance/report-failure, YouTube, extração de calendário, fonte Excel/SharePoint, Cloudinary de galeria e purge administrativo da TV Web foram removidos após confirmação de ausência de consumidores runtime. `GET /api/tv/chamados/display` e `GET /api/tv/health` foram preservados.
 
 ## 4. Chamados — `api/app.py`
 
@@ -92,8 +92,8 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | Linha | Método e path | Handler | Decorators externos | Consumidor / observação inicial | Risco |
 |---:|---|---|---|---|---|
 | 6744 | POST `/api/admin/wipe` | `admin_wipe` | auth, admin, `admin.system.wipe` global | Destrutivo; preservar dupla autorização e auditoria | Crítico |
-| 6858 | POST `/api/admin/app-data/describe` | `admin_app_data_describe` | auth, workspace, módulo TV, `admin.app.purge` workspace | Preparação de purge; revisar escopo | Alto |
-| 6892 | POST `/api/admin/app-data/purge` | `admin_app_data_purge` | mesmos acima | Destrutivo; preservar backup/validação/auditoria | Crítico |
+| 6858 | POST `/api/admin/app-data/describe` | **REMOVIDA #644** | — | Endpoint de descrição de dados da antiga TV Web eliminado; migration histórica mantida. | — |
+| 6892 | POST `/api/admin/app-data/purge` | **REMOVIDA #644** | — | Purge administrativo da antiga TV Web eliminado; sem alteração no banco nesta PR. | — |
 | 8083 | GET `/api/admin/backups` | `admin_backups_list` | `require_auth` | Revisar gate interno e exposição de metadados | Alto |
 | 8108 | POST `/api/admin/backups/prune` | `admin_backups_prune` | auth, `admin.backup.delete` global | Destrutivo; revisar idempotência | Alto |
 | 8133 | POST `/api/admin/backups/<backup_id>/restore` | `admin_backups_restore` | auth, `admin.backup.restore` global | Destrutivo; preservar validação/backup/auditoria | Crítico |
@@ -128,7 +128,7 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 ## 8. Achados iniciais que afetam o plano
 
 1. **Composição acoplada:** `api/app.py` importa o singleton Flask do ReservaLab e adiciona rotas nele. A extração deve começar por teste de bootstrap/identidade e inventário, não por criar outra instância Flask.
-2. **TV Desktop continua dependendo do backend:** activation/redeem e devices/provision têm consumidor em `src/tv-desktop/deviceService.ts`; backstop tem workflow GitHub Actions. A remoção da UI web não torna esses endpoints descartáveis.
+2. **Atualização PR #644:** ativação por código, provisionamento/listagem remotos, auto-advance, backstop e report-failure foram removidos. O player Tauri usa USB e programação local; `GET /api/tv/chamados/display` permanece para `src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts` até migração do consumidor.
 3. **Callbacks assinados são fronteiras de segurança:** QStash tick e purge usam validação interna; não inferir que estão públicos só pela ausência de decorator.
 4. **Cron duplicado/legado precisa de prova:** `check-all`, `check`, `check-overdue`, `check-pcare`, worker e rotas QStash podem coexistir por compatibilidade/fallback. Antes de remover, conferir schedules reais, workflows, configuração e logs.
 5. **Push de movimentação:** o frontend `src/apps/stock/utils/movementEffects.ts` documenta remoção do Push legado sem credencial/escopo. As rotas `notify-loan/return` continuam registradas, mas a referência frontend antiga não é prova de uso atual. Não reativar nem remover sem busca completa por consumidores externos e testes.
@@ -163,10 +163,10 @@ Esta rodada complementa a matriz com buscas no código e leitura dos consumidore
 
 | Rota | Evidência encontrada no repositório | Decisão provisória |
 |---|---|---|
-| POST `/api/tv/youtube/fetch` | Busca por handler/path encontrou somente teste de autenticação em `api/tests/test_auth_layer.py`; não foi encontrado consumidor runtime no índice consultado. | Candidata a descontinuação, ainda bloqueada por confirmação de consumidores externos e histórico operacional. |
-| POST `/api/tv/youtube/search` | Busca encontrou somente teste de autenticação em `api/tests/test_auth_layer.py`. | Mesma decisão: não remover ainda. |
-| POST `/api/tv/calendar/extract` | Busca encontrou testes de autenticação e proteção SSRF em `api/tests/test_auth_layer.py`; nenhum consumidor runtime encontrado. | Manter proteção SSRF; avaliar descontinuação somente após confirmação externa. |
-| POST `/api/tv/source/fetch` | Busca pelo handler não retornou referência indexada. | Evidência insuficiente; revisar manualmente referências de path, strings dinâmicas e logs antes de qualquer decisão. |
+| POST `/api/tv/youtube/fetch` | Removida na PR #644 após busca global sem consumidor runtime. | Encerrada; não é contrato do Tauri local. |
+| POST `/api/tv/youtube/search` | Removida na PR #644 após busca global sem consumidor runtime. | Encerrada; não é contrato do Tauri local. |
+| POST `/api/tv/calendar/extract` | Removida na PR #644 após busca global sem consumidor runtime. | Encerrada com a antiga TV Web. |
+| POST `/api/tv/source/fetch` | Removida na PR #644 após busca global e revisão manual do handler. | Encerrada; player Tauri usa Google Drive local. |
 
 A remoção da UI web de TV e a arquitetura Tauri-only reduzem a probabilidade de uso dessas rotas, mas não comprovam que estejam sem consumidores externos. Não remover neste PR.
 
@@ -181,7 +181,7 @@ A remoção da UI web de TV e a arquitetura Tauri-only reduzem a probabilidade d
 
 - `POST /api/notifications/worker` é descrito no próprio handler como endpoint legado protegido por `CRON_SECRET` e chama `_run_notification_worker`.
 - O callback QStash `POST /api/notifications/qstash/tick` também chama o mesmo núcleo de worker e drena o workflow outbox. Portanto, o núcleo não é exclusivo do endpoint legado e não deve ser movido/removido junto com ele.
-- `vercel.json` declara somente o cron `/api/push/tablets/cleanup` em `0 6 * * *`; não declara `/api/push/check-all`. O workflow `.github/workflows/tv-auto-advance.yml` chama `/api/tv/station/auto-advance/backstop` a cada 5 minutos com `CRON_SECRET`.
+- `vercel.json` declara somente o cron `/api/push/tablets/cleanup` em `0 6 * * *`; não declara `/api/push/check-all`. O workflow `.github/workflows/tv-auto-advance.yml` foi removido na PR #644; não existe mais backstop remoto da estação TV.
 - `GET /api/push/check-all` agrega seis verificações, mas quando `periodic_producers_enabled()` está ativo pula cinco produtores e preserva somente a limpeza de tablets. Isso é uma proteção de coexistência/fallback, não prova de que cron externo foi desativado.
 - Decisão provisória: não remover rotas de cron até conferir schedules ativos no provedor, cron-jobs.org, QStash, GitHub Actions e histórico de execução. Preservar a limpeza de tablets e o backstop de TV.
 
@@ -228,7 +228,6 @@ atual da `main`.
 | `.github/workflows/push-cron.yml` | `3-59/5 * * * *` UTC + `workflow_dispatch` | `GET /api/push/check-all` | Chama o agregador; com QStash como owner dos produtores periódicos, ele pula os cinco produtores periódicos e mantém a limpeza de tablets. |
 | Mesmo workflow | Mesma execução | `POST /api/notifications/worker` | Envia `publish_limit=5` e `consume_limit=5`; usa `CRON_SECRET`. |
 | Mesmo workflow | Mesma execução | `POST /api/chamados/workflow/outbox/dispatch` | Dispatcher de Chamados; valida resposta JSON e erros/reconciliação. |
-| `.github/workflows/tv-auto-advance.yml` | `*/5 * * * *` UTC + `workflow_dispatch` | `POST /api/tv/station/auto-advance/backstop` | Backstop da estação TV; usa `CRON_SECRET`. |
 | QStash (Primary / US) | `*/5 * * * *` UTC | `POST /api/notifications/qstash/tick` | Body fixo `labhub-notifications-periodic`; assinatura QStash. |
 | QStash (Primary / US) | `30 6 * * 0` UTC | `POST /api/chamados/photos/qstash/purge` | Purge semanal assinado; schedule ativo confirmado em consulta somente leitura. |
 | Vercel Cron (`vercel.json`) | `0 6 * * *` UTC | `GET /api/push/tablets/cleanup` | Retenção diária de reservas canceladas. |
