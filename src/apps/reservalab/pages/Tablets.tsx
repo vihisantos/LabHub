@@ -628,7 +628,7 @@ export function TabletsView() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         {reservasHoje.map((r) => (
-          <ReservationRow key={r.id} reservation={r} onCancel={() => openCancelModal(r)} onEdit={() => openEditModal(r)} formatTime={formatTimeDisplay} canCancel={canCancel} canEdit={canCancel} />
+          <ReservationRow key={r.id} reservation={r} onCancel={() => openCancelModal(r)} onEdit={() => openEditModal(r)} formatTime={formatTimeDisplay} canCancel={canCancel && isTabletReservaEditable(r.horario_fim)} canEdit={canCancel} />
         ))}
         {reservas.length === 0 && (
           <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
