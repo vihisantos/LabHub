@@ -1,6 +1,16 @@
 name: Cloudflare Workers Preview Deploy
 
 on:
+  push:
+    branches: [feat/epic-515-cloudflare-frontend-preview]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "cloudflare.config.ts"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cloudflare-preview-deploy.yml"
   workflow_dispatch:
 
 permissions:
