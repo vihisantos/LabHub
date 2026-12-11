@@ -24,6 +24,8 @@ A origem é uma variável de ambiente do Worker, não um valor compilado no fron
 
 ## Build e preview
 
+O Vercel define `VERCEL=1`. Nessa condição, `vite.config.ts` não ativa o plugin `@cloudflare/vite-plugin`, preservando o build estático convencional em `dist/` exigido pelo `@vercel/static-build`. Fora do ambiente Vercel, o plugin Cloudflare continua ativo para o fluxo de Workers.
+
 O script `build:cloudflare` executa primeiro `tsc -b` e depois `cf build`, pois o CLI do Cloudflare executa diretamente o build do Vite e não chama o script `build` do projeto.
 
 ```bash
