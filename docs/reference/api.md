@@ -248,7 +248,7 @@ Exige `SUPABASE_URL` e `SUPABASE_SERVICE_KEY` no backend; sem elas, responde 503
 | `GET /api/push/tablets/cleanup` | Endpoint legado sem efeito; não apaga reservas |
 | `GET /api/push/check-all` | Todos os checks em uma chamada |
 
-**Autenticação:** `Authorization: Bearer ${CRON_SECRET}`. Com a variável configurada, os endpoints exigem o cabeçalho e devolvem `401` em qualquer outro acesso. Sem a variável, permanecem abertos, com aviso no log.
+**Autenticação:** `Authorization: Bearer ${CRON_SECRET}`. Com a variável configurada, os endpoints exigem o cabeçalho e devolvem `401` em qualquer outro acesso. Sem a variável, os endpoints protegidos falham fechados com `503`.
 
 **`/api/push/check`:** busca as reservas do dia, verifica as que começam nos próximos minutos, envia push para os inscritos e deduplica por MD5 com TTL de 2 horas. Também verifica as reservas de tablet no Supabase.
 
