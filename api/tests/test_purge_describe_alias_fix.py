@@ -162,6 +162,3 @@ class TestPrivilegios:
             r"GRANT EXECUTE ON FUNCTION public\.describe_tv_app_data\(uuid\)\s+TO service_role;",
             sql043,
         )
-
-
-

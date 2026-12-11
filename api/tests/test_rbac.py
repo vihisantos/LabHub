@@ -321,6 +321,3 @@ class TestRequireActionDecorator:
         assert resp.status_code == 403
         audit_calls = fake_requests.calls_for("POST", "/rest/v1/rbac_audit_logs")
         assert len(audit_calls) == 1
-
-
-
