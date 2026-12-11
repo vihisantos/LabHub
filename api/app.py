@@ -686,6 +686,16 @@ def require_module(workspace, module_id):
     return None
 
 
+# Helper SSRF compartilhado com ReservaLab; o endpoint de fonte externa da TV Web foi removido.
+# Mantido para preservar paridade de validação coberta por test_reservalab_ssrf.py.
+TV_SOURCE_MAX_URL_LEN = 2048
+TV_SOURCE_MAX_REDIRECTS = 3
+
+
+def _tv_validate_source_url(url):
+    return _ext_validate_source_url(url, TV_SOURCE_MAX_URL_LEN)
+
+
 # ── TV: snapshot TV-safe do Dashboard de Chamados ──
 #
 # GET /api/tv/chamados/display — device-only. Fornece à futura CallsDashboardScreen
