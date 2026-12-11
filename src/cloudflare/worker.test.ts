@@ -8,7 +8,7 @@ describe("Cloudflare frontend preview Worker", () => {
   const env: Env = {
     ASSETS: { fetch: assetsFetch },
     LABHUB_API_ORIGIN:
-      "https://lab-hub-git-feature-branch-vihisantos.vercel.app",
+      "https://lab-hub-git-feat-epic-515-cloudflare-fr-6a1520-deltaf59592-3090.vercel.app",
   };
 
   beforeEach(() => {
@@ -45,7 +45,7 @@ describe("Cloudflare frontend preview Worker", () => {
 
     expect(response).toBe(upstreamResponse);
     expect(forwarded.url).toBe(
-      "https://lab-hub-git-feature-branch-vihisantos.vercel.app/api/chamados?limit=5",
+      "https://lab-hub-git-feat-epic-515-cloudflare-fr-6a1520-deltaf59592-3090.vercel.app/api/chamados?limit=5",
     );
     expect(forwarded.method).toBe("POST");
     expect(forwarded.headers.get("Authorization")).toBe("Bearer preview-token");
@@ -164,7 +164,7 @@ describe("Cloudflare frontend preview Worker", () => {
     const forwarded = upstreamFetch.mock.calls[0]?.[0] as Request;
 
     expect(forwarded.url).toBe(
-      "https://lab-hub-git-feature-branch-vihisantos.vercel.app/api/search?q=test&page=1&sort=desc",
+      "https://lab-hub-git-feat-epic-515-cloudflare-fr-6a1520-deltaf59592-3090.vercel.app/api/search?q=test&page=1&sort=desc",
     );
   });
 });
