@@ -37,7 +37,6 @@
 | `SPREADSHEET_URL_<SLUG>` | Não | Preenche `workspaces.spreadsheet_url` em lote |
 | `PUSH_ADVANCE_MINUTES` | Não | Janela de aviso de reserva (padrão 30) |
 | `PUSH_DEDUP_SECONDS` | Não | Janela de deduplicação de push (padrão 7200) |
-| `PUSH_TABLET_RETENTION_DAYS` | Não | Retenção de reservas de tablet canceladas (padrão 30) |
 | `RESEND_API_KEY` | Não | Chave do Resend para e-mails |
 | `EMAIL_FROM` | Não | Remetente dos e-mails (padrão `LabHub <labhub@resend.dev>`) |
 | `REPORT_EMAIL_TO` | Não | Destinatário padrão do resumo semanal |
