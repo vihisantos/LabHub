@@ -122,8 +122,8 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | 2867 | POST `/api/push/notify-return` | `push_notify_return` | mesmos acima | Mesma observação de notify-loan | Médio |
 | 2890 | GET `/api/push/check-overdue` | `push_check_overdue` | `require_cron` | Cron de empréstimos vencidos; verificar schedule atual | Alto |
 | 2991 | GET `/api/push/check-pcare` | `push_check_pcare` | `require_cron` | Cron PC Care; revisar segmentação por workspace antes de migração | Alto |
-| 3282 | GET `/api/push/tablets/cleanup` | `push_tablets_cleanup` | `require_cron` | Retenção de reservas canceladas; confirmar schedule | Alto |
-| 3362 | GET `/api/push/check-all` | `push_check_all` | `require_cron` | Agregador cron; código pula produtores periódicos quando QStash está habilitado e mantém limpeza de tablets | Alto |
+| 3282 | GET `/api/push/tablets/cleanup` | `push_tablets_cleanup` | `require_cron` | Endpoint legado no-op; schedule removido na PR #642 (11/12/2026) | Baixo |
+| 3362 | GET `/api/push/check-all` | `push_check_all` | `require_cron` | Agregador cron; pula os produtores quando QStash é owner; sem rotina de limpeza de tablets | Alto |
 
 ## 8. Achados iniciais que afetam o plano
 
