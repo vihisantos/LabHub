@@ -255,6 +255,7 @@ function DayReservationRow({ reservation, formatTime, onClick }: { reservation: 
           {formatTime(reservation.horario_inicio)} — {formatTime(reservation.horario_fim)}
           {reservation.professor && <span> · {reservation.professor}</span>}
         </p>
+        {reservation.recurrence_type && <p className="mt-0.5 text-[10px] font-medium text-indigo-500">Recorrente · semestre</p>}
         {(reservation.finalidade || reservation.reservado_por) && (
           <p className="mt-0.5 flex items-center gap-1 text-[11px] text-fg-muted">
             {reservation.reservado_por && (
