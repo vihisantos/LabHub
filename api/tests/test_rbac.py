@@ -269,5 +269,3 @@ def root_client(root_api_module, fake_requests, monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", SUPABASE_URL)
     root_api_module._rate_limit_store.clear()
     return root_api_module.app.test_client()
-
-
