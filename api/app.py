@@ -1221,14 +1221,6 @@ def tv_health():
     })
 
 
-# ── TV: Código de ativação do app desktop ──
-
-def _generate_activation_code():
-    """Código de 6 caracteres sem caracteres ambíguos (0/O, 1/I)."""
-    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    return ''.join(secrets.choice(alphabet) for _ in range(6))
-
-
 def _require_supabase():
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
         return None
@@ -1377,6 +1369,7 @@ def tv_chamados_display():
 
 
 # ── TV: relatório de falha de mídia na estação (Fase 1.5 / B1) ──
+STATION_REPORT_FAILURE_RATE_LIMIT_PER_HOUR = 120
 #
 # Endpoint análogo a /api/tv/station/auto-advance: device-auth, workspace
 # resolvido pelo vínculo de dispositivo, rate-limited. Chama
@@ -1392,7 +1385,7 @@ def tv_station_report_failure():
         if not workspace_id:
             return jsonify({'error': 'Sessão não corresponde a um dispositivo TV válido'}), 403
 
-        if not _check_rate_limit(f'tv-station-report-failure:{workspace_id}:{_get_client_ip()}', AUTO_ADVANCE_RATE_LIMIT_PER_HOUR):
+        if not _check_rate_limit(f'tv-station-report-failure:{workspace_id}:{_get_client_ip()}', STATION_REPORT_FAILURE_RATE_LIMIT_PER_HOUR):
             return jsonify({'error': 'Muitas requisições. Aguarde alguns instantes.'}), 429
 
         body = request.get_json(silent=True) or {}
