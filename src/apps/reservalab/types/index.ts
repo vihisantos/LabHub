@@ -26,6 +26,10 @@ export interface TabletReserva {
   reservado_por: string
   status: string
   workspace_id?: string
+  recurrence_group_id?: string | null
+  recurrence_type?: 'weekly' | 'monthly' | null
+  recurrence_until?: string | null
+  cancelled_at?: string | null
 }
 
 export interface ReservasAPIResponse {
