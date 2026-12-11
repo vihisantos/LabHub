@@ -89,18 +89,12 @@ Os gates de autenticação, workspace e módulo valem sempre. O gate de Action (
 | DELETE | `/api/admin/backups/:id` | Excluir backup | `admin.backup.delete` (global) |
 | POST | `/api/admin/workspaces/:id/delete` | Excluir workspace | `admin.workspace.delete` (global) |
 
-As rotas administrativas de descrição e purge de dados da antiga TV Web foram removidas na PR #644. As migrations históricas correspondentes permanecem no repositório.
+As rotas administrativas de descrição/purge de dados, YouTube, calendário, fontes externas e exclusão Cloudinary da antiga TV Web foram removidas na PR #644. As migrations históricas correspondentes permanecem no repositório.
 
 ### TV (`/api/tv/*`)
 
 | Método | Rota | Propósito | Action de RBAC |
 |--------|------|-----------|----------------|
-| POST | `/api/tv/youtube/fetch` | Buscar metadados do YouTube | — |
-| POST | `/api/tv/youtube/search` | Pesquisar no YouTube | — |
-| POST | `/api/tv/calendar/extract` | Extrair eventos de calendário | — |
-| POST | `/api/tv/source/fetch` | Buscar fonte de eventos da TV | — |
-| GET | `/api/tv/youtube/live` | Status de transmissão ao vivo | — |
-| POST | `/api/tv/cloudinary/delete` | Excluir imagem da TV | `tv.content.manage` (workspace) |
 | GET | `/api/tv/health` | Status do servidor | — |
 | GET | `/api/tv/chamados/display` | Exibir chamados na TV | — |
 

@@ -292,14 +292,10 @@ Status do servidor e do cache.
 
 ## TV
 
+As rotas antigas de YouTube, extração de calendário, fontes externas e exclusão de mídia Cloudinary foram removidas na PR #644. A validação de metadados de pedidos públicos de música é um fluxo separado e não representa integração do player Tauri.
+
 | Método | Rota | Propósito |
 |--------|------|-----------|
-| POST | `/api/tv/youtube/fetch` | Buscar metadados de vídeos e playlists do YouTube |
-| POST | `/api/tv/youtube/search` | Pesquisar vídeos no YouTube |
-| POST | `/api/tv/calendar/extract` | Extrair eventos de calendário |
-| POST | `/api/tv/source/fetch` | Buscar a fonte externa de eventos |
-| GET | `/api/tv/youtube/live` | Status de transmissão ao vivo |
-| POST | `/api/tv/cloudinary/delete` | Excluir uma imagem da TV (protegido por `tv.content.manage`) |
 | GET | `/api/tv/health` | Status do servidor |
 | GET | `/api/tv/chamados/display` | Projeção segura de chamados para a TV |
 

@@ -71,7 +71,6 @@ O engine resolvia corretamente contra o schema 036 **somente após a correção*
 
 | Rota | Action | Scope | Deck de decorators |
 |---|---|---|---|
-| `POST /api/tv/cloudinary/delete` (`api/app.py:943`) | `tv.content.manage` | workspace | `require_auth → require_workspace → require_module_auth('tv') → require_action` |
 | `POST /api/admin/wipe` (`api/app.py:2633`) | `admin.system.wipe` | global | `require_auth → require_admin → require_action` |
 | `POST /api/admin/backups/prune` (`api/app.py:3287`) | `admin.backup.delete` | global | `require_auth → require_action` + `_require_super_admin()` in-handler |
 | `POST /api/admin/backups/<id>/restore` (`api/app.py:3312`) | `admin.backup.restore` | global | idem |
