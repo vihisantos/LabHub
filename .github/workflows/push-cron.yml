@@ -47,7 +47,7 @@ jobs:
           if owner not in ("qstash", "github_actions"):
               sys.exit("check-all não informou periodic_owner válido")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"periodic_owner={owner}\\n")
+              output.write(f"periodic_owner={owner}\n")
           print(f"Periodic owner: {owner}; QStash heartbeat age: {result.get('qstash_heartbeat_age')}")
           PY
 
