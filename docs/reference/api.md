@@ -245,7 +245,7 @@ Exige `SUPABASE_URL` e `SUPABASE_SERVICE_KEY` no backend; sem elas, responde 503
 | `GET /api/push/check` | Reservas próximas |
 | `GET /api/push/check-overdue` | Empréstimos vencendo |
 | `GET /api/push/check-pcare` | Estoque baixo e manutenções |
-| `GET /api/push/tablets/cleanup` | Limpeza de reservas de tablet canceladas |
+| `GET /api/push/tablets/cleanup` | Endpoint legado sem efeito; não apaga reservas |
 | `GET /api/push/check-all` | Todos os checks em uma chamada |
 
 **Autenticação:** `Authorization: Bearer ${CRON_SECRET}`. Com a variável configurada, os endpoints exigem o cabeçalho e devolvem `401` em qualquer outro acesso. Sem a variável, permanecem abertos, com aviso no log.
