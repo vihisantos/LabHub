@@ -205,7 +205,7 @@ export function TabletCalendar({
                     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-8 text-center">
                       <TabletIcon size={24} className="text-fg-muted opacity-50" />
                       <p className="mt-2 text-sm font-medium text-fg">Nenhuma reserva neste dia</p>
-                      <p className="mt-1 text-xs text-fg-muted">Você pode iniciar uma reserva para esta data.</p>
+                      <p className="mt-1 text-xs text-fg-muted">{onCreateReservation ? 'Você pode iniciar uma reserva para esta data.' : 'Não há reservas registradas para esta data.'}</p>
                       {onCreateReservation && (
                         <button type="button" onClick={() => onCreateReservation(selectedDay)} className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700">
                           <span aria-hidden="true">＋</span> Criar reserva neste dia
