@@ -3148,81 +3148,8 @@ def _check_stock_expiry():
 @app.route('/api/push/tablets/cleanup', methods=['GET'])
 @require_cron
 def push_tablets_cleanup():
-    """Remove reservas de tablets canceladas há mais de 1 mês (retention).
-
-    Histórico: o frontend tinha `cleanupOldCancelledTablets()` (7 dias) montado
-    nas páginas, mas foi removido dos mounts (bde8221) — as linhas canceladas
-    passaram a se acumular no banco. A limpeza agora é responsabilidade do
-    backend, com janela de retenção de 1 mês (PUSH_TABLET_RETENTION_DAYS).
-    Protegido por CRON_SECRET e registrado no check-all.
-    """
-    result = _internal_tablets_cleanup()
-    if isinstance(result, dict) and 'error' in result:
-        return jsonify(result), 500
-    return jsonify(result)
-
-
-def _tablet_retention_days() -> int:
-    """Retenção de reservas canceladas (dias). Default: 30 (1 mês)."""
-    try:
-        return max(1, int(os.environ.get('PUSH_TABLET_RETENTION_DAYS', '30')))
-    except (TypeError, ValueError):
-        return 30
-
-
-def _internal_tablets_cleanup():
-    """DELETE de tablet_reservations canceladas + 1 mês. Nunca levanta."""
-    supabase_url = os.environ.get('SUPABASE_URL', '')
-    supabase_key = os.environ.get('SUPABASE_SERVICE_KEY', '')
-    if not (supabase_url and supabase_key):
-        return {'checked': False, 'skipped': 'Supabase not configured'}
-    try:
-        agora_iso = get_now_sp().isoformat()
-        headers_cron = {
-            'apikey': supabase_key,
-            'Authorization': f'Bearer {supabase_key}',
-        }
-        # Backfill defensivo: canceladas sem cancelled_at (pré-051 ou cliente
-        # sem carimbo) recebem now() como melhor aproximação — a retenção
-        # passa a contar a partir daqui em vez de nunca se aplicar.
-        stamped = 0
-        try:
-            resp_bf = requests.patch(
-                f'{supabase_url}/rest/v1/tablet_reservations'
-                f'?status=eq.{quote("cancelada")}&cancelled_at=is.null',
-                headers={**headers_cron, 'Prefer': 'return=representation'},
-                json={'cancelled_at': agora_iso},
-                timeout=15,
-            )
-            if resp_bf.ok:
-                stamped = len(resp_bf.json() or [])
-                if stamped:
-                    logger.info(f"Tablet cleanup backfill: {stamped} canceladas sem cancelled_at carimbadas com now()")
-            else:
-                logger.warning("Tablet cleanup backfill falhou (%s)", resp_bf.status_code)
-        except Exception as e:
-            logger.warning("Tablet cleanup backfill error: %s", e)
-
-        cutoff = (get_now_sp() - timedelta(days=_tablet_retention_days())).isoformat()
-        resp = requests.delete(
-            f'{supabase_url}/rest/v1/tablet_reservations'
-            f'?status=eq.{quote("cancelada")}&cancelled_at=lt.{quote(cutoff)}',
-            headers={
-                **headers_cron,
-                'Prefer': 'return=representation',
-                'Range': '0-499',
-            },
-            timeout=15,
-        )
-        if not resp.ok:
-            return {'error': f'Erro ao limpar reservas canceladas ({resp.status_code})'}
-        removed = len(resp.json() or [])
-        if removed:
-            logger.info(f"Tablet cleanup: {removed} reservas canceladas há mais de {_tablet_retention_days()}d removidas")
-        return {'checked': True, 'removed': removed, 'stamped': stamped, 'retention_days': _tablet_retention_days()}
-    except Exception as e:
-        logger.error("tablets cleanup error: %s", e)
-        return {'error': 'Erro ao limpar reservas canceladas'}
+    """Legacy compatibility endpoint. Tablet reservation history is never purged."""
+    return jsonify({'checked': False, 'skipped': 'tablet_history_retention_disabled'})
 
 
 @app.route('/api/push/check-all', methods=['GET'])
@@ -3241,12 +3168,11 @@ def push_check_all():
         ('pcare', _internal_push_check_pcare),
         ('pendentes', _check_pending_users),
         ('validade', _check_stock_expiry),
-        ('tablets_cleanup', _internal_tablets_cleanup),
     ]
     if periodic_producers_enabled():
-        for name, _ in checks[:-1]:
+        for name, _ in checks:
             results[name] = {'checked': False, 'skipped': 'qstash_owns_periodic_producers'}
-        checks = checks[-1:]  # Preserve retention until its separate schedule is verified.
+        checks = []
     for name, fn in checks:
         try:
             out = fn()
