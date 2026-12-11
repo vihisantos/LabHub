@@ -68,7 +68,8 @@ async function fetchAllTabletPages(buildQuery: () => TabletReservasQuery): Promi
  * @param desde - Data inicial (inclusive). Default: hoje à meia-noite.
  * @param ate - Data final (exclusiva). Default: 90 dias a partir de `desde`.
  * @param workspaceId - ID do workspace. Default: workspace ativo no store.
- * @returns Array de reservas de tablets ativas ordenadas por horario_inicio.
+ * @param includeCancelled - inclui também registros cancelados (uso do calendário/histórico).
+ * @returns Reservas ordenadas por horario_inicio; por padrão, somente ativas.
  */
 export async function fetchTabletReservas(desde?: Date, ate?: Date, workspaceId?: string, includeCancelled = false): Promise<TabletReserva[]> {
   if (!supabase) return []
@@ -99,8 +100,9 @@ export async function fetchTabletReservas(desde?: Date, ate?: Date, workspaceId?
 }
 
 /**
- * Busca TODAS as reservas ativas do workspace — passado, hoje e futuro — sem
- * janela de datas. É a fonte do histórico exibido na ReservaLab, garantindo que
+ * Busca o histórico do workspace — passado, hoje e futuro — sem janela de datas.
+ * Por padrão retorna apenas ativas; com includeCancelled=true inclui também canceladas.
+ * É a fonte do histórico exibido na ReservaLab, garantindo que
  * nada seja escondido por um corte fixo (ex.: 90 dias) e que o calendário possa
  * navegar livremente entre os meses.
  *
