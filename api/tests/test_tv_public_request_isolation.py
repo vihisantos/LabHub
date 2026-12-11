@@ -13,7 +13,7 @@ Cenários com duas unidades distintas (A e B):
      rejeitado (403) sem nenhuma gravação.
   5. Contexto público reflete somente a unidade do token.
 
-Infraestrutura de fakes baseada em test_tv_station_auto_advance_endpoint.py.
+Infraestrutura de fakes local ao próprio arquivo; não depende dos testes de auto-advance.
 """
 import base64
 import hashlib

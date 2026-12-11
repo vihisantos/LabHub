@@ -62,7 +62,6 @@ configuração ativa da conta Primary / região US em 09/12/2026. Horários em U
 | Origem | Frequência / modo | Endpoint(s) | Propósito |
 |--------|-------------------|-------------|-----------|
 | GitHub Actions (`.github/workflows/push-cron.yml`) | `3-59/5 * * * *` + manual | `GET /api/push/check-all`; `POST /api/notifications/worker`; `POST /api/chamados/workflow/outbox/dispatch` | Checks de Push, worker de notificações e dispatcher da outbox de Chamados na mesma execução. |
-| GitHub Actions (`.github/workflows/tv-auto-advance.yml`) | `*/5 * * * *` + manual | `POST /api/tv/station/auto-advance/backstop` | Backstop de avanço automático da estação TV. |
 | QStash (Primary / US) | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | Tick assinado para notificações periódicas e recuperação das outboxes. |
 | QStash (Primary / US) | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | Limpeza semanal assinada de fotos elegíveis de Chamados. |
 | GitHub Actions (`.github/workflows/photos-cleanup.yml`) | Somente manual | `POST /api/chamados/photos/purge` | Recuperação manual; o workflow atual não tem schedule. |
