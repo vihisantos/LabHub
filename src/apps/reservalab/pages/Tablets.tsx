@@ -442,8 +442,8 @@ export function TabletsView() {
             <h2 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)' }}>Reserva de Tablets</h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>
               {reservasHoje.length} reserva{reservasHoje.length !== 1 ? 's' : ''} hoje
-              {reservas.length > reservasHoje.length && !mostrarTodas && (
-                <span style={{ color: 'var(--text-muted)' }}> · {reservas.length} no total</span>
+              {reservas.length > reservasHoje.length && (
+                <span style={{ color: 'var(--text-muted)' }}> · {reservas.length} no histórico</span>
               )}
             </p>
           </div>
@@ -618,7 +618,7 @@ export function TabletsView() {
           onNextMonth={nextMonth}
           onToday={goToToday}
           onSelectDay={setSelectedDay}
-          onCreateReservation={openCreateModal}
+          onCreateReservation={canReserve ? openCreateModal : undefined}
           selectedDayItems={selectedDayItems}
           loadingCalendar={loadingCalendar}
           formatTime={formatTimeDisplay}
@@ -655,8 +655,8 @@ export function TabletsView() {
                 <p style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Nenhuma reserva arquivada.</p>
               ) : gruposArquivados.map(([key, items]) => (
                 <div key={key}>
-                  <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.75rem', textTransform: 'capitalize' }}>
-                    {formatGroupLabel(key)} <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>· {key.split('-').reverse().join('/')}</span>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.75rem', textTransform: 'capitalize' }}>
+                    {(() => { const [year, month, day] = key.split('-').map(Number); return new Date(year, month - 1, day).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) })()}
                   </h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                     {items.map((r) => (
