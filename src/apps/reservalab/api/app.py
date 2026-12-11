@@ -42,7 +42,11 @@ from auth import (
 )
 from rbac import require_action as require_action_rbac
 from upstash_redis import create_redis_client
-from notification_tick import periodic_producers_enabled
+from notification_tick import (
+    periodic_producers_enabled,
+    periodic_heartbeat_age,
+    PERIODIC_HEARTBEAT_MAX_AGE_SECONDS,
+)
 from spreadsheet_time import parse_horario_inicio, parse_horario_fim
 from reservation_identity import reservation_key as _reservation_key
 from reservalab_serialization import DateEncoder, excel_time_to_text as _excel_time_to_text
@@ -3169,9 +3173,26 @@ def push_check_all():
         ('pendentes', _check_pending_users),
         ('validade', _check_stock_expiry),
     ]
+
+    # A flag habilita QStash como candidato, mas só um heartbeat recente
+    # comprova que o job periódico realmente concluiu. Redis indisponível,
+    # chave ausente ou expirada => fallback seguro para GitHub Actions.
+    heartbeat_age = None
+    qstash_healthy = False
     if periodic_producers_enabled():
+        try:
+            heartbeat_age = periodic_heartbeat_age(redis)
+            qstash_healthy = (
+                heartbeat_age is not None
+                and heartbeat_age <= PERIODIC_HEARTBEAT_MAX_AGE_SECONDS
+            )
+        except Exception as exc:
+            logger.warning("check-all: heartbeat QStash indisponível: %s", type(exc).__name__)
+
+    periodic_owner = 'qstash' if qstash_healthy else 'github_actions'
+    if qstash_healthy:
         for name, _ in checks:
-            results[name] = {'checked': False, 'skipped': 'qstash_owns_periodic_producers'}
+            results[name] = {'checked': False, 'skipped': 'qstash_heartbeat_healthy'}
         checks = []
     for name, fn in checks:
         try:
@@ -3180,7 +3201,12 @@ def push_check_all():
         except Exception as e:
             logger.error("check-all: %s error: %s", name, e)
             results[name] = {'error': 'Erro na execução da verificação'}
-    return jsonify({'checked': True, 'results': results})
+    return jsonify({
+        'checked': True,
+        'results': results,
+        'periodic_owner': periodic_owner,
+        'qstash_heartbeat_age': heartbeat_age,
+    })
 
 
 if __name__ == '__main__':
