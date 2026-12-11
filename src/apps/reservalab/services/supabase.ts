@@ -238,4 +238,3 @@ export async function deleteTabletReserva(id: string): Promise<void> {
     .eq('id', id)
   if (error) throw error
 }
-
