@@ -29,7 +29,7 @@ function resolvePreviewOrigin(value?: string): URL | null {
       origin.search ||
       origin.hash ||
       !hostname.startsWith(VERCEL_PREVIEW_PREFIX) ||
-      !hostname.endsWith(VERCEL_DOMAIN)
+      !hostname.endsWith(`-vihisantos${VERCEL_DOMAIN}`)
     ) {
       return null;
     }
