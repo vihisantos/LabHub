@@ -20,7 +20,9 @@
     "release:major": "standard-version --release-as major",
     "build:desktop:renderer": "vite build --config vite.desktop.config.ts",
     "desktop:dev": "npx tauri dev",
-    "desktop:build": "npx tauri build"
+    "desktop:build": "npx tauri build",
+    "build:cloudflare": "tsc -b && npx --yes cf@1 build",
+    "preview:cloudflare": "tsc -b && npx --yes cf@1 previews deploy"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.1",
@@ -87,6 +89,8 @@
     "tailwindcss": "^4.3.3",
     "typescript": "~7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "cf": "^1.0.0"
   }
 }
