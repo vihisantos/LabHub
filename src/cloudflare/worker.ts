@@ -79,6 +79,27 @@ export default {
 
     // Preserve method, body, authorization, content type, query string and
     // other request headers while changing only the upstream origin.
-    return fetch(new Request(upstreamUrl, request));
+    // Use init option instead of passing Request as second argument to ensure
+    // preservation across all environments (undici in Node.js has issues
+    // with Request-to-Request forwarding).
+    const init: RequestInit & { duplex?: string } = {
+      method: request.method,
+      headers: request.headers,
+      body: request.body,
+      // Preserve other properties that might be needed
+      mode: request.mode,
+      credentials: request.credentials,
+      cache: request.cache,
+      redirect: request.redirect,
+      integrity: request.integrity,
+      keepalive: request.keepalive,
+    };
+
+    // duplex is required for body in undici/Node.js
+    if (request.body) {
+      init.duplex = "half";
+    }
+
+    return fetch(new Request(upstreamUrl, init));
   },
 };

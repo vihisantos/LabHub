@@ -103,4 +103,51 @@ describe("Cloudflare frontend preview Worker", () => {
     expect(assetsFetch).toHaveBeenCalledWith(request);
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
+
+  it("preserves GET method when proxying API requests", async () => {
+    const upstreamResponse = new Response('{"result":"ok"}', { status: 200 });
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(upstreamResponse);
+
+    const request = new Request("https://labhub-preview.workers.dev/api/users?limit=10");
+
+    const response = await worker.fetch(request, env);
+    const forwarded = upstreamFetch.mock.calls[0]?.[0] as Request;
+
+    expect(response).toBe(upstreamResponse);
+    expect(forwarded.method).toBe("GET");
+  });
+
+  it("preserves HEAD method when proxying API requests", async () => {
+    const upstreamResponse = new Response(null, { status: 204 });
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(upstreamResponse);
+
+    const request = new Request("https://labhub-preview.workers.dev/api/health", {
+      method: "HEAD",
+    });
+
+    const response = await worker.fetch(request, env);
+    const forwarded = upstreamFetch.mock.calls[0]?.[0] as Request;
+
+    expect(response.status).toBe(204);
+    expect(forwarded.method).toBe("HEAD");
+  });
+
+  it("preserves query string when proxying API requests", async () => {
+    const upstreamResponse = new Response('{"ok":true}');
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(upstreamResponse);
+
+    const request = new Request(
+      "https://labhub-preview.workers.dev/api/search?q=test&page=1&sort=desc",
+    );
+
+    await worker.fetch(request, env);
+    const forwarded = upstreamFetch.mock.calls[0]?.[0] as Request;
+
+    expect(forwarded.url).toBe(
+      "https://lab-hub-git-feature-branch-vihisantos.vercel.app/api/search?q=test&page=1&sort=desc",
+    );
+  });
 });
