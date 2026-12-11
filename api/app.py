@@ -5844,6 +5844,10 @@ def admin_wipe():
         return jsonify({'error': 'Erro interno'}), 500
 
 
+def _supabase_unavailable():
+    return jsonify({'error': 'Supabase não configurado'}), 503
+
+
 def _rpc(function_name: str, params: dict):
     """Chama uma função SQL via PostgREST RPC com service_role."""
     return requests.post(
