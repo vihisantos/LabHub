@@ -28,12 +28,12 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 
 | Linha | Método e path | Handler | Decorators externos | Consumidor / observação inicial | Risco |
 |---:|---|---|---|---|---|
-| 716 | POST `/api/tv/youtube/fetch` | `tv_youtube_fetch` | `require_auth`, `require_workspace`, `require_module_auth('tv')` | Consumidor pendente; revisar dependência YouTube e fluxo legado | Alto |
-| 812 | POST `/api/tv/youtube/search` | `tv_youtube_search` | mesmos acima | Consumidor pendente; revisar fluxo legado | Alto |
-| 861 | POST `/api/tv/calendar/extract` | `tv_calendar_extract` | mesmos acima | Consumidor pendente; revisar integração externa | Alto |
-| 1223 | POST `/api/tv/source/fetch` | `tv_source_fetch` | mesmos acima | Consumidor pendente; revisar SSRF/allowlist e chamadas externas | Alto |
-| 1294 | GET `/api/tv/youtube/live` | `tv_youtube_live` | nenhum declarado | Revisão manual obrigatória do handler e do consumidor | Alto |
-| 1362 | POST `/api/tv/cloudinary/delete` | `tv_cloudinary_delete` | auth, workspace, módulo TV, `tv.content.manage` | Consumidor pendente; efeito destrutivo em mídia | Alto |
+| 716 | POST `/api/tv/youtube/fetch` | **REMOVIDA #644** | — | Busca de metadados da antiga TV Web; sem consumidor runtime. | — |
+| 812 | POST `/api/tv/youtube/search` | **REMOVIDA #644** | — | Pesquisa de playlists/vídeos da antiga TV Web; sem consumidor runtime. | — |
+| 861 | POST `/api/tv/calendar/extract` | **REMOVIDA #644** | — | Extração de calendário externo removida com a TV Web. | — |
+| 1223 | POST `/api/tv/source/fetch` | **REMOVIDA #644** | — | Busca de fonte Excel/SharePoint sem consumidor runtime. | — |
+| 1294 | GET `/api/tv/youtube/live` | **REMOVIDA #644** | — | Status de transmissão da antiga TV Web eliminado. | — |
+| 1362 | POST `/api/tv/cloudinary/delete` | **REMOVIDA #644** | — | Exclusão Cloudinary exclusiva da galeria remota removida; outros usos Cloudinary do LabHub permanecem. | — |
 | 1403 | GET `/api/tv/health` | `tv_health` | nenhum declarado | Endpoint de saúde; confirmar se é usado por monitoramento externo | Baixo |
 | 1533 | POST `/api/tv/activation/create` | **REMOVIDA #644** | — | Código de ativação remoto eliminado; Tauri usa ativação USB local. | — |
 | 1635 | POST `/api/tv/activation/redeem` | **REMOVIDA #644** | — | `SetupFlow`/`deviceService` excluídos; sem consumidor runtime. | — |
@@ -47,7 +47,7 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | 2475 | GET `/api/tv/public/request/context` | `public_request_context` | nenhum declarado | Rota pública por nome; confirmar validação/limites no handler | Médio |
 | 2549 | POST `/api/tv/public/request` | `public_request_create` | nenhum declarado | Rota pública por nome; confirmar validação, rate limit e efeitos | Alto |
 
-**Decisão provisória TV:** não remover em bloco as rotas restantes por a interface web de TV ter sido retirada. Ativação/provisionamento e backstop têm consumidores concretos. As rotas antigas de YouTube/calendário/fetch precisam de busca adicional e classificação individual.
+**Atualização PR #644:** ativação/provisionamento, rotas de auto-advance/report-failure, YouTube, extração de calendário, fonte Excel/SharePoint, Cloudinary de galeria e purge administrativo da TV Web foram removidos após confirmação de ausência de consumidores runtime. `GET /api/tv/chamados/display` e `GET /api/tv/health` foram preservados.
 
 ## 4. Chamados — `api/app.py`
 
@@ -163,10 +163,10 @@ Esta rodada complementa a matriz com buscas no código e leitura dos consumidore
 
 | Rota | Evidência encontrada no repositório | Decisão provisória |
 |---|---|---|
-| POST `/api/tv/youtube/fetch` | Busca por handler/path encontrou somente teste de autenticação em `api/tests/test_auth_layer.py`; não foi encontrado consumidor runtime no índice consultado. | Candidata a descontinuação, ainda bloqueada por confirmação de consumidores externos e histórico operacional. |
-| POST `/api/tv/youtube/search` | Busca encontrou somente teste de autenticação em `api/tests/test_auth_layer.py`. | Mesma decisão: não remover ainda. |
-| POST `/api/tv/calendar/extract` | Busca encontrou testes de autenticação e proteção SSRF em `api/tests/test_auth_layer.py`; nenhum consumidor runtime encontrado. | Manter proteção SSRF; avaliar descontinuação somente após confirmação externa. |
-| POST `/api/tv/source/fetch` | Busca pelo handler não retornou referência indexada. | Evidência insuficiente; revisar manualmente referências de path, strings dinâmicas e logs antes de qualquer decisão. |
+| POST `/api/tv/youtube/fetch` | Removida na PR #644 após busca global sem consumidor runtime. | Encerrada; não é contrato do Tauri local. |
+| POST `/api/tv/youtube/search` | Removida na PR #644 após busca global sem consumidor runtime. | Encerrada; não é contrato do Tauri local. |
+| POST `/api/tv/calendar/extract` | Removida na PR #644 após busca global sem consumidor runtime. | Encerrada com a antiga TV Web. |
+| POST `/api/tv/source/fetch` | Removida na PR #644 após busca global e revisão manual do handler. | Encerrada; player Tauri usa Google Drive local. |
 
 A remoção da UI web de TV e a arquitetura Tauri-only reduzem a probabilidade de uso dessas rotas, mas não comprovam que estejam sem consumidores externos. Não remover neste PR.
 
