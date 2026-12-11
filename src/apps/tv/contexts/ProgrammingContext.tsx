@@ -69,6 +69,10 @@ interface TauriProgrammingState {
   completed_informativo_ids: string[]
   /** Histórico individual de reprodução (vídeos de todas as categorias). */
   last_video_played_at?: Record<string, number>
+  /** Contador global de conteúdos exibidos (não inclui slides/vinhetas). */
+  content_shown?: number
+  /** A rodada acadêmica foi totalmente consumida e aguarda nova elegibilidade. */
+  academic_round_exhausted?: boolean
   /** Rodízio determinístico: ordem e posição persistidas por categoria. */
   fixed_round_ids?: string[]
   fixed_round_cursor?: number
@@ -92,6 +96,8 @@ function emptyTauriState(): TauriProgrammingState {
     academic_since_last_informativo: 0,
     completed_informativo_ids: [],
     last_video_played_at: {},
+    content_shown: 0,
+    academic_round_exhausted: false,
     fixed_round_ids: [],
     fixed_round_cursor: 0,
     informativo_round_ids: [],
@@ -231,6 +237,9 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   // Conta TODO conteúdo exibido (acadêmico, fixo, informativo). Diferente de
   // academicCompleted, que só conta acadêmicos e serve às regras 5:1 e 7:1.
   const [contentShown, setContentShown] = useState(0)
+  const [academicRoundExhausted, setAcademicRoundExhausted] = useState(false)
+  /** Relógio reativo para detectar a liberação individual de cooldowns. */
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now())
   const [academicSinceLastFixed, setAcademicSinceLastFixed] = useState(0)
   const [completedIds, setCompletedIds] = useState<string[]>([])
   /** Rodada determinística de fixos: ordem, cursor e concluídos persistidos. */
@@ -363,6 +372,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         if (cancelled) return
         historyRef.current = saved?.last_video_played_at ?? {}
         setLastVideoPlayedAt(historyRef.current)
+        setContentShown(saved?.content_shown ?? 0)
+        setAcademicRoundExhausted(saved?.academic_round_exhausted ?? false)
 
         if (error) {
           // Pasta indisponível NÃO é biblioteca vazia: preserva o estado salvo
@@ -439,7 +450,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
         const queueValid = !!saved
           && Array.isArray(saved.pending_queue)
-          && saved.pending_queue.length > 0
+          && (saved.pending_queue.length > 0 || discovery.courses.length === 0)
 
         // Um arquivo reparado enquanto o app estava desligado não pode ficar
         // preso em error_contents para sempre: modifiedAt posterior ao último
@@ -455,7 +466,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         if (saved && queueValid && saved.library_version) {
           // Retomada: restaura contadores e reconstrói a fila pelos IDs.
           const restored = rebuildQueueFromIds(saved.pending_queue, restoredFailed)
-          if (restored.length > 0) {
+          if (restored.length > 0 || discovery.courses.length === 0) {
             setQueue(restored)
             const start = Math.min(saved.position, restored.length)
             let eligible = nextEligiblePosition(restored, start, historyRef.current, restoredFailed)
@@ -505,6 +516,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         setAcademicSinceLastFixed(0)
         setCompletedIds([])
         setAcademicSinceLastInformativo(0)
+        // A cadência global sobrevive a alterações da biblioteca e reinícios.
+        setAcademicRoundExhausted(false)
         setFixedRotation(freshFixedRotation)
         setInformativoRotation(freshInformativoRotation)
         setNextFixedId(null)
@@ -513,6 +526,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         persistState({
           ...emptyTauriState(),
           pending_queue: newQueue.map(function(i) { return i.id }),
+          content_shown: saved?.content_shown ?? 0,
+          academic_round_exhausted: false,
           library_version: version,
           error_contents: restoredFailed,
           last_video_played_at: historyRef.current,
@@ -922,7 +937,14 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
           historyRef.current = recordPlayback(historyRef.current, current.id, 'video', Date.now(), VIDEO_COOLDOWN_MS)
           setLastVideoPlayedAt(historyRef.current)
         }
-        setCompletedIds(function(prev) { return [...prev, current.id] })
+        const completedNow = completedIds.includes(current.id) ? completedIds : [...completedIds, current.id]
+        setCompletedIds(completedNow)
+        const validAcademicItems = queue.filter(function(item) { return !failedIds.includes(item.id) })
+        if (validAcademicItems.length > 0 && validAcademicItems.every(function(item) {
+          return completedNow.includes(item.id)
+        })) {
+          setAcademicRoundExhausted(true)
+        }
         setAcademicCompleted(function(prev) { return prev + 1 })
         // As cadências só zeram na CONCLUSÃO do fixo/informativo (abaixo),
         // nunca aqui: assim a pendência sobrevive a cooldown e a falhas.
@@ -931,7 +953,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       }
     }
     advance()
-  }, [queue, position, advance, failedIds, resumeFromIdle, finishSpecialSequence])
+  }, [queue, position, advance, failedIds, completedIds, resumeFromIdle, finishSpecialSequence])
 
   /** Compatibilidade com o player antigo: conclui o informativo pelo ID. */
   const resetInformativoCounter = useCallback(function(informativoId?: string) {
@@ -954,7 +976,27 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   /* ── Derivados ────────────────────────────────────────────────────────── */
 
   const currentItem = queue[position] ?? null
-  const isFixedDue = academicSinceLastFixed >= FIXED_INTERVAL && playableFixed.length > 0
+  // Uma rodada só é considerada encerrada quando todos os itens acadêmicos
+  // válidos foram concluídos; apenas estarem em cooldown não basta.
+  const playableAcademicCount = queue.filter(function(item) { return !failedIds.includes(item.id) }).length
+  const academicQueueExhausted = playableAcademicCount === 0 || (academicRoundExhausted && currentItem === null)
+  useEffect(function() {
+    // Assim que qualquer conteúdo acadêmico volta a ficar elegível, inicia-se
+    // uma nova rodada normal e a descarga de especiais deixa de ser forçada.
+    if (currentItem && academicRoundExhausted) setAcademicRoundExhausted(false)
+  }, [currentItem?.id, academicRoundExhausted])
+  const fixedRoundDrained = playableFixed.length === 0 || playableFixed.every(function(item) {
+    return fixedRotation.playedIds.includes(item.id)
+  })
+  const fixedVideoReleased = playableFixed.some(function(item) {
+    if (item.file_type !== 'video') return false
+    const last = historyRef.current[item.id]
+    return last === undefined || cooldownNow - last >= VIDEO_COOLDOWN_MS
+  })
+  const isFixedDue = playableFixed.length > 0 && (
+    academicSinceLastFixed >= FIXED_INTERVAL || nextFixedId !== null ||
+    (academicQueueExhausted && (!fixedRoundDrained || fixedVideoReleased))
+  )
   // Mantém a escolha durante a sequência; re-render do relógio ou do contador
   // não pode substituir a mídia no meio da reprodução. Mídia que falhou é
   // excluída para não travar a cadência num aviso inválido.
@@ -974,13 +1016,24 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   )
   const completedFixedIds = fixedRotation.playedIds
   const completedInformativoIds = informativoRotation.playedIds
-  const informativoDue = (
-    playableInformativos.length > 0 &&
-    queue.length > 0 &&
-    academicSinceLastInformativo >= INFORMATIVO_INTERVAL
+  const informativoRoundDrained = playableInformativos.length === 0 || playableInformativos.every(function(item) {
+    return informativoRotation.playedIds.includes(item.id)
+  })
+  const informativoVideoReleased = playableInformativos.some(function(item) {
+    if (item.file_type !== 'video') return false
+    const last = historyRef.current[item.id]
+    return last === undefined || cooldownNow - last >= VIDEO_COOLDOWN_MS
+  })
+  const informativoDue = playableInformativos.length > 0 && (
+    academicSinceLastInformativo >= INFORMATIVO_INTERVAL || nextInformativoId !== null ||
+    (academicQueueExhausted && (!informativoRoundDrained || informativoVideoReleased))
   )
-  /** Há biblioteca, mas o cooldown bloqueou todos os itens: modo de espera. */
-  const isWaitingForEligible = ready && queue.length > 0 && currentItem === null
+  /**
+   * Sem conteúdo acadêmico elegível, ainda tenta especiais pendentes. Só entra
+   * no modo relógio/clima quando nenhum conteúdo de vídeo elegível foi agendado.
+   */
+  const isWaitingForEligible = ready && (queue.length === 0 || currentItem === null)
+    && !nextFixedId && !nextInformativoId
   /** Cadência pendente sem arquivo agendado (ex.: todos em cooldown). */
   const specialPending = (isFixedDue && !nextFixedId) || (informativoDue && !nextInformativoId)
   const isFixedDueRef = useRef(isFixedDue)
@@ -994,7 +1047,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     reevaluateSpecialSelection(isFixedDue, informativoDue)
   }, [
     reevaluateSpecialSelection, ready, readError, academicSinceLastFixed,
-    academicSinceLastInformativo, fixedContent, informativos, lastVideoPlayedAt,
+    academicSinceLastInformativo, cooldownNow, fixedContent, informativos, lastVideoPlayedAt,
     failedIds, nextFixedId, nextInformativoId, fixedRotation, informativoRotation,
     isFixedDue, informativoDue,
   ])
@@ -1005,7 +1058,12 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   useEffect(function() {
     if (!ready || readError || (currentItem !== null && !specialPending)) return
     const timer = window.setInterval(function() {
-      if (!queueRef.current[positionRef.current]) resumeFromIdle()
+      if (!queueRef.current[positionRef.current]) {
+        // Só força render durante a espera real: em reprodução normal, a
+        // reavaliação usa Date.now() sem re-renderizar o player a cada segundo.
+        if (!nextFixedIdRef.current && !nextInformativoIdRef.current) setCooldownNow(Date.now())
+        resumeFromIdle()
+      }
       reevaluateSpecialSelection(isFixedDueRef.current, informativoDueRef.current)
     }, COOLDOWN_RECHECK_MS)
     return function() { window.clearInterval(timer) }
@@ -1020,6 +1078,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       position,
       academic_completed: academicCompleted,
       academic_since_last_fixed: academicSinceLastFixed,
+      content_shown: contentShown,
+      academic_round_exhausted: academicRoundExhausted,
       completed_ids: completedIds,
       pending_queue: queue.map(function(i) { return i.id }),
       next_fixed_id: nextFixedId,
@@ -1035,7 +1095,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       informativo_round_cursor: informativoRotation.cursor,
       next_informativo_id: nextInformativoId,
     })
-  }, [ready, readError, position, academicCompleted, academicSinceLastFixed, completedIds, queue, nextFixedId, libraryVersion, persistState, failedIds, completedFixedIds, academicSinceLastInformativo, completedInformativoIds, lastVideoPlayedAt, fixedRotation, informativoRotation, nextInformativoId])
+  }, [ready, readError, position, academicCompleted, academicSinceLastFixed, contentShown, academicRoundExhausted, completedIds, queue, nextFixedId, libraryVersion, persistState, failedIds, completedFixedIds, academicSinceLastInformativo, completedInformativoIds, lastVideoPlayedAt, fixedRotation, informativoRotation, nextInformativoId])
 
   const value: ProgrammingContextValue = {
     queue,

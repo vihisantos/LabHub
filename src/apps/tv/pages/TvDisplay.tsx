@@ -27,21 +27,23 @@ import { ScreenSaver } from '../components/ScreenSaver'
  * fase simplesmente não entra na sequência.
  *
  * SLIDES ESPECIAIS (ClockSlide e WeatherSlideEnhanced):
- * - ClockSlide: a cada 4 conteúdos, 20 segundos (45 s na espera por cooldown)
- * - WeatherSlideEnhanced: a cada 8 conteúdos, 30 segundos (60 s na espera)
+ * - ClockSlide: a cada 4 conteúdos, 12 segundos
+ * - WeatherSlideEnhanced: a cada 8 conteúdos, 15 segundos
  * - Conta TODO conteúdo exibido: acadêmico, fixo e informativo. Slides
  *   especiais e galerias NÃO contam como conteúdo.
  * - O slide entra imediatamente depois do conteúdo que fecha o marco
  * - Quando coincidem (múltiplo de 8), ambos são exibidos sequencialmente
  * - Se um vídeo voltar a ficar elegível, a espera termina no limite do slide
  *   atual e a vinheta volta a abrir o conteúdo acadêmico.
+ * - Se a fila acadêmica terminar, fixos/informativos pendentes são drenados
+ *   antes do modo de espera; sem conteúdo elegível, só relógio e clima continuam.
  */
 
 // Duration constants (in milliseconds)
-export const CLOCK_DISPLAY_MS = 20_000
-export const WEATHER_DISPLAY_MS = 30_000
-export const CLOCK_WAIT_DISPLAY_MS = 45_000
-export const WEATHER_WAIT_DISPLAY_MS = 60_000
+export const CLOCK_DISPLAY_MS = 12_000
+export const WEATHER_DISPLAY_MS = 15_000
+export const CLOCK_WAIT_DISPLAY_MS = CLOCK_DISPLAY_MS
+export const WEATHER_WAIT_DISPLAY_MS = WEATHER_DISPLAY_MS
 
 export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string } = {}) {
   const programming = useProgramming()

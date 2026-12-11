@@ -19,6 +19,8 @@ interface SavedState {
   informativo_round_ids?: string[]
   next_informativo_id?: string | null
   last_video_played_at?: Record<string, number>
+  content_shown?: number
+  academic_round_exhausted?: boolean
 }
 
 function emptyState(): SavedState {
@@ -34,6 +36,8 @@ function emptyState(): SavedState {
     error_contents: [],
     completed_fixed_ids: [],
     academic_since_last_informativo: 0,
+    content_shown: 0,
+    academic_round_exhausted: false,
   }
 }
 
@@ -54,6 +58,14 @@ function rawFile(path: string, name: string) {
 
 const INFO1 = 'G:\\LabHub-TV\\Informativos\\aviso1.png'
 const INFO2 = 'G:\\LabHub-TV\\Informativos\\aviso2.jpg'
+
+function fixedFile(path: string, name: string) {
+  return {
+    ...rawFile(path, name),
+    relativePath: `Fixos/${name}`,
+    parentFolder: 'Fixos',
+  }
+}
 
 function infoFile(path: string, name: string) {
   return {
@@ -166,6 +178,103 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
         }),
       )
     })
+  })
+
+
+  it('persiste e restaura o contador global de conteúdos', async () => {
+    rig.savedState = { ...emptyState(), content_shown: 11 }
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+    expect(api().contentShown).toBe(11)
+
+    act(() => api().markContentShown())
+    expect(api().contentShown).toBe(12)
+    await waitFor(() => expect(rig.savedState?.content_shown).toBe(12))
+  })
+
+  it('libera informativos quando não existe fila acadêmica', async () => {
+    rig.files = [infoFile(INFO1, 'aviso1.png'), infoFile(INFO2, 'aviso2.jpg')]
+    rig.savedState = emptyState()
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+
+    expect(api().queue).toHaveLength(0)
+    expect(api().informativoDue).toBe(true)
+    expect(api().nextInformativo).not.toBeNull()
+    expect(api().isWaitingForEligible).toBe(false)
+  })
+
+
+
+  it('drena informativos quando uma pequena rodada acadêmica termina antes do intervalo', async () => {
+    rig.files = [
+      rawFile(A, 'A.mp4'),
+      rawFile(B, 'B.mp4'),
+      infoFile(INFO1, 'aviso1.png'),
+    ]
+    rig.savedState = emptyState()
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+
+    act(() => api().markCurrentCompleted())
+    act(() => api().markCurrentCompleted())
+
+    await waitFor(() => {
+      expect(api().currentItem).toBeNull()
+      expect(api().informativoDue).toBe(true)
+      expect(api().nextInformativo).not.toBeNull()
+    })
+    expect(api().academicSinceLastFixed).toBe(2)
+  })
+
+
+  it('libera somente o vídeo fixo cujo próprio cooldown terminou', async () => {
+    vi.useFakeTimers()
+    const fixedPath = 'G:\\LabHub-TV\\Fixos\\comercial.mp4'
+    const fixedId = localId(fixedPath)
+    const playedAt = Date.now()
+    rig.files = [fixedFile(fixedPath, 'comercial.mp4')]
+    rig.savedState = {
+      ...emptyState(),
+      library_version: 'v1',
+      pending_queue: [],
+      academic_round_exhausted: true,
+      fixed_round_ids: [fixedId],
+      fixed_round_cursor: 0,
+      completed_fixed_ids: [fixedId],
+      last_video_played_at: { [fixedId]: playedAt },
+    }
+
+    renderProvider()
+    await flushInitialLoad()
+    expect(api().nextFixedId).toBeNull()
+    expect(api().isWaitingForEligible).toBe(true)
+
+    vi.setSystemTime(playedAt + VIDEO_COOLDOWN_MS)
+    await act(async () => { await vi.advanceTimersByTimeAsync(COOLDOWN_RECHECK_MS) })
+
+    expect(api().nextFixedId).toBe(fixedId)
+    expect(api().isWaitingForEligible).toBe(false)
+  })
+
+  it('libera fixos e informativos quando não há mais conteúdo acadêmico', async () => {
+    const fixedPath = 'G:\\LabHub-TV\\Fixos\\comercial.mp4'
+    rig.files = [
+      fixedFile(fixedPath, 'comercial.mp4'),
+      infoFile(INFO1, 'aviso1.png'),
+    ]
+    rig.savedState = emptyState()
+    renderProvider()
+    await waitFor(() => {
+      expect(api().ready).toBe(true)
+      expect(api().nextFixedId).not.toBeNull()
+      expect(api().nextInformativo).not.toBeNull()
+    })
+
+    expect(api().queue).toHaveLength(0)
+    expect(api().isFixedDue).toBe(true)
+    expect(api().informativoDue).toBe(true)
+    expect(api().isWaitingForEligible).toBe(false)
   })
 
   it('pasta indisponível preserva o último estado e não sobrescreve o arquivo', async () => {
