@@ -178,6 +178,18 @@ describe('TabletsView', () => {
     })
   })
 
+  it('abre criação a partir do dia selecionado e preenche a data automaticamente', async () => {
+    renderTablets()
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.trim() === String(tomorrow.getDate()))
+    expect(dayButton).toBeTruthy()
+    fireEvent.click(dayButton!)
+    fireEvent.click(await screen.findByText('Criar reserva neste dia'))
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement
+    expect(dateInput.value).toBe(`${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`)
+  })
+
   it('exibe campo de formulário Sala ao abrir', async () => {
     renderTablets()
     fireEvent.click(await screen.findByText('Nova reserva'))
