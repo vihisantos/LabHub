@@ -34,7 +34,7 @@ A integração de ReservaLab com eventos/dispositivos é compatibilidade de neg�
 
 ## Contrato legado de Chamados
 
-`GET /api/tv/chamados/display` permanece temporariamente enquanto o consumidor legado é migrado. Ele não participa do boot USB, da programação local ou da reprodução de mídia do Tauri. Sua remoção/renomeação exige localizar e migrar o consumidor antes.
+`GET /api/tv/chamados/display` permanece temporariamente enquanto o consumidor do Chamados Dashboard é migrado. O helper `src/apps/tv/utils/apiBase.ts` também é compartilhado por esse consumidor e foi preservado. Nenhum dos dois participa do boot USB, da programação local ou da reprodução de mídia do Tauri. Sua remoção/renomeação exige migrar o consumidor antes.
 
 ## Fluxos remotos removidos na PR #644
 

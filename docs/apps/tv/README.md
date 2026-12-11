@@ -23,7 +23,7 @@ A pasta do Google Drive é escolhida no próprio aplicativo e permanece salva na
 
 - **Tauri:** ativação USB, configuração local, descoberta de mídia, programação e reprodução.
 - **ReservaLab:** mantém integração compartilhada para consultar dispositivos do workspace e registrar eventos vinculados a reservas. Essa compatibilidade não transforma o player Tauri em cliente de conteúdo remoto.
-- **Chamados:** `GET /api/tv/chamados/display` foi preservado temporariamente para seu consumidor legado; não faz parte do boot nem da reprodução local do Tauri.
+- **Chamados:** `GET /api/tv/chamados/display` foi preservado temporariamente para o Chamados Dashboard. O helper `src/apps/tv/utils/apiBase.ts` também permanece porque esse consumidor usa `tvApi`; nenhum dos dois faz parte do boot ou da reprodução local do Tauri.
 
 O serviço `src/apps/tv/services/supabase.ts` e os tipos compartilhados permanecem enquanto ReservaLab depender de `fetchWorkspaceDevices` e `reserveEventUpsert`. Não remover esses contratos por causa do nome histórico do diretório.
 

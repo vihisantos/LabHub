@@ -37,3 +37,10 @@ def test_desktop_continua_com_boot_usb_local():
     assert "UsbAuthScreen" in desktop
     assert "isLocalUsbAuthValid" in desktop
     assert "SetupFlow" not in desktop
+
+
+def test_helper_compartilhado_de_chamados_permanece():
+    api_base = (ROOT / "src/apps/tv/utils/apiBase.ts").read_text(encoding="utf-8")
+    chamados = (ROOT / "src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts").read_text(encoding="utf-8")
+    assert "export function tvApi" in api_base
+    assert "tvApi('/api/tv/chamados/display')" in chamados
