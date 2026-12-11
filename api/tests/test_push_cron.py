@@ -713,6 +713,52 @@ def test_stock_notification_derives_content_and_scope_from_committed_movement(pu
 
 
 @pytest.mark.parametrize("enabled", [False, True])
+
+def test_check_all_uses_fallback_when_qstash_heartbeat_expires(push_module, client, monkeypatch):
+    import time
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setenv("CRON_SECRET", "test-cron")
+    heartbeat = Mock()
+    heartbeat.get.return_value = str(int(time.time()) - 721)
+    monkeypatch.setattr(push_module, "redis", heartbeat)
+    producers = ("_internal_push_check", "_internal_push_check_overdue",
+                 "_internal_push_check_pcare", "_check_pending_users", "_check_stock_expiry")
+    for name in producers:
+        monkeypatch.setattr(push_module, name, Mock(return_value={"checked": True}))
+
+    response = client.get("/api/push/check-all", headers={"Authorization": "Bearer test-cron"})
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["periodic_owner"] == "github_actions"
+    assert body["qstash_heartbeat_age"] >= 721
+    for name in producers:
+        getattr(push_module, name).assert_called_once()
+
+
+def test_check_all_fails_open_to_fallback_when_redis_read_fails(push_module, client, monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setenv("CRON_SECRET", "test-cron")
+    heartbeat = Mock()
+    heartbeat.get.side_effect = RuntimeError("Redis unavailable")
+    monkeypatch.setattr(push_module, "redis", heartbeat)
+    producer = Mock(return_value={"checked": True})
+    monkeypatch.setattr(push_module, "_internal_push_check", producer)
+
+    response = client.get("/api/push/check-all", headers={"Authorization": "Bearer test-cron"})
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["periodic_owner"] == "github_actions"
+    assert body["qstash_heartbeat_age"] is None
+    producer.assert_called_once()
+
 def test_legacy_producers_mutually_exclusive_with_qstash(push_module, client, monkeypatch, enabled):
     from unittest.mock import Mock
     monkeypatch.setenv("VERCEL_ENV", "production")
@@ -728,13 +774,20 @@ def test_legacy_producers_mutually_exclusive_with_qstash(push_module, client, mo
     }
     for fn in producers.values():
         monkeypatch.setattr(push_module, fn, Mock(return_value={"checked": True}))
+    if enabled:
+        import time
+        heartbeat = Mock()
+        heartbeat.get.return_value = str(int(time.time()))
+        monkeypatch.setattr(push_module, "redis", heartbeat)
     response = client.get("/api/push/check-all", headers=headers)
     assert response.status_code == 200
-    results = response.get_json()["results"]
+    body = response.get_json()
+    results = body["results"]
+    assert body["periodic_owner"] == ("qstash" if enabled else "github_actions")
     for name, fn in producers.items():
         assert getattr(push_module, fn).call_count == (0 if enabled else 1)
         if enabled:
-            assert results[name]["skipped"] == "qstash_owns_periodic_producers"
+            assert results[name]["skipped"] == "qstash_heartbeat_healthy"
     assert "tablets_cleanup" not in results
     for endpoint, fn in (
         ("/api/push/check", "_internal_push_check"),
