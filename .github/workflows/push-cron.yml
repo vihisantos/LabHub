@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Call /api/push/check-all
+        id: check-all
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
@@ -39,10 +40,21 @@ jobs:
           echo "HTTP $status"
           cat /tmp/check_all.out
           test "$status" = "200"
+          python - <<'PY'
+          import json, os, sys
+          with open("/tmp/check_all.out", encoding="utf-8") as f:
+              result = json.load(f)
+          owner = result.get("periodic_owner")
+          if owner not in ("qstash", "github_actions"):
+              sys.exit("check-all não informou periodic_owner válido")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"periodic_owner={owner}\\n")
+          print(f"Periodic owner: {owner}; QStash heartbeat age: {result.get('qstash_heartbeat_age')}")
+          PY
 
       - name: Call /api/notifications/worker
         # Executar mesmo se check-all falhar; não executar se o job for cancelado.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || steps.check-all.outputs.periodic_owner != 'qstash') }}
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
@@ -60,7 +72,7 @@ jobs:
       # agendamento de 5 min, sem outro job/cron e sem acessar qualquer Preview.
       # Antes da ativação do servidor a rota responde enabled=false (HTTP 200).
       - name: Dispatch QStash Workflow de Chamados (Production)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || steps.check-all.outputs.periodic_owner != 'qstash') }}
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
