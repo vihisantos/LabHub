@@ -251,15 +251,6 @@ export function TabletsView() {
     return Object.entries(map).sort(([a], [b]) => b.localeCompare(a))
   }, [reservasArquivadas])
 
-  const formatGroupLabel = (key: string) => {
-    const hojeKey = toLocalDateKey(hoje)
-    const amanhaKey = toLocalDateKey(amanha)
-    if (key === hojeKey) return 'HOJE'
-    if (key === amanhaKey) return 'AMANHÃ'
-    const [y, m, d] = key.split('-').map(Number)
-    return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'numeric' }).replace('-feira', '')
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.sala.trim()) { setFormError('Selecione uma sala'); return }
@@ -330,7 +321,15 @@ export function TabletsView() {
       }
 
       if (editing) {
-        const { status: _status, recurrence_group_id: _group, recurrence_type: _type, recurrence_until: _until, ...updatePayload } = payloads[0]
+        const updatePayload = {
+          sala: payloads[0].sala,
+          quantidade_tablets: payloads[0].quantidade_tablets,
+          professor: payloads[0].professor,
+          horario_inicio: payloads[0].horario_inicio,
+          horario_fim: payloads[0].horario_fim,
+          finalidade: payloads[0].finalidade,
+          reservado_por: payloads[0].reservado_por,
+        }
         await updateTabletReserva(editing.id, updatePayload)
       } else if (payloads.length === 1) {
         await createTabletReserva(payloads[0], workspace?.id)
