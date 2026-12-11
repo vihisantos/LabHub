@@ -13,11 +13,13 @@ import {
   fetchTabletReservas,
   fetchAllTabletReservas,
   createTabletReserva,
+  createTabletReservas,
   updateTabletReserva,
   deleteTabletReserva,
   checkTabletCapacity,
 } from '../services/supabase'
 import type { TabletReserva } from '../types'
+import { generateTabletRecurrenceDates, getTabletRecurrenceEndDate, type TabletRecurrenceType } from '../utils/tabletRecurrence'
 
 const SALAS_PRESET = [
   'Sala 1', 'Sala 2', 'Sala 3', 'TBL01', 'TBL02', 'Auditório',
@@ -28,7 +30,19 @@ const SALAS_PRESET = [
   'Arena de Observação', 'Estrutura e Função Humana 1', 'Estrutura e Função Humana 2',
 ]
 
-const initialForm = {
+type TabletFormState = {
+  sala: string
+  quantidade_tablets: number | ''
+  professor: string
+  data: string
+  inicio: string
+  fim: string
+  finalidade: string
+  reservado_por: string
+  recurrence: TabletRecurrenceType
+}
+
+const initialForm: TabletFormState = {
   sala: '',
   quantidade_tablets: 1,
   professor: '',
@@ -37,6 +51,7 @@ const initialForm = {
   fim: '',
   finalidade: '',
   reservado_por: '',
+  recurrence: 'none',
 }
 
 function parseTime(timeStr: string): string | null {
@@ -92,7 +107,7 @@ export function TabletsView() {
   const [form, setForm] = useState(initialForm)
   const [submitting, setSubmitting] = useState(false)
   const [showSalaDropdown, setShowSalaDropdown] = useState(false)
-  const [mostrarTodas, setMostrarTodas] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
   const [formError, setFormError] = useState('')
   const { user } = useAuth()
   // RBAC 2.0: nova reserva → `reservelab.tablet.reserve`; editar/cancelar →
@@ -128,7 +143,7 @@ export function TabletsView() {
         // HISTÓRICO COMPLETO (passado + hoje + futuro, sem janela fixa). Antes
         // esta chamada usava `fetchTabletReservas(hoje, undefined)` que cortava
         // em 90 dias e escondia tanto o passado quanto o futuro distante.
-        const rows = await fetchAllTabletReservas(workspace?.id)
+        const rows = await fetchAllTabletReservas(workspace?.id, true)
         if (mounted) setReservas(rows)
       } catch {
         // ignore
@@ -151,7 +166,7 @@ export function TabletsView() {
         primeiro.setHours(0, 0, 0, 0)
         const ultimo = new Date(calYear, calMonth + 1, 1)
         ultimo.setHours(0, 0, 0, 0)
-        const rows = await fetchTabletReservas(primeiro, ultimo, workspace?.id)
+        const rows = await fetchTabletReservas(primeiro, ultimo, workspace?.id, true)
         if (mounted) setMonthReservas(rows)
       } catch {
         // ignore
@@ -214,38 +229,30 @@ export function TabletsView() {
     setSelectedDay(toLocalDateKey(new Date()))
   }
 
-  const reservasHoje = useMemo(
-    () => reservas.filter((r) => {
-      const d = new Date(r.horario_inicio)
-      return d >= hoje && d < amanha
-    }),
-    [reservas, hoje, amanha]
-  )
+  const reservasHoje = reservas.filter((r) => {
+    const inicio = new Date(r.horario_inicio)
+    const fim = new Date(r.horario_fim)
+    return r.status === 'ativa' && inicio >= hoje && inicio < amanha && fim.getTime() > Date.now()
+  })
 
-  const grupos = useMemo(() => {
-    if (!mostrarTodas) return []
+  const reservasArquivadas = reservas
+    .filter((r) => r.status !== 'ativa' || new Date(r.horario_fim).getTime() <= Date.now())
+    .sort((a, b) => b.horario_inicio.localeCompare(a.horario_inicio))
+
+  const gruposArquivados = useMemo(() => {
     const map: Record<string, TabletReserva[]> = {}
-    reservas.forEach((r) => {
+    reservasArquivadas.forEach((r) => {
       const key = toLocalDateKey(new Date(r.horario_inicio))
       if (!map[key]) map[key] = []
       map[key].push(r)
     })
-    return Object.entries(map).sort(([a], [b]) => a.localeCompare(b))
-  }, [reservas, mostrarTodas])
-
-  const formatGroupLabel = (key: string) => {
-    const hojeKey = toLocalDateKey(hoje)
-    const amanhaKey = toLocalDateKey(amanha)
-    if (key === hojeKey) return 'HOJE'
-    if (key === amanhaKey) return 'AMANHÃ'
-    const [y, m, d] = key.split('-').map(Number)
-    return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'numeric' }).replace('-feira', '')
-  }
+    return Object.entries(map).sort(([a], [b]) => b.localeCompare(a))
+  }, [reservasArquivadas])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.sala) { setFormError('Selecione uma sala'); return }
-    if (!form.professor) { setFormError('Digite o nome do professor'); return }
+    if (!form.sala.trim()) { setFormError('Selecione uma sala'); return }
+    if (!form.professor.trim()) { setFormError('Digite o nome do professor'); return }
     if (!form.data) { setFormError('Selecione a data'); return }
     if (!form.inicio) { setFormError('Digite o horário de início'); return }
     if (!form.fim) { setFormError('Digite o horário de fim'); return }
@@ -254,55 +261,89 @@ export function TabletsView() {
     const fimTime = parseTime(form.fim)
     if (!inicioTime) { setFormError('Horário de início inválido (use 07h30)'); return }
     if (!fimTime) { setFormError('Horário de fim inválido (use 09h20)'); return }
-    setFormError('')
+    const quantidade = Number(form.quantidade_tablets)
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 50) {
+      setFormError('Informe uma quantidade entre 1 e 50 tablets')
+      return
+    }
 
-    const quantidade = parseInt(String(form.quantidade_tablets)) || 1
-    const inicioDate = new Date(`${form.data}T${inicioTime}`)
-    const fimDate = new Date(`${form.data}T${fimTime}`)
-
-    setSubmitting(true)
+    const recurrence = editing ? 'none' : form.recurrence
+    let occurrenceDates: string[]
     try {
-      // Capacidade: soma os tablets já reservados no intervalo e compara com
-      // o inventário (50). Sobreposição de sala/horário é permitida enquanto
-      // não ultrapassar o inventário — acima disso, barra com aviso.
-      const capacityError = await checkTabletCapacity({
-        inicio: inicioDate,
-        fim: fimDate,
-        quantidade,
-        workspaceId: workspace?.id,
-        ignoreId: editing?.id,
-      })
-      if (capacityError) {
-        setFormError(capacityError)
-        return
-      }
+      occurrenceDates = generateTabletRecurrenceDates(form.data, recurrence)
+    } catch {
+      setFormError('Data inicial inválida')
+      return
+    }
 
-      const payload = {
-        sala: form.sala,
+    const recurrenceGroupId = recurrence === 'none' ? null : crypto.randomUUID()
+    const recurrenceUntil = recurrence === 'none' ? null : getTabletRecurrenceEndDate(form.data)
+    const payloads = occurrenceDates.map((date) => {
+      const inicioDate = new Date(`${date}T${inicioTime}`)
+      const fimDate = new Date(`${date}T${fimTime}`)
+      return {
+        sala: form.sala.trim(),
         quantidade_tablets: quantidade,
-        professor: form.professor,
+        professor: form.professor.trim(),
         horario_inicio: inicioDate.toISOString(),
         horario_fim: fimDate.toISOString(),
         finalidade: form.finalidade || '',
         reservado_por: form.reservado_por || '',
+        status: 'ativa',
+        recurrence_group_id: recurrenceGroupId,
+        recurrence_type: recurrence === 'none' ? null : recurrence,
+        recurrence_until: recurrenceUntil,
+      }
+    })
+
+    if (payloads.some((item) => new Date(item.horario_fim) <= new Date(item.horario_inicio))) {
+      setFormError('O horário de fim precisa ser posterior ao início no mesmo dia')
+      return
+    }
+
+    setFormError('')
+    setSubmitting(true)
+    try {
+      for (const item of payloads) {
+        const capacityError = await checkTabletCapacity({
+          inicio: new Date(item.horario_inicio),
+          fim: new Date(item.horario_fim),
+          quantidade,
+          workspaceId: workspace?.id,
+          ignoreId: editing?.id,
+        })
+        if (capacityError) {
+          setFormError(`${new Date(item.horario_inicio).toLocaleDateString('pt-BR')}: ${capacityError}`)
+          return
+        }
       }
 
       if (editing) {
-        await updateTabletReserva(editing.id, payload)
+        const updatePayload = {
+          sala: payloads[0].sala,
+          quantidade_tablets: payloads[0].quantidade_tablets,
+          professor: payloads[0].professor,
+          horario_inicio: payloads[0].horario_inicio,
+          horario_fim: payloads[0].horario_fim,
+          finalidade: payloads[0].finalidade,
+          reservado_por: payloads[0].reservado_por,
+        }
+        await updateTabletReserva(editing.id, updatePayload)
+      } else if (payloads.length === 1) {
+        await createTabletReserva(payloads[0], workspace?.id)
       } else {
-        await createTabletReserva({ ...payload, status: 'ativa' }, workspace?.id)
+        await createTabletReservas(payloads, workspace?.id)
       }
+
       setForm(initialForm)
       setFormError('')
       setShowForm(false)
       setEditing(null)
-      // Refresh da listagem (histórico completo) e do calendário do mês exibido,
-      // sem exigir reload manual da página.
-      setReservas(await fetchAllTabletReservas(workspace?.id))
+      setReservas(await fetchAllTabletReservas(workspace?.id, true))
       setLoadingCalendar(true)
       const primeiro = new Date(calYear, calMonth, 1); primeiro.setHours(0, 0, 0, 0)
       const ultimo = new Date(calYear, calMonth + 1, 1); ultimo.setHours(0, 0, 0, 0)
-      setMonthReservas(await fetchTabletReservas(primeiro, ultimo, workspace?.id))
+      setMonthReservas(await fetchTabletReservas(primeiro, ultimo, workspace?.id, true))
       setLoadingCalendar(false)
     } catch (err) {
       console.error('Erro ao salvar reserva:', err)
@@ -312,6 +353,13 @@ export function TabletsView() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function openCreateModal(date?: string) {
+    setEditing(null)
+    setForm({ ...initialForm, data: date || selectedDay || '' })
+    setFormError('')
+    setShowForm(true)
   }
 
   /** Abre o formulário em modo edição, preenchido com a reserva. */
@@ -326,6 +374,7 @@ export function TabletsView() {
       fim: isoToTimeInput(r.horario_fim),
       finalidade: r.finalidade || '',
       reservado_por: r.reservado_por || '',
+      recurrence: 'none',
     })
     setFormError('')
     setShowForm(true)
@@ -344,8 +393,9 @@ export function TabletsView() {
     setCancelingSubmit(true)
     try {
       await deleteTabletReserva(id)
-      setReservas((prev) => prev.filter((r) => r.id !== id))
-      setMonthReservas((prev) => prev.filter((r) => r.id !== id))
+      const cancelledAt = new Date().toISOString()
+      setReservas((prev) => prev.map((r) => r.id === id ? { ...r, status: 'cancelada', cancelled_at: cancelledAt } : r))
+      setMonthReservas((prev) => prev.map((r) => r.id === id ? { ...r, status: 'cancelada', cancelled_at: cancelledAt } : r))
       setCanceling(null)
     } catch (err) {
       console.error('Erro ao cancelar reserva:', err)
@@ -389,27 +439,17 @@ export function TabletsView() {
             <h2 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)' }}>Reserva de Tablets</h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>
               {reservasHoje.length} reserva{reservasHoje.length !== 1 ? 's' : ''} hoje
-              {reservas.length > reservasHoje.length && !mostrarTodas && (
-                <span style={{ color: 'var(--text-muted)' }}> · {reservas.length} no total</span>
+              {reservas.length > reservasHoje.length && (
+                <span style={{ color: 'var(--text-muted)' }}> · {reservas.length} no histórico</span>
               )}
             </p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          {reservas.length > reservasHoje.length && (
-            <button
-              onClick={() => setMostrarTodas(!mostrarTodas)}
-              style={{
-                padding: '10px 20px', borderRadius: '9999px', border: '1px solid var(--border)',
-                background: 'var(--bg-card)', cursor: 'pointer', fontSize: '13px', fontWeight: 500, minHeight: '44px',
-              }}
-            >
-              {mostrarTodas ? 'Só hoje' : 'Todas'}
-            </button>
-          )}
+
           {canReserve && (
             <button
-              onClick={() => { if (showForm) closeForm(); else { setEditing(null); setShowForm(true); setFormError('') } }}
+              onClick={() => { if (showForm) closeForm(); else openCreateModal() }}
               style={{
                 display: 'flex', alignItems: 'center', gap: '6px',
                 padding: '10px 20px', borderRadius: '9999px', border: 'none',
@@ -425,19 +465,15 @@ export function TabletsView() {
       </div>
 
       {showForm && (
-          <form
-            onSubmit={handleSubmit}
-            aria-label={editing ? 'Editar reserva' : 'Nova reserva'}
-            style={{
-              background: 'color-mix(in srgb, var(--bg-card) 75%, transparent)',
-              backdropFilter: 'blur(12px)',
-              borderRadius: '1rem',
-              padding: '1.5rem',
-              border: '1px solid var(--border)',
-              marginBottom: '2rem',
-              overflow: 'hidden',
-            }}
-          >
+        <div role="dialog" aria-modal="true" aria-label={editing ? 'Editar reserva' : 'Nova reserva'} style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(15, 23, 42, 0.62)', backdropFilter: 'blur(5px)', overflowY: 'auto' }}>
+          <form onSubmit={handleSubmit} style={{ background: 'var(--bg-card)', borderRadius: '1.25rem', padding: isMobile ? '1rem' : '1.5rem', border: '1px solid var(--border)', width: '100%', maxWidth: '760px', maxHeight: 'min(90vh, 900px)', overflowY: 'auto', boxShadow: 'var(--shadow-elevated)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.25rem' }}>
+              <div>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>{editing ? 'Editar reserva' : 'Nova reserva de tablets'}</h3>
+                <p style={{ marginTop: '0.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>{editing ? 'Atualize os dados desta reserva.' : 'Preencha os dados e confirme a reserva.'}</p>
+              </div>
+              <button type="button" onClick={closeForm} aria-label="Fechar formulário" style={{ minWidth: '40px', minHeight: '40px', borderRadius: '999px', border: '1px solid var(--border)', background: 'var(--bg-input)', color: 'var(--text-primary)', cursor: 'pointer' }}><X size={18} /></button>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '1rem' }}>
               <FormField label="Sala">
                 <input
@@ -467,9 +503,9 @@ export function TabletsView() {
 
               <FormField label="Quantidade de tablets">
                 <input
-                  type="number" min="1" max="50"
+                  type="number" min="1" max="50" inputMode="numeric"
                   value={form.quantidade_tablets}
-                  onChange={(e) => setForm((f) => ({ ...f, quantidade_tablets: parseInt(e.target.value) || 1 }))}
+                  onChange={(e) => setForm((f) => ({ ...f, quantidade_tablets: e.target.value === '' ? '' : Number(e.target.value) }))}
                   style={inputStyle}
                 />
               </FormField>
@@ -519,6 +555,24 @@ export function TabletsView() {
                 onChange={(v) => setForm((f) => ({ ...f, fim: v }))}
               />
 
+              {!editing && (
+                <FormField label="Repetição" style={{ gridColumn: isMobile ? '1' : '1 / -1' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: '0.5rem' }}>
+                    {([
+                      { value: 'none', title: 'Não repetir', detail: 'Reserva única' },
+                      { value: 'weekly', title: 'Toda semana', detail: 'Recorrente · semestre' },
+                      { value: 'monthly', title: 'Todo mês', detail: 'Recorrente · semestre' },
+                    ] as const).map((option) => (
+                      <button key={option.value} type="button" onClick={() => setForm((f) => ({ ...f, recurrence: option.value }))} aria-pressed={form.recurrence === option.value} style={{ textAlign: 'left', padding: '0.75rem', borderRadius: '0.75rem', border: form.recurrence === option.value ? '2px solid var(--accent)' : '1px solid var(--border)', background: form.recurrence === option.value ? 'var(--accent-soft)' : 'var(--bg-input)', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                        <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700 }}>{option.title}</span>
+                        <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>{option.detail}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {form.recurrence !== 'none' && <p style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>As ocorrências serão criadas individualmente pelos próximos 6 meses. Datas mensais inexistentes, como 31 de fevereiro, serão ignoradas.</p>}
+                </FormField>
+              )}
+
               <FormField label="Finalidade (opcional)" style={{ gridColumn: isMobile ? '1' : '1 / -1' }}>
                 <input
                   type="text" placeholder="Ex: Prova, Aula prática..."
@@ -547,8 +601,9 @@ export function TabletsView() {
             >
               {submitting ? 'Salvando...' : editing ? 'Salvar Alterações' : 'Criar Reserva'}
             </button>
-          </form>
-        )}
+            </form>
+        </div>
+      )}
 
       <div className="mb-6">
         <TabletCalendar
@@ -560,6 +615,7 @@ export function TabletsView() {
           onNextMonth={nextMonth}
           onToday={goToToday}
           onSelectDay={setSelectedDay}
+          onCreateReservation={canReserve ? openCreateModal : undefined}
           selectedDayItems={selectedDayItems}
           loadingCalendar={loadingCalendar}
           formatTime={formatTimeDisplay}
@@ -568,41 +624,51 @@ export function TabletsView() {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        {mostrarTodas
-          ? grupos.map(([key, items]) => (
-              <div key={key}>
-                <h3 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  {formatGroupLabel(key)}
-                </h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  {items.map((r) => (
-                    <ReservationRow key={r.id} reservation={r} onCancel={() => openCancelModal(r)} onEdit={() => openEditModal(r)} formatTime={formatTimeDisplay} canCancel={canCancel} canEdit={canCancel} />
-                  ))}
-                </div>
-              </div>
-            ))
-          : reservasHoje.map((r) => (
-              <ReservationRow key={r.id} reservation={r} onCancel={() => openCancelModal(r)} onEdit={() => openEditModal(r)} formatTime={formatTimeDisplay} canCancel={canCancel} canEdit={canCancel} />
-            ))}
+        {reservasHoje.map((r) => (
+          <ReservationRow key={r.id} reservation={r} onCancel={() => openCancelModal(r)} onEdit={() => openEditModal(r)} formatTime={formatTimeDisplay} canCancel={canCancel && isTabletReservaEditable(r.horario_fim)} canEdit={canCancel} />
+        ))}
         {reservas.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--text-secondary)' }}>
-            <TabletIcon size={48} style={{ opacity: 0.3, marginBottom: '1rem' }} />
-            <p>Nenhuma reserva encontrada</p>
-          </div>
-        )}
-        {reservas.length > 0 && !mostrarTodas && reservasHoje.length === 0 && (
           <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
             <TabletIcon size={40} style={{ opacity: 0.3, marginBottom: '1rem' }} />
-            <p>Nenhuma reserva hoje</p>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              Toque em “Todas” para ver reservas passadas e futuras.
-            </p>
+            <p>Nenhuma reserva encontrada. Clique em um dia do calendário para começar.</p>
           </div>
         )}
+        {reservas.length > 0 && reservasHoje.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-secondary)' }}>
+            <p>Nenhuma reserva ativa hoje.</p>
+          </div>
+        )}
+        <section style={{ border: '1px solid var(--border)', borderRadius: '1rem', overflow: 'hidden', background: 'var(--bg-card)' }}>
+          <button type="button" onClick={() => setShowArchived((open) => !open)} aria-expanded={showArchived} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '1rem 1.25rem', border: 'none', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer', textAlign: 'left' }}>
+            <span>
+              <strong style={{ display: 'block', fontSize: '0.95rem' }}>Arquivadas</strong>
+              <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>Reservas encerradas e canceladas · histórico preservado</span>
+            </span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{reservasArquivadas.length}<span aria-hidden="true">{showArchived ? '−' : '+'}</span></span>
+          </button>
+          {showArchived && (
+            <div style={{ borderTop: '1px solid var(--border)', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {gruposArquivados.length === 0 ? (
+                <p style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Nenhuma reserva arquivada.</p>
+              ) : gruposArquivados.map(([key, items]) => (
+                <div key={key}>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.75rem', textTransform: 'capitalize' }}>
+                    {(() => { const [year, month, day] = key.split('-').map(Number); return new Date(year, month - 1, day).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) })()}
+                  </h3>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                    {items.map((r) => (
+                      <ReservationRow key={r.id} reservation={r} onCancel={() => openCancelModal(r)} onEdit={() => openEditModal(r)} formatTime={formatTimeDisplay} canCancel={canCancel && r.status === 'ativa' && isTabletReservaEditable(r.horario_fim)} canEdit={canCancel} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       {detailsReserva && (
-        <TabletModal reservation={detailsReserva} onClose={() => setDetailsReserva(null)} />
+        <TabletModal reservation={detailsReserva} onClose={() => setDetailsReserva(null)} onEdit={canCancel ? openEditModal : undefined} />
       )}
 
       {canceling && (
@@ -654,7 +720,7 @@ function ReservationRow({
   canCancel: boolean
   canEdit: boolean
 }) {
-  const isEditable = canEdit && isTabletReservaEditable(reservation.horario_fim)
+  const isEditable = canEdit && reservation.status === 'ativa' && isTabletReservaEditable(reservation.horario_fim)
 
   return (
     <div
@@ -682,6 +748,9 @@ function ReservationRow({
             <span style={{ marginLeft: '8px' }}>{new Date(reservation.horario_inicio).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</span>
           </p>
           <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{reservation.professor}</p>
+          {reservation.status !== 'ativa' && <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>Cancelada</p>}
+          {reservation.status === 'ativa' && new Date(reservation.horario_fim).getTime() <= Date.now() && <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>Arquivada</p>}
+          {reservation.recurrence_type && <p style={{ fontSize: '0.7rem', color: 'var(--accent)', marginTop: '2px' }}>Recorrente · {reservation.recurrence_type === 'weekly' ? 'semanal' : 'mensal'} · semestre</p>}
           <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
             <User size={10} style={{ display: 'inline', marginRight: '3px', verticalAlign: 'middle' }} />
             {reservation.reservado_por}

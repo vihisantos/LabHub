@@ -34,7 +34,7 @@ const X = ({ size = 24 }: { size?: number }) => (
 )
 
 export function TabletModal({ reservation, onClose, onEdit }: TabletModalProps) {
-  const isEditable = isTabletReservaEditable(reservation.horario_fim)
+  const isEditable = reservation.status === 'ativa' && isTabletReservaEditable(reservation.horario_fim)
 
   return (
     <motion.div
@@ -102,7 +102,8 @@ export function TabletModal({ reservation, onClose, onEdit }: TabletModalProps) 
           <InfoRow label="Quantidade" value={`${reservation.quantidade_tablets} tablets`} />
           <InfoRow label="Reservado por" value={reservation.reservado_por || '—'} />
           {reservation.finalidade && <InfoRow label="Finalidade" value={reservation.finalidade} />}
-          <InfoRow label="Status" value={reservation.status === 'ativa' ? 'Ativa' : 'Cancelada'} />
+          <InfoRow label="Status" value={reservation.status === 'ativa' ? (new Date(reservation.horario_fim) <= new Date() ? 'Arquivada' : 'Ativa') : 'Cancelada'} />
+          {reservation.recurrence_type && <InfoRow label="Recorrência" value={`Recorrente · ${reservation.recurrence_type === 'weekly' ? 'semanal' : 'mensal'} · semestre`} />}
         </div>
       </motion.div>
     </motion.div>

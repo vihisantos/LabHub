@@ -65,12 +65,13 @@ configuração ativa da conta Primary / região US em 09/12/2026. Horários em U
 | GitHub Actions (`.github/workflows/tv-auto-advance.yml`) | `*/5 * * * *` + manual | `POST /api/tv/station/auto-advance/backstop` | Backstop de avanço automático da estação TV. |
 | QStash (Primary / US) | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | Tick assinado para notificações periódicas e recuperação das outboxes. |
 | QStash (Primary / US) | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | Limpeza semanal assinada de fotos elegíveis de Chamados. |
-| Vercel (`vercel.json`) | `0 6 * * *` | `GET /api/push/tablets/cleanup` | Limpeza diária de reservas de tablet canceladas. |
 | GitHub Actions (`.github/workflows/photos-cleanup.yml`) | Somente manual | `POST /api/chamados/photos/purge` | Recuperação manual; o workflow atual não tem schedule. |
+
+A limpeza automática de reservas de tablet foi desativada: `vercel.json` não agenda mais `/api/push/tablets/cleanup`, e o endpoint legado é um no-op. Reservas encerradas e canceladas permanecem no banco e no histórico.
 
 O workflow `push-cron.yml` continua agendado, além de permitir execução manual. Quando
 `periodic_producers_enabled()` indica QStash como owner, `check-all` pula os cinco
-produtores periódicos e mantém a limpeza de tablets. Isso não desativa o endpoint
+produtores periódicos. A limpeza de tablets não faz parte do agregador. Isso não desativa o endpoint
 `/api/notifications/worker` nem o dispatcher de Chamados, que continuam sendo chamados
 pelo workflow. Não remova nem desative nenhum caminho sem revisar outbox, locks,
 deduplicação, retries, logs e plano de rollback.
