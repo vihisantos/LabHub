@@ -110,7 +110,7 @@ def test_purges_only_authenticated_workspace(route_context):
 
 def test_manager_gate_stops_before_supabase_or_rpc(route_context):
     client, state, _ = route_context
-    state["manager_error"] = (jsonify({"error": "forbidden"}), 403)
+    state["manager_error"] = ({"error": "forbidden"}, 403)
 
     response = client.post("/api/admin/app-data/purge", json={"appId": "tv"})
 
@@ -131,7 +131,7 @@ def test_returns_503_when_supabase_is_not_configured(route_context):
 
 def test_validation_error_stops_before_rpc(route_context):
     client, state, _ = route_context
-    state["validation"] = (None, (jsonify({"error": "appId inválido"}), 400))
+    state["validation"] = (None, ({"error": "appId inválido"}, 400))
 
     response = client.post("/api/admin/app-data/purge", json={"appId": "other"})
 
