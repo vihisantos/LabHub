@@ -27,6 +27,7 @@ interface TabletCalendarProps {
   loadingCalendar: boolean
   formatTime: (iso: string) => string
   onSelectReservation?: (reservation: TabletReserva) => void
+  onCreateReservation?: (date: string) => void
 }
 
 const MONTHS = [
@@ -135,7 +136,7 @@ export function TabletCalendar({
                     data-today={d.isToday ? 'true' : undefined}
                     aria-current={d.isToday ? 'date' : undefined}
                     aria-pressed={selectedDay === d.date}
-                    onClick={() => onSelectDay(selectedDay === d.date ? null : d.date)}
+                    onClick={() => onSelectDay(d.date)}
                     className={cn(
                       'relative flex min-h-11 flex-col items-center justify-center rounded-lg py-1 text-xs font-medium transition-all',
                       selectedDay === d.date
@@ -202,7 +203,13 @@ export function TabletCalendar({
                   {selectedDayItems.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-8 text-center">
                       <TabletIcon size={24} className="text-fg-muted opacity-50" />
-                      <p className="mt-2 text-xs text-fg-muted">Nenhuma reserva de tablets neste dia</p>
+                      <p className="mt-2 text-sm font-medium text-fg">Nenhuma reserva neste dia</p>
+                      <p className="mt-1 text-xs text-fg-muted">Você pode iniciar uma reserva para esta data.</p>
+                      {onCreateReservation && (
+                        <button type="button" onClick={() => onCreateReservation(selectedDay)} className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700">
+                          <span aria-hidden="true">＋</span> Criar reserva neste dia
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2">
@@ -268,7 +275,7 @@ function DayReservationRow({ reservation, formatTime, onClick }: { reservation: 
             : 'bg-indigo-600/10 text-indigo-600 dark:text-indigo-400'
         )}
       >
-        {reservation.horario_inicio < new Date().toISOString() ? 'Passada' : 'Ativa'}
+        {reservation.status === 'cancelada' ? 'Cancelada' : reservation.horario_fim < new Date().toISOString() ? 'Arquivada' : 'Ativa'}
       </span>
     </div>
   )
