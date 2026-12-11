@@ -80,6 +80,7 @@ from modules.admin.membership_roles import membership_role_slug as _membership_r
 from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
 from modules.admin.audit_routes import register_admin_audit_routes
 from modules.admin.backup_list_routes import register_admin_backup_list_routes
+from modules.admin.backup_routes import register_admin_backup_routes
 from modules.admin.rejection_routes import register_admin_rejection_routes
 from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
 from modules.admin.audit import actor_display_name as _admin_actor_display_name
@@ -7646,224 +7647,36 @@ def _require_super_admin():
     return None
 
 
-# Route: /api/admin/backups — read-only listing is registered below.
-
-@_route_once('/api/admin/backups/prune', methods=['POST'])
-@require_auth
-@require_action_rbac('admin.backup.delete', scope='global')
-def admin_backups_prune():
-    """Delete expired backups. Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        resp = requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?expires_at=lt.{datetime.now(timezone.utc).isoformat()}',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao limpar backups'}), 502
-        return jsonify({'ok': True})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/backups/<backup_id>/restore', methods=['POST'])
-@require_auth
-@require_action_rbac('admin.backup.restore', scope='global')
-def admin_backups_restore(backup_id):
-    """Restore a workspace from backup. Super_admin only.
-
-    Flow: validate → read backup → check TTL → upsert workspace →
-          audit log → delete consumed backup → return success.
-    """
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_backup_id(backup_id):
-        return jsonify({'error': 'ID de backup inválido'}), 400
-    try:
-        # 1. Read backup
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?id=eq.{quote(backup_id)}&select=*',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao buscar backup'}), 502
-        rows = resp.json() or []
-        if not rows:
-            return jsonify({'error': 'Backup não encontrado'}), 404
-
-        backup = rows[0]
-        expires_at = backup.get('expires_at', '')
-        if _is_backup_expired(expires_at, datetime.now(timezone.utc)):
-            return jsonify({'error': 'Backup expirado'}), 410
-
-        workspace_data = backup.get('workspace_data')
-        if not _is_valid_workspace_backup_data(workspace_data):
-            return jsonify({'error': 'Dados do backup inválidos'}), 422
-
-        # 2. Restore workspace via upsert
-        upsert_resp = requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspaces',
-            headers={**_supabase_headers(), 'Prefer': 'resolution=merge-duplicates,return=minimal'},
-            json=workspace_data,
-            timeout=15,
-        )
-        if not upsert_resp.ok:
-            return jsonify({'error': 'Falha ao restaurar workspace'}), 502
-
-        # 3. Audit log
-        user = g.user or {}
-        actor_name = _admin_actor_display_name(user)
-        requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=build_workspace_audit_payload(
-                action='restore',
-                workspace_id=workspace_data.get('id'),
-                workspace_name=workspace_data.get('name'),
-                actor_id=g.user_id,
-                actor_name=actor_name,
-            ),
-            timeout=15,
-        )
-
-        # 4. Delete consumed backup
-        requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups?id=eq.{quote(backup_id)}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-
-        return jsonify({'ok': True, 'workspace_id': workspace_data.get('id')})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/backups/<backup_id>', methods=['DELETE'])
-@require_auth
-@require_action_rbac('admin.backup.delete', scope='global')
-def admin_backups_delete(backup_id):
-    """Delete a specific backup. Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_backup_id(backup_id):
-        return jsonify({'error': 'ID de backup inválido'}), 400
-    try:
-        resp = requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups?id=eq.{quote(backup_id)}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao excluir backup'}), 502
-        return jsonify({'ok': True})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/workspaces/<workspace_id>/delete', methods=['POST'])
-@require_auth
-@require_action_rbac('admin.workspace.delete', scope='global')
-def admin_workspace_delete_with_backup(workspace_id):
-    """Delete a workspace with backup + audit. Super_admin only.
-
-    Atomic flow: validate → backup → delete workspace → audit → prune.
-    """
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(workspace_id):
-        return jsonify({'error': 'ID de workspace inválido'}), 400
-
-    try:
-        # 1. Fetch workspace data for backup
-        ws_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=*',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not ws_resp.ok:
-            return jsonify({'error': 'Erro ao buscar workspace'}), 502
-        ws_rows = ws_resp.json() or []
-        if not ws_rows:
-            return jsonify({'error': 'Workspace não encontrado'}), 404
-
-        ws_data = ws_rows[0]
-        ws_name = ws_data.get('name', '')
-
-        # 2. Create backup
-        expires_at = (datetime.now(timezone.utc) + timedelta(days=_BACKUP_TTL_DAYS)).isoformat()
-        user = g.user or {}
-        actor_name = _admin_actor_display_name(user)
-        backup_resp = requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=build_workspace_backup_payload(
-                workspace_id=workspace_id,
-                workspace_name=ws_name,
-                workspace_data=ws_data,
-                deleted_by=g.user_id,
-                deleted_by_name=actor_name,
-                expires_at=expires_at,
-            ),
-            timeout=15,
-        )
-        if not backup_resp.ok:
-            return jsonify({'error': 'Falha ao criar backup'}), 502
-
-        # 3. Delete workspace
-        del_resp = requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-        if not del_resp.ok:
-            return jsonify({'error': 'Falha ao excluir workspace'}), 502
-
-        # 4. Audit log
-        requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=build_workspace_audit_payload(
-                action='delete',
-                workspace_id=workspace_id,
-                workspace_name=ws_name,
-                actor_id=g.user_id,
-                actor_name=actor_name,
-            ),
-            timeout=15,
-        )
-
-        # 5. Prune expired (best-effort)
-        requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?expires_at=lt.{datetime.now(timezone.utc).isoformat()}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-
-        return jsonify({'ok': True, 'backup_name': ws_name})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+# Mutating backup/workspace routes are registered in the focused Admin module.
+_admin_backup_route_handlers = register_admin_backup_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_action_rbac=require_action_rbac,
+    require_super_admin=_require_super_admin,
+    require_supabase=_require_supabase,
+    jsonify=jsonify,
+    requests=requests,
+    supabase_url=_SUPABASE_URL,
+    supabase_headers=_supabase_headers,
+    quote=quote,
+    datetime=datetime,
+    timedelta=timedelta,
+    timezone=timezone,
+    logger=logger,
+    g=g,
+    is_valid_backup_id=_is_valid_backup_id,
+    is_valid_admin_uuid=_is_valid_admin_uuid,
+    is_valid_workspace_backup_data=_is_valid_workspace_backup_data,
+    is_backup_expired=_is_backup_expired,
+    actor_display_name=_admin_actor_display_name,
+    build_workspace_backup_payload=build_workspace_backup_payload,
+    build_workspace_audit_payload=build_workspace_audit_payload,
+    backup_ttl_days=_BACKUP_TTL_DAYS,
+)
+admin_backups_prune = _admin_backup_route_handlers["admin_backups_prune"]
+admin_backups_restore = _admin_backup_route_handlers["admin_backups_restore"]
+admin_backups_delete = _admin_backup_route_handlers["admin_backups_delete"]
+admin_workspace_delete_with_backup = _admin_backup_route_handlers["admin_workspace_delete_with_backup"]
 
 
 # ── Admin: memberships do usuário (RBAC 2.0) ──
