@@ -9,7 +9,9 @@ export interface Env {
 
 const API_PATH = "/api";
 const VERCEL_PREVIEW_PREFIX = "lab-hub-git-";
-const VERCEL_DOMAIN = ".vercel.app";
+// Vercel appends the owning team slug to generated deployment and branch URLs.
+// This is the actual project team suffix, not the GitHub owner name.
+const VERCEL_PROJECT_SUFFIX = "-deltaf59592-3090.vercel.app";
 
 function resolvePreviewOrigin(value?: string): URL | null {
   if (!value) return null;
@@ -29,7 +31,7 @@ function resolvePreviewOrigin(value?: string): URL | null {
       origin.search ||
       origin.hash ||
       !hostname.startsWith(VERCEL_PREVIEW_PREFIX) ||
-      !hostname.endsWith(`-vihisantos${VERCEL_DOMAIN}`)
+      !hostname.endsWith(VERCEL_PROJECT_SUFFIX)
     ) {
       return null;
     }
