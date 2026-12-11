@@ -16,7 +16,7 @@ Executar o frontend React/Vite no Cloudflare Workers Static Assets, preservando 
 
 O Worker não possui origem de API padrão. Sem `LABHUB_API_ORIGIN`, chamadas `/api/*` retornam HTTP 503 com `API_PROXY_NOT_CONFIGURED`, sem tentar acessar o Vercel.
 
-Quando configurada, a origem precisa ser HTTPS e usar um alias Git Preview do projeto Vercel no formato `lab-hub-git-*-vihisantos.vercel.app`. O Worker valida o prefixo do projeto e o sufixo do proprietário (`-vihisantos.vercel.app`); aliases de outros proprietários e o alias de produção conhecido, `lab-hub-pi.vercel.app`, são rejeitados.
+Quando configurada, a origem precisa ser HTTPS e usar o alias Git Preview do projeto Vercel. O Vercel inclui o slug da equipe no hostname gerado; neste projeto, o sufixo real é `-deltaf59592-3090.vercel.app` (não `-vihisantos.vercel.app`). O Worker valida o prefixo `lab-hub-git-` e esse sufixo específico da equipe. Assim, aceita URLs de Preview da branch e rejeita aliases de outras equipes, hosts externos e o alias de produção conhecido, `lab-hub-pi.vercel.app`.
 
 **Antes de configurar a variável**, confirme que o deployment Vercel escolhido é Preview e que as variáveis de ambiente dele apontam para recursos isolados de teste. Não reutilize credenciais de produção, dados reais ou recursos compartilhados. Se não existir backend Preview isolado, deixe a variável ausente: a interface e as rotas SPA ainda podem ser validadas, mas as chamadas de API permanecerão bloqueadas.
 
@@ -53,6 +53,7 @@ npx --yes cf@1 dev
 3. Confirmar que JS, CSS, imagens, ícones e manifest são servidos.
 4. Confirmar que `/sw.js` não fica preso em cache e que a instalação/atualização PWA continua funcionando.
 5. Sem `LABHUB_API_ORIGIN`, confirmar que `/api/health` retorna 503 e não alcança o Vercel.
+6. Confirmar que o hostname Git Preview real do projeto (`lab-hub-git-...-deltaf59592-3090.vercel.app`) é aceito e que o alias de produção continua rejeitado.
 6. Somente após configurar um backend Vercel Preview isolado, testar autenticação, leitura e escrita pelas rotas `/api/*`.
 7. Verificar que respostas de API não são armazenadas em cache.
 
