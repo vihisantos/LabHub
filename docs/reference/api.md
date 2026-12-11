@@ -299,7 +299,7 @@ As rotas antigas de YouTube, extração de calendário, fontes externas e exclus
 | GET | `/api/tv/health` | Status do servidor |
 | GET | `/api/tv/chamados/display` | Projeção segura de chamados para a TV |
 
-**Compatibilidade:** as rotas de ativação por código/login e provisionamento remoto foram removidas na PR #644. O LabHub TV atual ativa localmente por USB. A projeção de Chamados abaixo permanece temporariamente para consumidores legados; não faz parte do player Tauri.
+**Compatibilidade:** as rotas de ativação por código/login e provisionamento remoto foram removidas na PR #644. O LabHub TV atual ativa localmente por USB. A projeção de Chamados abaixo permanece temporariamente para `Chamados Dashboard` (`useChamadosDisplay.ts`); não faz parte do player Tauri.
 
 ### GET /api/tv/chamados/display
 

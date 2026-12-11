@@ -98,7 +98,7 @@ As rotas administrativas de descrição/purge de dados, YouTube, calendário, fo
 | GET | `/api/tv/health` | Status do servidor | — |
 | GET | `/api/tv/chamados/display` | Exibir chamados na TV | — |
 
-Os endpoints de ativação por código, provisionamento por login humano e listagem remota de dispositivos foram removidos na PR #644. A ativação do LabHub TV Desktop é local por USB. `GET /api/tv/chamados/display` permanece como contrato legado até a migração de seu consumidor.
+Os endpoints de ativação por código, provisionamento por login humano e listagem remota de dispositivos foram removidos na PR #644. A ativação do LabHub TV Desktop é local por USB. `GET /api/tv/chamados/display` permanece para `src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts` até a migração do consumidor.
 
 ### ReservaLab
 

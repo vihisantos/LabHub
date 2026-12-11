@@ -39,7 +39,7 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 | 1635 | POST `/api/tv/activation/redeem` | **REMOVIDA #644** | — | `SetupFlow`/`deviceService` excluídos; sem consumidor runtime. | — |
 | 1727 | POST `/api/tv/devices/provision` | **REMOVIDA #644** | — | Provisionamento remoto por login humano eliminado. | — |
 | 1805 | GET `/api/tv/devices` | **REMOVIDA #644** | — | Listagem remota usada somente pelo setup antigo. | — |
-| 1992 | GET `/api/tv/chamados/display` | `tv_chamados_display` | `require_auth` | **Suíte de testes específica**; consumidor runtime ainda a confirmar | Médio |
+| 1992 | GET `/api/tv/chamados/display` | `tv_chamados_display` | `require_auth` | **Consumidor confirmado:** `src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts`; manter até migração. | Médio |
 | 2066 | POST `/api/tv/station/auto-advance` | **REMOVIDA #644** | — | Avanço remoto substituído pela programação local Tauri. | — |
 | 2140 | POST `/api/tv/station/auto-advance/backstop` | **REMOVIDA #644** | — | Workflow cron de 5 minutos excluído. | — |
 | 2194 | POST `/api/tv/station/report-failure` | **REMOVIDA #644** | — | Tauri registra falhas localmente; sem consumidor runtime. | — |
@@ -128,7 +128,7 @@ A extração foi feita no HEAD da base indicada, lendo os arquivos completos e a
 ## 8. Achados iniciais que afetam o plano
 
 1. **Composição acoplada:** `api/app.py` importa o singleton Flask do ReservaLab e adiciona rotas nele. A extração deve começar por teste de bootstrap/identidade e inventário, não por criar outra instância Flask.
-2. **Atualização PR #644:** ativação por código, provisionamento/listagem remotos, auto-advance, backstop e report-failure foram removidos. O player Tauri usa USB e programação local; `GET /api/tv/chamados/display` permanece como contrato legado.
+2. **Atualização PR #644:** ativação por código, provisionamento/listagem remotos, auto-advance, backstop e report-failure foram removidos. O player Tauri usa USB e programação local; `GET /api/tv/chamados/display` permanece para `src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts` até migração do consumidor.
 3. **Callbacks assinados são fronteiras de segurança:** QStash tick e purge usam validação interna; não inferir que estão públicos só pela ausência de decorator.
 4. **Cron duplicado/legado precisa de prova:** `check-all`, `check`, `check-overdue`, `check-pcare`, worker e rotas QStash podem coexistir por compatibilidade/fallback. Antes de remover, conferir schedules reais, workflows, configuração e logs.
 5. **Push de movimentação:** o frontend `src/apps/stock/utils/movementEffects.ts` documenta remoção do Push legado sem credencial/escopo. As rotas `notify-loan/return` continuam registradas, mas a referência frontend antiga não é prova de uso atual. Não reativar nem remover sem busca completa por consumidores externos e testes.
