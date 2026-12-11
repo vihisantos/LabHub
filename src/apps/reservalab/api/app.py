@@ -3148,7 +3148,7 @@ def _check_stock_expiry():
 @app.route('/api/push/tablets/cleanup', methods=['GET'])
 @require_cron
 def push_tablets_cleanup():
-    """Legacy compatibility endpoint. Tablet reservation history is never purged."""
+    """Legacy compatibility endpoint: return skipped without PATCH/DELETE or data changes."""
     return jsonify({'checked': False, 'skipped': 'tablet_history_retention_disabled'})
 
 
