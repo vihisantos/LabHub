@@ -1,0 +1,68 @@
+name: Cloudflare Workers Preview Deploy
+# Publishes only the isolated preview for the dedicated LabHub Cloudflare branch.
+
+on:
+  push:
+    branches:
+      - feat/epic-515-cloudflare-frontend-preview
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "cloudflare.config.ts"
+      - "vite.config.ts"
+      - "tsconfig*.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cloudflare-preview-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labhub-cloudflare-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    name: Build and publish isolated Cloudflare preview
+    if: github.repository == 'vihisantos/LabHub' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/epic-515-cloudflare-frontend-preview'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout dedicated preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/epic-515-cloudflare-frontend-preview
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Validate Cloudflare secrets are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test Cloudflare Worker
+        run: npx vitest run src/cloudflare/worker.test.ts
+
+      - name: Verify Cloudflare API token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 whoami
+
+      - name: Build and publish preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run preview:cloudflare
