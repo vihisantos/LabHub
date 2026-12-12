@@ -5,12 +5,12 @@ interface AssetBinding {
 export interface Env {
   ASSETS: AssetBinding;
   LABHUB_API_ORIGIN?: string;
+  VERCEL_AUTOMATION_BYPASS_SECRET?: string;
 }
 
 const API_PATH = "/api";
 const VERCEL_PREVIEW_PREFIX = "lab-hub-git-";
 // Vercel appends the owning team slug to generated deployment and branch URLs.
-// This is the actual project team suffix, not the GitHub owner name.
 const VERCEL_PROJECT_SUFFIX = "-deltaf59592-3090.vercel.app";
 
 function resolvePreviewOrigin(value?: string): URL | null {
@@ -42,11 +42,11 @@ function resolvePreviewOrigin(value?: string): URL | null {
   }
 }
 
-function proxyNotConfigured(): Response {
+function proxyNotConfigured(message: string): Response {
   return new Response(
     JSON.stringify({
       error: "API_PROXY_NOT_CONFIGURED",
-      message: "Este preview ainda não está conectado a um backend Vercel Preview isolado.",
+      message,
     }),
     {
       status: 503,
@@ -71,7 +71,15 @@ export default {
 
     const apiOrigin = resolvePreviewOrigin(env.LABHUB_API_ORIGIN);
     if (!apiOrigin) {
-      return proxyNotConfigured();
+      return proxyNotConfigured(
+        "Este preview ainda não está conectado a um backend Vercel Preview isolado.",
+      );
+    }
+
+    if (!env.VERCEL_AUTOMATION_BYPASS_SECRET) {
+      return proxyNotConfigured(
+        "O acesso seguro ao backend Vercel Preview ainda não foi configurado.",
+      );
     }
 
     const upstreamUrl = new URL(
@@ -79,16 +87,18 @@ export default {
       apiOrigin,
     );
 
-    // Preserve method, body, authorization, content type, query string and
-    // other request headers while changing only the upstream origin.
-    // Use init option instead of passing Request as second argument to ensure
-    // preservation across all environments (undici in Node.js has issues
-    // with Request-to-Request forwarding).
+    // Preserve incoming headers, but overwrite the Vercel bypass header with
+    // the server-side secret. It is sent only to the allowlisted Preview host.
+    const headers = new Headers(request.headers);
+    headers.set(
+      "x-vercel-protection-bypass",
+      env.VERCEL_AUTOMATION_BYPASS_SECRET,
+    );
+
     const init: RequestInit & { duplex?: string } = {
       method: request.method,
-      headers: request.headers,
+      headers,
       body: request.body,
-      // Preserve other properties that might be needed
       mode: request.mode,
       credentials: request.credentials,
       cache: request.cache,
@@ -97,7 +107,6 @@ export default {
       keepalive: request.keepalive,
     };
 
-    // duplex is required for body in undici/Node.js
     if (request.body) {
       init.duplex = "half";
     }
