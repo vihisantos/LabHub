@@ -8,8 +8,10 @@ on:
     paths:
       - "src/**"
       - "public/**"
+      - "index.html"
       - "cloudflare.config.ts"
       - "vite.config.ts"
+      - "tsconfig*.json"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/cloudflare-preview-deploy.yml"
