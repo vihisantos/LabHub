@@ -10,7 +10,10 @@
   <path d="M80 14H520Q586 14 586 80V220Q586 286 520 286H80Q14 286 14 220V80Q14 14 80 14Z" stroke="#174d25" stroke-width="30" fill="none"/>
   <path d="M80 14H520Q586 14 586 80V220Q586 286 520 286H80Q14 286 14 220V80Q14 14 80 14Z" stroke="url(#pine)" stroke-width="22" fill="none" stroke-linecap="round" stroke-dasharray="14 5"/>
   <g fill="#c92836" stroke="#791726" stroke-width="3"><circle cx="46" cy="45" r="10"/><circle cx="554" cy="45" r="10"/><circle cx="46" cy="255" r="10"/><circle cx="554" cy="255" r="10"/></g>
-  <g fill="#e5bd68" stroke="#a66b24" stroke-width="2"><circle cx="300" cy="14" r="7"/><circle cx="300" cy="286" r="7"/><circle cx="14" cy="150" r="7"/><circle cx="586" cy="150" r="7"/></g>
+  <g fill="#fff2d6" stroke="#b51f32" stroke-width="3"><circle cx="300" cy="14" r="9"/><circle cx="300" cy="286" r="9"/><circle cx="14" cy="150" r="9"/><circle cx="586" cy="150" r="9"/></g>
+  <g fill="none" stroke="#c92836" stroke-width="3" stroke-linecap="round"><path d="M294 10q12 3 4 10m-4 262q12 3 4 10M10 144q12 3 4 10m562-10q12 3 4 10"/></g>
+  <g fill="none" stroke="#fff2d6" stroke-width="8" stroke-linecap="round"><path d="M116 18v-7a10 10 0 0 1 20 0v7M484 18v-7a10 10 0 0 1 20 0v7"/><path d="M116 282v7a10 10 0 0 0 20 0v-7M484 282v7a10 10 0 0 0 20 0v-7"/></g>
+  <g fill="none" stroke="#c92836" stroke-width="3" stroke-linecap="round"><path d="M116 7l8 4m-8 4 8 4m-8 4 8 4M484 7l8 4m-8 4 8 4m-8 4 8 4M116 276l8 4m-8 4 8 4m-8 4 8 4M484 276l8 4m-8 4 8 4m-8 4 8 4"/></g>
   <g stroke="#b51f32" stroke-width="5" fill="none" stroke-linecap="round"><path d="M276 20q-20-20-28 0q8 14 28 0q20-20 28 0q-8 14-28 0Z"/><path d="M276 280q-20-20-28 0q8 14 28 0q20-20 28 0q-8 14-28 0Z"/></g>
   <g fill="#f3d88e" stroke="#a66b24" stroke-width="2"><circle cx="82" cy="18" r="5"/><circle cx="518" cy="18" r="5"/><circle cx="82" cy="282" r="5"/><circle cx="518" cy="282" r="5"/></g>
 </svg>
