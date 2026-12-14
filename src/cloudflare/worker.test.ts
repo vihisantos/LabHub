@@ -9,6 +9,7 @@ describe("Cloudflare frontend preview Worker", () => {
     ASSETS: { fetch: assetsFetch },
     LABHUB_API_ORIGIN:
       "https://lab-hub-git-feat-epic-515-cloudflare-fr-6a1520-deltaf59592-3090.vercel.app",
+    VERCEL_AUTOMATION_BYPASS_SECRET: "test-bypass-secret",
   };
 
   beforeEach(() => {
