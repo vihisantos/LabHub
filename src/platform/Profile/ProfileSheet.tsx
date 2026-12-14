@@ -534,7 +534,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 {/* Conta */}
                 <section>
                   <SectionTitle>Conta</SectionTitle>
-                  <div className="grinch-corner-card divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
+                  <div className="grinch-corner-card divide-y divide-line rounded-xl bg-card shadow-[var(--shadow-card)]">
                     {/* Notificações — estado real, por isso a cor é de estado */}
                     <div className="flex items-center gap-3 px-4 py-3">
                       <div
