@@ -11,7 +11,7 @@ import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
 import { WorkspaceSwitcherSheet } from '../WorkspaceSwitcher/WorkspaceSwitcherSheet'
 import { BottomSheet } from '../ui/BottomSheet'
 import { AvatarIcon } from './UserAvatar'
-import { GrinchProfileAvatarBadge, GrinchProfileBannerOrnaments } from './GrinchProfileDecorations'
+import { GrinchProfileBannerOrnaments } from './GrinchProfileDecorations'
 import { SecuritySheet } from './SecuritySheet'
 import { usePushNotifications } from '../../lib/usePushNotifications'
 import { buildPushUser } from '../../lib/buildPushUser'
@@ -336,7 +336,6 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                   <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-surface bg-surface">
                     <AvatarIcon user={user} size={96} />
                   </div>
-                  <GrinchProfileAvatarBadge />
                   <input
                     ref={avatarRef}
                     type="file"
