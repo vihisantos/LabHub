@@ -960,7 +960,12 @@
 .grinch .grinch-wreath-frame__ornament--bl { bottom: 0; left: 0; transform: scaleY(-1); }
 .grinch .grinch-wreath-frame__ornament--br { bottom: 0; right: 0; transform: scale(-1); }
 
-/* Ações rápidas: folhagens e enfeites mais presentes sem alterar o Perfil. */
+/* Ações rápidas: ornamentos externos, alinhados aos cantos da borda do card.
+   A camada ultrapassa a superfície sem cobrir o conteúdo nem reduzir o clique. */
+.grinch .grinch-quick-action-card {
+  overflow: visible;
+}
 .grinch .grinch-quick-action-card::after {
+  inset: -7px;
   background-size: clamp(62px, 26%, 86px) clamp(62px, 26%, 86px);
 }
