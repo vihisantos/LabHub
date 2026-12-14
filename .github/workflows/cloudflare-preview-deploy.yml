@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout dedicated preview branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: feat/epic-515-cloudflare-frontend-preview
 
