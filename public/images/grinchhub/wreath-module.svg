@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
   <defs>
     <linearGradient id="fir" x1="8" y1="104" x2="93" y2="8" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#244D32"/>
-      <stop offset=".52" stop-color="#376B43"/>
-      <stop offset="1" stop-color="#66865A"/>
+      <stop stop-color="#315E20"/>
+      <stop offset=".52" stop-color="#5F9F24"/>
+      <stop offset="1" stop-color="#A3E635"/>
     </linearGradient>
     <linearGradient id="firLight" x1="8" y1="92" x2="83" y2="5" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6F9664"/>
-      <stop offset="1" stop-color="#A6B98A"/>
+      <stop stop-color="#8FCB36"/>
+      <stop offset="1" stop-color="#C8F477"/>
     </linearGradient>
     <linearGradient id="berry" x1="13" y1="39" x2="28" y2="55" gradientUnits="userSpaceOnUse">
       <stop stop-color="#A94B4D"/>
@@ -21,20 +21,20 @@
 
   <!-- Ramos de abeto: traços separados preservam o fundo transparente. -->
   <g stroke-linecap="round" stroke-linejoin="round">
-    <path d="M8 112C8 82 8 47 24 22C42 8 72 8 108 8" stroke="#244A31" stroke-width="5.5"/>
+    <path d="M8 112C8 82 8 47 24 22C42 8 72 8 108 8" stroke="#294F1D" stroke-width="5.5"/>
     <path d="M8 112C8 82 8 47 24 22C42 8 72 8 108 8" stroke="url(#fir)" stroke-width="3.2"/>
-    <path d="M11 103L2 94M11 91L1 82M12 78L2 69M14 64L4 56M18 49L8 42M24 34L15 27M35 20L28 11M50 13L44 4M68 10L63 1M87 9L83 1M103 9L100 2" stroke="#315D3B" stroke-width="2.2"/>
+    <path d="M11 103L2 94M11 91L1 82M12 78L2 69M14 64L4 56M18 49L8 42M24 34L15 27M35 20L28 11M50 13L44 4M68 10L63 1M87 9L83 1M103 9L100 2" stroke="#4D8525" stroke-width="2.2"/>
     <path d="M13 108L3 113M13 96L2 102M14 83L3 90M16 69L5 77M20 54L9 63M26 39L15 48M34 26L23 35M46 17L36 27M62 12L52 22M80 10L70 20M99 9L90 18" stroke="url(#firLight)" stroke-width="1.8"/>
-    <path d="M9 99L2 91M13 73L5 66M19 47L11 40M31 25L24 17M53 13L47 5M77 9L72 2" stroke="#A4B98A" stroke-width="1.1" opacity=".8"/>
+    <path d="M9 99L2 91M13 73L5 66M19 47L11 40M31 25L24 17M53 13L47 5M77 9L72 2" stroke="#C4F06A" stroke-width="1.1" opacity=".8"/>
   </g>
 
   <!-- Folhas de azevinho discretas, com nervuras finas. -->
-  <g stroke="#294F35" stroke-width="1.1" stroke-linejoin="round">
-    <path d="M5 79C12 72 17 70 23 73C21 78 22 82 27 85C21 90 15 88 12 84C9 84 7 82 5 79Z" fill="#426D47"/>
-    <path d="M8 54C14 47 20 45 26 48C24 53 26 57 30 60C24 65 18 62 15 59C12 59 10 57 8 54Z" fill="#365F3F"/>
-    <path d="M28 13C35 7 42 7 47 11C44 15 45 19 49 22C42 26 36 22 34 19C31 18 29 16 28 13Z" fill="#426D47"/>
-    <path d="M59 7C66 2 73 3 77 7C74 11 75 15 79 18C72 22 66 18 64 15C61 14 60 11 59 7Z" fill="#365F3F"/>
-    <path d="M8 79L21 78M11 54L25 53M31 14L44 13M62 8L75 8" fill="none" stroke="#91A77B" stroke-width=".8" opacity=".8"/>
+  <g stroke="#315B20" stroke-width="1.1" stroke-linejoin="round">
+    <path d="M5 79C12 72 17 70 23 73C21 78 22 82 27 85C21 90 15 88 12 84C9 84 7 82 5 79Z" fill="#6FAE2D"/>
+    <path d="M8 54C14 47 20 45 26 48C24 53 26 57 30 60C24 65 18 62 15 59C12 59 10 57 8 54Z" fill="#4F8B25"/>
+    <path d="M28 13C35 7 42 7 47 11C44 15 45 19 49 22C42 26 36 22 34 19C31 18 29 16 28 13Z" fill="#6FAE2D"/>
+    <path d="M59 7C66 2 73 3 77 7C74 11 75 15 79 18C72 22 66 18 64 15C61 14 60 11 59 7Z" fill="#4F8B25"/>
+    <path d="M8 79L21 78M11 54L25 53M31 14L44 13M62 8L75 8" fill="none" stroke="#BDEB62" stroke-width=".8" opacity=".8"/>
   </g>
 
   <!-- Pequeno pinhão natural, sem contorno pesado. -->
