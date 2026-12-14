@@ -916,7 +916,7 @@
 .grinch .grinch-corner-card::after {
   content: '';
   position: absolute;
-  inset: -14px;
+  inset: 0;
   z-index: 3;
   border-radius: inherit;
   pointer-events: none;
@@ -926,8 +926,8 @@
     url('/images/grinchhub/wreath-corner-bl.svg'),
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
-  background-position: left -31px top -31px, right -31px top -31px, left -31px bottom -31px, right -31px bottom -31px;
-  background-size: clamp(68px, 27%, 90px) clamp(68px, 27%, 90px);
+  background-position: left top, right top, left bottom, right bottom;
+  background-size: clamp(48px, 27%, 72px) clamp(48px, 27%, 72px);
 }
 
 /* Moldura leve dos cards de módulo: quatro ornamentos independentes,
@@ -961,14 +961,14 @@
 .grinch .grinch-wreath-frame__ornament--bl { bottom: 0; left: 0; transform: scaleY(-1); }
 .grinch .grinch-wreath-frame__ornament--br { bottom: 0; right: 0; transform: scale(-1); }
 
-/* Ações rápidas: ornamentos externos, alinhados aos cantos da borda do card.
-   A camada ultrapassa a superfície sem cobrir o conteúdo nem reduzir o clique. */
+/* Ações rápidas: a guirlanda fica dentro do card, sem ultrapassar o limite
+   do botão nem ser cortada pelo contêiner rolável do painel. */
 .grinch .grinch-quick-action-card {
-  overflow: visible;
+  overflow: hidden;
 }
 .grinch .grinch-quick-action-card::after {
-  inset: -14px;
-  background-size: clamp(62px, 26%, 86px) clamp(62px, 26%, 86px);
+  inset: 0;
+  background-size: clamp(42px, 25%, 58px) clamp(42px, 25%, 58px);
 }
 
 
