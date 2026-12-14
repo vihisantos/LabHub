@@ -916,7 +916,7 @@
 .grinch .grinch-corner-card::after {
   content: '';
   position: absolute;
-  inset: -7px;
+  inset: -14px;
   z-index: 3;
   border-radius: inherit;
   pointer-events: none;
@@ -926,8 +926,8 @@
     url('/images/grinchhub/wreath-corner-bl.svg'),
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
-  background-position: left top, right top, left bottom, right bottom;
-  background-size: clamp(52px, 22%, 76px) clamp(52px, 22%, 76px);
+  background-position: left -5px top -5px, right -5px top -5px, left -5px bottom -5px, right -5px bottom -5px;
+  background-size: clamp(68px, 27%, 90px) clamp(68px, 27%, 90px);
 }
 
 /* Moldura leve dos cards de módulo: quatro ornamentos independentes,
@@ -969,4 +969,118 @@
 .grinch .grinch-quick-action-card::after {
   inset: -7px;
   background-size: clamp(62px, 26%, 86px) clamp(62px, 26%, 86px);
+}
+
+
+/* GrinchHub — distintivo de Natal no avatar do Perfil. */
+.grinch .grinch-profile-avatar-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  z-index: 5;
+  display: grid;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border: 2px solid #173b20;
+  border-radius: 999px;
+  color: #fff8e7;
+  background:
+    radial-gradient(circle at 32% 25%, rgba(255,255,255,.5), transparent 34%),
+    linear-gradient(145deg, #d64c4c, #8f202c 72%);
+  box-shadow: 0 2px 7px rgba(0,0,0,.38), inset 0 1px 2px rgba(255,255,255,.35);
+  animation: grinch-profile-badge-glow 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.grinch .grinch-profile-avatar-badge::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(255,239,205,.48);
+  border-radius: inherit;
+}
+@keyframes grinch-profile-badge-glow {
+  0%, 100% { transform: translateY(0) scale(1); filter: brightness(1); }
+  50% { transform: translateY(-2px) scale(1.06); filter: brightness(1.12); }
+}
+
+/* Escadinha de bolas no banner: camada independente da imagem e dos botões. */
+.grinch .grinch-profile-banner-ornaments {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  bottom: -8px;
+  width: 174px;
+  height: 138px;
+  pointer-events: none;
+  transform: perspective(460px) rotateY(var(--ornament-tilt-x, 0deg)) rotateX(var(--ornament-tilt-y, 0deg));
+  transform-origin: 70% 70%;
+  transition: transform 180ms ease-out;
+  transform-style: preserve-3d;
+}
+.grinch .grinch-profile-bauble {
+  position: absolute;
+  display: block;
+  width: 35px;
+  aspect-ratio: 1;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 50%;
+  box-shadow: 0 4px 8px rgba(0,0,0,.28), inset -4px -5px 8px rgba(0,0,0,.2), inset 3px 3px 6px rgba(255,255,255,.35);
+  animation: grinch-profile-bauble-float 3.8s ease-in-out infinite;
+}
+.grinch .grinch-profile-bauble::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  width: 8px;
+  height: 7px;
+  border: 1px solid rgba(255,255,255,.35);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(90deg, #9c7940, #f3d58a, #9c7940);
+  transform: translateX(-50%);
+}
+.grinch .grinch-profile-bauble__cap { display: none; }
+.grinch .grinch-profile-bauble__shine {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  width: 7px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.56);
+  filter: blur(1px);
+  transform: rotate(28deg);
+}
+.grinch .grinch-profile-bauble--1 { right: 0; bottom: 0; background: radial-gradient(circle at 32% 25%, #ffb1a4, #c92f3b 48%, #761b2a); }
+.grinch .grinch-profile-bauble--2 { right: 29px; bottom: 27px; width: 31px; background: radial-gradient(circle at 32% 25%, #fff0b7, #d6a43c 50%, #8a5a1e); animation-delay: -.5s; }
+.grinch .grinch-profile-bauble--3 { right: 59px; bottom: 52px; width: 36px; background: radial-gradient(circle at 32% 25%, #c9f49a, #579b39 52%, #28552a); animation-delay: -1s; }
+.grinch .grinch-profile-bauble--4 { right: 91px; bottom: 76px; width: 30px; background: radial-gradient(circle at 32% 25%, #ffd1d1, #c94d55 52%, #762733); animation-delay: -1.5s; }
+.grinch .grinch-profile-bauble--5 { right: 7px; bottom: 53px; width: 27px; background: radial-gradient(circle at 32% 25%, #fff8d9, #d7c9a5 52%, #82765e); animation-delay: -.8s; }
+.grinch .grinch-profile-bauble--6 { right: 49px; bottom: 5px; width: 25px; background: radial-gradient(circle at 32% 25%, #fff0b7, #d6a43c 50%, #8a5a1e); animation-delay: -1.8s; }
+.grinch .grinch-profile-bauble--7 { right: 120px; bottom: 45px; width: 25px; background: radial-gradient(circle at 32% 25%, #c9f49a, #579b39 52%, #28552a); animation-delay: -2.2s; }
+@keyframes grinch-profile-bauble-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}
+
+@media (max-width: 420px) {
+  .grinch .grinch-profile-banner-ornaments {
+    right: 7px;
+    width: 148px;
+    height: 120px;
+    scale: .9;
+    transform-origin: bottom right;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grinch .grinch-profile-avatar-badge,
+  .grinch .grinch-profile-bauble {
+    animation: none;
+  }
+  .grinch .grinch-profile-banner-ornaments {
+    transition: none;
+    transform: none;
+  }
 }
