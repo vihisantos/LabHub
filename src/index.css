@@ -904,3 +904,55 @@
   border-color: #a3e635;
   --tw-ring-color: rgba(163, 230, 53, 0.45);
 }
+
+
+/* GrinchHub — ornamentos adaptáveis para os cards do Perfil.
+   A arte usa quatro instâncias do mesmo SVG, sem participar do layout. */
+.grinch .grinch-corner-card {
+  position: relative;
+  isolation: isolate;
+}
+.grinch .grinch-corner-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    url('/images/grinchhub/wreath-corner.svg'),
+    url('/images/grinchhub/wreath-corner.svg'),
+    url('/images/grinchhub/wreath-corner.svg'),
+    url('/images/grinchhub/wreath-corner.svg');
+  background-repeat: no-repeat;
+  background-position: left top, right top, left bottom, right bottom;
+  background-size: clamp(25px, 17%, 46px) clamp(25px, 17%, 46px);
+}
+
+/* Moldura completa dos cards de entrada dos módulos.
+   border-image usa nine-slice: preserva os cantos e repete os trechos laterais. */
+.grinch .grinch-wreath-frame {
+  display: contents;
+}
+.grinch .grinch-wreath-frame__content {
+  min-width: 0;
+}
+.grinch .grinch-wreath-frame__content > button {
+  min-height: 76px;
+}
+.grinch .grinch-wreath-frame {
+  display: block;
+  min-width: 0;
+  border: 22px solid transparent;
+  border-image-source: url('/images/grinchhub/wreath-frame.svg');
+  border-image-slice: 80 fill;
+  border-image-width: 22px;
+  border-image-outset: 0;
+  border-image-repeat: round;
+}
+@media (max-width: 380px) {
+  .grinch .grinch-wreath-frame {
+    border-width: 17px;
+    border-image-width: 17px;
+  }
+}
