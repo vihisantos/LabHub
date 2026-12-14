@@ -15,6 +15,8 @@ export function GrinchProfileBannerOrnaments() {
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
 
   useEffect(() => {
+    if (!document.querySelector('.grinch')) return
+
     const handleOrientation = (event: DeviceOrientationEvent) => {
       if (event.gamma == null || event.beta == null) return
       setTilt({
