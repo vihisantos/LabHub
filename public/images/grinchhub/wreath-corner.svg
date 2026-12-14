@@ -1,14 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-  <path d="M8 112C8 58 28 22 70 10C88 5 103 10 112 25" stroke="#174d25" stroke-width="13" stroke-linecap="round"/>
-  <path d="M9 111C22 88 34 73 54 59M24 83C15 65 16 49 28 38M48 61C44 42 51 26 68 17M76 21C88 15 99 18 108 29" stroke="#2f7a36" stroke-width="7" stroke-linecap="round"/>
-  <path d="M15 98C23 86 31 78 42 69M31 65C20 58 18 47 25 39M56 45C52 34 57 24 68 18M82 24C92 19 101 22 108 32" stroke="#76a94a" stroke-width="4" stroke-linecap="round"/>
-  <g fill="#c92836" stroke="#7d1725" stroke-width="2"><circle cx="31" cy="37" r="6"/><circle cx="46" cy="55" r="5"/><circle cx="73" cy="17" r="5"/></g>
-  <path d="M16 75l-8-12 15 2M51 38l-3-14 13 8M88 18l8-10 3 15" fill="#2f7a36" stroke="#174d25" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M72 55c-8-10-20 1-8 10l8 7 8-7c12-9 0-20-8-10Z" fill="#b51f32" stroke="#751323" stroke-width="2"/>
-  <path d="M72 55c-4-5-9-4-11-1" stroke="#f5c56a" stroke-width="2" stroke-linecap="round"/>
-  <g fill="#f5d78b" stroke="#a66b24" stroke-width="1.5"><circle cx="18" cy="91" r="4"/><circle cx="92" cy="34" r="4"/></g>
-  <path d="M82 93V75a10 10 0 0 1 20 0v5" stroke="#fff2d6" stroke-width="9" stroke-linecap="round" fill="none"/>
-  <path d="M82 86l8 4m-8-13 8 4m8-7 8 4" stroke="#c92836" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="91" cy="104" r="9" fill="#fff2d6" stroke="#b51f32" stroke-width="2"/>
-  <path d="M91 98c7 2 5 10-1 11m-4-8c-1-4 4-6 7-3" stroke="#c92836" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <!-- Ramo compacto em L: toda a decoração fica junto às duas bordas externas. -->
+  <path d="M7 112C7 76 7 39 15 18C31 7 68 7 112 7" stroke="#174d25" stroke-width="12" stroke-linecap="round"/>
+  <path d="M8 105C8 69 11 39 19 20C40 10 73 10 105 10" stroke="#2f7a36" stroke-width="7" stroke-linecap="round"/>
+  <path d="M10 91C12 66 14 40 23 23C43 14 70 14 91 13" stroke="#76a94a" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Folhas curtas voltadas para fora do card. -->
+  <g fill="#397f38" stroke="#174d25" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M13 78L1 67L17 68Z"/><path d="M15 56L3 45L19 47Z"/>
+    <path d="M24 22L14 7L31 15Z"/><path d="M48 13L39 1L56 10Z"/>
+    <path d="M76 12L68 1L85 10Z"/>
+  </g>
+  <!-- Pequenos frutos e luzes, sem ocupar o centro. -->
+  <g fill="#c92836" stroke="#7d1725" stroke-width="1.5">
+    <circle cx="18" cy="34" r="5"/><circle cx="10" cy="61" r="4"/><circle cx="39" cy="13" r="4"/>
+  </g>
+  <g fill="#f5d78b" stroke="#a66b24" stroke-width="1">
+    <circle cx="10" cy="88" r="3"/><circle cx="61" cy="10" r="3"/>
+  </g>
+  <!-- Laço pequeno ancorado no vértice externo. -->
+  <path d="M25 24C13 10 2 20 14 31L25 38L35 28C47 15 35 7 25 24Z" fill="#b51f32" stroke="#751323" stroke-width="2"/>
+  <path d="M25 24C20 17 15 17 12 20" stroke="#f5c56a" stroke-width="2" stroke-linecap="round"/>
+  <!-- Peppermint discreto no ramo superior, longe do conteúdo do card. -->
+  <circle cx="91" cy="12" r="7" fill="#fff2d6" stroke="#b51f32" stroke-width="1.5"/>
+  <path d="M87 8C95 8 96 15 90 17M90 6C85 10 86 14 92 17" stroke="#c92836" stroke-width="2.2" stroke-linecap="round"/>
 </svg>
