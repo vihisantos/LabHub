@@ -926,7 +926,7 @@
     url('/images/grinchhub/wreath-corner-bl.svg'),
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
-  background-position: left -5px top -5px, right -5px top -5px, left -5px bottom -5px, right -5px bottom -5px;
+  background-position: left -31px top -31px, right -31px top -31px, left -31px bottom -31px, right -31px bottom -31px;
   background-size: clamp(68px, 27%, 90px) clamp(68px, 27%, 90px);
 }
 
@@ -967,7 +967,7 @@
   overflow: visible;
 }
 .grinch .grinch-quick-action-card::after {
-  inset: -7px;
+  inset: -14px;
   background-size: clamp(62px, 26%, 86px) clamp(62px, 26%, 86px);
 }
 
