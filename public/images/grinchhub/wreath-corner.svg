@@ -7,4 +7,8 @@
   <path d="M72 55c-8-10-20 1-8 10l8 7 8-7c12-9 0-20-8-10Z" fill="#b51f32" stroke="#751323" stroke-width="2"/>
   <path d="M72 55c-4-5-9-4-11-1" stroke="#f5c56a" stroke-width="2" stroke-linecap="round"/>
   <g fill="#f5d78b" stroke="#a66b24" stroke-width="1.5"><circle cx="18" cy="91" r="4"/><circle cx="92" cy="34" r="4"/></g>
+  <path d="M82 93V75a10 10 0 0 1 20 0v5" stroke="#fff2d6" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <path d="M82 86l8 4m-8-13 8 4m8-7 8 4" stroke="#c92836" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="91" cy="104" r="9" fill="#fff2d6" stroke="#b51f32" stroke-width="2"/>
+  <path d="M91 98c7 2 5 10-1 11m-4-8c-1-4 4-6 7-3" stroke="#c92836" stroke-width="3" stroke-linecap="round" fill="none"/>
 </svg>
