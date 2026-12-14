@@ -11,6 +11,7 @@ import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
 import { WorkspaceSwitcherSheet } from '../WorkspaceSwitcher/WorkspaceSwitcherSheet'
 import { BottomSheet } from '../ui/BottomSheet'
 import { AvatarIcon } from './UserAvatar'
+import { GrinchProfileAvatarBadge, GrinchProfileBannerOrnaments } from './GrinchProfileDecorations'
 import { SecuritySheet } from './SecuritySheet'
 import { usePushNotifications } from '../../lib/usePushNotifications'
 import { buildPushUser } from '../../lib/buildPushUser'
@@ -284,12 +285,15 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
       <BottomSheet open={open && !appearanceOpen} onClose={onClose}>
       <div data-testid="perfil-conteudo" className="profile-panel-scrollbar flex-1 overflow-y-auto">
               {/* Banner */}
-              <div className="relative h-40 w-full overflow-hidden sm:h-48">
-                {user.banner ? (
-                  <img src={user.banner} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
-                )}
+              <div className="relative h-40 w-full overflow-visible sm:h-48">
+                <div className="absolute inset-0 overflow-hidden">
+                  {user.banner ? (
+                    <img src={user.banner} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
+                  )}
+                </div>
+                <GrinchProfileBannerOrnaments />
                 <button
                   type="button"
                   onClick={onClose}
@@ -332,6 +336,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                   <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-surface bg-surface">
                     <AvatarIcon user={user} size={96} />
                   </div>
+                  <GrinchProfileAvatarBadge />
                   <input
                     ref={avatarRef}
                     type="file"
