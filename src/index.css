@@ -952,7 +952,7 @@
   position: absolute;
   width: clamp(32px, 19%, 52px);
   aspect-ratio: 1;
-  background: url('/images/grinchhub/wreath-corner.svg') center / contain no-repeat;
+  background: url('/images/grinchhub/wreath-module.svg') center / contain no-repeat;
 }
 .grinch .grinch-wreath-frame__ornament--tl { top: 0; left: 0; }
 .grinch .grinch-wreath-frame__ornament--tr { top: 0; right: 0; transform: scaleX(-1); }
