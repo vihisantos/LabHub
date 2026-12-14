@@ -959,3 +959,8 @@
 .grinch .grinch-wreath-frame__ornament--tr { top: 0; right: 0; transform: scaleX(-1); }
 .grinch .grinch-wreath-frame__ornament--bl { bottom: 0; left: 0; transform: scaleY(-1); }
 .grinch .grinch-wreath-frame__ornament--br { bottom: 0; right: 0; transform: scale(-1); }
+
+/* Ações rápidas: folhagens e enfeites mais presentes sem alterar o Perfil. */
+.grinch .grinch-quick-action-card::after {
+  background-size: clamp(62px, 26%, 86px) clamp(62px, 26%, 86px);
+}
