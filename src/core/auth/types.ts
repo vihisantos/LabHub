@@ -53,6 +53,8 @@ export interface User {
   name: string
   avatar?: string
   banner?: string
+  /** Ativa a camada natalina transparente sobre o banner do perfil. */
+  banner_overlay_enabled?: boolean
   /** Recado curto opcional exibido no perfil. */
   profile_note?: string | null
   /** Id do cargo (coleção local `roles`). Admin absoluto não depende de cargo. */
