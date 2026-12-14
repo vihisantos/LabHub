@@ -911,11 +911,12 @@
 .grinch .grinch-corner-card {
   position: relative;
   isolation: isolate;
+  overflow: visible;
 }
 .grinch .grinch-corner-card::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: -7px;
   z-index: 3;
   border-radius: inherit;
   pointer-events: none;
