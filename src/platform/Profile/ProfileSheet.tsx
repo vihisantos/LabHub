@@ -422,7 +422,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               </div>
 
               {!editing && (
-                <section aria-label="Informações dos campi" className="mx-5 mb-4 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
+                <section aria-label="Informações dos campi" className="grinch-corner-card mx-5 mb-4 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
                   <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">No LabHub</p>
                   {user.membershipsLoaded !== true ? (
                     <p className="text-sm text-fg-muted">Carregando seus vínculos…</p>
@@ -518,7 +518,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                   <button
                     type="button"
                     onClick={() => setAppearanceOpen(true)}
-                    className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                    className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
                   >
                     <div className={tileClass('muted')}>
                       <icons.nav.settings size={18} />
@@ -534,7 +534,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 {/* Conta */}
                 <section>
                   <SectionTitle>Conta</SectionTitle>
-                  <div className="divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
+                  <div className="grinch-corner-card divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
                     {/* Notificações — estado real, por isso a cor é de estado */}
                     <div className="flex items-center gap-3 px-4 py-3">
                       <div
@@ -649,7 +649,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 {user.is_super_admin && (
                   <section>
                     <SectionTitle>Administração</SectionTitle>
-                    <button type="button" onClick={goAdmin} className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}>
+                    <button type="button" onClick={goAdmin} className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}>
                       <div className={tileClass('muted')}>
                         <icons.nav.settings size={18} />
                       </div>
@@ -670,7 +670,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     setTimeout(() => (window as any).__restartOnboardingTour?.(), 300)
                   }}
-                  className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                  className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
                 >
                   <div className={tileClass('muted')}>
                     <icons.ui.helpCircle size={18} />
