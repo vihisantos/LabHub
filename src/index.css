@@ -935,6 +935,7 @@
   position: relative;
   min-width: 0;
   isolation: isolate;
+  overflow: visible;
   border: 1px solid rgba(45, 100, 48, 0.38);
   border-radius: 1rem;
 }
@@ -944,8 +945,8 @@
 }
 .grinch .grinch-wreath-frame__ornaments {
   position: absolute;
-  inset: 0;
-  z-index: 2;
+  inset: -8px;
+  z-index: 3;
   pointer-events: none;
 }
 .grinch .grinch-wreath-frame__ornament {
