@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { ReactNode } from 'react'
 
 /**
  * Decoração sazonal puramente visual. Os estilos só são ativados pelo
@@ -15,7 +15,7 @@ export function GrinchCornerDecorations() {
   )
 }
 
-export function GrinchWreathFrame({ children }: { children: React.ReactNode }) {
+export function GrinchWreathFrame({ children }: { children: ReactNode }) {
   return (
     <div className="grinch-wreath-frame">
       <div className="grinch-wreath-frame__content">{children}</div>
