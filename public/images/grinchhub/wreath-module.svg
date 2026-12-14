@@ -34,9 +34,9 @@
   <path d="M29 38L20 57L33 50L39 61L38 35" fill="#a91d32" stroke="#711526" stroke-width="2"/>
   <path d="M27 29L31 37L24 40L20 33Z" fill="#e6b04c" stroke="#8c5b1b" stroke-width="1.5"/>
   <!-- Candy cane bem reconhecível, preso à folhagem e sem atravessar o card. -->
-  <path d="M40 80V53C40 43 54 42 58 51C60 56 57 61 52 62" stroke="#fff4dc" stroke-width="12" stroke-linecap="round"/>
-  <path d="M40 80V53C40 43 54 42 58 51C60 56 57 61 52 62" stroke="#bd2334" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 7"/>
-  <path d="M36 77L44 77" stroke="#fff4dc" stroke-width="2" stroke-linecap="round"/>
+  <path d="M18 103V77C18 65 32 64 36 74C38 79 35 84 30 85" stroke="#fff4dc" stroke-width="11" stroke-linecap="round"/>
+  <path d="M18 103V77C18 65 32 64 36 74C38 79 35 84 30 85" stroke="#bd2334" stroke-width="3.8" stroke-linecap="round" stroke-dasharray="8 7"/>
+  <path d="M14 99L22 99" stroke="#fff4dc" stroke-width="2" stroke-linecap="round"/>
   <!-- Bola natalina grande, com brilho e acabamento metálico. -->
   <path d="M72 25V19C72 16 81 16 81 19V25" stroke="#d8b35c" stroke-width="3"/>
   <circle cx="76.5" cy="37" r="13" fill="url(#red)" stroke="#7c1727" stroke-width="2"/>
