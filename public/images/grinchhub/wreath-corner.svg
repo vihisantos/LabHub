@@ -1,36 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-  <!-- Guirlanda mais encorpada: ramos em L concentrados no canto externo. -->
-  <path d="M7 114C7 76 7 38 17 16C38 6 76 7 114 7" stroke="#123d1d" stroke-width="19" stroke-linecap="round"/>
-  <path d="M8 108C8 73 11 40 21 20C42 10 77 11 108 10" stroke="#246b2d" stroke-width="13" stroke-linecap="round"/>
-  <path d="M10 99C11 69 15 42 25 25C46 15 75 15 99 13" stroke="#78a94b" stroke-width="5.5" stroke-linecap="round"/>
-  <!-- Folhagem mais cheia, em pequenos leques de pinheiro. -->
-  <g fill="#2f7935" stroke="#164a23" stroke-width="1.8" stroke-linejoin="round">
-    <path d="M13 91L0 76L19 82Z"/><path d="M13 77L0 63L20 69Z"/>
-    <path d="M15 61L2 48L22 53Z"/><path d="M18 45L6 31L25 39Z"/>
-    <path d="M25 23L12 7L34 17Z"/><path d="M42 16L31 0L53 12Z"/>
-    <path d="M61 13L53 0L72 11Z"/><path d="M82 12L75 0L93 10Z"/>
-    <path d="M30 32L13 27L28 43Z"/><path d="M35 20L23 7L43 16Z"/>
-    <path d="M54 15L44 3L64 12Z"/>
+  <!-- Ramo compacto em L: toda a decoração fica junto às duas bordas externas. -->
+  <path d="M7 112C7 76 7 39 15 18C31 7 68 7 112 7" stroke="#174d25" stroke-width="12" stroke-linecap="round"/>
+  <path d="M8 105C8 69 11 39 19 20C40 10 73 10 105 10" stroke="#2f7a36" stroke-width="7" stroke-linecap="round"/>
+  <path d="M10 91C12 66 14 40 23 23C43 14 70 14 91 13" stroke="#76a94a" stroke-width="3.5" stroke-linecap="round"/>
+  <g fill="#397f38" stroke="#174d25" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M13 78L1 67L17 68Z"/><path d="M15 56L3 45L19 47Z"/>
+    <path d="M24 22L14 7L31 15Z"/><path d="M48 13L39 1L56 10Z"/>
+    <path d="M76 12L68 1L85 10Z"/>
   </g>
-  <g fill="#4b9140" stroke="#1b5a29" stroke-width="1.2" stroke-linejoin="round">
-    <path d="M7 100L0 88L15 91Z"/><path d="M9 69L0 56L16 62Z"/>
-    <path d="M21 29L11 17L29 24Z"/><path d="M72 12L63 1L81 10Z"/>
-    <path d="M96 10L88 1L106 8Z"/>
+  <g fill="#c92836" stroke="#7d1725" stroke-width="1.5">
+    <circle cx="18" cy="34" r="5"/><circle cx="10" cy="61" r="4"/><circle cx="39" cy="13" r="4"/>
   </g>
-  <!-- Bagas vermelhas agrupadas e luzes douradas. -->
-  <g fill="#c92738" stroke="#791727" stroke-width="1.7">
-    <circle cx="17" cy="39" r="5.5"/><circle cx="10" cy="66" r="4.5"/>
-    <circle cx="39" cy="14" r="4.5"/><circle cx="28" cy="25" r="4"/>
+  <g fill="#f5d78b" stroke="#a66b24" stroke-width="1">
+    <circle cx="10" cy="88" r="3"/><circle cx="61" cy="10" r="3"/>
   </g>
-  <g fill="#ffe19a" stroke="#a66b24" stroke-width="1.2">
-    <circle cx="10" cy="91" r="3.5"/><circle cx="60" cy="11" r="3.5"/>
-    <circle cx="17" cy="53" r="2.5"/><circle cx="83" cy="10" r="2.5"/>
-  </g>
-  <!-- Laço mais presente, mas ainda preso ao vértice externo. -->
-  <path d="M26 25C12 8 0 20 13 34L26 42L39 30C53 15 39 5 26 25Z" fill="#b51f32" stroke="#751323" stroke-width="2.4"/>
-  <path d="M26 25C21 18 15 17 11 21" stroke="#ffd17a" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M25 39L19 53L29 47L35 56L33 37" fill="#a91f30" stroke="#751323" stroke-width="1.8" stroke-linejoin="round"/>
-  <!-- Peppermint pequeno no ramo superior, sem invadir o centro. -->
-  <circle cx="94" cy="12" r="7.5" fill="#fff2d6" stroke="#b51f32" stroke-width="1.8"/>
-  <path d="M89 8C98 8 99 16 92 18M93 5C87 10 88 15 95 18" stroke="#c92836" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M25 24C13 10 2 20 14 31L25 38L35 28C47 15 35 7 25 24Z" fill="#b51f32" stroke="#751323" stroke-width="2"/>
+  <path d="M25 24C20 17 15 17 12 20" stroke="#f5c56a" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="91" cy="12" r="7" fill="#fff2d6" stroke="#b51f32" stroke-width="1.5"/>
+  <path d="M87 8C95 8 96 15 90 17M90 6C85 10 86 14 92 17" stroke="#c92836" stroke-width="2.2" stroke-linecap="round"/>
 </svg>
