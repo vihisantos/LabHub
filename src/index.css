@@ -926,7 +926,7 @@
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
   background-position: left top, right top, left bottom, right bottom;
-  background-size: clamp(25px, 17%, 46px) clamp(25px, 17%, 46px);
+  background-size: clamp(52px, 22%, 76px) clamp(52px, 22%, 76px);
 }
 
 /* Moldura leve dos cards de módulo: quatro ornamentos independentes,
