@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <g transform="translate(0 120) scale(1 -1)">
+  <!-- Ramo compacto em L: toda a decoração fica junto às duas bordas externas. -->
+  <path d="M7 112C7 76 7 39 15 18C31 7 68 7 112 7" stroke="#174d25" stroke-width="12" stroke-linecap="round"/>
+  <path d="M8 105C8 69 11 39 19 20C40 10 73 10 105 10" stroke="#2f7a36" stroke-width="7" stroke-linecap="round"/>
+  <path d="M10 91C12 66 14 40 23 23C43 14 70 14 91 13" stroke="#76a94a" stroke-width="3.5" stroke-linecap="round"/>
+  <g fill="#397f38" stroke="#174d25" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M13 78L1 67L17 68Z"/><path d="M15 56L3 45L19 47Z"/>
+    <path d="M24 22L14 7L31 15Z"/><path d="M48 13L39 1L56 10Z"/>
+    <path d="M76 12L68 1L85 10Z"/>
+  </g>
+  <g fill="#c92836" stroke="#7d1725" stroke-width="1.5">
+    <circle cx="18" cy="34" r="5"/><circle cx="10" cy="61" r="4"/><circle cx="39" cy="13" r="4"/>
+  </g>
+  <g fill="#f5d78b" stroke="#a66b24" stroke-width="1">
+    <circle cx="10" cy="88" r="3"/><circle cx="61" cy="10" r="3"/>
+  </g>
+  <path d="M25 24C13 10 2 20 14 31L25 38L35 28C47 15 35 7 25 24Z" fill="#b51f32" stroke="#751323" stroke-width="2"/>
+  <path d="M25 24C20 17 15 17 12 20" stroke="#f5c56a" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="91" cy="12" r="7" fill="#fff2d6" stroke="#b51f32" stroke-width="1.5"/>
+  <path d="M87 8C95 8 96 15 90 17M90 6C85 10 86 14 92 17" stroke="#c92836" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>
