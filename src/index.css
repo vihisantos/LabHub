@@ -930,29 +930,27 @@
 }
 
 /* Moldura completa dos cards de entrada dos módulos.
-   border-image usa nine-slice: preserva os cantos e repete os trechos laterais. */
+   A camada SVG fica sobre o botão, sem alterar seu tamanho ou área clicável. */
 .grinch .grinch-wreath-frame {
-  display: contents;
-}
-.grinch .grinch-wreath-frame__content {
+  position: relative;
   min-width: 0;
 }
-.grinch .grinch-wreath-frame__content > button {
-  min-height: 76px;
-}
-.grinch .grinch-wreath-frame {
-  display: block;
-  min-width: 0;
-  border: 22px solid transparent;
+.grinch .grinch-wreath-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 16px solid transparent;
   border-image-source: url('/images/grinchhub/wreath-frame.svg');
   border-image-slice: 80 fill;
-  border-image-width: 22px;
+  border-image-width: 16px;
   border-image-outset: 0;
   border-image-repeat: round;
+  pointer-events: none;
 }
 @media (max-width: 380px) {
-  .grinch .grinch-wreath-frame {
-    border-width: 17px;
-    border-image-width: 17px;
+  .grinch .grinch-wreath-frame::after {
+    border-width: 13px;
+    border-image-width: 13px;
   }
 }
