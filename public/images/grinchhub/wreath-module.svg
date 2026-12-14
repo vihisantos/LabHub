@@ -1,36 +1,60 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-  <!-- Guirlanda mais encorpada: ramos em L concentrados no canto externo. -->
-  <path d="M7 114C7 76 7 38 17 16C38 6 76 7 114 7" stroke="#123d1d" stroke-width="19" stroke-linecap="round"/>
-  <path d="M8 108C8 73 11 40 21 20C42 10 77 11 108 10" stroke="#246b2d" stroke-width="13" stroke-linecap="round"/>
-  <path d="M10 99C11 69 15 42 25 25C46 15 75 15 99 13" stroke="#78a94b" stroke-width="5.5" stroke-linecap="round"/>
-  <!-- Folhagem mais cheia, em pequenos leques de pinheiro. -->
-  <g fill="#2f7935" stroke="#164a23" stroke-width="1.8" stroke-linejoin="round">
-    <path d="M13 91L0 76L19 82Z"/><path d="M13 77L0 63L20 69Z"/>
-    <path d="M15 61L2 48L22 53Z"/><path d="M18 45L6 31L25 39Z"/>
-    <path d="M25 23L12 7L34 17Z"/><path d="M42 16L31 0L53 12Z"/>
-    <path d="M61 13L53 0L72 11Z"/><path d="M82 12L75 0L93 10Z"/>
-    <path d="M30 32L13 27L28 43Z"/><path d="M35 20L23 7L43 16Z"/>
-    <path d="M54 15L44 3L64 12Z"/>
+  <defs>
+    <linearGradient id="pine" x1="8" y1="12" x2="70" y2="110" gradientUnits="userSpaceOnUse"><stop stop-color="#69a94d"/><stop offset=".48" stop-color="#267238"/><stop offset="1" stop-color="#103f25"/></linearGradient>
+    <linearGradient id="red" x1="15" y1="20" x2="48" y2="55" gradientUnits="userSpaceOnUse"><stop stop-color="#f16a62"/><stop offset=".45" stop-color="#c91f36"/><stop offset="1" stop-color="#751329"/></linearGradient>
+    <linearGradient id="gold" x1="20" y1="30" x2="42" y2="58" gradientUnits="userSpaceOnUse"><stop stop-color="#fff0ae"/><stop offset=".5" stop-color="#dba33d"/><stop offset="1" stop-color="#95601e"/></linearGradient>
+  </defs>
+  <!-- Base volumosa de ramos, em vez de um único traço liso. -->
+  <path d="M8 116C6 82 5 43 18 17C43 4 80 5 116 7" stroke="#103b20" stroke-width="23" stroke-linecap="round"/>
+  <path d="M8 112C7 78 9 43 21 20C45 8 80 9 112 9" stroke="url(#pine)" stroke-width="17" stroke-linecap="round"/>
+  <path d="M11 105C11 76 13 47 25 25C47 14 79 13 105 12" stroke="#83b65b" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+  <!-- Agulhas de pinheiro sobrepostas para dar textura e espessura. -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#174d2a" stroke-width="4">
+      <path d="M13 104L0 91M13 91L0 76M13 76L0 61M15 60L2 45M20 43L7 29M28 25L15 9M44 16L33 0M63 12L54 0M83 11L76 0M101 11L95 0"/>
+    </g>
+    <g stroke="#4f9843" stroke-width="3">
+      <path d="M13 106L2 98M12 96L1 85M12 82L0 72M13 68L1 57M16 53L4 42M20 39L9 29M28 25L19 12M39 18L31 5M54 14L47 2M72 12L66 1M91 11L86 1"/>
+      <path d="M18 108L6 112M17 96L5 103M17 82L4 90M18 68L5 77M21 53L8 63M25 39L13 49M34 25L22 34M47 18L37 27M63 14L53 23M81 13L71 21"/>
+    </g>
+    <g stroke="#a1c66a" stroke-width="1.8">
+      <path d="M11 98L3 89M12 75L3 67M16 49L7 41M25 25L17 17M45 14L37 5M70 10L63 2"/>
+    </g>
   </g>
-  <g fill="#4b9140" stroke="#1b5a29" stroke-width="1.2" stroke-linejoin="round">
-    <path d="M7 100L0 88L15 91Z"/><path d="M9 69L0 56L16 62Z"/>
-    <path d="M21 29L11 17L29 24Z"/><path d="M72 12L63 1L81 10Z"/>
-    <path d="M96 10L88 1L106 8Z"/>
+  <!-- Pequenos ramos largos de azevinho preenchendo os vãos. -->
+  <g stroke="#164b28" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M3 83C16 73 23 78 26 90C16 91 9 89 3 83Z" fill="#3c8a3e"/>
+    <path d="M5 58C17 49 26 54 27 66C17 67 10 64 5 58Z" fill="#2f7938"/>
+    <path d="M25 7C34 2 44 6 46 16C36 19 29 15 25 7Z" fill="#3b8c40"/>
+    <path d="M55 5C64 0 74 4 76 14C66 17 59 13 55 5Z" fill="#2d7838"/>
   </g>
-  <!-- Bagas vermelhas agrupadas e luzes douradas. -->
-  <g fill="#c92738" stroke="#791727" stroke-width="1.7">
-    <circle cx="17" cy="39" r="5.5"/><circle cx="10" cy="66" r="4.5"/>
-    <circle cx="39" cy="14" r="4.5"/><circle cx="28" cy="25" r="4"/>
+  <!-- Laço de veludo cheio, com dobras e pontas. -->
+  <path d="M27 29C13 11 0 20 10 36C15 43 23 43 31 36L37 30C48 12 37 5 27 29Z" fill="url(#red)" stroke="#711526" stroke-width="2.5"/>
+  <path d="M27 29C20 20 14 19 10 24M29 30C35 20 39 18 42 21" stroke="#ffaaa0" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M29 38L20 57L33 50L39 61L38 35" fill="#a91d32" stroke="#711526" stroke-width="2"/>
+  <path d="M27 29L31 37L24 40L20 33Z" fill="#e6b04c" stroke="#8c5b1b" stroke-width="1.5"/>
+  <!-- Candy cane bem reconhecível, preso à folhagem e sem atravessar o card. -->
+  <path d="M40 80V53C40 43 54 42 58 51C60 56 57 61 52 62" stroke="#fff4dc" stroke-width="12" stroke-linecap="round"/>
+  <path d="M40 80V53C40 43 54 42 58 51C60 56 57 61 52 62" stroke="#bd2334" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 7"/>
+  <path d="M36 77L44 77" stroke="#fff4dc" stroke-width="2" stroke-linecap="round"/>
+  <!-- Bola natalina grande, com brilho e acabamento metálico. -->
+  <path d="M72 25V19C72 16 81 16 81 19V25" stroke="#d8b35c" stroke-width="3"/>
+  <circle cx="76.5" cy="37" r="13" fill="url(#red)" stroke="#7c1727" stroke-width="2"/>
+  <path d="M68 31C70 27 75 25 79 26" stroke="#ffb1a2" stroke-width="3" stroke-linecap="round"/>
+  <path d="M85 39C84 45 80 49 75 50" stroke="#781426" stroke-width="2" stroke-linecap="round"/>
+  <!-- Peppermint em tamanho visível, com espiral e relevo. -->
+  <circle cx="91" cy="12" r="11" fill="#fff1d8" stroke="#a51d30" stroke-width="2"/>
+  <circle cx="91" cy="12" r="8.5" stroke="#d6b98c" stroke-width="1"/>
+  <path d="M86 7C94 6 98 12 93 18M92 4C84 9 85 15 92 20" stroke="#c5283a" stroke-width="3.4" stroke-linecap="round"/>
+  <!-- Bagas em cachos e pontos de luz. -->
+  <g fill="url(#red)" stroke="#741528" stroke-width="1.4">
+    <circle cx="13" cy="45" r="5.5"/><circle cx="21" cy="51" r="5"/><circle cx="10" cy="58" r="4.5"/>
+    <circle cx="19" cy="91" r="5"/><circle cx="27" cy="96" r="4.5"/><circle cx="12" cy="101" r="4"/>
   </g>
-  <g fill="#ffe19a" stroke="#a66b24" stroke-width="1.2">
-    <circle cx="10" cy="91" r="3.5"/><circle cx="60" cy="11" r="3.5"/>
-    <circle cx="17" cy="53" r="2.5"/><circle cx="83" cy="10" r="2.5"/>
+  <g fill="url(#gold)" stroke="#91601f" stroke-width="1">
+    <circle cx="11" cy="73" r="3.2"/><circle cx="53" cy="14" r="3.5"/><circle cx="103" cy="12" r="3"/>
   </g>
-  <!-- Laço mais presente, mas ainda preso ao vértice externo. -->
-  <path d="M26 25C12 8 0 20 13 34L26 42L39 30C53 15 39 5 26 25Z" fill="#b51f32" stroke="#751323" stroke-width="2.4"/>
-  <path d="M26 25C21 18 15 17 11 21" stroke="#ffd17a" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M25 39L19 53L29 47L35 56L33 37" fill="#a91f30" stroke="#751323" stroke-width="1.8" stroke-linejoin="round"/>
-  <!-- Peppermint pequeno no ramo superior, sem invadir o centro. -->
-  <circle cx="94" cy="12" r="7.5" fill="#fff2d6" stroke="#b51f32" stroke-width="1.8"/>
-  <path d="M89 8C98 8 99 16 92 18M93 5C87 10 88 15 95 18" stroke="#c92836" stroke-width="2.5" stroke-linecap="round"/>
+  <g fill="#fff0b0">
+    <circle cx="8" cy="87" r="2"/><circle cx="61" cy="9" r="2"/><circle cx="99" cy="24" r="2"/>
+  </g>
 </svg>
