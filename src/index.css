@@ -929,28 +929,32 @@
   background-size: clamp(25px, 17%, 46px) clamp(25px, 17%, 46px);
 }
 
-/* Moldura completa dos cards de entrada dos módulos.
-   A camada SVG fica sobre o botão, sem alterar seu tamanho ou área clicável. */
+/* Moldura leve dos cards de módulo: quatro ornamentos independentes,
+   sem border-image, repetição ou distorção. A arte não participa do layout. */
 .grinch .grinch-wreath-frame {
   position: relative;
   min-width: 0;
+  isolation: isolate;
+  border: 1px solid rgba(45, 100, 48, 0.38);
+  border-radius: 1rem;
 }
-.grinch .grinch-wreath-frame::after {
-  content: '';
+.grinch .grinch-wreath-frame__content {
+  position: relative;
+  z-index: 1;
+}
+.grinch .grinch-wreath-frame__ornaments {
   position: absolute;
   inset: 0;
-  z-index: 3;
-  border: 16px solid transparent;
-  border-image-source: url('/images/grinchhub/wreath-frame.svg');
-  border-image-slice: 80 fill;
-  border-image-width: 16px;
-  border-image-outset: 0;
-  border-image-repeat: round;
+  z-index: 2;
   pointer-events: none;
 }
-@media (max-width: 380px) {
-  .grinch .grinch-wreath-frame::after {
-    border-width: 13px;
-    border-image-width: 13px;
-  }
+.grinch .grinch-wreath-frame__ornament {
+  position: absolute;
+  width: clamp(32px, 19%, 52px);
+  aspect-ratio: 1;
+  background: url('/images/grinchhub/wreath-corner.svg') center / contain no-repeat;
 }
+.grinch .grinch-wreath-frame__ornament--tl { top: 0; left: 0; }
+.grinch .grinch-wreath-frame__ornament--tr { top: 0; right: 0; transform: scaleX(-1); }
+.grinch .grinch-wreath-frame__ornament--bl { bottom: 0; left: 0; transform: scaleY(-1); }
+.grinch .grinch-wreath-frame__ornament--br { bottom: 0; right: 0; transform: scale(-1); }
