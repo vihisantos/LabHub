@@ -325,7 +325,7 @@ describe('ModuleStats — navegação e acessibilidade', () => {
     renderStats()
     const card = cardByName('Estoque')
     expect(card.tagName).toBe('BUTTON')
-    expect(card.parentElement?.className).toContain('grinch-wreath-frame')
+    expect(card.parentElement?.parentElement?.className).toContain('grinch-wreath-frame')
   })
 
   it('cada cartão navega para a rota do seu módulo', () => {
