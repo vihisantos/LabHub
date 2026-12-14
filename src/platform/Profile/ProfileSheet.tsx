@@ -39,6 +39,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const [name, setName] = useState(user?.name || '')
   const [institutionalEmail, setInstitutionalEmail] = useState(user?.institutionalEmail || '')
   const [profileNote, setProfileNote] = useState(user?.profile_note || '')
+  const [bannerOverlayEnabled, setBannerOverlayEnabled] = useState(user?.banner_overlay_enabled ?? false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
@@ -186,6 +187,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setName(user?.name || '')
     setInstitutionalEmail(user?.institutionalEmail || '')
     setProfileNote(user?.profile_note || '')
+    setBannerOverlayEnabled(user?.banner_overlay_enabled ?? false)
     setFeedback(null)
     setEditing(true)
   }
@@ -194,6 +196,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setName(user?.name || '')
     setInstitutionalEmail(user?.institutionalEmail || '')
     setProfileNote(user?.profile_note || '')
+    setBannerOverlayEnabled(user?.banner_overlay_enabled ?? false)
     setFeedback(null)
     setEditing(false)
   }
@@ -225,6 +228,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const nomeAlterado = name.trim() !== user.name
   const emailAlterado = institutionalEmail.trim() !== emailInstitucional
   const recadoAlterado = profileNote.trim() !== (user.profile_note?.trim() || '')
+  const sobreposicaoAlterada = bannerOverlayEnabled !== (user.banner_overlay_enabled ?? false)
 
   async function handleSave() {
     const trimmedName = name.trim()
@@ -245,6 +249,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
         name: trimmedName,
         institutionalEmail: trimmedEmail || null,
         ...(recadoAlterado ? { profile_note: profileNote.trim() || null } : {}),
+        ...(sobreposicaoAlterada ? { banner_overlay_enabled: bannerOverlayEnabled } : {}),
       })
       setEditing(false)
       flash('Perfil atualizado!')
@@ -293,7 +298,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
                   )}
                 </div>
-                <GrinchProfileBannerOrnaments />
+                {user.banner_overlay_enabled && <GrinchProfileBannerOrnaments />}
                 <button
                   type="button"
                   onClick={onClose}
@@ -394,6 +399,24 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                           className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-dim focus:border-[var(--accent)] focus:outline-none"
                         />
                       </div>
+                      <div className="rounded-xl border border-line bg-card p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-fg">Sobreposição natalina</p>
+                            <p className="mt-1 text-xs text-fg-muted">Neve e bolas decorativas sobre a foto do banner. Sua imagem original não será alterada.</p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={bannerOverlayEnabled}
+                            aria-label="Sobreposição natalina do banner"
+                            onClick={() => setBannerOverlayEnabled((enabled) => !enabled)}
+                            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${bannerOverlayEnabled ? 'bg-[var(--accent-strong)]' : 'bg-input'}`}
+                          >
+                            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${bannerOverlayEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                          </button>
+                        </div>
+                      </div>
                       <div>
                         <label htmlFor="perfil-recado" className="mb-1 block text-[11px] font-medium text-fg-muted">Recado do perfil</label>
                         <textarea
@@ -472,7 +495,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     <button
                       type="button"
                       onClick={handleSave}
-                      disabled={saving || uploading !== null || (!nomeAlterado && !emailAlterado && !recadoAlterado)}
+                      disabled={saving || uploading !== null || (!nomeAlterado && !emailAlterado && !recadoAlterado && !sobreposicaoAlterada)}
                       className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-opacity disabled:opacity-50"
                       // --accent-strong, não --accent: branco sobre o accent puro
                       // fica entre 2.43:1 (ciano) e 3.97:1 (roxo) e reprova em
