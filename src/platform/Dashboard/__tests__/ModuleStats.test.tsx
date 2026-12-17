@@ -320,6 +320,14 @@ describe('ModuleStats — números em destaque (o que se quer ver primeiro)', ()
 })
 
 describe('ModuleStats — navegação e acessibilidade', () => {
+
+  it('usa uma moldura decorativa sem substituir o botão navegável', () => {
+    renderStats()
+    const card = cardByName('Estoque')
+    expect(card.tagName).toBe('BUTTON')
+    expect(card.parentElement?.parentElement?.className).toContain('grinch-wreath-frame')
+  })
+
   it('cada cartão navega para a rota do seu módulo', () => {
     renderStats()
     fireEvent.click(cardByName('Estoque'))
