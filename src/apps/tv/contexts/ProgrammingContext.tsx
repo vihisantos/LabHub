@@ -486,15 +486,21 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
             const fixedCounter = fixedConcluded ? 0 : (saved.academic_since_last_fixed ?? 0)
             const informativoCounter = informativoConcluded ? 0 : (saved.academic_since_last_informativo ?? 0)
 
+            // Sem fila acadêmica, especiais não podem aguardar um contador inalcançável.
+            const noAcademicQueue = restored.length === 0
             const fixedStart = initialSpecialState(
               savedFixedRotation, fixedCandidates(fixedItems), restoredFailed,
-              fixedCounter >= FIXED_INTERVAL
-                && fixedItems.some(function(f) { return !restoredFailed.includes(f.id) }),
+              noAcademicQueue || (
+                fixedCounter >= FIXED_INTERVAL
+                  && fixedItems.some(function(f) { return !restoredFailed.includes(f.id) })
+              ),
             )
             const informativoStart = initialSpecialState(
               savedInformativoRotation, informativoCandidates(discovery.informativos), restoredFailed,
-              informativoCounter >= INFORMATIVO_INTERVAL
-                && discovery.informativos.some(function(i) { return !restoredFailed.includes(i.id) }),
+              noAcademicQueue || (
+                informativoCounter >= INFORMATIVO_INTERVAL
+                  && discovery.informativos.some(function(i) { return !restoredFailed.includes(i.id) })
+              ),
             )
             setFixedRotation(fixedStart.rotation)
             setInformativoRotation(informativoStart.rotation)
@@ -516,18 +522,27 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         setAcademicSinceLastFixed(0)
         setCompletedIds([])
         setAcademicSinceLastInformativo(0)
-        // A cadência global sobrevive a alterações da biblioteca e reinícios.
-        setAcademicRoundExhausted(false)
-        setFixedRotation(freshFixedRotation)
-        setInformativoRotation(freshInformativoRotation)
-        setNextFixedId(null)
-        setNextInformativoId(null)
+        // Sem fila acadêmica, os especiais entram imediatamente na rotação.
+        const noAcademicQueue = newQueue.length === 0
+        const fixedStart = initialSpecialState(
+          freshFixedRotation, fixedCandidates(fixedItems), restoredFailed,
+          noAcademicQueue && fixedItems.some(function(f) { return !restoredFailed.includes(f.id) }),
+        )
+        const informativoStart = initialSpecialState(
+          freshInformativoRotation, informativoCandidates(discovery.informativos), restoredFailed,
+          noAcademicQueue && discovery.informativos.some(function(i) { return !restoredFailed.includes(i.id) }),
+        )
+        setAcademicRoundExhausted(noAcademicQueue)
+        setFixedRotation(fixedStart.rotation)
+        setInformativoRotation(informativoStart.rotation)
+        setNextFixedId(fixedStart.id)
+        setNextInformativoId(informativoStart.id)
         setLibraryVersion(version)
         persistState({
           ...emptyTauriState(),
           pending_queue: newQueue.map(function(i) { return i.id }),
           content_shown: saved?.content_shown ?? 0,
-          academic_round_exhausted: false,
+          academic_round_exhausted: noAcademicQueue,
           library_version: version,
           error_contents: restoredFailed,
           last_video_played_at: historyRef.current,
