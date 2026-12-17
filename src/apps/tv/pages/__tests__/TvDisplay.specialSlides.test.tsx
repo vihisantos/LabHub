@@ -172,6 +172,13 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     vi.useRealTimers()
   })
 
+  it('usa 12 segundos para o relógio e 15 para o clima, inclusive na espera', () => {
+    expect(CLOCK_DISPLAY_MS).toBe(12_000)
+    expect(WEATHER_DISPLAY_MS).toBe(15_000)
+    expect(CLOCK_WAIT_DISPLAY_MS).toBe(12_000)
+    expect(WEATHER_WAIT_DISPLAY_MS).toBe(15_000)
+  })
+
   it('não exibe slides especiais antes do 4º conteúdo', () => {
     programming.contentShown = 2 // o próximo conteúdo é o 3º
 
@@ -240,7 +247,7 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     expect(screen.getByTestId('weather-slide')).toBeInTheDocument()
     expect(screen.queryByTestId('clock-slide')).toBeNull()
 
-    // WeatherSlideEnhanced dura 30s na programação normal e então vem o relógio.
+    // WeatherSlideEnhanced dura 15s e então vem o relógio.
     act(() => {
       vi.advanceTimersByTime(WEATHER_MS)
     })
@@ -404,7 +411,7 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     expect(screen.getByTestId('video-player')).toBeInTheDocument()
   })
 
-  it('estende a espera para 45s no relógio e 60s no clima, sem contar conteúdo', () => {
+  it('mantém relógio e clima em 12s e 15s durante a espera, sem contar conteúdo', () => {
     vi.useFakeTimers()
     programming.queue = [academicItem]
     programming.currentItem = null
