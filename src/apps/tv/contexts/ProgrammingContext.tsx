@@ -502,6 +502,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
                   && discovery.informativos.some(function(i) { return !restoredFailed.includes(i.id) })
               ),
             )
+            setAcademicRoundExhausted(noAcademicQueue)
             setFixedRotation(fixedStart.rotation)
             setInformativoRotation(informativoStart.rotation)
             setNextFixedId(fixedStart.id)
