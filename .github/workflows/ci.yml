@@ -206,3 +206,21 @@ jobs:
           name: dist
           path: dist/
           retention-days: 7
+
+  cloudflare-build:
+    name: Cloudflare Workers Static Assets
+    needs: changes
+    if: needs.changes.outputs.run_code_ci == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Test Cloudflare Worker
+        run: npx vitest run src/cloudflare/worker.test.ts
+      - name: Build Cloudflare Worker and Static Assets
+        run: npm run build:cloudflare

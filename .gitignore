@@ -79,3 +79,7 @@ ORCAMENTO.md
 # Tauri build output and generated schemas (regenerados por cargo/tauri)
 src-tauri/target/
 src-tauri/gen/
+
+# Cloudflare build output and local Worker variables
+.cloudflare/
+.dev.vars*
