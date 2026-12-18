@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { CalendarDays } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
 import { icons } from '../../../lib/icons'
@@ -12,6 +13,7 @@ interface NavbarProps {
 const tabs = [
   { id: 'dashboard', label: 'Dashboard', icon: icons.nav.dashboard },
   { id: 'reservas', label: 'Reservas', icon: icons.ui.clock },
+  { id: 'agenda', label: 'Agenda', icon: CalendarDays },
   { id: 'tablets', label: 'Tablets', icon: icons.nav.pcs },
 ]
 
