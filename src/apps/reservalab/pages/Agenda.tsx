@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock3,
+  ArrowLeft, ArrowRight, CalendarDays, Check,
   Info, Plus, Users, X,
 } from 'lucide-react'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
@@ -187,7 +187,7 @@ export function AgendaView() {
               <div>
                 {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index).map((hour) => <div key={hour} style={{ height: HOUR_HEIGHT, boxSizing: 'border-box', padding: '5px 7px 0 0', textAlign: 'right', color: 'var(--text-muted)', fontSize: 10, borderBottom: '1px solid var(--border)' }}>{String(hour).padStart(2, '0')}:00</div>)}
               </div>
-              {days.map(({ date, label }, dayIndex) => {
+              {days.map(({ date, label }) => {
                 const dayEvents = events.filter((event) => dateInputValue(event.date) === dateInputValue(date))
                 return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dateInputValue(date) === dateInputValue(new Date()) ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => <button key={index} type="button" aria-label={`Pré-visualizar horário ${HOUR_START + index}:00 em ${label}`} onClick={() => { setForm((current) => ({ ...current, date: dateInputValue(date), start: `${String(HOUR_START + index).padStart(2, '0')}:00`, end: `${String(HOUR_START + index + 1).padStart(2, '0')}:00` })); openForm() }} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: 'pointer' }} />)}
