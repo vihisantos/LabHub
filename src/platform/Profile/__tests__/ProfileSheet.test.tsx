@@ -223,6 +223,23 @@ describe('ProfileSheet — e-mail institucional é campo separado do da conta', 
     expect(mockUpdateProfile).not.toHaveBeenCalled()
   })
 
+  it('permite ativar a sobreposição natalina do banner em Editar perfil', async () => {
+    renderSheet()
+    abrirEdicao()
+    const toggle = screen.getByRole('switch', { name: 'Sobreposição natalina do banner' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await settle()
+    expect(mockUpdateProfile).toHaveBeenCalledWith({
+      name: 'Vitor Santos',
+      institutionalEmail: null,
+      banner_overlay_enabled: true,
+    })
+  })
+
   it('Salvar começa desabilitado e só habilita com alteração real', () => {
     renderSheet()
     abrirEdicao()

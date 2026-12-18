@@ -220,6 +220,7 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 112 | `112_chamado_reminder_read_uninitialized.sql` | Trata estado inicial sem onda persistida como ausência de estado, sem confundir com corrupção |
 | 113 | `113_notification_outbox.sql` | Outbox durável para notificações, criação atômica de sino+Push, leases/fencing, publicação recuperável, retry limitado e dead-letter; RLS FORCE e service_role-only |
 | 129 | `129_tablet_reservation_recurrence.sql` | Metadados opcionais para agrupar ocorrências independentes de reservas recorrentes de tablets (semanal/mensal, janela de seis meses) |
+| 130 | `130_profile_banner_overlay_preference.sql` | Preferência individual para ativar/desativar a sobreposição natalina transparente do banner do perfil (desativada por padrão) |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
