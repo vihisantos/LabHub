@@ -1,0 +1,613 @@
+{
+  "route_count": 58,
+  "routes": [
+    {
+      "rule": "/api/admin/audit-logs",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "admin_audit_logs_list",
+      "handler_module": "modules.admin.audit_routes",
+      "handler_name": "admin_audit_logs_list"
+    },
+    {
+      "rule": "/api/admin/backups",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "admin_backups_list",
+      "handler_module": "modules.admin.backup_list_routes",
+      "handler_name": "admin_backups_list"
+    },
+    {
+      "rule": "/api/admin/backups/<backup_id>",
+      "methods": [
+        "DELETE",
+        "OPTIONS"
+      ],
+      "endpoint": "admin_backups_delete",
+      "handler_module": "modules.admin.backup_routes",
+      "handler_name": "admin_backups_delete"
+    },
+    {
+      "rule": "/api/admin/backups/<backup_id>/restore",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_backups_restore",
+      "handler_module": "modules.admin.backup_routes",
+      "handler_name": "admin_backups_restore"
+    },
+    {
+      "rule": "/api/admin/backups/prune",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_backups_prune",
+      "handler_module": "modules.admin.backup_routes",
+      "handler_name": "admin_backups_prune"
+    },
+    {
+      "rule": "/api/admin/users/<user_id>/manager",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_set_manager",
+      "handler_module": "modules.admin.membership_routes",
+      "handler_name": "admin_set_manager"
+    },
+    {
+      "rule": "/api/admin/users/<user_id>/membership",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_remove_membership",
+      "handler_module": "modules.admin.membership_routes",
+      "handler_name": "admin_remove_membership"
+    },
+    {
+      "rule": "/api/admin/users/<user_id>/membership",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_upsert_membership",
+      "handler_module": "modules.admin.membership_routes",
+      "handler_name": "admin_upsert_membership"
+    },
+    {
+      "rule": "/api/admin/users/<user_id>/reject",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_reject_user",
+      "handler_module": "modules.admin.rejection_routes",
+      "handler_name": "admin_reject_user"
+    },
+    {
+      "rule": "/api/admin/wipe",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_wipe",
+      "handler_module": "root_api",
+      "handler_name": "admin_wipe"
+    },
+    {
+      "rule": "/api/admin/workspaces/<workspace_id>/delete",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "admin_workspace_delete_with_backup",
+      "handler_module": "modules.admin.backup_routes",
+      "handler_name": "admin_workspace_delete_with_backup"
+    },
+    {
+      "rule": "/api/app-notifications",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "app_notifications_list",
+      "handler_module": "root_api",
+      "handler_name": "app_notifications_list"
+    },
+    {
+      "rule": "/api/app-notifications",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "app_notifications_persist",
+      "handler_module": "root_api",
+      "handler_name": "app_notifications_persist"
+    },
+    {
+      "rule": "/api/chamados",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_create",
+      "handler_module": "root_api",
+      "handler_name": "chamados_create"
+    },
+    {
+      "rule": "/api/chamados",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "chamados_list",
+      "handler_module": "root_api",
+      "handler_name": "chamados_list"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>",
+      "methods": [
+        "DELETE",
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PATCH"
+      ],
+      "endpoint": "chamados_manage",
+      "handler_module": "root_api",
+      "handler_name": "chamados_manage"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>/claim",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_claim",
+      "handler_module": "root_api",
+      "handler_name": "chamados_claim"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>/events",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_events_create",
+      "handler_module": "root_api",
+      "handler_name": "chamados_events_create"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>/events",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "chamados_events_list",
+      "handler_module": "root_api",
+      "handler_name": "chamados_events_list"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>/feedback",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_feedback",
+      "handler_module": "root_api",
+      "handler_name": "chamados_feedback"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>/resume",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_resume",
+      "handler_module": "root_api",
+      "handler_name": "chamados_resume"
+    },
+    {
+      "rule": "/api/chamados/<ticket_id>/transfer",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_transfer",
+      "handler_module": "root_api",
+      "handler_name": "chamados_transfer"
+    },
+    {
+      "rule": "/api/chamados/auto-archive",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_auto_archive",
+      "handler_module": "root_api",
+      "handler_name": "chamados_auto_archive"
+    },
+    {
+      "rule": "/api/chamados/photos/purge",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_photos_purge",
+      "handler_module": "root_api",
+      "handler_name": "chamados_photos_purge"
+    },
+    {
+      "rule": "/api/chamados/photos/qstash/purge",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_photos_qstash_purge",
+      "handler_module": "root_api",
+      "handler_name": "chamados_photos_qstash_purge"
+    },
+    {
+      "rule": "/api/chamados/push/test",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_push_test",
+      "handler_module": "root_api",
+      "handler_name": "chamados_push_test"
+    },
+    {
+      "rule": "/api/chamados/reminders/check",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_reminders_check",
+      "handler_module": "root_api",
+      "handler_name": "chamados_reminders_check"
+    },
+    {
+      "rule": "/api/chamados/reports",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "chamados_reports",
+      "handler_module": "root_api",
+      "handler_name": "chamados_reports"
+    },
+    {
+      "rule": "/api/chamados/reports/weekly-email",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_reports_weekly_email",
+      "handler_module": "root_api",
+      "handler_name": "chamados_reports_weekly_email"
+    },
+    {
+      "rule": "/api/chamados/workflow/outbox/dispatch",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "chamados_workflow_outbox_dispatch",
+      "handler_module": "root_api",
+      "handler_name": "chamados_workflow_outbox_dispatch"
+    },
+    {
+      "rule": "/api/chamados/workspaces",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "chamados_workspaces",
+      "handler_module": "root_api",
+      "handler_name": "chamados_workspaces"
+    },
+    {
+      "rule": "/api/health",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "health",
+      "handler_module": "app",
+      "handler_name": "health"
+    },
+    {
+      "rule": "/api/notifications/qstash/tick",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "notifications_qstash_tick",
+      "handler_module": "root_api",
+      "handler_name": "notifications_qstash_tick"
+    },
+    {
+      "rule": "/api/notifications/worker",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "notifications_worker",
+      "handler_module": "root_api",
+      "handler_name": "notifications_worker"
+    },
+    {
+      "rule": "/api/public/chamados/<tracking_token>",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "public_chamados_detail",
+      "handler_module": "root_api",
+      "handler_name": "public_chamados_detail"
+    },
+    {
+      "rule": "/api/public/chamados/<tracking_token>/events",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "public_chamados_events",
+      "handler_module": "root_api",
+      "handler_name": "public_chamados_events"
+    },
+    {
+      "rule": "/api/public/chamados/<tracking_token>/feedback",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "public_chamados_feedback",
+      "handler_module": "root_api",
+      "handler_name": "public_chamados_feedback"
+    },
+    {
+      "rule": "/api/public/chamados/<tracking_token>/subscribe",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "public_chamados_subscribe",
+      "handler_module": "root_api",
+      "handler_name": "public_chamados_subscribe"
+    },
+    {
+      "rule": "/api/push/action",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "push_action",
+      "handler_module": "app",
+      "handler_name": "push_action"
+    },
+    {
+      "rule": "/api/push/admin/subscriptions",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_admin_subscriptions",
+      "handler_module": "app",
+      "handler_name": "push_admin_subscriptions"
+    },
+    {
+      "rule": "/api/push/check",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_check",
+      "handler_module": "app",
+      "handler_name": "push_check"
+    },
+    {
+      "rule": "/api/push/check-all",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_check_all",
+      "handler_module": "app",
+      "handler_name": "push_check_all"
+    },
+    {
+      "rule": "/api/push/check-overdue",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_check_overdue",
+      "handler_module": "app",
+      "handler_name": "push_check_overdue"
+    },
+    {
+      "rule": "/api/push/check-pcare",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_check_pcare",
+      "handler_module": "app",
+      "handler_name": "push_check_pcare"
+    },
+    {
+      "rule": "/api/push/notify-loan",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "push_notify_loan",
+      "handler_module": "app",
+      "handler_name": "push_notify_loan"
+    },
+    {
+      "rule": "/api/push/notify-return",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "push_notify_return",
+      "handler_module": "app",
+      "handler_name": "push_notify_return"
+    },
+    {
+      "rule": "/api/push/send",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "push_send",
+      "handler_module": "app",
+      "handler_name": "push_send"
+    },
+    {
+      "rule": "/api/push/subscribe",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "push_subscribe",
+      "handler_module": "app",
+      "handler_name": "push_subscribe"
+    },
+    {
+      "rule": "/api/push/tablets/cleanup",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_tablets_cleanup",
+      "handler_module": "app",
+      "handler_name": "push_tablets_cleanup"
+    },
+    {
+      "rule": "/api/push/test",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "push_test",
+      "handler_module": "app",
+      "handler_name": "push_test"
+    },
+    {
+      "rule": "/api/push/test-device",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "push_test_device",
+      "handler_module": "app",
+      "handler_name": "push_test_device"
+    },
+    {
+      "rule": "/api/reservas",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "api_reservas",
+      "handler_module": "app",
+      "handler_name": "api_reservas"
+    },
+    {
+      "rule": "/api/tv/chamados/display",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "tv_chamados_display",
+      "handler_module": "root_api",
+      "handler_name": "tv_chamados_display"
+    },
+    {
+      "rule": "/api/tv/health",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "tv_health",
+      "handler_module": "root_api",
+      "handler_name": "tv_health"
+    },
+    {
+      "rule": "/api/tv/public/request",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "public_request_create",
+      "handler_module": "root_api",
+      "handler_name": "public_request_create"
+    },
+    {
+      "rule": "/api/tv/public/request/context",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "public_request_context",
+      "handler_module": "root_api",
+      "handler_name": "public_request_context"
+    },
+    {
+      "rule": "/api/tv/request-qr",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "tv_request_qr",
+      "handler_module": "root_api",
+      "handler_name": "tv_request_qr"
+    },
+    {
+      "rule": "/static/<path:filename>",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "static",
+      "handler_module": "flask.app",
+      "handler_name": "static"
+    }
+  ]
+}
