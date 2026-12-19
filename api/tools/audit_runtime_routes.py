@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +27,11 @@ from _api_loader import load_api  # noqa: E402
 
 def build_runtime_route_inventory() -> list[dict[str, object]]:
     """Return a deterministic, serializable view of every registered route."""
-    module = load_api()
+    # Legacy module initialization may print configuration warnings. Keep
+    # stdout machine-readable because CI redirects it directly to the JSON
+    # artifact; preserve diagnostics in the job log on stderr.
+    with redirect_stdout(sys.stderr):
+        module = load_api()
     app = module.app
     inventory = []
 
