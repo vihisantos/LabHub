@@ -17,6 +17,7 @@ import { usePushNotifications } from '../../lib/usePushNotifications'
 import { buildPushUser } from '../../lib/buildPushUser'
 import { defaultDb as supabase } from '../../lib/supabase'
 import { membershipService } from '../../core/memberships/service'
+import { usePasswordChangeRequired } from '../../core/auth/usePasswordChangeRequired'
 
 interface ProfileSheetProps {
   open: boolean
@@ -48,6 +49,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const bannerRef = useRef<HTMLInputElement>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [securityOpen, setSecurityOpen] = useState(false)
+  const passwordChangeRequired = usePasswordChangeRequired(user?.id)
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
@@ -649,8 +651,9 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-fg">Segurança</p>
-                        <p className="text-[11px] text-fg-muted">Biometria para entrar sem senha</p>
+                        <p className="text-[11px] text-fg-muted">Senha e biometria para login</p>
                       </div>
+                      {passwordChangeRequired && <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-600">Atenção</span>}
                       <icons.ui.chevronRight size={16} className="shrink-0 text-fg-muted" />
                     </button>
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { appRegistry } from '../../appRegistry'
 import { useNotifications } from '../../core/notifications/useNotifications'
 import { useAuth } from '../../core/auth/AuthContext'
+import { usePasswordChangeRequired } from '../../core/auth/usePasswordChangeRequired'
 import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
 import { filterAppsByWorkspace } from '../../core/workspaces/apps'
 import { useModuleVisibilities } from '../../core/permissions/useModuleVisibility'
@@ -32,6 +33,7 @@ export function Launcher() {
   const navigate = useNavigate()
   const { unreadCount } = useNotifications()
   const { user, signOut } = useAuth()
+  const passwordChangeRequired = usePasswordChangeRequired(user?.id)
   const { isCoordinator } = useCoordinator()
   const { workspace } = useWorkspace()
   // RBAC 2.0 (F2-D-L): cards dos apps vêm da nova fonte. O eixo
@@ -102,9 +104,10 @@ export function Launcher() {
                   data-tour="profile"
                   onClick={() => setProfileOpen(true)}
                   title="Meu perfil"
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-card p-1 transition-colors hover:bg-input"
+                  className="relative flex h-10 w-10 items-center justify-center rounded-full bg-card p-1 transition-colors hover:bg-input"
                 >
                   <UserAvatar user={user} size={32} />
+                  {passwordChangeRequired && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-amber-500" aria-label="Senha temporária: altere sua senha" />}
                 </button>
               )}
               <button

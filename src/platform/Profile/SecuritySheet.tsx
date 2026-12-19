@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Fingerprint, ShieldCheck, Plus, Trash2, Pencil, X } from 'lucide-react'
+import { Fingerprint, ShieldCheck, Plus, Trash2, Pencil, X, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { securityService, browserSupportsPasskey, type PasskeyItem } from '../../core/auth/securityService'
 
 interface SecuritySheetProps {
@@ -14,6 +14,11 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPasswords, setShowPasswords] = useState(false)
+  const [passwordBusy, setPasswordBusy] = useState(false)
   const canPasskey = browserSupportsPasskey()
 
   const load = useCallback(async () => {
@@ -31,6 +36,37 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
   function flash(msg: string, type: 'success' | 'error' = 'success') {
     setFeedback({ type, message: msg })
     setTimeout(() => setFeedback(null), 3000)
+  }
+
+  async function handleChangePassword() {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      flash('Preencha os três campos de senha.', 'error')
+      return
+    }
+    if (newPassword.length < 12 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
+      flash('Use ao menos 12 caracteres, com maiúscula, minúscula, número e caractere especial.', 'error')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      flash('A confirmação não corresponde à nova senha.', 'error')
+      return
+    }
+    if (newPassword === currentPassword) {
+      flash('Escolha uma senha diferente da atual.', 'error')
+      return
+    }
+    setPasswordBusy(true)
+    try {
+      await securityService.changePassword(currentPassword, newPassword)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      flash('Senha alterada com sucesso!')
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Não foi possível alterar a senha.', 'error')
+    } finally {
+      setPasswordBusy(false)
+    }
   }
 
   async function handleRegisterPasskey() {
@@ -106,7 +142,7 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
                 </div>
                 <div>
                   <p className="text-sm font-bold text-fg">Segurança</p>
-                  <p className="text-[10px] text-fg-dim">Biometria para entrar sem senha</p>
+                  <p className="text-[10px] text-fg-dim">Senha e biometria</p>
                 </div>
               </div>
               <button
@@ -130,6 +166,45 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
                   {feedback.message}
                 </div>
               )}
+
+              <div className="rounded-xl border border-line bg-surface p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <KeyRound size={15} className="text-blue-500" />
+                  <div>
+                    <p className="text-sm font-semibold text-fg">Alterar senha</p>
+                    <p className="text-[10px] text-fg-dim">Atualize a senha da sua conta</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {[
+                    { label: 'Senha atual', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
+                    { label: 'Nova senha', value: newPassword, set: setNewPassword, auto: 'new-password' },
+                    { label: 'Confirmar nova senha', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
+                  ].map((field) => (
+                    <label key={field.label} className="block">
+                      <span className="mb-1 block text-[11px] font-medium text-fg-muted">{field.label}</span>
+                      <input
+                        type={showPasswords ? 'text' : 'password'}
+                        autoComplete={field.auto}
+                        value={field.value}
+                        onChange={(event) => field.set(event.target.value)}
+                        disabled={passwordBusy}
+                        className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm text-fg outline-none focus:border-blue-500 disabled:opacity-60"
+                      />
+                    </label>
+                  ))}
+                  <button type="button" onClick={() => setShowPasswords((value) => !value)} className="flex min-h-9 items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg">
+                    {showPasswords ? <EyeOff size={14} /> : <Eye size={14} />}
+                    {showPasswords ? 'Ocultar senhas' : 'Mostrar senhas'}
+                  </button>
+                  <p className="text-[10px] leading-relaxed text-fg-dim">
+                    Use pelo menos 12 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
+                  </p>
+                  <button type="button" onClick={handleChangePassword} disabled={passwordBusy} className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white disabled:opacity-60">
+                    {passwordBusy ? 'Alterando…' : 'Salvar nova senha'}
+                  </button>
+                </div>
+              </div>
 
               {/* Passkeys (login com biometria) */}
               <div className="rounded-xl border border-line bg-surface p-4">
