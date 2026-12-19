@@ -3,15 +3,16 @@
 
 def _effective_methods(view, options):
     """Mirror Flask's method defaults so duplicate registrations are comparable."""
-    methods = set(options.get("methods") or getattr(view, "methods", None) or ("GET",))
-    methods.update(getattr(view, "required_methods", ()) or ())
-
-    if "GET" in methods:
-        methods.add("HEAD")
+    configured_methods = options.get("methods") or getattr(view, "methods", None) or ("GET",)
+    methods = {configured_methods} if isinstance(configured_methods, str) else set(configured_methods)
 
     provide_automatic_options = options.get("provide_automatic_options")
     if provide_automatic_options is None:
         provide_automatic_options = "OPTIONS" not in methods
+
+    methods.update(getattr(view, "required_methods", ()) or ())
+    if "GET" in methods:
+        methods.add("HEAD")
     if provide_automatic_options:
         methods.add("OPTIONS")
 
@@ -53,7 +54,9 @@ def register_route_once(app, rule, **options):
         for registered in app.url_map.iter_rules():
             if registered.rule != rule or registered.endpoint == endpoint:
                 continue
-            overlap = (set(registered.methods or ()) - {"HEAD", "OPTIONS"}) & (requested_methods - {"HEAD", "OPTIONS"})
+            registered_methods = set(registered.methods or ()) - {"HEAD", "OPTIONS"}
+            explicit_methods = requested_methods - {"HEAD", "OPTIONS"}
+            overlap = registered_methods & explicit_methods
             if overlap:
                 raise AssertionError(
                     f"colisão de rota: {rule!r} já usa {sorted(overlap)!r} "
