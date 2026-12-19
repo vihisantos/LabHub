@@ -308,8 +308,10 @@ describe('TabletsView', () => {
     })
 
     it('exibe reserva de HOJE na listagem padrão', async () => {
+      const endOfToday = new Date()
+      endOfToday.setHours(23, 59, 59, 999)
       ;(fetchAllTabletReservas as any).mockResolvedValue([
-        makeReserva({ id: 'hoje', sala: 'Sala Hoje', horario_inicio: iso(0, 8), horario_fim: iso(0, 23) }),
+        makeReserva({ id: 'hoje', sala: 'Sala Hoje', horario_inicio: iso(0, 8), horario_fim: endOfToday.toISOString() }),
       ])
       renderTablets()
       expect(await screen.findByText('Sala Hoje')).toBeInTheDocument()
