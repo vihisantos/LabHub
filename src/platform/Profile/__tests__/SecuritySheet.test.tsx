@@ -66,6 +66,9 @@ describe('SecuritySheet', () => {
     fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc123!x' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar nova senha' }))
     await waitFor(() => expect(mockSecurity.changePassword).toHaveBeenCalledWith('SenhaAtual123!', 'Abc123!x'))
+    expect(await screen.findByRole('heading', { name: 'Senha alterada com sucesso!' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Concluir' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Senha atual')).not.toBeInTheDocument()
   })
 
   it('rejeita senha com menos de 8 caracteres', async () => {
