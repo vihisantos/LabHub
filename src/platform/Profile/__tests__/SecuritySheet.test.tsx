@@ -41,6 +41,10 @@ describe('SecuritySheet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Alterar senha' }))
     expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mostrar senha atual' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mostrar nova senha' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mostrar confirmar nova senha' })).toBeInTheDocument()
+    expect(screen.queryByText('Biometria para login')).not.toBeInTheDocument()
   })
 
   it('fecha o formulário ao cancelar sem alterar a senha', async () => {
@@ -55,6 +59,8 @@ describe('SecuritySheet', () => {
 
   it('aceita senha forte com exatamente 8 caracteres', async () => {
     renderWithProviders(<SecuritySheet open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    expect(screen.queryByText('Biometria para login')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
     fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc123!x' } })
     fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc123!x' } })
@@ -64,6 +70,7 @@ describe('SecuritySheet', () => {
 
   it('rejeita senha com menos de 8 caracteres', async () => {
     renderWithProviders(<SecuritySheet open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar senha' }))
     fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
     fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc12!x' } })
     fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc12!x' } })
