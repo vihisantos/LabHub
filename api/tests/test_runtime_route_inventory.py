@@ -47,6 +47,7 @@ def test_runtime_inventory_keeps_stdout_clean_for_json_artifact():
 
     assert output.getvalue() == ""
 
+
 def test_membership_routes_preserve_distinct_http_methods():
     routes = build_runtime_route_inventory()
     membership_routes = {
