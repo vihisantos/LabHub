@@ -1,7 +1,7 @@
 # Issue #413 — revalidação da arquitetura Flask na main
 
-**Data:** 19/12/2026  
-**Base:** `main` — `bc6be951f082fda239e8a26e69037f710a08d8ca`  
+**Data:** 19/12/2026
+**Base:** `main` — `bc6be951f082fda239e8a26e69037f710a08d8ca`
 **Escopo:** auditoria somente leitura; nenhuma alteração de runtime, contratos, ambiente, banco ou produção.
 
 ## 1. Resultado executivo
