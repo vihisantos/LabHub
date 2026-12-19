@@ -24,6 +24,8 @@ const BRANCO_DE_TINTA: { arquivo: string; motivo: string }[] = [
   { arquivo: 'src/lib/components/ui/switch.tsx', motivo: 'polegar do switch sobre trilho colorido' },
   { arquivo: 'src/platform/WorkspaceGate/components/WorkspaceAppsModal.tsx', motivo: 'knob do toggle' },
   { arquivo: 'src/apps/reservalab/components/TabletCalendar.tsx', motivo: 'dia selecionado do calendário' },
+  { arquivo: 'src/platform/Profile/AppearanceSheet.tsx', motivo: 'polegar branco do switch de efeitos sazonais' },
+  { arquivo: 'src/platform/Profile/ProfileSheet.tsx', motivo: 'polegar do switch da sobreposição natalina do banner' },
 ]
 
 function arquivos(raiz: string): string[] {

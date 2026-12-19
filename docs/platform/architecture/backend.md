@@ -82,8 +82,6 @@ Os gates de autenticação, workspace e módulo valem sempre. O gate de Action (
 | Método | Rota | Propósito | Action de RBAC |
 |--------|------|-----------|----------------|
 | POST | `/api/admin/wipe` | Apagar dados operacionais | `admin.system.wipe` (global) |
-| POST | `/api/admin/app-data/describe` | Descrever dados de uma aplicação | `admin.app.purge` (workspace) |
-| POST | `/api/admin/app-data/purge` | Apagar dados de uma aplicação | `admin.app.purge` (workspace) |
 | GET | `/api/admin/audit-logs` | Listar logs de auditoria do RBAC | `admin.audit.view` (global) |
 | POST | `/api/admin/backups` | Listar backups | — (`require_admin`) |
 | POST | `/api/admin/backups/prune` | Excluir backups expirados | `admin.backup.delete` (global) |
@@ -91,21 +89,16 @@ Os gates de autenticação, workspace e módulo valem sempre. O gate de Action (
 | DELETE | `/api/admin/backups/:id` | Excluir backup | `admin.backup.delete` (global) |
 | POST | `/api/admin/workspaces/:id/delete` | Excluir workspace | `admin.workspace.delete` (global) |
 
+As rotas administrativas de descrição/purge de dados, YouTube, calendário, fontes externas e exclusão Cloudinary da antiga TV Web foram removidas na PR #644. As migrations históricas correspondentes permanecem no repositório.
+
 ### TV (`/api/tv/*`)
 
 | Método | Rota | Propósito | Action de RBAC |
 |--------|------|-----------|----------------|
-| POST | `/api/tv/youtube/fetch` | Buscar metadados do YouTube | — |
-| POST | `/api/tv/youtube/search` | Pesquisar no YouTube | — |
-| POST | `/api/tv/calendar/extract` | Extrair eventos de calendário | — |
-| POST | `/api/tv/source/fetch` | Buscar fonte de eventos da TV | — |
-| GET | `/api/tv/youtube/live` | Status de transmissão ao vivo | — |
-| POST | `/api/tv/cloudinary/delete` | Excluir imagem da TV | `tv.content.manage` (workspace) |
 | GET | `/api/tv/health` | Status do servidor | — |
-| POST | `/api/tv/activation/create` | Criar código de ativação | — |
-| POST | `/api/tv/activation/redeem` | Resgatar código de ativação | — |
-| POST | `/api/tv/devices/provision` | Provisionar dispositivo | — |
 | GET | `/api/tv/chamados/display` | Exibir chamados na TV | — |
+
+Os endpoints de ativação por código, provisionamento por login humano e listagem remota de dispositivos foram removidos na PR #644. A ativação do LabHub TV Desktop é local por USB. `GET /api/tv/chamados/display` permanece para `src/apps/chamados-dashboard/hooks/useChamadosDisplay.ts` até a migração do consumidor.
 
 ### ReservaLab
 

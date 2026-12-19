@@ -3,15 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../../core/auth/AuthContext'
 import { authService } from '../../core/auth/service'
-import type { Accent, ThemeVariant } from '../../core/auth/types'
-import { themeStore } from '../../core/theme/store'
-import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
+import { AppearanceSheet } from './AppearanceSheet'
+import { accentColor } from '../../core/theme/constants'
 import { uploadAvatarToCloudinary, uploadBannerToCloudinary } from '../../lib/cloudinary'
 import { icons } from '../../lib/icons'
 import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
 import { WorkspaceSwitcherSheet } from '../WorkspaceSwitcher/WorkspaceSwitcherSheet'
 import { BottomSheet } from '../ui/BottomSheet'
 import { AvatarIcon } from './UserAvatar'
+import { GrinchProfileBannerOrnaments } from './GrinchProfileDecorations'
 import { SecuritySheet } from './SecuritySheet'
 import { usePushNotifications } from '../../lib/usePushNotifications'
 import { buildPushUser } from '../../lib/buildPushUser'
@@ -21,6 +21,7 @@ import { membershipService } from '../../core/memberships/service'
 interface ProfileSheetProps {
   open: boolean
   onClose: () => void
+  passwordChangeRequired?: boolean
 }
 
 type Feedback = { type: 'success' | 'error'; message: string } | null
@@ -32,16 +33,18 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">{children}</p>
 }
 
-export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
+export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: ProfileSheetProps) {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
   const [institutionalEmail, setInstitutionalEmail] = useState(user?.institutionalEmail || '')
   const [profileNote, setProfileNote] = useState(user?.profile_note || '')
+  const [bannerOverlayEnabled, setBannerOverlayEnabled] = useState(user?.banner_overlay_enabled ?? false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const avatarRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLInputElement>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
@@ -49,6 +52,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
+
 
   useEffect(() => {
     let cancelled = false
@@ -161,6 +165,8 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   if (!user) return null
 
+  // O evento global define o tema efetivo; a preferência permanente do usuário
+  // não é alterada e será restaurada quando o evento terminar.
   const accent = accentColor(user.accent)
   const emailInstitucional = user.institutionalEmail?.trim() || ''
 
@@ -182,6 +188,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setName(user?.name || '')
     setInstitutionalEmail(user?.institutionalEmail || '')
     setProfileNote(user?.profile_note || '')
+    setBannerOverlayEnabled(user?.banner_overlay_enabled ?? false)
     setFeedback(null)
     setEditing(true)
   }
@@ -190,6 +197,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setName(user?.name || '')
     setInstitutionalEmail(user?.institutionalEmail || '')
     setProfileNote(user?.profile_note || '')
+    setBannerOverlayEnabled(user?.banner_overlay_enabled ?? false)
     setFeedback(null)
     setEditing(false)
   }
@@ -221,6 +229,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const nomeAlterado = name.trim() !== user.name
   const emailAlterado = institutionalEmail.trim() !== emailInstitucional
   const recadoAlterado = profileNote.trim() !== (user.profile_note?.trim() || '')
+  const sobreposicaoAlterada = bannerOverlayEnabled !== (user.banner_overlay_enabled ?? false)
 
   async function handleSave() {
     const trimmedName = name.trim()
@@ -241,6 +250,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
         name: trimmedName,
         institutionalEmail: trimmedEmail || null,
         ...(recadoAlterado ? { profile_note: profileNote.trim() || null } : {}),
+        ...(sobreposicaoAlterada ? { banner_overlay_enabled: bannerOverlayEnabled } : {}),
       })
       setEditing(false)
       flash('Perfil atualizado!')
@@ -248,18 +258,6 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
       flash('Erro ao salvar', 'error')
     }
     setSaving(false)
-  }
-
-  async function handleAccentChange(a: Accent) {
-    if (!user) return
-    themeStore.apply(user.theme_variant, a)
-    await authService.updateProfile({ accent: a })
-  }
-
-  async function handleThemeChange(t: ThemeVariant) {
-    if (!user) return
-    themeStore.apply(t, user.accent)
-    await authService.updateProfile({ theme_variant: t })
   }
 
   async function handleSignOut() {
@@ -290,15 +288,18 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
 
   return (
     <>
-      <BottomSheet open={open} onClose={onClose}>
+      <BottomSheet open={open && !appearanceOpen} onClose={onClose}>
       <div data-testid="perfil-conteudo" className="profile-panel-scrollbar flex-1 overflow-y-auto">
               {/* Banner */}
-              <div className="relative h-40 w-full overflow-hidden sm:h-48">
-                {user.banner ? (
-                  <img src={user.banner} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
-                )}
+              <div className="relative h-40 w-full overflow-visible sm:h-48">
+                <div className="absolute inset-0 overflow-hidden">
+                  {user.banner ? (
+                    <img src={user.banner} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
+                  )}
+                </div>
+                {user.banner_overlay_enabled && <GrinchProfileBannerOrnaments />}
                 <button
                   type="button"
                   onClick={onClose}
@@ -399,6 +400,24 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                           className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-dim focus:border-[var(--accent)] focus:outline-none"
                         />
                       </div>
+                      <div className="rounded-xl border border-line bg-card p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-fg">Sobreposição natalina</p>
+                            <p className="mt-1 text-xs text-fg-muted">Neve e bolas decorativas sobre a foto do banner. Sua imagem original não será alterada.</p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={bannerOverlayEnabled}
+                            aria-label="Sobreposição natalina do banner"
+                            onClick={() => setBannerOverlayEnabled((enabled) => !enabled)}
+                            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${bannerOverlayEnabled ? 'bg-[var(--accent-strong)]' : 'bg-input'}`}
+                          >
+                            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${bannerOverlayEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                          </button>
+                        </div>
+                      </div>
                       <div>
                         <label htmlFor="perfil-recado" className="mb-1 block text-[11px] font-medium text-fg-muted">Recado do perfil</label>
                         <textarea
@@ -431,7 +450,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               </div>
 
               {!editing && (
-                <section aria-label="Informações dos campi" className="mx-5 mb-4 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
+                <section aria-label="Informações dos campi" className="grinch-corner-card mx-5 mb-4 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
                   <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">No LabHub</p>
                   {user.membershipsLoaded !== true ? (
                     <p className="text-sm text-fg-muted">Carregando seus vínculos…</p>
@@ -477,7 +496,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     <button
                       type="button"
                       onClick={handleSave}
-                      disabled={saving || uploading !== null || (!nomeAlterado && !emailAlterado && !recadoAlterado)}
+                      disabled={saving || uploading !== null || (!nomeAlterado && !emailAlterado && !recadoAlterado && !sobreposicaoAlterada)}
                       className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-opacity disabled:opacity-50"
                       // --accent-strong, não --accent: branco sobre o accent puro
                       // fica entre 2.43:1 (ciano) e 3.97:1 (roxo) e reprova em
@@ -521,67 +540,29 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               )}
 
               <div className="space-y-5 px-5 pb-6">
-                {/* Aparência */}
+                {/* Aparência: personalização fica em uma área dedicada. */}
                 <section>
-                  <SectionTitle>Aparência</SectionTitle>
-                  <div className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Cor de destaque</p>
-                    <div className="mb-4 flex flex-wrap gap-3">
-                      {ACCENTS.map((a) => {
-                        const ativo = user.accent === a.value
-                        return (
-                          <button
-                            key={a.value}
-                            type="button"
-                            // O nome vem por aria-label/title porque não há texto
-                            // visível: a cor É a amostra, e o texto repetia a cor
-                            // duas vezes (no rótulo e no ponto) — malhando.
-                            aria-label={a.label}
-                            aria-pressed={ativo}
-                            title={a.label}
-                            onClick={() => handleAccentChange(a.value)}
-                            onMouseEnter={() => themeStore.previewAccent(a.value)}
-                            onMouseLeave={() => themeStore.resetAccent()}
-                            className={`h-11 w-11 shrink-0 rounded-full transition-transform motion-reduce:hover:scale-100 ${
-                              ativo
-                                ? 'ring-2 ring-fg ring-offset-2 ring-offset-card'
-                                : 'hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: a.color }}
-                          />
-                        )
-                      })}
+                  <SectionTitle>Personalização</SectionTitle>
+                  <button
+                    type="button"
+                    onClick={() => setAppearanceOpen(true)}
+                    className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                  >
+                    <div className={tileClass('muted')}>
+                      <icons.nav.settings size={18} />
                     </div>
-
-                    <p className="mb-2 text-xs font-semibold text-fg-muted">Tema</p>
-                    <div className="flex gap-2">
-                      {THEMES.map((t) => {
-                        const Icon = t.icon
-                        const isActive = user.theme_variant === t.value
-                        return (
-                          <button
-                            key={t.value}
-                            type="button"
-                            aria-pressed={isActive}
-                            onClick={() => handleThemeChange(t.value)}
-                            className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-medium transition-all ${
-                              isActive ? 'ring-2 ring-offset-2 ring-offset-card' : 'bg-input text-fg-muted hover:text-fg'
-                            }`}
-                            style={isActive ? { backgroundColor: accent + '1a', color: accent } : undefined}
-                          >
-                            <Icon size={15} />
-                            {t.label}
-                          </button>
-                        )
-                      })}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-fg">Aparência</p>
+                      <p className="text-[11px] text-fg-muted">Temas, cores e personalização</p>
                     </div>
-                  </div>
+                    <icons.ui.chevronRight size={16} className="shrink-0 text-fg-muted" />
+                  </button>
                 </section>
 
                 {/* Conta */}
                 <section>
                   <SectionTitle>Conta</SectionTitle>
-                  <div className="divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
+                  <div className="grinch-corner-card divide-y divide-line rounded-xl bg-card shadow-[var(--shadow-card)]">
                     {/* Notificações — estado real, por isso a cor é de estado */}
                     <div className="flex items-center gap-3 px-4 py-3">
                       <div
@@ -669,7 +650,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-fg">Segurança</p>
-                        <p className="text-[11px] text-fg-muted">Biometria para entrar sem senha</p>
+                        <p className="text-[11px] text-fg-muted">{passwordChangeRequired ? 'Senha temporária: altere sua senha' : 'Senha e biometria para entrar'}</p>
                       </div>
                       <icons.ui.chevronRight size={16} className="shrink-0 text-fg-muted" />
                     </button>
@@ -696,7 +677,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 {user.is_super_admin && (
                   <section>
                     <SectionTitle>Administração</SectionTitle>
-                    <button type="button" onClick={goAdmin} className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}>
+                    <button type="button" onClick={goAdmin} className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}>
                       <div className={tileClass('muted')}>
                         <icons.nav.settings size={18} />
                       </div>
@@ -717,7 +698,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     setTimeout(() => (window as any).__restartOnboardingTour?.(), 300)
                   }}
-                  className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                  className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
                 >
                   <div className={tileClass('muted')}>
                     <icons.ui.helpCircle size={18} />
@@ -743,13 +724,15 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
             </div>
       </BottomSheet>
 
+      <AppearanceSheet open={open && appearanceOpen} onClose={() => setAppearanceOpen(false)} />
+
       <WorkspaceSwitcherSheet
         open={switcherOpen}
         workspaces={assignedWorkspaces}
         onClose={() => setSwitcherOpen(false)}
       />
 
-      <SecuritySheet open={securityOpen} onClose={() => setSecurityOpen(false)} />
+      <SecuritySheet open={securityOpen} onClose={() => setSecurityOpen(false)} passwordChangeRequired={passwordChangeRequired} />
     </>
   )
 }

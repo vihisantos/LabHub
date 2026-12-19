@@ -20,7 +20,11 @@ const mockCachedTickets = vi.hoisted(() => vi.fn(() => [] as Ticket[]))
 const mockPullRemote = vi.hoisted(() => vi.fn())
 const mockRevision = vi.hoisted(() => vi.fn())
 const mockBroadcast = vi.hoisted(() => vi.fn())
+const mockWorkspace = vi.hoisted(() => ({ current: null as { id: string } | null }))
 vi.mock('../useTicketInvalidationBroadcast', () => ({ useTicketInvalidationBroadcast: mockBroadcast }))
+vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
+  useWorkspace: () => ({ workspace: mockWorkspace.current }),
+}))
 vi.mock('../../services/ticketQueueRevision', () => ({ readTicketQueueRevision: mockRevision }))
 const mockAutoArchiveResolved = vi.hoisted(() => vi.fn())
 const mockCreate = vi.hoisted(() => vi.fn())
@@ -81,6 +85,7 @@ beforeEach(() => {
   mockPullRemote.mockResolvedValue(undefined)
   mockRevision.mockReset().mockResolvedValue(null)
   mockAutoArchiveResolved.mockResolvedValue(0)
+  mockWorkspace.current = null
 })
 
 describe('useTickets — CRUD base', () => {
@@ -93,6 +98,42 @@ describe('useTickets — CRUD base', () => {
     expect(mockPullRemote).not.toHaveBeenCalled()
 
     unmount()
+  })
+
+  it('mantém o carregamento inicial até a primeira sincronização remota terminar', async () => {
+    mockWorkspace.current = { id: 'ws-a' }
+    mockGetAll.mockReturnValue([makeTicket()])
+    let finishPull!: () => void
+    mockPullRemote.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishPull = resolve
+    }))
+
+    const { result } = renderHook(() => useTickets())
+    await act(async () => {})
+
+    expect(result.current.tickets).toHaveLength(1)
+    expect(result.current.loading).toBe(true)
+    expect(mockPullRemote).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      finishPull()
+      await Promise.resolve()
+    })
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.loadError).toBe(false)
+  })
+
+  it('encerra o carregamento inicial e sinaliza erro quando o primeiro pull falha', async () => {
+    mockWorkspace.current = { id: 'ws-a' }
+    mockGetAll.mockReturnValue([])
+    mockPullRemote.mockRejectedValueOnce(new Error('offline'))
+
+    const { result } = renderHook(() => useTickets())
+    await act(async () => {})
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.loadError).toBe(true)
   })
 
   it('carrega e ordena os chamados do mais novo ao mais antigo', async () => {

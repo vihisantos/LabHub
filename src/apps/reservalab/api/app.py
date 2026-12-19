@@ -42,7 +42,21 @@ from auth import (
 )
 from rbac import require_action as require_action_rbac
 from upstash_redis import create_redis_client
-from notification_tick import periodic_producers_enabled
+from notification_tick import (
+    periodic_producers_enabled,
+    periodic_heartbeat_age,
+    PERIODIC_HEARTBEAT_MAX_AGE_SECONDS,
+)
+from spreadsheet_time import parse_horario_inicio, parse_horario_fim
+from reservation_identity import reservation_key as _reservation_key
+from reservalab_serialization import DateEncoder, excel_time_to_text as _excel_time_to_text
+from spreadsheet_policies import (
+    safe_url_for_log as _safe_url_for_log,
+    is_spreadsheet_link_access_error as _is_spreadsheet_link_access_error,
+    is_spreadsheet_login_response as _is_spreadsheet_login_response,
+    spreadsheet_status_key as _spreadsheet_status_key,
+    spreadsheet_alert_key as _spreadsheet_alert_key,
+)
 
 # Detecta caminho correto quando rodando de exe
 if getattr(sys, 'frozen', False):
@@ -90,23 +104,6 @@ for h in logger.handlers:
     h.setFormatter(JSONFormatter())
 
 CACHE_TTL = 60  # segundos
-
-def _excel_time_to_text(value):
-    """Normaliza horário nativo do openpyxl sem descartar segundos informados."""
-    if value.second or value.microsecond:
-        return value.isoformat()
-    return value.isoformat(timespec='minutes')
-
-
-class DateEncoder(json.JSONEncoder):
-    """Serializa datas e horários nativos de células Excel."""
-    def default(self, obj):
-        if isinstance(obj, datetime_time):
-            return _excel_time_to_text(obj)
-        if isinstance(obj, (date, datetime)):
-            return obj.strftime('%d/%m/%Y')
-        return super().default(obj)
-
 
 def _cache_key_for(workspace_slug=None):
     """Chave de cache por workspace — cada campus tem sua própria planilha/cache."""
@@ -621,75 +618,10 @@ SPREADSHEET_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 # também existem). Preservar o path seria guardar o segredo comProbability alta.
 # Host + porta sozinhos bastam para diagnosticar, e não são segredo.
 
-# Teto do host no log: um hostname patológico não deve poder inchar o log.
-_LOG_HOST_MAX = 120
-
-
-def _safe_url_for_log(url):
-    """Representação de uma URL segura para log: `scheme://host[:porta]`.
-
-    Descarta query string, fragment, userinfo, credenciais e path. `hostname` do
-    `urlparse` já vem sem userinfo e sem porta, o que evita ter de remontar a
-    string — e evita reintroduzir a senha de `https://user:pass@host/`.
-
-    Devolve um marcador quando a URL não é interpretável, para nunca ecoar
-    entrada crua como fallback.
-    """
-    if not isinstance(url, str) or not url:
-        return '<sem url>'
-    try:
-        parsed = urlparse(url)
-    except Exception:
-        return '<url invalida>'
-    scheme = (parsed.scheme or '').lower()
-    try:
-        # `.hostname` já exclui userinfo; `.port` pode levantar em porta inválida.
-        host = parsed.hostname or ''
-        port = parsed.port
-    except ValueError:
-        return '<url invalida>'
-    if not host:
-        return '<sem host>'
-    if len(host) > _LOG_HOST_MAX:
-        host = host[:_LOG_HOST_MAX] + '…'
-    if not scheme:
-        return host
-    return f'{scheme}://{host}' if not port else f'{scheme}://{host}:{port}'
-
-
-def _is_spreadsheet_link_access_error(error):
-    """Só HTTP 401/403/404 é evidência suficiente para alertar sobre acesso."""
-    return bool(re.search(r'HTTP (401|403|404)\b', str(error or '')))
-
-
-def _is_spreadsheet_login_response(content):
-    """Reconhece HTML de login; bytes inválidos genéricos não provam link expirado."""
-    if not isinstance(content, (bytes, bytearray)):
-        return False
-    sample = bytes(content[:4096]).lstrip().lower()
-    return (
-        sample.startswith(b'<!doctype html')
-        or sample.startswith(b'<html')
-        or b'<html' in sample[:512]
-    )
-
-
 _SPREADSHEET_LINK_ERRORS = {}
 _SPREADSHEET_LINK_SUCCESSES = set()
 _SPREADSHEET_WORKSPACE_STATUS_KEYS = {}
 _SPREADSHEET_ALERT_ACTIVE = set()
-
-
-def _spreadsheet_status_key(spreadsheet_url):
-    # Só o hash fica em memória; a URL pode conter o token do compartilhamento.
-    digest = hashlib.sha256(str(spreadsheet_url or '').encode('utf-8')).hexdigest()[:24]
-    return f'reservalab:spreadsheet-status:{digest}'
-
-
-def _spreadsheet_alert_key(workspace_slug):
-    safe_slug = str(workspace_slug or 'default').strip().lower()
-    digest = hashlib.sha256(safe_slug.encode('utf-8')).hexdigest()[:24]
-    return f'reservalab:spreadsheet-link-alert:{digest}'
 
 
 def _clear_spreadsheet_link_alert(workspace_slug):
@@ -1032,68 +964,6 @@ def health():
 
 # ─── Push Notifications ──────────────────────────────────────────
 
-def parse_horario_inicio(horario):
-    if not horario:
-        return None
-    s = str(horario).strip().lower()
-    # Pega apenas a primeira parte do horário (antes de "até", "as", "às", "a", "-", etc.)
-    parts = re.split(r'\s+(?:até|ate|as|às|a)\s+|(?:\s+-\s+)|-', s)
-    s = parts[0].strip() if parts else s
-    
-    # Formatos: "11:30", "11h30", "11h", "11", "09:35h"
-    match = re.match(r'^(\d{1,2})(?:\s*[:h]\s*(\d{2}))?', s)
-    if match:
-        hora = int(match.group(1))
-        minuto = int(match.group(2)) if match.group(2) else 0
-        return hora * 60 + minuto
-    return None
-
-def parse_horario_fim(horario):
-    """Minutos desde meia-noite do FIM do intervalo ("07h30 às 09h20" → 560).
-
-    Espelho de parse_horario_inicio: pega a ÚLTIMA parte do intervalo. Só retorna
-    um valor quando o texto contém um separador de intervalo ("às"/"até"/"a"/"−");
-    sem intervalo (ex.: "11h30" avulso) retorna None para não mentir um fim.
-    """
-    if not horario:
-        return None
-    s = str(horario).strip().lower()
-    # Sem separador de intervalo → não há fim declarado.
-    if not re.search(r'\s+(?:até|ate|as|às|a)\s+|(?:\s+-\s+)|-', s):
-        return None
-    parts = re.split(r'\s+(?:até|ate|as|às|a)\s+|(?:\s+-\s+)|-', s)
-    s = parts[-1].strip() if parts else s
-    match = re.match(r'^(\d{1,2})(?:\s*[:h]\s*(\d{2}))?', s)
-    if match:
-        hora = int(match.group(1))
-        minuto = int(match.group(2)) if match.group(2) else 0
-        return hora * 60 + minuto
-    return None
-
-def _reservation_key(data, labs, horario, responsavel, email, reserva_feita_por,
-                     horario_inicio=None, horario_fim=None):
-    """Chave determinística da reserva (a planilha NÃO tem ID estável).
-
-    Identidade de uma reserva = quando (data) + onde (labs normalizados) + horário
-    (normalizado em minutos; fallback texto bruto) + professor + email + quem reservou.
-    O escopo por campus é garantido no banco (tv_events UNIQUE(workspace_id,
-    reservation_id)), então a chave é campus-agnóstica. Estável entre re-fetches da
-    planilha; qualquer mudança real de data/lab/horário/professor gera nova reserva.
-    """
-    if horario_inicio is not None and horario_fim is not None:
-        horario_norm = f"{horario_inicio}-{horario_fim}"
-    else:
-        horario_norm = str(horario or '').strip()
-    labs_norm = ','.join(sorted({str(l).strip() for l in (labs or []) if l}))
-    seed = '|'.join([
-        data.isoformat() if hasattr(data, 'isoformat') else str(data or ''),
-        labs_norm,
-        horario_norm,
-        str(responsavel or '').strip(),
-        str(email or '').strip(),
-        str(reserva_feita_por or '').strip(),
-    ])
-    return hashlib.md5(seed.encode('utf-8')).hexdigest()
 
 @app.route('/api/push/subscribe', methods=['POST'])
 @require_auth
@@ -1651,7 +1521,7 @@ def _queue_push_event(
     event_id, title, body, *, module, workspace_id=None, user_id=None,
     role=None, min_level=None, target_super_admin=None, url='/', ttl=86400,
     context=None, actions=None, expires_at=None, reservation_id=None, persist_inapp=False,
-    exclude_user_id=None,
+    exclude_user_id=None, inventory_id=None,
 ):
     """Registra evento Push no outbox; None indica fallback legado seguro."""
     if not pg_store.is_configured():
@@ -1678,6 +1548,8 @@ def _queue_push_event(
         payload['reservation_id'] = str(reservation_id)
     if persist_inapp:
         payload['persist_inapp'] = True
+    if inventory_id is not None:
+        payload['inventory_id'] = str(inventory_id)
     try:
         inserted = pg_store.store.notification_outbox_enqueue(
             str(event_id), None, payload,
@@ -3280,81 +3152,8 @@ def _check_stock_expiry():
 @app.route('/api/push/tablets/cleanup', methods=['GET'])
 @require_cron
 def push_tablets_cleanup():
-    """Remove reservas de tablets canceladas há mais de 1 mês (retention).
-
-    Histórico: o frontend tinha `cleanupOldCancelledTablets()` (7 dias) montado
-    nas páginas, mas foi removido dos mounts (bde8221) — as linhas canceladas
-    passaram a se acumular no banco. A limpeza agora é responsabilidade do
-    backend, com janela de retenção de 1 mês (PUSH_TABLET_RETENTION_DAYS).
-    Protegido por CRON_SECRET e registrado no check-all.
-    """
-    result = _internal_tablets_cleanup()
-    if isinstance(result, dict) and 'error' in result:
-        return jsonify(result), 500
-    return jsonify(result)
-
-
-def _tablet_retention_days() -> int:
-    """Retenção de reservas canceladas (dias). Default: 30 (1 mês)."""
-    try:
-        return max(1, int(os.environ.get('PUSH_TABLET_RETENTION_DAYS', '30')))
-    except (TypeError, ValueError):
-        return 30
-
-
-def _internal_tablets_cleanup():
-    """DELETE de tablet_reservations canceladas + 1 mês. Nunca levanta."""
-    supabase_url = os.environ.get('SUPABASE_URL', '')
-    supabase_key = os.environ.get('SUPABASE_SERVICE_KEY', '')
-    if not (supabase_url and supabase_key):
-        return {'checked': False, 'skipped': 'Supabase not configured'}
-    try:
-        agora_iso = get_now_sp().isoformat()
-        headers_cron = {
-            'apikey': supabase_key,
-            'Authorization': f'Bearer {supabase_key}',
-        }
-        # Backfill defensivo: canceladas sem cancelled_at (pré-051 ou cliente
-        # sem carimbo) recebem now() como melhor aproximação — a retenção
-        # passa a contar a partir daqui em vez de nunca se aplicar.
-        stamped = 0
-        try:
-            resp_bf = requests.patch(
-                f'{supabase_url}/rest/v1/tablet_reservations'
-                f'?status=eq.{quote("cancelada")}&cancelled_at=is.null',
-                headers={**headers_cron, 'Prefer': 'return=representation'},
-                json={'cancelled_at': agora_iso},
-                timeout=15,
-            )
-            if resp_bf.ok:
-                stamped = len(resp_bf.json() or [])
-                if stamped:
-                    logger.info(f"Tablet cleanup backfill: {stamped} canceladas sem cancelled_at carimbadas com now()")
-            else:
-                logger.warning("Tablet cleanup backfill falhou (%s)", resp_bf.status_code)
-        except Exception as e:
-            logger.warning("Tablet cleanup backfill error: %s", e)
-
-        cutoff = (get_now_sp() - timedelta(days=_tablet_retention_days())).isoformat()
-        resp = requests.delete(
-            f'{supabase_url}/rest/v1/tablet_reservations'
-            f'?status=eq.{quote("cancelada")}&cancelled_at=lt.{quote(cutoff)}',
-            headers={
-                **headers_cron,
-                'Prefer': 'return=representation',
-                'Range': '0-499',
-            },
-            timeout=15,
-        )
-        if not resp.ok:
-            return {'error': f'Erro ao limpar reservas canceladas ({resp.status_code})'}
-        removed = len(resp.json() or [])
-        if removed:
-            logger.info(f"Tablet cleanup: {removed} reservas canceladas há mais de {_tablet_retention_days()}d removidas")
-        return {'checked': True, 'removed': removed, 'stamped': stamped, 'retention_days': _tablet_retention_days()}
-    except Exception as e:
-        logger.error("tablets cleanup error: %s", e)
-        return {'error': 'Erro ao limpar reservas canceladas'}
+    """Legacy compatibility endpoint: return skipped without PATCH/DELETE or data changes."""
+    return jsonify({'checked': False, 'skipped': 'tablet_history_retention_disabled'})
 
 
 @app.route('/api/push/check-all', methods=['GET'])
@@ -3373,12 +3172,28 @@ def push_check_all():
         ('pcare', _internal_push_check_pcare),
         ('pendentes', _check_pending_users),
         ('validade', _check_stock_expiry),
-        ('tablets_cleanup', _internal_tablets_cleanup),
     ]
+
+    # A flag habilita QStash como candidato, mas só um heartbeat recente
+    # comprova que o job periódico realmente concluiu. Redis indisponível,
+    # chave ausente ou expirada => fallback seguro para GitHub Actions.
+    heartbeat_age = None
+    qstash_healthy = False
     if periodic_producers_enabled():
-        for name, _ in checks[:-1]:
-            results[name] = {'checked': False, 'skipped': 'qstash_owns_periodic_producers'}
-        checks = checks[-1:]  # Preserve retention until its separate schedule is verified.
+        try:
+            heartbeat_age = periodic_heartbeat_age(redis)
+            qstash_healthy = (
+                heartbeat_age is not None
+                and heartbeat_age <= PERIODIC_HEARTBEAT_MAX_AGE_SECONDS
+            )
+        except Exception as exc:
+            logger.warning("check-all: heartbeat QStash indisponível: %s", type(exc).__name__)
+
+    periodic_owner = 'qstash' if qstash_healthy else 'github_actions'
+    if qstash_healthy:
+        for name, _ in checks:
+            results[name] = {'checked': False, 'skipped': 'qstash_heartbeat_healthy'}
+        checks = []
     for name, fn in checks:
         try:
             out = fn()
@@ -3386,7 +3201,12 @@ def push_check_all():
         except Exception as e:
             logger.error("check-all: %s error: %s", name, e)
             results[name] = {'error': 'Erro na execução da verificação'}
-    return jsonify({'checked': True, 'results': results})
+    return jsonify({
+        'checked': True,
+        'results': results,
+        'periodic_owner': periodic_owner,
+        'qstash_heartbeat_age': heartbeat_age,
+    })
 
 
 if __name__ == '__main__':

@@ -245,10 +245,10 @@ Exige `SUPABASE_URL` e `SUPABASE_SERVICE_KEY` no backend; sem elas, responde 503
 | `GET /api/push/check` | Reservas próximas |
 | `GET /api/push/check-overdue` | Empréstimos vencendo |
 | `GET /api/push/check-pcare` | Estoque baixo e manutenções |
-| `GET /api/push/tablets/cleanup` | Limpeza de reservas de tablet canceladas |
+| `GET /api/push/tablets/cleanup` | Endpoint legado sem efeito; não apaga reservas |
 | `GET /api/push/check-all` | Todos os checks em uma chamada |
 
-**Autenticação:** `Authorization: Bearer ${CRON_SECRET}`. Com a variável configurada, os endpoints exigem o cabeçalho e devolvem `401` em qualquer outro acesso. Sem a variável, permanecem abertos, com aviso no log.
+**Autenticação:** `Authorization: Bearer ${CRON_SECRET}`. Com a variável configurada, os endpoints exigem o cabeçalho e devolvem `401` em qualquer outro acesso. Sem a variável, os endpoints protegidos falham fechados com `503`.
 
 **`/api/push/check`:** busca as reservas do dia, verifica as que começam nos próximos minutos, envia push para os inscritos e deduplica por MD5 com TTL de 2 horas. Também verifica as reservas de tablet no Supabase.
 
@@ -292,19 +292,14 @@ Status do servidor e do cache.
 
 ## TV
 
+As rotas antigas de YouTube, extração de calendário, fontes externas e exclusão de mídia Cloudinary foram removidas na PR #644. A validação de metadados de pedidos públicos de música é um fluxo separado e não representa integração do player Tauri.
+
 | Método | Rota | Propósito |
 |--------|------|-----------|
-| POST | `/api/tv/youtube/fetch` | Buscar metadados de vídeos e playlists do YouTube |
-| POST | `/api/tv/youtube/search` | Pesquisar vídeos no YouTube |
-| POST | `/api/tv/calendar/extract` | Extrair eventos de calendário |
-| POST | `/api/tv/source/fetch` | Buscar a fonte externa de eventos |
-| GET | `/api/tv/youtube/live` | Status de transmissão ao vivo |
-| POST | `/api/tv/cloudinary/delete` | Excluir uma imagem da TV (protegido por `tv.content.manage`) |
 | GET | `/api/tv/health` | Status do servidor |
-| POST | `/api/tv/activation/create` | Criar código de ativação de dispositivo |
-| POST | `/api/tv/activation/redeem` | Resgatar código de ativação |
-| POST | `/api/tv/devices/provision` | Provisionar dispositivo |
 | GET | `/api/tv/chamados/display` | Projeção segura de chamados para a TV |
+
+**Compatibilidade:** as rotas de ativação por código/login e provisionamento remoto foram removidas na PR #644. O LabHub TV atual ativa localmente por USB. A projeção de Chamados abaixo permanece temporariamente para `Chamados Dashboard` (`useChamadosDisplay.ts`); não faz parte do player Tauri.
 
 ### GET /api/tv/chamados/display
 

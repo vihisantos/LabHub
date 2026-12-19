@@ -1,6 +1,5 @@
 import { defaultDb as supabase } from '../../../lib/supabase'
 import { workspaceStore } from '../../../core/workspaces/store'
-import { tvApi } from '../utils/apiBase'
 import type { TvEvent, TvPlaylist, TvAnnouncement, TvGallery, TvGalleryPhoto, TvDevice, ScheduledResolution } from '../types'
 
 /* ── Helpers ── */
@@ -272,52 +271,11 @@ export async function addGalleryPhoto(galleryId: string, imageUrl: string): Prom
   if (error) throw error
 }
 
-/**
- * Tenta deletar a imagem do Cloudinary via backend.
- * Falha silenciosamente se o backend não estiver disponível.
- * A extração do public_id é feita pelo backend; o frontend só envia a URL.
- */
-async function deleteFromCloudinary(imageUrl: string): Promise<void> {
-  try {
-    const res = await fetch(tvApi('/api/tv/cloudinary/delete'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image_url: imageUrl }),
-    })
-    const data = await res.json()
-    if (data.success) {
-      console.log('[Cloudinary] Imagem deletada')
-    } else if (data.error) {
-      console.warn('[Cloudinary] Erro ao deletar:', data.error)
-    }
-  } catch (err) {
-    console.warn('[Cloudinary] Falha ao chamar delete endpoint:', err)
-  }
-}
-
-export async function deleteGalleryPhoto(id: string, imageUrl?: string | null): Promise<void> {
+export async function deleteGalleryPhoto(id: string, _imageUrl?: string | null): Promise<void> {
   if (!supabase) throw new Error('Supabase not initialized')
 
-  // 1. Se temos a URL, tenta deletar do Cloudinary primeiro
-  if (imageUrl) {
-    await deleteFromCloudinary(imageUrl)
-  } else {
-    // Fallback: busca a URL antes de deletar
-    try {
-      const { data: photo } = await supabase
-        .from('tv_gallery_photos')
-        .select('image_url')
-        .eq('id', id)
-        .single()
-      if (photo?.image_url) {
-        await deleteFromCloudinary(photo.image_url)
-      }
-    } catch {
-      // Silencioso — segue para deletar do DB mesmo assim
-    }
-  }
-
-  // 2. Deleta o registro do banco
+  // A mídia da antiga galeria remota não é mais gerenciada pelo player Tauri.
+  // Mantemos apenas a exclusão do registro para compatibilidade de dados.
   const { error } = await supabase.from('tv_gallery_photos').delete().eq('id', id)
   if (error) throw error
 }

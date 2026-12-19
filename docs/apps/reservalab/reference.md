@@ -90,7 +90,6 @@ A interface usa **polling de 15 segundos** e exibe um banner de erro quando a pl
 | `CRON_SECRET` | Sim (crons) | Protege os endpoints `/api/push/check*` |
 | `PUSH_ADVANCE_MINUTES` | Não | Janela de aviso antes da reserva (padrão 30) |
 | `PUSH_DEDUP_SECONDS` | Não | Janela de deduplicação de push (padrão 7200) |
-| `PUSH_TABLET_RETENTION_DAYS` | Não | Retenção de reservas de tablet canceladas (padrão 30) |
 
 Detalhamento completo em [Referência: configuração](../../reference/configuration.md).
 

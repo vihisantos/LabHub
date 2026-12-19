@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
+import time
 
 TICK_PATH = "/api/notifications/qstash/tick"
 TICK_URL = f"https://lab-hub-pi.vercel.app{TICK_PATH}"
@@ -39,40 +40,49 @@ def periodic_producers_enabled() -> bool:
     return os.environ.get("LABHUB_QSTASH_PERIODIC_ENABLED") == "1" and bool(tick_destination())
 
 
-def verify_signed_tick(body: bytes, signature: str, *, receiver_factory=None) -> bool:
-    """Valida a assinatura QStash, payload fixo e URL oficial (fail-closed).
+PHOTO_PURGE_PATH = "/api/chamados/photos/qstash/purge"
+PHOTO_PURGE_URL = f"https://lab-hub-pi.vercel.app{PHOTO_PURGE_PATH}"
+PHOTO_PURGE_BODY = b'{"job":"labhub-chamados-photos-purge","version":1}'
+PHOTO_PURGE_DRY_BODY = b'{"job":"labhub-chamados-photos-dry-run","version":1}'
 
-    A verificação inclui o destino HTTPS oficial no JWT do QStash, nunca o
-    Host controlado pelo chamador. Nenhuma credencial é retornada/logada.
-    """
-    destination = tick_destination()
-    if not destination:
-        return False
-    if body not in (TICK_BODY, PERIODIC_BODY) or not isinstance(signature, str) or not signature:
-        return False
 
+def _verify_fixed_job(body, signature, destination, allowed_bodies, *, receiver_factory=None):
+    if not destination or body not in allowed_bodies or not isinstance(signature, str) or not signature:
+        return False
     current = os.environ.get("QSTASH_CURRENT_SIGNING_KEY", "").strip()
     following = os.environ.get("QSTASH_NEXT_SIGNING_KEY", "").strip()
     if not current or not following:
         raise RuntimeError("QStash signing keys not configured")
-
     if receiver_factory is None:
         from qstash import Receiver
         receiver_factory = Receiver
-
-    verifier = receiver_factory(
-        current_signing_key=current,
-        next_signing_key=following,
-    )
+    verifier = receiver_factory(current_signing_key=current, next_signing_key=following)
     try:
-        verifier.verify(
-            body=body.decode("utf-8"),
-            signature=signature,
-            url=destination,
-        )
+        verifier.verify(body=body.decode("utf-8"), signature=signature, url=destination)
     except Exception:
         return False
     return True
+
+
+def verify_signed_tick(body: bytes, signature: str, *, receiver_factory=None) -> bool:
+    """Verify exact signed notification job and configured destination."""
+    return _verify_fixed_job(body, signature, tick_destination(), (TICK_BODY, PERIODIC_BODY),
+                             receiver_factory=receiver_factory)
+
+
+def photo_purge_destination():
+    # Cloudinary credentials are shared with preview; never delete from there.
+    if os.environ.get("VERCEL_ENV") != "production":
+        return None
+    if os.environ.get("SUPABASE_URL", "").rstrip("/") != "https://hvqxantwqwarqhymnyqb.supabase.co":
+        return None
+    return PHOTO_PURGE_URL
+
+
+def verify_signed_photo_purge(body: bytes, signature: str, *, receiver_factory=None) -> bool:
+    return _verify_fixed_job(body, signature, photo_purge_destination(),
+                             (PHOTO_PURGE_BODY, PHOTO_PURGE_DRY_BODY),
+                             receiver_factory=receiver_factory)
 
 
 def _publish_fixed_tick(deduplication_id: str, *, publish=None) -> bool:
@@ -146,3 +156,45 @@ def request_tick_for_chamados_event(event_id: str, *, publish=None) -> bool:
     if not isinstance(event_id, str) or not re.fullmatch(r"chamados:[0-9a-f]{64}", event_id):
         return False
     return _publish_fixed_tick(f"labhub-event-{event_id[9:]}", publish=publish)
+
+
+# A periodic heartbeat is written only by the signed PERIODIC_BODY handler,
+# after every periodic producer, queue worker and workflow dispatch succeeds.
+PERIODIC_HEARTBEAT_TTL_SECONDS = 900
+PERIODIC_HEARTBEAT_MAX_AGE_SECONDS = 720
+
+
+def periodic_heartbeat_key() -> str:
+    prefix = "labhub:staging:" if os.environ.get("VERCEL_ENV") == "preview" else "labhub:"
+    return prefix + "notifications:periodic-heartbeat:v1"
+
+
+def record_periodic_heartbeat(redis_client, *, now=None) -> int:
+    if redis_client is None:
+        raise RuntimeError("Upstash Redis indisponível para heartbeat periódico")
+    timestamp = int(time.time() if now is None else now)
+    result = redis_client.set(
+        periodic_heartbeat_key(), str(timestamp),
+        ex=PERIODIC_HEARTBEAT_TTL_SECONDS,
+    )
+    if result not in ("OK", True):
+        raise RuntimeError("não foi possível persistir heartbeat periódico")
+    return timestamp
+
+
+def periodic_heartbeat_age(redis_client, *, now=None):
+    """Retorna idade em segundos; None significa heartbeat ausente/inválido."""
+    if redis_client is None:
+        raise RuntimeError("Upstash Redis indisponível para leitura do heartbeat")
+    raw = redis_client.get(periodic_heartbeat_key())
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("ascii", errors="strict")
+    try:
+        timestamp = int(str(raw))
+    except (TypeError, ValueError):
+        return None
+    current = int(time.time() if now is None else now)
+    age = current - timestamp
+    return age if age >= 0 else None

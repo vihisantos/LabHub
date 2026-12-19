@@ -1,6 +1,8 @@
 import { defaultDb } from '../../lib/supabase'
 import type { User, AuthCredentials, SignUpData } from './types'
 import { themeStore } from '../theme/store'
+import { effectiveAccent, effectiveTheme } from '../theme/seasonal'
+import { seasonalThemeService } from '../theme/seasonalThemeService'
 import { resolveRoleId } from '../permissions/types'
 import { membershipService, areMembershipsEqual } from '../memberships/service'
 
@@ -36,7 +38,13 @@ function toDbUser(data: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function applyUserPreferences(user: User) {
-  themeStore.apply(user.theme_variant, user.accent)
+  // A preferência permanente continua no perfil; o evento global é apenas visual.
+  const seasonal = seasonalThemeService.getState()
+  const personalSeasonal = user.is_super_admin ? user.seasonal_theme_preference ?? null : null
+  const theme = seasonal.loaded
+    ? seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
+    : personalSeasonal ?? effectiveTheme(user.theme_variant)
+  themeStore.hydrate(theme, user.accent)
 }
 
 function notifyListeners() {
@@ -312,14 +320,45 @@ export const authService = {
     if (!currentUser) throw new Error('Não autenticado')
     requireDb()
 
+    const seasonalLock = seasonalThemeService.hasActiveTheme()
+    if (data.seasonal_theme_preference !== undefined && !currentUser.is_super_admin) {
+      throw new Error('Somente o admin absoluto pode escolher um tema sazonal pessoal.')
+    }
+    const userPatch: Partial<User> = { ...data }
+    const dbPatch = toDbUser(data)
+
+    if (seasonalLock && data.accent !== undefined) {
+      // A cor sazonal é somente visual; preserve a preferência original.
+      delete dbPatch.accent
+      delete userPatch.accent
+    }
+
+    if (seasonalLock && data.seasonal_theme_preference !== undefined) {
+      delete dbPatch.seasonal_theme_preference
+      delete userPatch.seasonal_theme_preference
+    }
+
+    if (seasonalLock && data.theme_variant !== undefined) {
+      // Evento sazonal: o tema é somente leitura. A preferência permanente
+      // permanece intacta e volta a valer quando o evento terminar.
+      delete dbPatch.theme_variant
+      delete userPatch.theme_variant
+    }
+
+    // Nada além do tema bloqueado foi enviado: não há o que persistir.
+    if (Object.keys(dbPatch).length === 0 && (data.theme_variant !== undefined || data.accent !== undefined || data.seasonal_theme_preference !== undefined)) {
+      return currentUser
+    }
+
     const { error } = await defaultDb!
       .from('profiles')
-      .update({ ...toDbUser(data), updated_at: new Date().toISOString() })
+      .update({ ...dbPatch, updated_at: new Date().toISOString() })
       .eq('id', currentUser.id)
 
     if (error) throw error
 
-    currentUser = { ...currentUser, ...data }
+    currentUser = { ...currentUser, ...userPatch }
+    applyUserPreferences(currentUser)
     notifyListeners()
     return currentUser
   },
@@ -408,12 +447,25 @@ export const authService = {
       profile.membershipsLoaded !== prev.membershipsLoaded ||
       (profile.membershipsLoaded &&
         !areMembershipsEqual(profile.memberships ?? [], prev.memberships ?? []))
+    const seasonal = seasonalThemeService.getState()
+    const personalSeasonal = profile.is_super_admin ? profile.seasonal_theme_preference ?? null : null
+    const desiredTheme = seasonal.loaded
+      ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
+      : personalSeasonal ?? effectiveTheme(profile.theme_variant)
+    const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme())
     const changed =
       profile.status !== prev.status ||
       profile.roleId !== prev.roleId ||
       profile.is_super_admin !== prev.is_super_admin ||
+      profile.seasonal_theme_preference !== prev.seasonal_theme_preference ||
       profile.theme_variant !== prev.theme_variant ||
-      profile.accent !== prev.accent ||
+      // Compara o tema EFETIVO com o que está aplicado no store: assim a
+      // virada do ano (GrinchHub → preferência salva) é detectada mesmo com a
+      // aba aberta e sem o valor persistido ter mudado.
+      desiredTheme !== themeStore.getState().theme ||
+      // Compara a cor EFETIVA com o DOM para detectar início/fim da temporada
+      // mesmo quando a preferência salva do usuário não mudou.
+      desiredAccent !== document.documentElement.getAttribute('data-accent') ||
       membershipsChanged
 
     if (changed) {

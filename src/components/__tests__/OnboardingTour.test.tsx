@@ -3,14 +3,16 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import OnboardingTour from '../OnboardingTour'
 import { OnboardingPromptProvider, useSuppressStartupPrompts } from '../../platform/Onboarding/onboardingState'
+import { GRINCH_ACCENT_BLOCKED_MESSAGE } from '../../core/theme/seasonal'
 
 const auth = vi.hoisted(() => ({
   value: { user: null as null | { id: string; status: string; is_super_admin: boolean }, loading: false },
 }))
 const visibility = vi.hoisted(() => vi.fn(() => ({ isVisible: () => false })))
+const themeActions = vi.hoisted(() => ({ setTheme: vi.fn(), setAccent: vi.fn() }))
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => auth.value }))
 vi.mock('../../lib/ThemeContext', () => ({
-  useTheme: () => ({ theme: 'light', accent: 'blue', setTheme: vi.fn(), setAccent: vi.fn() }),
+  useTheme: () => ({ theme: 'light', accent: 'blue', seasonalActive: new Date().getMonth() === 11, ...themeActions }),
 }))
 vi.mock('../../core/permissions/useModuleVisibility', () => ({ useModuleVisibilities: visibility }))
 
@@ -34,6 +36,7 @@ beforeEach(() => {
   localStorage.clear()
   auth.value = { user: null, loading: false }
   vi.clearAllMocks()
+  vi.useRealTimers()
 })
 
 describe('onboarding global — autorização e rota', () => {
@@ -74,6 +77,37 @@ describe('onboarding global — autorização e rota', () => {
     render(<Tree path={path} />)
     expect(screen.queryByText(title)).not.toBeInTheDocument()
     expect(visibility).not.toHaveBeenCalled()
+  })
+})
+
+describe('onboarding — bloqueio sazonal das cores', () => {
+  it('exibe as cores confiscadas como bloqueadas em dezembro e informa o motivo', () => {
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+    auth.value.user = user('active')
+    render(<Tree />)
+
+    for (const nome of ['Esmeralda', 'Ciano', 'Azul', 'Roxo']) {
+      const button = screen.getByRole('button', { name: nome })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAttribute('aria-describedby', 'ot-grinch-accent-lock-desc')
+      expect(button).toHaveClass('locked')
+      expect(button).toHaveAttribute('title', GRINCH_ACCENT_BLOCKED_MESSAGE)
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roxo' }))
+    expect(screen.getByRole('status')).toHaveTextContent(GRINCH_ACCENT_BLOCKED_MESSAGE)
+  })
+
+  it('libera a seleção de cores em janeiro', () => {
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    auth.value.user = user('active')
+    render(<Tree />)
+
+    const purple = screen.getByRole('button', { name: 'Roxo' })
+    expect(purple).toHaveAttribute('aria-disabled', 'false')
+    expect(purple).not.toHaveClass('locked')
+    fireEvent.click(purple)
+    expect(themeActions.setAccent).toHaveBeenCalledWith('purple')
   })
 })
 
