@@ -8,6 +8,7 @@ vi.mock('../../services/supabase', () => ({
   fetchTabletReservas: vi.fn(),
   fetchAllTabletReservas: vi.fn(),
   createTabletReserva: vi.fn(),
+  createTabletReservas: vi.fn(),
   updateTabletReserva: vi.fn(),
   deleteTabletReserva: vi.fn(),
   checkTabletCapacity: vi.fn().mockResolvedValue(null),
@@ -60,7 +61,7 @@ vi.mock('../../components/CancelReservationModal', () => ({
 }))
 
 vi.mock('../../components/TabletModal', () => ({
-  TabletModal: () => <div data-testid="tablet-modal" />,
+  TabletModal: ({ onEdit, reservation }: any) => <div data-testid="tablet-modal">{onEdit && <button onClick={() => onEdit(reservation)}>Editar</button>}</div>,
 }))
 
 import {
@@ -153,7 +154,7 @@ describe('TabletsView', () => {
     })
   })
 
-  it('remove reserva somente após confirmar no modal', async () => {
+  it('preserva a reserva cancelada no histórico após confirmar no modal', async () => {
     ;(deleteTabletReserva as any).mockResolvedValue(undefined)
     renderTablets()
     const cancelBtns = await screen.findAllByText('Cancelar')
@@ -162,6 +163,8 @@ describe('TabletsView', () => {
     await waitFor(() => {
       expect(deleteTabletReserva).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111')
     })
+    fireEvent.click(screen.getByText('Arquivadas'))
+    expect(await screen.findByText('Sala 1')).toBeInTheDocument()
   })
 
   it('exibe nome da sala nas reservas', async () => {
@@ -177,10 +180,32 @@ describe('TabletsView', () => {
     })
   })
 
+  it('abre criação a partir do dia selecionado e preenche a data automaticamente', async () => {
+    renderTablets()
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.trim() === String(tomorrow.getDate()))
+    expect(dayButton).toBeTruthy()
+    fireEvent.click(dayButton!)
+    fireEvent.click(await screen.findByRole('button', { name: /Criar reserva neste dia/ }))
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement
+    expect(dateInput.value).toBe(`${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`)
+  })
+
   it('exibe campo de formulário Sala ao abrir', async () => {
     renderTablets()
     fireEvent.click(await screen.findByText('Nova reserva'))
     expect(await screen.findByPlaceholderText('Digite ou selecione uma sala')).toBeInTheDocument()
+  })
+
+  it('permite apagar e redigitar a quantidade de tablets', async () => {
+    renderTablets()
+    fireEvent.click(await screen.findByText('Nova reserva'))
+    const quantity = document.querySelector('input[type="number"]') as HTMLInputElement
+    fireEvent.change(quantity, { target: { value: '' } })
+    expect(quantity.value).toBe('')
+    fireEvent.change(quantity, { target: { value: '12' } })
+    expect(quantity.value).toBe('12')
   })
 
   it('exibe campo de formulário Professor ao abrir', async () => {
@@ -203,37 +228,24 @@ describe('TabletsView', () => {
     expect(timeInputs.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('mostra "Todas" quando há reservas fora de hoje', async () => {
-    const manyReservas = Array.from({ length: 10 }, (_, i) => ({
-      id: `res-${i + 1}`,
-      sala: `Sala ${i + 1}`,
-      quantidade_tablets: 1,
-      professor: `Prof. ${i}`,
-      horario_inicio: new Date(Date.now() + i * 86400000).toISOString(),
-      horario_fim: new Date(Date.now() + (i + 1) * 86400000).toISOString(),
-      finalidade: '',
-      reservado_por: '',
-      status: 'ativa',
-    }))
-    ;(fetchAllTabletReservas as any).mockResolvedValue(manyReservas)
+  it('substitui o filtro Todas por uma seção Arquivadas', async () => {
     renderTablets()
-    expect(await screen.findByText('Todas')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Todas'))
-    await waitFor(() => {
-      expect(screen.getByText('Só hoje')).toBeInTheDocument()
-    })
+    expect(await screen.findByText('Arquivadas')).toBeInTheDocument()
+    expect(screen.queryByText('Todas')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Arquivadas'))
+    expect(await screen.findByText('Reservas encerradas e canceladas · histórico preservado')).toBeInTheDocument()
   })
 
   it('exibe estado vazio quando não há reservas', async () => {
     ;(fetchAllTabletReservas as any).mockResolvedValue([])
     renderTablets()
-    expect(await screen.findByText('Nenhuma reserva encontrada')).toBeInTheDocument()
+    expect(await screen.findByText(/Nenhuma reserva encontrada/)).toBeInTheDocument()
   })
 
   it('lida com erro na API sem quebrar', async () => {
     ;(fetchAllTabletReservas as any).mockRejectedValue(new Error('Erro'))
     renderTablets()
-    expect(await screen.findByText('Nenhuma reserva encontrada')).toBeInTheDocument()
+    expect(await screen.findByText(/Nenhuma reserva encontrada/)).toBeInTheDocument()
   })
 
   it('oculta "Nova reserva" quando a Action reservelab.tablet.reserve nega', async () => {
@@ -282,16 +294,16 @@ describe('TabletsView', () => {
     it('busca o histórico completo no workspace ativo (isolamento)', async () => {
       renderTablets()
       await waitFor(() => {
-        expect(fetchAllTabletReservas).toHaveBeenCalledWith('ws-test')
+        expect(fetchAllTabletReservas).toHaveBeenCalledWith('ws-test', true)
       })
     })
 
-    it('exibe reserva PASSADA ao acionar "Todas"', async () => {
+    it('exibe reserva PASSADA dentro de Arquivadas', async () => {
       ;(fetchAllTabletReservas as any).mockResolvedValue([
         makeReserva({ id: 'passada', sala: 'Sala Passada', horario_inicio: iso(-10), horario_fim: iso(-9) }),
       ])
       renderTablets()
-      fireEvent.click(await screen.findByText('Todas'))
+      fireEvent.click(await screen.findByText('Arquivadas'))
       expect(await screen.findByText('Sala Passada')).toBeInTheDocument()
     })
 
@@ -303,22 +315,27 @@ describe('TabletsView', () => {
       expect(await screen.findByText('Sala Hoje')).toBeInTheDocument()
     })
 
-    it('exibe reserva futura além de 90 dias (sem corte fixo)', async () => {
-      ;(fetchAllTabletReservas as any).mockResolvedValue([
-        makeReserva({ id: 'futura', sala: 'Sala 200 dias', horario_inicio: iso(200), horario_fim: iso(200, 12) }),
-      ])
+    it('mantém reservas futuras no calendário', async () => {
+      const futureStart = iso(1)
+      const future = makeReserva({ id: 'futura', sala: 'Sala Futura Calendário', horario_inicio: futureStart, horario_fim: iso(1, 12) })
+      ;(fetchAllTabletReservas as any).mockResolvedValue([future])
+      ;(fetchTabletReservas as any).mockResolvedValue([future])
       renderTablets()
-      fireEvent.click(await screen.findByText('Todas'))
-      expect(await screen.findByText('Sala 200 dias')).toBeInTheDocument()
+      const day = new Date(futureStart).getDate()
+      const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.includes(String(day)))
+      expect(dayButton).toBeTruthy()
+      fireEvent.click(dayButton!)
+      expect(await screen.findByText('Sala Futura Calendário')).toBeInTheDocument()
     })
 
-    it('mostra "Nenhuma reserva hoje" (e mantém "Todas") quando só há histórico', async () => {
+    it('mostra o histórico recolhido quando só há reservas passadas', async () => {
       ;(fetchAllTabletReservas as any).mockResolvedValue([
         makeReserva({ id: 'passada2', sala: 'Sala Antiga', horario_inicio: iso(-3), horario_fim: iso(-2) }),
       ])
       renderTablets()
-      expect(await screen.findByText('Nenhuma reserva hoje')).toBeInTheDocument()
-      expect(screen.getByText('Todas')).toBeInTheDocument()
+      expect(await screen.findByText('Nenhuma reserva ativa hoje.')).toBeInTheDocument()
+      expect(screen.getByText('Arquivadas')).toBeInTheDocument()
+      expect(screen.queryByText('Sala Antiga')).not.toBeInTheDocument()
     })
 
     it('NÃO permite editar reserva já encerrada (destaque histórico)', async () => {
@@ -326,21 +343,25 @@ describe('TabletsView', () => {
         makeReserva({ id: 'encerrada', sala: 'Sala Encerrada', horario_inicio: iso(-5), horario_fim: iso(-5, 11) }),
       ])
       renderTablets()
-      fireEvent.click(await screen.findByText('Todas'))
+      fireEvent.click(await screen.findByText('Arquivadas'))
       await screen.findByText('Sala Encerrada')
       expect(screen.queryByText('Editar')).not.toBeInTheDocument()
-      // Cancelar continua disponível (regra de cancelamento da 050/078 inalterada).
-      expect(screen.getByText('Cancelar')).toBeInTheDocument()
+      expect(screen.queryByText('Cancelar')).not.toBeInTheDocument()
     })
 
-    it('permite editar reserva futura (horario_fim não passou)', async () => {
-      ;(fetchAllTabletReservas as any).mockResolvedValue([
-        makeReserva({ id: 'futura2', sala: 'Sala Futura', horario_inicio: iso(1), horario_fim: iso(1, 12) }),
-      ])
+    it('permite editar reserva futura diretamente pelo calendário', async () => {
+      const futureStart = iso(1)
+      const future = makeReserva({ id: 'futura2', sala: 'Sala Futura', horario_inicio: futureStart, horario_fim: iso(1, 12) })
+      ;(fetchAllTabletReservas as any).mockResolvedValue([future])
+      ;(fetchTabletReservas as any).mockResolvedValue([future])
       renderTablets()
-      fireEvent.click(await screen.findByText('Todas'))
-      await screen.findByText('Sala Futura')
-      expect(screen.getByText('Editar')).toBeInTheDocument()
+      const day = new Date(futureStart).getDate()
+      const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.includes(String(day)))
+      fireEvent.click(dayButton!)
+      fireEvent.click(await screen.findByText('Sala Futura'))
+      expect(await screen.findByText('Editar')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('Editar'))
+      expect(await screen.findByText('Salvar Alterações')).toBeInTheDocument()
     })
 
     it('atualiza lista e calendário após criar reserva (sem reload)', async () => {

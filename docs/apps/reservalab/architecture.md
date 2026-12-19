@@ -79,7 +79,7 @@ Todas as rotas `/api/*` do projeto estão em `src/apps/reservalab/api/app.py`.
 | `POST` | `/api/push/notify-return` | Notificar devolução |
 | `GET` | `/api/push/check-overdue` | Verificar empréstimos com prazo próximo |
 | `GET` | `/api/push/check-pcare` | Verificar estoque baixo e manutenções |
-| `GET` | `/api/push/tablets/cleanup` | Limpar reservas de tablet canceladas há mais de um mês |
+| `GET` | `/api/push/tablets/cleanup` | Compatibilidade legada: retorna skipped e não altera reservas |
 | `GET` | `/api/push/check-all` | Cron agregado: executa todos os checks |
 
 Os endpoints de cron (`/api/push/check*`) são protegidos por `CRON_SECRET` no cabeçalho `Authorization: Bearer ${CRON_SECRET}`.
@@ -91,7 +91,7 @@ Os endpoints de cron (`/api/push/check*`) são protegidos por `CRON_SECRET` no c
 - Aviso automático antes do início da reserva, em janela configurável por `PUSH_ADVANCE_MINUTES` (padrão 30 minutos), para laboratório e tablet
 - O alerta de laboratório é escopado por campus
 - O alerta de tablet é filtrado por campus: só recebe quem tem acesso ao workspace da reserva, e super admins recebem de todos
-- Limpeza automática de reservas de tablet canceladas há mais de um mês, com retenção configurável em `PUSH_TABLET_RETENTION_DAYS` (padrão 30 dias)
+- Reservas de tablet (inclusive canceladas e encerradas) são preservadas no histórico; não existe rotina de retenção ou exclusão automática.
 
 ### Aprovação de cadastro
 

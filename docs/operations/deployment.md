@@ -47,7 +47,7 @@ Todas as variáveis de produção ficam em **Vercel → Settings → Environment
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Produção |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Produção |
 | `CRON_SECRET` | Produção e secrets do GitHub |
-| `YOUTUBE_API_KEY` | Produção (TV) |
+| `YOUTUBE_API_KEY` | Produção (formulário público de pedidos de música) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Produção (resumo semanal de chamados) |
 
 A lista completa está em [Referência: configuração](../reference/configuration.md).
@@ -56,12 +56,31 @@ Os secrets de CI ficam nas configurações do repositório no GitHub.
 
 ## Agendamentos (cron)
 
-| Origem | Agendamento | Endpoint | Propósito |
-|--------|-------------|----------|-----------|
-| GitHub Actions (`.github/workflows/push-cron.yml`) | A cada 5 minutos | `GET /api/push/check-all` | Executa todos os checks de push em uma chamada |
-| Vercel (`vercel.json`) | Diariamente às 06:00 | `GET /api/push/tablets/cleanup` | Limpa reservas de tablet canceladas há mais de um mês |
+Os agendamentos abaixo foram conferidos nos arquivos versionados e, para QStash, na
+configuração ativa da conta Primary / região US em 09/12/2026. Horários em UTC.
 
-Os endpoints de cron exigem `Authorization: Bearer ${CRON_SECRET}`.
+| Origem | Frequência / modo | Endpoint(s) | Propósito |
+|--------|-------------------|-------------|-----------|
+| GitHub Actions (`.github/workflows/push-cron.yml`) | `3-59/5 * * * *` + manual | `GET /api/push/check-all`; fallback condicional para worker e dispatcher | `check-all` usa heartbeat Redis de até 12 min: com QStash saudável, não repete worker/dispatcher; sem heartbeat recente ou sem Redis, executa o fallback. `workflow_dispatch` continua executando worker e dispatcher. |
+| QStash (Primary / US) | `*/5 * * * *` | `POST /api/notifications/qstash/tick` | Tick assinado para notificações periódicas e recuperação das outboxes. |
+| QStash (Primary / US) | `30 6 * * 0` | `POST /api/chamados/photos/qstash/purge` | Limpeza semanal assinada de fotos elegíveis de Chamados. |
+| GitHub Actions (`.github/workflows/photos-cleanup.yml`) | Somente manual | `POST /api/chamados/photos/purge` | Recuperação manual; o workflow atual não tem schedule. |
+
+A limpeza automática de reservas de tablet foi desativada: `vercel.json` não agenda mais `/api/push/tablets/cleanup`, e o endpoint legado é um no-op. Reservas encerradas e canceladas permanecem no banco e no histórico.
+
+O workflow `push-cron.yml` continua agendado, além de permitir execução manual. O tick
+periódico assinado grava um heartbeat no Upstash Redis somente depois de concluir
+produtores, worker e dispatcher sem erro. `check-all` considera QStash saudável por até
+12 minutos; sem heartbeat recente, com leitura Redis indisponível ou com flag de QStash
+desabilitada, assume os produtores legados. O workflow só chama worker e dispatcher
+quando o owner informado é `github_actions`; uma execução manual continua chamando
+ambos mesmo com QStash saudável. A limpeza de tablets não faz parte do agregador.
+Não remova nem desative nenhum caminho sem revisar outbox, locks,
+deduplicação, retries, logs e plano de rollback.
+
+Os endpoints de cron do GitHub Actions e da Vercel usam
+`Authorization: Bearer ${CRON_SECRET}`; o tick e o purge do QStash validam assinatura
+QStash no corpo e na URL fixa. O workflow manual de purge também usa `CRON_SECRET`.
 
 ## Checklist antes do deploy
 

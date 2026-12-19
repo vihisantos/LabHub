@@ -36,6 +36,10 @@ export const HOME_BANNERS_BY_THEME: Record<ThemeVariant, HomeBannerPair> = {
     main: '/banners/tema-3/principal.svg',
     secondary: '/banners/tema-3/secundario.svg',
   },
+  grinch: {
+    main: '/banners/grinchhub/principal.svg',
+    secondary: '/banners/grinchhub/secundario.svg',
+  },
 }
 
 /** Rótulo legível de cada tema global (textos alternativos/acessibilidade). */
@@ -43,6 +47,7 @@ export const HOME_THEME_LABELS: Record<ThemeVariant, string> = {
   dark: 'Escuro',
   dim: 'Sutil',
   light: 'Claro',
+  grinch: 'GrinchHub',
 }
 
 /**

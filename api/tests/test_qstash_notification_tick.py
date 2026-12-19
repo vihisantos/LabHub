@@ -141,6 +141,86 @@ def test_qstash_tick_fails_for_retry_but_other_subsystem_still_runs(api_module, 
     assert response.status_code == 503
 
 
+
+def test_periodic_signed_tick_records_heartbeat_only_after_full_success(api_module, monkeypatch):
+    import notification_tick as tick
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_check_pending_users", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_internal_push_check", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"status": "ok"}, 200)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    store.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(
+        TICK_PATH, data=tick.PERIODIC_BODY, headers={"Upstash-Signature": "signed"},
+    )
+
+    assert response.status_code == 200
+    store.set.assert_called_once()
+    key, timestamp = store.set.call_args.args
+    assert key == "labhub:notifications:periodic-heartbeat:v1"
+    assert timestamp.isdigit()
+    assert store.set.call_args.kwargs == {"ex": tick.PERIODIC_HEARTBEAT_TTL_SECONDS}
+
+
+def test_periodic_signed_tick_does_not_record_heartbeat_after_partial_failure(api_module, monkeypatch):
+    import notification_tick as tick
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_check_pending_users", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_internal_push_check", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"error": "worker failed"}, 503)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
+
+    assert response.status_code == 503
+    store.set.assert_not_called()
+
+
+def test_event_wakeup_never_refreshes_periodic_heartbeat(api_module, monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"status": "ok"}, 200)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(TICK_PATH, data=TICK_BODY)
+
+    assert response.status_code == 200
+    store.set.assert_not_called()
+
+
+def test_periodic_tick_returns_retryable_error_when_heartbeat_cannot_be_saved(api_module, monkeypatch):
+    import notification_tick as tick
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("LABHUB_QSTASH_PERIODIC_ENABLED", "1")
+    monkeypatch.setattr(api_module, "_verify_qstash_tick", lambda *_: True)
+    monkeypatch.setattr(api_module, "_check_pending_users", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_internal_push_check", lambda **_: {"checked": True})
+    monkeypatch.setattr(api_module, "_run_notification_worker", Mock(return_value=({"status": "ok"}, 200)))
+    monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    store = Mock()
+    store.set.side_effect = RuntimeError("Redis unavailable")
+    monkeypatch.setattr(api_module, "redis", store)
+
+    response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
+
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "error"
+    store.set.assert_called_once()
+
 def test_new_ticket_targets_only_claimers_of_campus(api_module, monkeypatch):
     events = []
     monkeypatch.setattr(
@@ -525,6 +605,9 @@ def test_periodic_checks_are_separate_and_fail_closed(api_module, monkeypatch, s
     monkeypatch.setattr(api_module, "_check_pending_users", approvals)
     monkeypatch.setattr(api_module, "_run_notification_worker", worker)
     monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", dispatch)
+    heartbeat = Mock()
+    heartbeat.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", heartbeat)
     response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
     assert response.status_code == (200 if signed else 401)
     assert reservations.call_count == int(signed)
@@ -561,6 +644,9 @@ def test_no_new_periodic_events_does_not_repeat_worker(api_module, monkeypatch):
     worker = Mock(return_value=({"status": "ok"}, 200))
     monkeypatch.setattr(api_module, "_run_notification_worker", worker)
     monkeypatch.setattr(api_module, "_drain_chamado_workflow_outbox", Mock(return_value={"enabled": True}))
+    heartbeat = Mock()
+    heartbeat.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", heartbeat)
     response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
     assert response.status_code == 200
     worker.assert_called_once_with(5, 5)
@@ -623,6 +709,9 @@ def test_periodic_inventory_runs_only_in_periodic_job(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_run_notification_worker", worker)
     inventory = Mock(return_value={"checked": True, "queued": 1})
     monkeypatch.setattr(api_module, "_periodic_inventory_check", inventory)
+    heartbeat = Mock()
+    heartbeat.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", heartbeat)
     assert api_module.app.test_client().post(TICK_PATH, data=TICK_BODY).status_code == 200
     inventory.assert_not_called()
     assert api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY).status_code == 200
@@ -671,6 +760,7 @@ def test_tablet_revalidation_failure_retries_without_sending(api_module, monkeyp
 
 
 def test_periodic_bell_is_persisted_without_push_subscription(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "revalidate_inventory_event", Mock(return_value=("Validade", "Item")))
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
     monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[]))
     post = Mock(return_value=Mock(ok=True))
@@ -687,6 +777,40 @@ def test_periodic_bell_is_persisted_without_push_subscription(api_module, monkey
     assert first.kwargs["json"]["workspace_id"] == "ws-a"
     assert "ignore-duplicates" in first.kwargs["headers"]["Prefer"]
     send.assert_not_called()
+
+
+def test_periodic_inventory_event_persists_bell_and_sends_scoped_push(api_module, monkeypatch):
+    subscriber = {"user": {"id": "user-a"}}
+    monkeypatch.setattr(
+        api_module, "revalidate_inventory_event",
+        Mock(return_value=("Validade próxima", "Projetor vence em 2 dias (11/12/2026)")),
+    )
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_safe_push_action_url", lambda url: True)
+    monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[subscriber]))
+    post = Mock(return_value=Mock(ok=True))
+    monkeypatch.setattr(api_module.requests, "post", post)
+    send = Mock(return_value=(1, 0, 0, 0, 0))
+    monkeypatch.setattr(api_module, "_push_notify_subs_dedup", send)
+
+    payload = {
+        "module": "stock", "context": "stock-expiry", "workspace_id": "ws-a",
+        "persist_inapp": True, "title": "Título original", "body": "Mensagem original",
+        "action_url": "/stock/items/item-a",
+    }
+    assert api_module._deliver_outbox_notification("event-push", payload) is True
+
+    assert post.call_args.kwargs["json"]["workspace_id"] == "ws-a"
+    assert post.call_args.kwargs["json"]["title"] == "Validade próxima"
+    assert api_module._target_subs.call_args.kwargs == {
+        "module": "stock", "workspace_id": "ws-a", "user_id": None,
+        "role": None, "min_level": None, "strict": True,
+    }
+    assert send.call_args.args[:4] == (
+        [subscriber], "event-push", 86400, "Validade próxima",
+    )
+    assert send.call_args.args[4] == "Projetor vence em 2 dias (11/12/2026)"
+    assert send.call_args.kwargs["workspace_id"] == "ws-a"
 
 
 def test_periodic_bell_rejects_unscoped_or_unknown_events(api_module, monkeypatch):
@@ -902,3 +1026,131 @@ def test_disabled_periodic_body_only_recovers_critical_work(api_module, monkeypa
     dispatch.assert_called_once_with(limit=5)
     for name in ("_internal_push_check", "_check_pending_users", "_periodic_inventory_check"):
         getattr(api_module, name).assert_not_called()
+
+
+def test_inventory_worker_does_not_deliver_obsolete_event(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[]))
+    monkeypatch.setattr(api_module, "revalidate_inventory_event", Mock(return_value=None))
+    persist = Mock()
+    monkeypatch.setattr(api_module, "_persist_periodic_bell", persist)
+    assert api_module._deliver_outbox_notification("old", {
+        "module": "stock", "context": "overdue", "workspace_id": "ws-a",
+        "persist_inapp": True, "inventory_id": "item",
+    })
+    persist.assert_not_called()
+
+
+def test_inventory_lease_prevents_concurrent_scan(api_module, monkeypatch):
+    redis = Mock()
+    redis.set.return_value = None
+    monkeypatch.setattr(api_module, "redis", redis)
+    scan = Mock()
+    monkeypatch.setattr(api_module, "run_inventory_check", scan)
+    result = api_module._periodic_inventory_check("stock-loans", None)
+    assert result["skipped"] == "inventory_lease_held"
+    scan.assert_not_called()
+    redis.get.assert_not_called()
+    redis.eval.assert_not_called()
+
+
+def test_inventory_lost_lease_cannot_advance_cursor(api_module, monkeypatch):
+    redis = Mock()
+    redis.set.return_value = "OK"
+    redis.get.return_value = None
+    redis.eval.return_value = 0
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setattr(api_module, "redis", redis)
+    monkeypatch.setattr(api_module, "run_inventory_check", Mock(return_value={
+        "next_cursor": "b394e6e1-b6e8-442c-aa99-c76c37ec3303", "queued": 1,
+    }))
+    with pytest.raises(RuntimeError, match="lease lost"):
+        api_module._periodic_inventory_check("stock-loans", None)
+    assert redis.eval.call_count == 2
+    assert all(key.startswith("labhub:staging:") for key in redis.eval.call_args_list[0].args[1])
+    redis.delete.assert_not_called()
+
+
+PHOTO_PATH = "/api/chamados/photos/qstash/purge"
+PHOTO_BODY = b'{"job":"labhub-chamados-photos-purge","version":1}'
+PHOTO_DRY = b'{"job":"labhub-chamados-photos-dry-run","version":1}'
+
+
+@pytest.fixture
+def photo_qstash_env(monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("SUPABASE_URL", "https://hvqxantwqwarqhymnyqb.supabase.co")
+    monkeypatch.setenv("QSTASH_CURRENT_SIGNING_KEY", "test-current")
+    monkeypatch.setenv("QSTASH_NEXT_SIGNING_KEY", "test-next")
+    monkeypatch.delenv("LABHUB_QSTASH_PHOTO_PURGE_ENABLED", raising=False)
+
+
+def test_photo_signed_job_binds_exact_body_and_destination(photo_qstash_env, monkeypatch):
+    import notification_tick as tick
+    receiver = Mock()
+    factory = Mock(return_value=receiver)
+    assert tick.verify_signed_photo_purge(PHOTO_BODY, "signed", receiver_factory=factory)
+    receiver.verify.assert_called_once_with(body=PHOTO_BODY.decode(), signature="signed",
+                                           url="https://lab-hub-pi.vercel.app" + PHOTO_PATH)
+    assert not tick.verify_signed_photo_purge(TICK_BODY, "signed", receiver_factory=factory)
+    assert not tick.verify_signed_photo_purge(PHOTO_BODY, "", receiver_factory=factory)
+    monkeypatch.setenv("SUPABASE_URL", "https://pgmetdqsdjotdcifjivu.supabase.co")
+    assert not tick.verify_signed_photo_purge(PHOTO_BODY, "signed", receiver_factory=factory)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    assert not tick.verify_signed_photo_purge(PHOTO_BODY, "signed", receiver_factory=factory)
+
+
+@pytest.mark.parametrize("enabled,body,dry", [
+    ("0", PHOTO_BODY, True), ("1", PHOTO_BODY, False), ("1", PHOTO_DRY, True),
+])
+def test_photo_qstash_activation_and_dry_run(api_module, photo_qstash_env, monkeypatch, enabled, body, dry):
+    monkeypatch.setenv("LABHUB_QSTASH_PHOTO_PURGE_ENABLED", enabled)
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    verify = Mock(return_value=True)
+    monkeypatch.setattr(api_module, "_verify_qstash_photo_purge", verify)
+    runner = Mock(return_value=({"dry_run": dry}, 200))
+    monkeypatch.setattr(api_module, "_run_photo_purge", runner)
+    response = api_module.app.test_client().post(PHOTO_PATH, data=body,
+                                                  headers={"Upstash-Signature": "signed"})
+    assert response.status_code == 200
+    verify.assert_called_once_with(body, "signed")
+    runner.assert_called_once_with(dry_run=dry)
+
+
+def test_photo_qstash_bad_signature_never_runs(api_module, photo_qstash_env, monkeypatch):
+    monkeypatch.setattr(api_module, "_verify_qstash_photo_purge", Mock(return_value=False))
+    runner = Mock()
+    monkeypatch.setattr(api_module, "_run_photo_purge", runner)
+    client = api_module.app.test_client()
+    assert client.post(PHOTO_PATH, data=PHOTO_BODY).status_code == 401
+    assert client.post(PHOTO_PATH, data=b"x"*257).status_code == 401
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    assert client.post(PHOTO_PATH, data=PHOTO_BODY).status_code == 404
+    runner.assert_not_called()
+
+
+def test_photo_purge_lease_blocks_concurrent_manual_and_signed_runs(api_module, photo_qstash_env, monkeypatch):
+    monkeypatch.setenv("LABHUB_QSTASH_PHOTO_PURGE_ENABLED", "1")
+    store = Mock()
+    store.set.return_value = None
+    monkeypatch.setattr(api_module, "redis", store)
+    impl = Mock()
+    monkeypatch.setattr(api_module, "_photo_purge_impl", impl)
+    with api_module.app.test_request_context():
+        response, status = api_module._run_photo_purge(dry_run=False)
+        assert status == 503
+    impl.assert_not_called()
+    store.eval.assert_not_called()
+
+
+def test_photo_purge_releases_only_own_lease(api_module, photo_qstash_env, monkeypatch):
+    monkeypatch.setenv("LABHUB_QSTASH_PHOTO_PURGE_ENABLED", "1")
+    store = Mock()
+    store.set.return_value = "OK"
+    monkeypatch.setattr(api_module, "redis", store)
+    monkeypatch.setattr(api_module, "_photo_purge_impl", Mock(return_value=({"failures": 1}, 503)))
+    with api_module.app.test_request_context():
+        assert api_module._run_photo_purge(dry_run=False)[1] == 503
+    key, owner = store.set.call_args.args
+    assert store.set.call_args.kwargs == {"ex": 900, "nx": True}
+    assert store.eval.call_args.args[1:] == ([key], [owner])
+    assert "GET" in store.eval.call_args.args[0]

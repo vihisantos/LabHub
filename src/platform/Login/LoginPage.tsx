@@ -3,13 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Fingerprint } from 'lucide-react'
 import { useAuth } from '../../core/auth/AuthContext'
 import { authService } from '../../core/auth/service'
+import { buildUserEmail } from '../../core/auth/username'
 import { browserSupportsPasskey, securityService } from '../../core/auth/securityService'
 import { SignupStatusScreen } from './SignupStatusScreen'
 import { blockReload, unblockReload } from '../../lib/useServiceWorker'
 
-export function buildUserEmail(username: string): string {
-  return `${username.toLowerCase().replace(/[^a-z0-9.-]/g, '')}@labhub.com`
-}
+export { buildUserEmail } from '../../core/auth/username'
 
 // UI-only marker, scoped to this browser tab. It is not a session or permission,
 // and contains no username, password or token. Refreshes must not lose the

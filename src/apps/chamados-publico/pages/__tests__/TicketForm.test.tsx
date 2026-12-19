@@ -230,4 +230,22 @@ describe('TicketForm (campus)', () => {
 
     expect(ticketService.createWithToken).toHaveBeenCalledWith(expect.objectContaining({ workspace_id: WS_B }))
   })
+
+  it('exibe o laço natalino no campus e na categoria quando selecionados', () => {
+    renderForm()
+
+    // A sala já define o campus inicialmente.
+    expect(screen.getByText('Campus B').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+    expect(screen.getByText('Campus A').closest('button')?.querySelector('[data-testid="gift-bow"]')).toBeNull()
+
+    fireEvent.click(screen.getByText('Campus A'))
+    expect(screen.getByText('Campus A').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+    expect(screen.getByText('Campus B').closest('button')?.querySelector('[data-testid="gift-bow"]')).toBeNull()
+
+    fireEvent.click(screen.getByText('Outro'))
+    expect(screen.getByText('Outro').closest('button')?.querySelector('[data-testid="gift-bow"]')).not.toBeNull()
+
+    // O laço é decorativo e não altera o nome acessível do botão.
+    expect(screen.getByRole('button', { name: 'Outro' })).toBeInTheDocument()
+  })
 })

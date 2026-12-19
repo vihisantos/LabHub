@@ -279,6 +279,22 @@
   outline: none;
 }
 
+.ot-accent-btn.locked {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ot-accent-btn.locked:hover:not(.active) {
+  transform: none;
+}
+
+.ot-accent-lock-desc {
+  margin: 0 0 8px;
+  color: var(--ot-text-muted, #a1a1aa);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .ot-accent-btn.active {
   border-color: #fff;
   transform: scale(1.2);
