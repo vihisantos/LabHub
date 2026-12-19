@@ -90,7 +90,8 @@ def test_versioned_inventory_matches_current_runtime_inventory():
     )
     versioned_inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
 
+    runtime_routes = build_runtime_route_inventory()
     assert versioned_inventory == {
-        "route_count": len(build_runtime_route_inventory()),
-        "routes": build_runtime_route_inventory(),
+        "route_count": len(runtime_routes),
+        "routes": runtime_routes,
     }
