@@ -157,7 +157,7 @@ export function DashboardPage() {
       </div>
 
       <PushNotificationButton />
-      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} passwordChangeRequired={passwordChangeRequired} />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </div>
   )
