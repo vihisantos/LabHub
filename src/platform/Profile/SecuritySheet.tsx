@@ -18,7 +18,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [showPasswords, setShowPasswords] = useState(false)
+  const [visiblePasswordFields, setVisiblePasswordFields] = useState<Record<string, boolean>>({})
   const [showPasswordForm, setShowPasswordForm] = useState(false)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -42,6 +42,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
     if (open) {
       setFeedback(null)
       setShowPasswordForm(false)
+      setVisiblePasswordFields({})
       load()
     }
   }, [open, load])
@@ -75,6 +76,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
       setNewPassword('')
       setConfirmPassword('')
       setShowPasswordForm(false)
+      setVisiblePasswordFields({})
       flash('Senha alterada com sucesso!')
     } catch (error) {
       flash(error instanceof Error ? error.message : 'Não foi possível alterar a senha.', 'error')
@@ -161,8 +163,8 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
                   <ShieldCheck size={16} />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-fg">Segurança</p>
-                  <p className="text-[10px] text-fg-dim">Senha e biometria para entrar</p>
+                  <p className="text-sm font-bold text-fg">{showPasswordForm ? 'Alterar senha' : 'Segurança'}</p>
+                  <p className="text-[10px] text-fg-dim">{showPasswordForm ? 'Atualize sua senha com segurança' : 'Senha e biometria para entrar'}</p>
                 </div>
               </div>
               <button
@@ -174,193 +176,166 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
               </button>
             </div>
 
-            <div className="max-h-[60vh] space-y-4 overflow-y-auto px-1">
+            <div className="max-h-[70vh] space-y-4 overflow-y-auto px-1">
               {feedback && (
-                <div
-                  className={`rounded-xl p-3 text-xs font-medium ${
-                    feedback.type === 'success'
-                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-red-500/10 text-red-600 dark:text-red-400'
-                  }`}
-                >
+                <div className={`rounded-xl p-3 text-xs font-medium ${
+                  feedback.type === 'success'
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-red-500/10 text-red-600 dark:text-red-400'
+                }`}>
                   {feedback.message}
                 </div>
               )}
 
-              {passwordChangeRequired && (
-                <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-                  Sua conta ainda está usando uma senha temporária. Altere-a abaixo; este aviso só desaparece após a confirmação do Supabase.
-                </div>
-              )}
-
-              <div className="rounded-xl border border-line bg-surface p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <KeyRound size={15} className="text-blue-500" />
-                  <div>
-                    <p className="text-sm font-semibold text-fg">Alterar senha</p>
-                    <p className="text-[10px] text-fg-dim">Atualize a senha da sua conta</p>
-                  </div>
-                </div>
-                {!showPasswordForm ? (
-                  <div className="space-y-3">
-                    <p className="text-xs text-fg-muted">
-                      {passwordChangeRequired
-                        ? 'Sua senha temporária precisa ser substituída por uma senha pessoal.'
-                        : 'Deseja alterar sua senha?'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowPasswordForm(true)}
-                      className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white"
-                    >
-                      Alterar senha
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {[
-                      { label: 'Senha atual', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
-                      { label: 'Nova senha', value: newPassword, set: setNewPassword, auto: 'new-password' },
-                      { label: 'Confirmar nova senha', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
-                    ].map((field) => (
-                      <label key={field.label} className="block">
-                        <span className="mb-1 block text-[11px] font-medium text-fg-muted">{field.label}</span>
+              {showPasswordForm ? (
+                <section aria-label="Formulário de alteração de senha" className="space-y-3">
+                  <p className="text-xs leading-relaxed text-fg-muted">
+                    Informe sua senha atual e escolha uma nova senha para continuar.
+                  </p>
+                  {[
+                    { key: 'current', label: 'Senha atual', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
+                    { key: 'new', label: 'Nova senha', value: newPassword, set: setNewPassword, auto: 'new-password' },
+                    { key: 'confirm', label: 'Confirmar nova senha', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
+                  ].map((field) => (
+                    <label key={field.key} className="block">
+                      <span className="mb-1 block text-[11px] font-medium text-fg-muted">{field.label}</span>
+                      <span className="relative block">
                         <input
                           aria-label={field.label}
-                          type={showPasswords ? 'text' : 'password'}
+                          type={visiblePasswordFields[field.key] ? 'text' : 'password'}
                           autoComplete={field.auto}
                           value={field.value}
                           onChange={(event) => field.set(event.target.value)}
                           disabled={passwordBusy}
-                          className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm text-fg outline-none focus:border-blue-500 disabled:opacity-60"
+                          className="min-h-11 w-full rounded-xl border border-line bg-card px-3 pr-12 text-sm text-fg outline-none focus:border-blue-500 disabled:opacity-60"
                         />
-                      </label>
-                    ))}
-                    <button type="button" onClick={() => setShowPasswords((value) => !value)} className="flex min-h-9 items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg">
-                      {showPasswords ? <EyeOff size={14} /> : <Eye size={14} />}
-                      {showPasswords ? 'Ocultar senhas' : 'Mostrar senhas'}
-                    </button>
-                    <p className="text-[10px] leading-relaxed text-fg-dim">
-                      Use pelo menos 8 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
-                    </p>
-                    <button type="button" onClick={handleChangePassword} disabled={passwordBusy} className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white disabled:opacity-60">
-                      {passwordBusy ? 'Alterando…' : 'Salvar nova senha'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentPassword('')
-                        setNewPassword('')
-                        setConfirmPassword('')
-                        setShowPasswords(false)
-                        setShowPasswordForm(false)
-                      }}
-                      disabled={passwordBusy}
-                      className="min-h-10 w-full rounded-xl border border-line px-4 text-sm font-medium text-fg-muted disabled:opacity-60"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Passkeys (login com biometria) */}
-              <div className="rounded-xl border border-line bg-surface p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <div>
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-                      <Fingerprint size={14} className="text-blue-500" />
-                      Biometria para login
-                    </p>
-                    <p className="text-[10px] text-fg-dim">Entre no app sem digitar a senha</p>
-                  </div>
+                        <button
+                          type="button"
+                          aria-label={visiblePasswordFields[field.key] ? `Ocultar ${field.label.toLowerCase()}` : `Mostrar ${field.label.toLowerCase()}`}
+                          aria-pressed={!!visiblePasswordFields[field.key]}
+                          onClick={() => setVisiblePasswordFields((state) => ({ ...state, [field.key]: !state[field.key] }))}
+                          className="absolute inset-y-0 right-2 flex w-9 items-center justify-center text-fg-muted hover:text-fg"
+                        >
+                          {visiblePasswordFields[field.key] ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </span>
+                    </label>
+                  ))}
+                  <p className="text-[10px] leading-relaxed text-fg-dim">
+                    Mínimo de 8 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
+                  </p>
+                  <button type="button" onClick={handleChangePassword} disabled={passwordBusy} className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white disabled:opacity-60">
+                    {passwordBusy ? 'Alterando…' : 'Confirmar nova senha'}
+                  </button>
                   <button
                     type="button"
-                    onClick={handleRegisterPasskey}
-                    disabled={busy || !canPasskey}
-                    className="flex items-center gap-1 rounded-xl bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-400 disabled:opacity-50"
+                    onClick={() => {
+                      setCurrentPassword('')
+                      setNewPassword('')
+                      setConfirmPassword('')
+                      setVisiblePasswordFields({})
+                      setShowPasswordForm(false)
+                      setFeedback(null)
+                    }}
+                    disabled={passwordBusy}
+                    className="min-h-10 w-full rounded-xl border border-line px-4 text-sm font-medium text-fg-muted disabled:opacity-60"
                   >
-                    <Plus size={13} />
-                    Cadastrar
+                    Cancelar
                   </button>
-                </div>
+                </section>
+              ) : (
+                <>
+                  {passwordChangeRequired && (
+                    <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                      Sua conta ainda está usando uma senha temporária. Altere-a abaixo; este aviso só desaparece após a confirmação do Supabase.
+                    </div>
+                  )}
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <div className="mb-3 flex items-center gap-2">
+                      <KeyRound size={15} className="text-blue-500" />
+                      <div>
+                        <p className="text-sm font-semibold text-fg">Alterar senha</p>
+                        <p className="text-[10px] text-fg-dim">Atualize a senha da sua conta</p>
+                      </div>
+                    </div>
+                    <div className="space-y-3">
+                      <p className="text-xs text-fg-muted">
+                        {passwordChangeRequired
+                          ? 'Sua senha temporária precisa ser substituída por uma senha pessoal.'
+                          : 'Deseja alterar sua senha?'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedback(null)
+                          setShowPasswordForm(true)
+                        }}
+                        className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white"
+                      >
+                        Alterar senha
+                      </button>
+                    </div>
+                  </div>
 
-                {!canPasskey && (
-                  <p className="text-[10px] text-fg-dim">Este ambiente não oferece WebAuthn em contexto seguro. Abra o LabHub por HTTPS ou em localhost.</p>
-                )}
-                {passkeyError && (
-                  <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-[10px] text-red-500">
-                    Não foi possível consultar as Passkeys: {passkeyError}
-                  </p>
-                )}
-
-                <div className="space-y-1.5">
-                  {passkeysLoading && <p className="py-2 text-center text-[10px] text-fg-dim">Verificando Passkeys…</p>}
-                  {passkeys.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2"
-                    >
-                      {renamingId === p.id ? (
-                        <>
-                          <input
-                            type="text"
-                            value={renameValue}
-                            onChange={(e) => setRenameValue(e.target.value)}
-                            autoFocus
-                            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg focus:border-blue-500 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRenamePasskey(p.id)}
-                            disabled={busy}
-                            className="rounded-lg bg-blue-500 px-2 py-1 text-[10px] font-semibold text-white disabled:opacity-50"
-                          >
-                            OK
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
-                            <Fingerprint size={14} />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-medium text-fg">{p.friendlyName}</p>
-                            <p className="text-[10px] text-fg-dim">
-                              {new Date(p.createdAt).toLocaleDateString('pt-BR')}
-                              {p.lastUsedAt ? ` · último uso ${new Date(p.lastUsedAt).toLocaleDateString('pt-BR')}` : ''}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            title="Renomear"
-                            onClick={() => {
-                              setRenamingId(p.id)
-                              setRenameValue(p.friendlyName)
-                            }}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-input hover:text-fg"
-                          >
-                            <Pencil size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title="Remover"
-                            onClick={() => handleDeletePasskey(p.id)}
-                            disabled={busy}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </>
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <div className="mb-2 flex items-center justify-between">
+                      <div>
+                        <p className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                          <Fingerprint size={14} className="text-blue-500" />
+                          Biometria para login
+                        </p>
+                        <p className="text-[10px] text-fg-dim">Entre no app sem digitar a senha</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRegisterPasskey}
+                        disabled={busy || !canPasskey}
+                        className="flex items-center gap-1 rounded-xl bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-400 disabled:opacity-50"
+                      >
+                        <Plus size={13} />
+                        Cadastrar
+                      </button>
+                    </div>
+                    {!canPasskey && (
+                      <p className="text-[10px] text-fg-dim">Este ambiente não oferece WebAuthn em contexto seguro. Abra o LabHub por HTTPS ou em localhost.</p>
+                    )}
+                    {passkeyError && (
+                      <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-[10px] text-red-500">
+                        Não foi possível consultar as Passkeys: {passkeyError}
+                      </p>
+                    )}
+                    <div className="space-y-1.5">
+                      {passkeysLoading && <p className="py-2 text-center text-[10px] text-fg-dim">Verificando Passkeys…</p>}
+                      {passkeys.map((p) => (
+                        <div key={p.id} className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+                          {renamingId === p.id ? (
+                            <>
+                              <input type="text" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg focus:border-blue-500 focus:outline-none" />
+                              <button type="button" onClick={() => handleRenamePasskey(p.id)} disabled={busy} className="rounded-lg bg-blue-500 px-2 py-1 text-[10px] font-semibold text-white disabled:opacity-50">OK</button>
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500"><Fingerprint size={14} /></div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-medium text-fg">{p.friendlyName}</p>
+                                <p className="text-[10px] text-fg-dim">
+                                  {new Date(p.createdAt).toLocaleDateString('pt-BR')}
+                                  {p.lastUsedAt ? ` · último uso ${new Date(p.lastUsedAt).toLocaleDateString('pt-BR')}` : ''}
+                                </p>
+                              </div>
+                              <button type="button" title="Renomear" onClick={() => { setRenamingId(p.id); setRenameValue(p.friendlyName) }} className="flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-input hover:text-fg"><Pencil size={13} /></button>
+                              <button type="button" title="Remover" onClick={() => handleDeletePasskey(p.id)} disabled={busy} className="flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"><Trash2 size={13} /></button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                      {!passkeysLoading && !passkeyError && passkeys.length === 0 && (
+                        <p className="py-2 text-center text-[10px] text-fg-dim">Nenhuma Passkey cadastrada nesta conta.</p>
                       )}
                     </div>
-                  ))}
-                  {!passkeysLoading && !passkeyError && passkeys.length === 0 && (
-                    <p className="py-2 text-center text-[10px] text-fg-dim">Nenhuma Passkey cadastrada nesta conta.</p>
-                  )}
-                </div>
-              </div>
-
+                  </div>
+                </>
+              )}
             </div>
           </motion.div>
         </motion.div>
