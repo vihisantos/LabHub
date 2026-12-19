@@ -54,8 +54,8 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
       flash('Preencha os três campos de senha.', 'error')
       return
     }
-    if (newPassword.length < 12 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
-      flash('Use ao menos 12 caracteres, com maiúscula, minúscula, número e caractere especial.', 'error')
+    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
+      flash('Use ao menos 8 caracteres, com maiúscula, minúscula, número e caractere especial.', 'error')
       return
     }
     if (newPassword !== confirmPassword) {
@@ -221,7 +221,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
                     {showPasswords ? 'Ocultar senhas' : 'Mostrar senhas'}
                   </button>
                   <p className="text-[10px] leading-relaxed text-fg-dim">
-                    Use pelo menos 12 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
+                    Use pelo menos 8 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
                   </p>
                   <button type="button" onClick={handleChangePassword} disabled={passwordBusy} className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white disabled:opacity-60">
                     {passwordBusy ? 'Alterando…' : 'Salvar nova senha'}
