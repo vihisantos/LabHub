@@ -20,7 +20,7 @@ Não incluir essa chave para contas que fizeram o próprio cadastro e escolheram
 - O aviso não pode ser dispensado; abrir o perfil ou a área de Segurança não o remove.
 - A alteração é feita pela Edge Function `change-password`, que valida a sessão, reautentica a senha atual e atualiza senha + `app_metadata` no servidor.
 - A senha nunca é persistida em tabelas, `localStorage`, metadados ou logs.
-- Política: mínimo de 12 caracteres, maiúscula, minúscula, número e caractere especial.
+- Política: mínimo de 8 caracteres, maiúscula, minúscula, número e caractere especial.
 - O lembrete é informativo e não bloqueia a navegação do usuário.
 
 Contas criadas pelo fluxo de auto cadastro não recebem o sinalizador, pois já definem sua própria senha.
