@@ -1,10 +1,10 @@
 # Senha temporária no LabHub
 
-O lembrete de troca de senha é persistido no `user_metadata` do Supabase Auth, na chave `must_change_password`.
+O lembrete de troca de senha é persistido em `app_metadata.must_change_password` no Supabase Auth. Esse campo só pode ser alterado por um administrador/servidor confiável; não use `user_metadata` para esse controle.
 
 ## Provisionar uma conta com senha temporária
 
-Ao criar uma conta manualmente no Supabase Auth para um usuário que recebeu uma senha temporária, incluir em **User Metadata**:
+Ao criar ou editar manualmente uma conta no Supabase Auth para um usuário que recebeu uma senha temporária, incluir em **App Metadata**:
 
 ```json
 {
@@ -16,11 +16,11 @@ Não incluir essa chave para contas que fizeram o próprio cadastro e escolheram
 
 ## Comportamento
 
-- O indicador no avatar do Perfil e o aviso em Perfil > Segurança aparecem enquanto a chave estiver `true`.
+- O indicador aparece no avatar do Perfil e o aviso é mostrado em Perfil > Segurança enquanto a chave estiver `true`.
 - O aviso não pode ser dispensado; abrir o perfil ou a área de Segurança não o remove.
-- A troca revalida a senha atual, atualiza a senha via Supabase Auth e só então grava `must_change_password: false`.
-- A senha nunca é persistida no perfil, no `localStorage` ou em logs.
-- Política do formulário: mínimo de 12 caracteres, maiúscula, minúscula, número e caractere especial.
+- A alteração é feita pela Edge Function `change-password`, que valida a sessão, reautentica a senha atual e atualiza senha + `app_metadata` no servidor.
+- A senha nunca é persistida em tabelas, `localStorage`, metadados ou logs.
+- Política: mínimo de 12 caracteres, maiúscula, minúscula, número e caractere especial.
 - O lembrete é informativo e não bloqueia a navegação do usuário.
 
 Contas criadas pelo fluxo de auto cadastro não recebem o sinalizador, pois já definem sua própria senha.
