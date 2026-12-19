@@ -8,7 +8,7 @@ API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
-from core.application import create_app
+from api.core.application import create_app
 
 
 def test_factory_creates_configurable_flask_application():
@@ -40,7 +40,7 @@ def test_reservalab_consumes_factory_instead_of_constructing_flask():
     legacy_app = API_DIR.parent / "src" / "apps" / "reservalab" / "api" / "app.py"
     source = legacy_app.read_text(encoding="utf-8")
 
-    assert "from core.application import create_app" in source
+    assert "from api.core.application import create_app" in source
     assert "app = create_app(__name__)" in source
     assert "Flask(__name__)" not in source
     assert "CORS(app)" not in source
