@@ -64,7 +64,7 @@ describe('SecuritySheet', () => {
     fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
     fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc123!x' } })
     fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc123!x' } })
-    fireEvent.click(screen.getByText('Salvar nova senha'))
+    fireEvent.click(screen.getByText('Confirmar nova senha'))
     await waitFor(() => expect(mockSecurity.changePassword).toHaveBeenCalledWith('SenhaAtual123!', 'Abc123!x'))
   })
 
@@ -74,7 +74,7 @@ describe('SecuritySheet', () => {
     fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
     fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc12!x' } })
     fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc12!x' } })
-    fireEvent.click(screen.getByText('Salvar nova senha'))
+    fireEvent.click(screen.getByText('Confirmar nova senha'))
     expect(mockSecurity.changePassword).not.toHaveBeenCalled()
     expect(screen.getByText(/Use ao menos 8 caracteres/)).toBeInTheDocument()
   })
