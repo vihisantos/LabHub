@@ -10,6 +10,7 @@ import { WorkspaceSelectionPage } from '../pages/WorkspaceSelectionPage'
 import { PushNotificationButton } from '../../reservalab/components/PushNotificationButton'
 import { AdminBottomNav } from '../components/AdminBottomNav'
 import { ProfileSheet } from '../../../platform/Profile/ProfileSheet'
+import { usePasswordChangeRequired } from '../../../core/auth/usePasswordChangeRequired'
 
 const WS_BG_GRADIENTS = [
   'from-indigo-500/10 via-purple-500/5 to-transparent',
@@ -23,6 +24,7 @@ const WS_BG_GRADIENTS = [
 export function AdminLayout() {
   const location = useLocation()
   const { user, signOut } = useAuth()
+  const passwordChangeRequired = usePasswordChangeRequired(user?.id)
   const { workspace, workspaces } = useWorkspace()
   const { unreadCount } = useNotifications()
   useFastSync(['notifications'], 10000)
@@ -88,7 +90,7 @@ export function AdminLayout() {
                 <button
                   type="button"
                   onClick={() => setProfileOpen(true)}
-                  className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-fg-muted transition-colors hover:bg-input hover:text-fg"
+                  className="relative flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-fg-muted transition-colors hover:bg-input hover:text-fg"
                 >
                   <div
                     className="h-5 w-5 rounded-lg overflow-hidden"
@@ -101,6 +103,7 @@ export function AdminLayout() {
                     )}
                   </div>
                   {user.name?.split(' ')[0]}
+                  {passwordChangeRequired && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-amber-500" aria-label="Senha temporária: altere sua senha" />}
                 </button>
               )}
               <button
@@ -179,7 +182,7 @@ export function AdminLayout() {
       <PushNotificationButton />
 
       {/* Perfil único — o mesmo sheet global usado no Launcher/Dashboard */}
-      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} passwordChangeRequired={passwordChangeRequired} />
     </div>
   )
 }
