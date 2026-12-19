@@ -1,27 +1,66 @@
 """Idempotent Flask route registration used by the composed API application."""
 
 
-def register_route_once(app, rule, **options):
-    """Register a route once, tolerating only an identical endpoint/rule pair.
+def _effective_methods(view, options):
+    """Mirror Flask's method defaults so duplicate registrations are comparable."""
+    methods = set(options.get("methods") or getattr(view, "methods", None) or ("GET",))
+    methods.update(getattr(view, "required_methods", ()) or ())
 
-    The caller supplies the Flask app explicitly. This keeps the registry
-    independent from the legacy application module while preserving its
-    fail-loud behavior for endpoint collisions.
+    if "GET" in methods:
+        methods.add("HEAD")
+
+    provide_automatic_options = options.get("provide_automatic_options")
+    if provide_automatic_options is None:
+        provide_automatic_options = "OPTIONS" not in methods
+    if provide_automatic_options:
+        methods.add("OPTIONS")
+
+    return methods
+
+
+def register_route_once(app, rule, **options):
+    """Register a route once, tolerating only an identical endpoint/rule/method set.
+
+    The caller supplies the Flask app explicitly. Repeated imports are safe only
+    when they describe the same HTTP contract. A changed method set or an
+    overlapping method on another endpoint fails loudly instead of silently
+    leaving Flask with a stale or shadowed route.
     """
     def decorator(view):
         route_options = dict(options)
-        endpoint = route_options.pop('endpoint', None) or getattr(view, '__name__', 'route')
+        endpoint = route_options.pop("endpoint", None) or getattr(view, "__name__", "route")
+        requested_methods = _effective_methods(view, route_options)
+
         if endpoint in app.view_functions:
-            same_rule = any(
-                registered.endpoint == endpoint and registered.rule == rule
+            matching_rules = [
+                registered
                 for registered in app.url_map.iter_rules()
-            )
-            if same_rule:
-                return view
+                if registered.endpoint == endpoint and registered.rule == rule
+            ]
+            if matching_rules:
+                registered_methods = set(matching_rules[0].methods or ())
+                if registered_methods == requested_methods:
+                    return view
+                raise AssertionError(
+                    f"colisão de métodos: {endpoint!r} em {rule!r} já registrado "
+                    f"com {sorted(registered_methods)!r}, tentando {sorted(requested_methods)!r}"
+                )
             raise AssertionError(
-                f'colisão de endpoint: {endpoint!r} já registrado em rota '
-                f'diferente (tentando registrar {rule!r})'
+                f"colisão de endpoint: {endpoint!r} já registrado em rota "
+                f"diferente (tentando registrar {rule!r})"
             )
+
+        for registered in app.url_map.iter_rules():
+            if registered.rule != rule or registered.endpoint == endpoint:
+                continue
+            overlap = set(registered.methods or ()) & requested_methods
+            if overlap:
+                raise AssertionError(
+                    f"colisão de rota: {rule!r} já usa {sorted(overlap)!r} "
+                    f"no endpoint {registered.endpoint!r}"
+                )
+
         app.add_url_rule(rule, endpoint=endpoint, view_func=view, **route_options)
         return view
+
     return decorator
