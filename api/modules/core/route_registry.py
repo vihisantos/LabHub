@@ -39,12 +39,15 @@ def register_route_once(app, rule, **options):
                 if registered.endpoint == endpoint and registered.rule == rule
             ]
             if matching_rules:
-                registered_methods = set(matching_rules[0].methods or ())
-                if registered_methods == requested_methods:
+                registered_method_sets = [
+                    set(registered.methods or ()) for registered in matching_rules
+                ]
+                if requested_methods in registered_method_sets:
                     return view
                 raise AssertionError(
                     f"colisão de métodos: {endpoint!r} em {rule!r} já registrado "
-                    f"com {sorted(registered_methods)!r}, tentando {sorted(requested_methods)!r}"
+                    f"com {[sorted(methods) for methods in registered_method_sets]!r}, "
+                    f"tentando {sorted(requested_methods)!r}"
                 )
             raise AssertionError(
                 f"colisão de endpoint: {endpoint!r} já registrado em rota "
