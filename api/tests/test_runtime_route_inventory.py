@@ -75,3 +75,22 @@ def test_runtime_inventory_has_no_overlapping_methods_for_distinct_endpoints():
                     collisions.append((rule, endpoint, other_endpoint, sorted(overlap)))
 
     assert collisions == []
+
+
+def test_versioned_inventory_matches_current_runtime_inventory():
+    import json
+
+    repository_root = Path(__file__).resolve().parents[2]
+    inventory_path = (
+        repository_root
+        / "docs"
+        / "audits"
+        / "architecture"
+        / "runtime-route-inventory-2026-12-19.json"
+    )
+    versioned_inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+
+    assert versioned_inventory == {
+        "route_count": len(build_runtime_route_inventory()),
+        "routes": build_runtime_route_inventory(),
+    }
