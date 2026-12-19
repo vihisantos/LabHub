@@ -19,6 +19,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPasswords, setShowPasswords] = useState(false)
+  const [showPasswordForm, setShowPasswordForm] = useState(false)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -40,6 +41,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
   useEffect(() => {
     if (open) {
       setFeedback(null)
+      setShowPasswordForm(false)
       load()
     }
   }, [open, load])
@@ -72,6 +74,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
+      setShowPasswordForm(false)
       flash('Senha alterada com sucesso!')
     } catch (error) {
       flash(error instanceof Error ? error.message : 'Não foi possível alterar a senha.', 'error')
@@ -198,35 +201,67 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
                     <p className="text-[10px] text-fg-dim">Atualize a senha da sua conta</p>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  {[
-                    { label: 'Senha atual', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
-                    { label: 'Nova senha', value: newPassword, set: setNewPassword, auto: 'new-password' },
-                    { label: 'Confirmar nova senha', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
-                  ].map((field) => (
-                    <label key={field.label} className="block">
-                      <span className="mb-1 block text-[11px] font-medium text-fg-muted">{field.label}</span>
-                      <input
-                        type={showPasswords ? 'text' : 'password'}
-                        autoComplete={field.auto}
-                        value={field.value}
-                        onChange={(event) => field.set(event.target.value)}
-                        disabled={passwordBusy}
-                        className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm text-fg outline-none focus:border-blue-500 disabled:opacity-60"
-                      />
-                    </label>
-                  ))}
-                  <button type="button" onClick={() => setShowPasswords((value) => !value)} className="flex min-h-9 items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg">
-                    {showPasswords ? <EyeOff size={14} /> : <Eye size={14} />}
-                    {showPasswords ? 'Ocultar senhas' : 'Mostrar senhas'}
-                  </button>
-                  <p className="text-[10px] leading-relaxed text-fg-dim">
-                    Use pelo menos 8 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
-                  </p>
-                  <button type="button" onClick={handleChangePassword} disabled={passwordBusy} className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white disabled:opacity-60">
-                    {passwordBusy ? 'Alterando…' : 'Salvar nova senha'}
-                  </button>
-                </div>
+                {!showPasswordForm ? (
+                  <div className="space-y-3">
+                    <p className="text-xs text-fg-muted">
+                      {passwordChangeRequired
+                        ? 'Sua senha temporária precisa ser substituída por uma senha pessoal.'
+                        : 'Deseja alterar sua senha?'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowPasswordForm(true)}
+                      className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white"
+                    >
+                      Alterar senha
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {[
+                      { label: 'Senha atual', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
+                      { label: 'Nova senha', value: newPassword, set: setNewPassword, auto: 'new-password' },
+                      { label: 'Confirmar nova senha', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
+                    ].map((field) => (
+                      <label key={field.label} className="block">
+                        <span className="mb-1 block text-[11px] font-medium text-fg-muted">{field.label}</span>
+                        <input
+                          aria-label={field.label}
+                          type={showPasswords ? 'text' : 'password'}
+                          autoComplete={field.auto}
+                          value={field.value}
+                          onChange={(event) => field.set(event.target.value)}
+                          disabled={passwordBusy}
+                          className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm text-fg outline-none focus:border-blue-500 disabled:opacity-60"
+                        />
+                      </label>
+                    ))}
+                    <button type="button" onClick={() => setShowPasswords((value) => !value)} className="flex min-h-9 items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg">
+                      {showPasswords ? <EyeOff size={14} /> : <Eye size={14} />}
+                      {showPasswords ? 'Ocultar senhas' : 'Mostrar senhas'}
+                    </button>
+                    <p className="text-[10px] leading-relaxed text-fg-dim">
+                      Use pelo menos 8 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial.
+                    </p>
+                    <button type="button" onClick={handleChangePassword} disabled={passwordBusy} className="min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white disabled:opacity-60">
+                      {passwordBusy ? 'Alterando…' : 'Salvar nova senha'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentPassword('')
+                        setNewPassword('')
+                        setConfirmPassword('')
+                        setShowPasswords(false)
+                        setShowPasswordForm(false)
+                      }}
+                      disabled={passwordBusy}
+                      className="min-h-10 w-full rounded-xl border border-line px-4 text-sm font-medium text-fg-muted disabled:opacity-60"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Passkeys (login com biometria) */}
