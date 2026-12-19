@@ -6,30 +6,41 @@ import { securityService, browserSupportsPasskey, type PasskeyItem } from '../..
 interface SecuritySheetProps {
   open: boolean
   onClose: () => void
+  passwordChangeRequired?: boolean
 }
 
-export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
+export function SecuritySheet({ open, onClose, passwordChangeRequired = false }: SecuritySheetProps) {
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([])
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [renameValue, setRenameValue] = useState('')
+  const [passkeyError, setPasskeyError] = useState<string | null>(null)
+  const [passkeysLoading, setPasskeysLoading] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPasswords, setShowPasswords] = useState(false)
   const [passwordBusy, setPasswordBusy] = useState(false)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
   const canPasskey = browserSupportsPasskey()
 
   const load = useCallback(async () => {
-    const p = await securityService.listPasskeys()
-    setPasskeys(p)
+    setPasskeyError(null)
+    setPasskeysLoading(true)
+    try {
+      const p = await securityService.listPasskeys()
+      setPasskeys(p)
+    } catch (error) {
+      setPasskeyError(error instanceof Error ? error.message : 'Não foi possível consultar as Passkeys.')
+    } finally {
+      setPasskeysLoading(false)
+    }
   }, [])
 
   useEffect(() => {
     if (open) {
       setFeedback(null)
-      load().catch(() => {})
+      load()
     }
   }, [open, load])
 
@@ -62,8 +73,8 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
       setNewPassword('')
       setConfirmPassword('')
       flash('Senha alterada com sucesso!')
-    } catch (e) {
-      flash(e instanceof Error ? e.message : 'Não foi possível alterar a senha.', 'error')
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'Não foi possível alterar a senha.', 'error')
     } finally {
       setPasswordBusy(false)
     }
@@ -79,6 +90,8 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
       }
       flash('Biometria cadastrada!')
       await load()
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'Falha ao cadastrar biometria.', 'error')
     } finally {
       setBusy(false)
     }
@@ -94,6 +107,8 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
       }
       flash('Biometria removida')
       setPasskeys((p) => p.filter((x) => x.id !== id))
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'Falha ao remover biometria.', 'error')
     } finally {
       setBusy(false)
     }
@@ -112,6 +127,8 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
       flash('Nome atualizado')
       setRenamingId(null)
       await load()
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'Falha ao renomear biometria.', 'error')
     } finally {
       setBusy(false)
     }
@@ -142,7 +159,7 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
                 </div>
                 <div>
                   <p className="text-sm font-bold text-fg">Segurança</p>
-                  <p className="text-[10px] text-fg-dim">Senha e biometria</p>
+                  <p className="text-[10px] text-fg-dim">Senha e biometria para entrar</p>
                 </div>
               </div>
               <button
@@ -164,6 +181,12 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
                   }`}
                 >
                   {feedback.message}
+                </div>
+              )}
+
+              {passwordChangeRequired && (
+                <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                  Sua conta ainda está usando uma senha temporária. Altere-a abaixo; este aviso só desaparece após a confirmação do Supabase.
                 </div>
               )}
 
@@ -228,10 +251,16 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
                 </div>
 
                 {!canPasskey && (
-                  <p className="text-[10px] text-fg-dim">Seu navegador não suporta WebAuthn.</p>
+                  <p className="text-[10px] text-fg-dim">Este ambiente não oferece WebAuthn em contexto seguro. Abra o LabHub por HTTPS ou em localhost.</p>
+                )}
+                {passkeyError && (
+                  <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-[10px] text-red-500">
+                    Não foi possível consultar as Passkeys: {passkeyError}
+                  </p>
                 )}
 
                 <div className="space-y-1.5">
+                  {passkeysLoading && <p className="py-2 text-center text-[10px] text-fg-dim">Verificando Passkeys…</p>}
                   {passkeys.map((p) => (
                     <div
                       key={p.id}
@@ -291,8 +320,8 @@ export function SecuritySheet({ open, onClose }: SecuritySheetProps) {
                       )}
                     </div>
                   ))}
-                  {passkeys.length === 0 && (
-                    <p className="py-2 text-center text-[10px] text-fg-dim">Nenhuma biometria cadastrada.</p>
+                  {!passkeysLoading && !passkeyError && passkeys.length === 0 && (
+                    <p className="py-2 text-center text-[10px] text-fg-dim">Nenhuma Passkey cadastrada nesta conta.</p>
                   )}
                 </div>
               </div>
