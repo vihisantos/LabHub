@@ -72,7 +72,10 @@ Deno.serve(async (req: Request) => {
   }
 
   const { error: updateError } = await authClient.auth.updateUser({ password: newPassword })
-  if (updateError) return jsonResponse(400, { error: 'Não foi possível atualizar a senha. Verifique os requisitos e tente novamente.' })
+  if (updateError) {
+    // Preserve Supabase Auth's policy feedback (e.g. minimum length) so the UI can explain the real rejection.
+    return jsonResponse(400, { error: updateError.message || 'Não foi possível atualizar a senha. Verifique os requisitos e tente novamente.' })
+  }
 
   const { error: metadataError } = await adminClient.auth.admin.updateUserById(user.id, {
     app_metadata: { ...user.app_metadata, must_change_password: false },
