@@ -53,7 +53,7 @@ def register_route_once(app, rule, **options):
         for registered in app.url_map.iter_rules():
             if registered.rule != rule or registered.endpoint == endpoint:
                 continue
-            overlap = set(registered.methods or ()) & requested_methods
+            overlap = (set(registered.methods or ()) - {"HEAD", "OPTIONS"}) & (requested_methods - {"HEAD", "OPTIONS"})
             if overlap:
                 raise AssertionError(
                     f"colisão de rota: {rule!r} já usa {sorted(overlap)!r} "
