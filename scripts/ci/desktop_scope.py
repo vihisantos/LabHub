@@ -21,7 +21,13 @@ WEB_ONLY_PREFIXES = (
 )
 DOC_PREFIXES = ("docs/",)
 SUPABASE_PREFIXES = ("supabase/",)
+BACKEND_ONLY_PREFIXES = ("api/",)
 WEB_ONLY_FILES = frozenset({"src/pages/Changelog.tsx"})
+CI_ONLY_FILES = frozenset({
+    ".github/workflows/ci-api.yml",
+    "scripts/ci/desktop_scope.py",
+    "scripts/tests/test_desktop_scope.py",
+})
 DOC_FILES = frozenset({"CHANGELOG.md", "README.md"})
 NPM_METADATA = frozenset({"package.json", "package-lock.json"})
 
@@ -68,9 +74,10 @@ def desktop_impact(root: Path, base: str, head: str) -> tuple[bool, list[str]]:
         if path in NPM_METADATA:
             if not metadata_only(root, path, ancestor, head):
                 reasons.append(path)
-        elif (path in WEB_ONLY_FILES or path in DOC_FILES
+        elif (path in WEB_ONLY_FILES or path in CI_ONLY_FILES or path in DOC_FILES
               or path.startswith(WEB_ONLY_PREFIXES)
-              or path.startswith(SUPABASE_PREFIXES)):
+              or path.startswith(SUPABASE_PREFIXES)
+              or path.startswith(BACKEND_ONLY_PREFIXES)):
             continue
         elif path.startswith(DOC_PREFIXES) and path.lower().endswith(".md"):
             continue

@@ -10,19 +10,28 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS_DIR = ROOT / "api" / "tests"
-if str(TESTS_DIR) not in sys.path:
-    sys.path.insert(0, str(TESTS_DIR))
+# Executar este arquivo diretamente coloca apenas api/tools em sys.path.
+# O loader importa api.core.application via o módulo legado; portanto a raiz
+# do repositório também precisa estar disponível.
+for path in (ROOT, TESTS_DIR):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
 
 from _api_loader import load_api  # noqa: E402
 
 
 def build_runtime_route_inventory() -> list[dict[str, object]]:
     """Return a deterministic, serializable view of every registered route."""
-    module = load_api()
+    # Legacy module initialization may print configuration warnings. Keep
+    # stdout machine-readable because CI redirects it directly to the JSON
+    # artifact; preserve diagnostics in the job log on stderr.
+    with redirect_stdout(sys.stderr):
+        module = load_api()
     app = module.app
     inventory = []
 
