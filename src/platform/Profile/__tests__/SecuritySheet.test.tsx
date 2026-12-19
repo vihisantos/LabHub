@@ -82,14 +82,25 @@ describe('SecuritySheet', () => {
     expect(screen.getByText(/Use ao menos 8 caracteres/)).toBeInTheDocument()
   })
 
-  it('lista as passkeys cadastradas', async () => {
+  it('mantém as Passkeys visíveis após a troca de senha', async () => {
     mockSecurity.listPasskeys.mockResolvedValue([
       { id: 'pk-1', friendlyName: 'iPhone', createdAt: '2026-01-01T00:00:00Z' },
     ])
     renderWithProviders(<SecuritySheet open onClose={() => {}} />)
-    await waitFor(() => {
-      expect(screen.getByText('iPhone')).toBeInTheDocument()
-    })
+
+    expect(await screen.findByText('iPhone')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc123!x' } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc123!x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar nova senha' }))
+
+    expect(await screen.findByRole('heading', { name: 'Senha alterada com sucesso!' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+
+    expect(await screen.findByText('iPhone')).toBeInTheDocument()
+    expect(screen.getByText('Biometria para login')).toBeInTheDocument()
+    expect(mockSecurity.deletePasskey).not.toHaveBeenCalled()
   })
 
   it('cadastra uma nova passkey', async () => {
