@@ -40,6 +40,25 @@ describe('SecuritySheet', () => {
     expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
   })
 
+  it('aceita senha forte com exatamente 8 caracteres', async () => {
+    renderWithProviders(<SecuritySheet open onClose={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc123!x' } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc123!x' } })
+    fireEvent.click(screen.getByText('Salvar nova senha'))
+    await waitFor(() => expect(mockSecurity.changePassword).toHaveBeenCalledWith('SenhaAtual123!', 'Abc123!x'))
+  })
+
+  it('rejeita senha com menos de 8 caracteres', async () => {
+    renderWithProviders(<SecuritySheet open onClose={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Abc12!x' } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'Abc12!x' } })
+    fireEvent.click(screen.getByText('Salvar nova senha'))
+    expect(mockSecurity.changePassword).not.toHaveBeenCalled()
+    expect(screen.getByText(/Use ao menos 8 caracteres/)).toBeInTheDocument()
+  })
+
   it('lista as passkeys cadastradas', async () => {
     mockSecurity.listPasskeys.mockResolvedValue([
       { id: 'pk-1', friendlyName: 'iPhone', createdAt: '2026-01-01T00:00:00Z' },
