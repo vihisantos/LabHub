@@ -189,7 +189,7 @@ export function Launcher() {
 
       <PushNotificationButton />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
-      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} passwordChangeRequired={passwordChangeRequired} />
     </div>
   )
 }
