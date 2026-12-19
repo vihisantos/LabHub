@@ -33,11 +33,24 @@ beforeEach(() => {
 })
 
 describe('SecuritySheet', () => {
-  it('exibe a área de alteração de senha', async () => {
+  it('pergunta antes de abrir o formulário de alteração de senha', async () => {
     renderWithProviders(<SecuritySheet open onClose={() => {}} />)
     await waitFor(() => expect(screen.getByText('Nenhuma Passkey cadastrada nesta conta.')).toBeInTheDocument())
-    expect(screen.getByText('Alterar senha')).toBeInTheDocument()
+    expect(screen.getByText('Deseja alterar sua senha?')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Senha atual')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar senha' }))
     expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
+  })
+
+  it('fecha o formulário ao cancelar sem alterar a senha', async () => {
+    renderWithProviders(<SecuritySheet open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByLabelText('Senha atual')).not.toBeInTheDocument()
+    expect(mockSecurity.changePassword).not.toHaveBeenCalled()
   })
 
   it('aceita senha forte com exatamente 8 caracteres', async () => {
