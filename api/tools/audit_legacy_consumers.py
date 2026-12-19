@@ -50,7 +50,7 @@ def scan_consumers() -> dict[str, list[str]]:
             continue
         relative = path.relative_to(ROOT).as_posix()
         for symbol in symbols:
-            if re.search(rf"\\b{re.escape(symbol)}\\b", source):
+            if re.search(rf"\b{re.escape(symbol)}\b", source):
                 results[symbol].append(relative)
 
     return results
