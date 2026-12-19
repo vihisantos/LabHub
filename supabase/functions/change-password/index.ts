@@ -14,7 +14,7 @@ function jsonResponse(status: number, body: Record<string, unknown>) {
 }
 
 function isStrongPassword(password: string): boolean {
-  return password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) &&
+  return password.length >= 8 && /[A-Z]/.test(password) && /[a-z]/.test(password) &&
     /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password)
 }
 
@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
   if (!currentPassword || !newPassword) return jsonResponse(400, { error: 'Preencha a senha atual e a nova senha.' })
   if (currentPassword === newPassword) return jsonResponse(400, { error: 'Escolha uma senha diferente da atual.' })
   if (!isStrongPassword(newPassword)) {
-    return jsonResponse(400, { error: 'Use ao menos 12 caracteres, com maiúscula, minúscula, número e caractere especial.' })
+    return jsonResponse(400, { error: 'Use ao menos 8 caracteres, com maiúscula, minúscula, número e caractere especial.' })
   }
 
   const authClient = createClient(supabaseUrl, anonKey, {
