@@ -1,5 +1,7 @@
 """Regression checks for the runtime Flask route inventory."""
+import io
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -36,3 +38,11 @@ def test_runtime_inventory_includes_reservalab_and_health_boundaries():
 
     assert "/api/reservas" in rules
     assert "/api/health" in rules
+
+
+def test_runtime_inventory_keeps_stdout_clean_for_json_artifact():
+    output = io.StringIO()
+    with redirect_stdout(output):
+        build_runtime_route_inventory()
+
+    assert output.getvalue() == ""
