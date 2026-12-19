@@ -66,8 +66,8 @@
     {
       "rule": "/api/admin/users/<user_id>/membership",
       "methods": [
-        "OPTIONS",
-        "POST"
+        "DELETE",
+        "OPTIONS"
       ],
       "endpoint": "admin_remove_membership",
       "handler_module": "modules.admin.membership_routes",
