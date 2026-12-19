@@ -4,6 +4,7 @@ import { renderWithProviders } from '../../../test/helpers'
 
 const mockSecurity = vi.hoisted(() => ({
   listPasskeys: vi.fn(),
+  changePassword: vi.fn(),
   registerPasskey: vi.fn(),
   renamePasskey: vi.fn(),
   deletePasskey: vi.fn(),
@@ -13,6 +14,7 @@ const mockSecurity = vi.hoisted(() => ({
 vi.mock('../../../core/auth/securityService', () => ({
   securityService: {
     listPasskeys: mockSecurity.listPasskeys,
+    changePassword: mockSecurity.changePassword,
     registerPasskey: mockSecurity.registerPasskey,
     renamePasskey: mockSecurity.renamePasskey,
     deletePasskey: mockSecurity.deletePasskey,
@@ -27,9 +29,17 @@ beforeEach(() => {
   vi.useRealTimers()
   mockSecurity.browserSupportsPasskey.mockReturnValue(true)
   mockSecurity.listPasskeys.mockResolvedValue([])
+  mockSecurity.changePassword.mockResolvedValue(undefined)
 })
 
 describe('SecuritySheet', () => {
+  it('exibe a área de alteração de senha', async () => {
+    renderWithProviders(<SecuritySheet open onClose={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Nenhuma Passkey cadastrada nesta conta.')).toBeInTheDocument())
+    expect(screen.getByText('Alterar senha')).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
+  })
+
   it('lista as passkeys cadastradas', async () => {
     mockSecurity.listPasskeys.mockResolvedValue([
       { id: 'pk-1', friendlyName: 'iPhone', createdAt: '2026-01-01T00:00:00Z' },

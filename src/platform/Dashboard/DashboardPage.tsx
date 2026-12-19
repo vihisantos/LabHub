@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useHealth } from '../../core/health/useHealth'
 import { useNotifications } from '../../core/notifications/useNotifications'
 import { useAuth } from '../../core/auth/AuthContext'
+import { usePasswordChangeRequired } from '../../core/auth/usePasswordChangeRequired'
 import { useCoordinator } from '../../core/permissions/useCoordinator'
 import { useFastSync } from '../../lib/useFastSync'
 import { CoordinatorMultiUnitBanner } from '../Coordinator/components/CoordinatorMultiUnitBanner'
@@ -31,6 +32,7 @@ export function DashboardPage() {
   const { metrics } = useHealth()
   const { unreadCount } = useNotifications()
   const { user } = useAuth()
+  const passwordChangeRequired = usePasswordChangeRequired(user?.id)
 
   /**
    * Banner do Coordenador (Home): EXCLUSIVO do cargo "Coordenador Multiunidade"
@@ -85,9 +87,10 @@ export function DashboardPage() {
                   type="button"
                   onClick={() => setProfileOpen(true)}
                   title="Meu perfil"
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-card p-1 transition-colors hover:bg-input"
+                  className="relative flex h-10 w-10 items-center justify-center rounded-full bg-card p-1 transition-colors hover:bg-input"
                 >
                   <UserAvatar user={user} size={32} />
+                  {passwordChangeRequired && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-amber-500" aria-label="Senha temporária: altere sua senha" />}
                 </button>
               )}
             </div>
@@ -154,7 +157,7 @@ export function DashboardPage() {
       </div>
 
       <PushNotificationButton />
-      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} passwordChangeRequired={passwordChangeRequired} />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </div>
   )
