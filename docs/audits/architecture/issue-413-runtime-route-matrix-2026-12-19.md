@@ -1,10 +1,10 @@
 # Issue #413 — matriz de rotas runtime (19/12/2026)
 
-**Fonte:** artefato do CI API, run `50551910527`, commit analisado `1da364e9c30b882e1f6a6945a0c70e54542eefc1` (PR #660). Inventário bruto: [runtime-route-inventory-2026-12-19.json](./runtime-route-inventory-2026-12-19.json).
+**Fonte:** artefato do CI API, run `50554574431`, commit analisado `a517f0708c78c41b35eefc5585138191b2813394` (PR #661). Inventário bruto: [runtime-route-inventory-2026-12-19.json](./runtime-route-inventory-2026-12-19.json).
 
 **Resultado:** 58 regras runtime, sendo 57 em `/api/` e uma rota estática. Distribuição dos handlers: 32 `root_api`, 15 `app` legado, 10 módulos Admin e 1 `flask.app`.
 
-> Esta é a matriz-base, não uma auditoria de segurança concluída. O inventário prova path, métodos, endpoint e módulo do handler; não prova autenticação efetiva, autorização/RBAC, tabelas/RPCs, consumidores ou ausência de consumidores. “Pendente” significa que o corpo do handler e as funções chamadas ainda precisam ser inspecionados. Não remover nem alterar rotas com base apenas neste mapa.
+> Inventário runtime regenerado no CI da PR #661; a rota de remoção de membership foi conferida como `DELETE` no `app.url_map`. Esta é a matriz-base, não uma auditoria de segurança concluída. O inventário prova path, métodos, endpoint e módulo do handler; não prova autenticação efetiva, autorização/RBAC, tabelas/RPCs, consumidores ou ausência de consumidores. “Pendente” significa que o corpo do handler e as funções chamadas ainda precisam ser inspecionados. Não remover nem alterar rotas com base apenas neste mapa.
 
 | Métodos | Path | Endpoint | Handler runtime | Autenticação / autorização | Tabelas / RPCs | Serviços / efeitos | Consumidores | Testes / contratos | Risco inicial |
 |---|---|---|---|---|---|---|---|---|---|
