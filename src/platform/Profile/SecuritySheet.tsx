@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Fingerprint, ShieldCheck, Plus, Trash2, Pencil, X, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { Fingerprint, ShieldCheck, Plus, Trash2, Pencil, X, Eye, EyeOff, KeyRound, CheckCircle2 } from 'lucide-react'
 import { securityService, browserSupportsPasskey, type PasskeyItem } from '../../core/auth/securityService'
 
 interface SecuritySheetProps {
@@ -20,6 +20,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
   const [confirmPassword, setConfirmPassword] = useState('')
   const [visiblePasswordFields, setVisiblePasswordFields] = useState<Record<string, boolean>>({})
   const [showPasswordForm, setShowPasswordForm] = useState(false)
+  const [passwordChangeSuccess, setPasswordChangeSuccess] = useState(false)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -42,6 +43,7 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
     if (open) {
       setFeedback(null)
       setShowPasswordForm(false)
+      setPasswordChangeSuccess(false)
       setVisiblePasswordFields({})
       load()
     }
@@ -77,7 +79,8 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
       setConfirmPassword('')
       setShowPasswordForm(false)
       setVisiblePasswordFields({})
-      flash('Senha alterada com sucesso!')
+      setFeedback(null)
+      setPasswordChangeSuccess(true)
     } catch (error) {
       flash(error instanceof Error ? error.message : 'Não foi possível alterar a senha.', 'error')
     } finally {
@@ -187,7 +190,24 @@ export function SecuritySheet({ open, onClose, passwordChangeRequired = false }:
                 </div>
               )}
 
-              {showPasswordForm ? (
+              {passwordChangeSuccess ? (
+                <section role="status" aria-live="polite" className="flex flex-col items-center px-3 py-8 text-center">
+                  <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
+                    <CheckCircle2 size={34} strokeWidth={2.2} />
+                  </div>
+                  <h3 className="text-base font-bold text-fg">Senha alterada com sucesso!</h3>
+                  <p className="mt-2 max-w-xs text-xs leading-relaxed text-fg-muted">
+                    Sua nova senha já está ativa. Use-a no próximo acesso ao LabHub.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setPasswordChangeSuccess(false)}
+                    className="mt-6 min-h-11 w-full rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white"
+                  >
+                    Concluir
+                  </button>
+                </section>
+              ) : showPasswordForm ? (
                 <section aria-label="Formulário de alteração de senha" className="space-y-3">
                   <p className="text-xs leading-relaxed text-fg-muted">
                     Informe sua senha atual e escolha uma nova senha para continuar.
