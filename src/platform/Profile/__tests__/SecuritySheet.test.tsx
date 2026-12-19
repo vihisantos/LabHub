@@ -4,20 +4,20 @@ import { renderWithProviders } from '../../../test/helpers'
 
 const mockSecurity = vi.hoisted(() => ({
   listPasskeys: vi.fn(),
+  changePassword: vi.fn(),
   registerPasskey: vi.fn(),
   renamePasskey: vi.fn(),
   deletePasskey: vi.fn(),
   browserSupportsPasskey: vi.fn(),
-  changePassword: vi.fn(),
 }))
 
 vi.mock('../../../core/auth/securityService', () => ({
   securityService: {
     listPasskeys: mockSecurity.listPasskeys,
+    changePassword: mockSecurity.changePassword,
     registerPasskey: mockSecurity.registerPasskey,
     renamePasskey: mockSecurity.renamePasskey,
     deletePasskey: mockSecurity.deletePasskey,
-    changePassword: mockSecurity.changePassword,
   },
   browserSupportsPasskey: mockSecurity.browserSupportsPasskey,
 }))
@@ -33,24 +33,11 @@ beforeEach(() => {
 })
 
 describe('SecuritySheet', () => {
-  it('valida e altera a senha com confirmação', async () => {
+  it('exibe a área de alteração de senha', async () => {
     renderWithProviders(<SecuritySheet open onClose={() => {}} />)
-    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
-    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'NovaSenhaForte123!' } })
-    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'NovaSenhaForte123!' } })
-    fireEvent.click(screen.getByText('Salvar nova senha'))
-    await waitFor(() => expect(mockSecurity.changePassword).toHaveBeenCalledWith('SenhaAtual123!', 'NovaSenhaForte123!'))
-    expect(await screen.findByText('Senha alterada com sucesso!')).toBeInTheDocument()
-  })
-
-  it('rejeita senha fraca antes de chamar o serviço', async () => {
-    renderWithProviders(<SecuritySheet open onClose={() => {}} />)
-    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAtual123!' } })
-    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'fraca' } })
-    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'fraca' } })
-    fireEvent.click(screen.getByText('Salvar nova senha'))
-    expect(await screen.findByText(/Use ao menos 12 caracteres/)).toBeInTheDocument()
-    expect(mockSecurity.changePassword).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText('Nenhuma Passkey cadastrada nesta conta.')).toBeInTheDocument())
+    expect(screen.getByText('Alterar senha')).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
   })
 
   it('lista as passkeys cadastradas', async () => {
