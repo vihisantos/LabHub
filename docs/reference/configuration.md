@@ -30,14 +30,13 @@
 | `VAPID_PUBLIC_KEY` | Não | Chave pública de Web Push |
 | `VAPID_PRIVATE_KEY` | Não | Chave privada de Web Push |
 | `CRON_SECRET` | Sim | Protege os endpoints de cron |
-| `YOUTUBE_API_KEY` | Sim (TV) | YouTube Data API v3 |
+| `YOUTUBE_API_KEY` | Sim (pedidos públicos de música) | YouTube Data API v3; usado para validar metadados de pedidos públicos, não pelo player Tauri |
 | `TURNSTILE_SECRET_KEY` | Não (TV) | Chave **secreta** do Cloudflare Turnstile (par com `VITE_TURNSTILE_SITE_KEY`). Com ela, o `turnstile_token` do POST `/api/tv/public/request` é obrigatório e validado no siteverify; ausente/inválido => 400 |
 | `TURNSTILE_REQUIRED` | Não (TV) | `1` = fail-closed quando `TURNSTILE_SECRET_KEY` estiver ausente (produção que exige o desafio). Sem ela, sem secret = fail-open com aviso em log (desenvolvimento/testes) |
 | `SHAREPOINT_URL` | Não | Planilha de reservas de fallback (legado) |
 | `SPREADSHEET_URL_<SLUG>` | Não | Preenche `workspaces.spreadsheet_url` em lote |
 | `PUSH_ADVANCE_MINUTES` | Não | Janela de aviso de reserva (padrão 30) |
 | `PUSH_DEDUP_SECONDS` | Não | Janela de deduplicação de push (padrão 7200) |
-| `PUSH_TABLET_RETENTION_DAYS` | Não | Retenção de reservas de tablet canceladas (padrão 30) |
 | `RESEND_API_KEY` | Não | Chave do Resend para e-mails |
 | `EMAIL_FROM` | Não | Remetente dos e-mails (padrão `LabHub <labhub@resend.dev>`) |
 | `REPORT_EMAIL_TO` | Não | Destinatário padrão do resumo semanal |

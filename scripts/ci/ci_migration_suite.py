@@ -583,6 +583,14 @@ def main() -> int:
     step_runner_atomic_rollback(dsn)
     step_runner_concurrent_execution(dsn)
 
+    from acceptance_285_300 import check_workspace_acl
+
+    try:
+        check_workspace_acl(dsn)
+        report("STEP 12 - authenticated workspace app helper ACL and RLS (#300)", True)
+    except Exception as exc:
+        _fail("STEP 12 - authenticated workspace app helper ACL and RLS (#300)", exc)
+
     failed = [n for n, ok, _ in _REPORT if not ok]
     print(f"[suite] RESULTADO: {len(_REPORT) - len(failed)}/{len(_REPORT)} PASS")
     if failed:

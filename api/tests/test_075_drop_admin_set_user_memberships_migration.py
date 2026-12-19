@@ -14,7 +14,7 @@ O que é verificado aqui (mesmo padrão de `api/tests`: leitura estática):
   6. o teste estrutural da 052 foi invertido: passa a exigir AUSÊNCIA;
   7. nenhum consumidor runtime restou — endpoint legado, métodos do
      `adminService` e o `scripts/e2e_db.py` não mencionam mais a 052;
-  8. as rotas 072/074 e o `_ROLE_ID_TO_SLUG` continuam no `api/app.py`.
+  8. as rotas 072/074 continuam no `api/app.py`; o mapeamento de cargos pode ser extraído para o módulo Admin.
 
 LIMITAÇÃO (comportamental): provar que a função não existe no banco final
 exige PostgreSQL. Feito em `supabase/migrations/tests/052_admin_set_memberships.sql`
@@ -272,22 +272,33 @@ class TestSemConsumidorRuntime:
 
 
 class TestRotasPreservadas:
-    @pytest.mark.parametrize(
-        "rota",
-        [
-            r"/api/admin/users/<user_id>/membership', methods=\['POST'\]",
-            r"/api/admin/users/<user_id>/membership', methods=\['DELETE'\]",
-            r"/api/admin/users/<user_id>/manager', methods=\['POST'\]",
-            r"/api/admin/users/<user_id>/reject', methods=\['POST'\]",
-        ],
-    )
-    def test_rota_preservada(self, rota):
-        assert re.search(rota, _read(API_APP)), f"rota ausente: {rota}"
+    def test_rotas_de_membership_registradas_no_modulo_proprio(self):
+        """As três rotas 072 ficam no módulo dedicado e preservam path/método."""
+        routes = _read(ROOT / "api" / "modules" / "admin" / "membership_routes.py")
+        assert '@route_once("/api/admin/users/<user_id>/membership", methods=["POST"])' in routes
+        assert '@route_once("/api/admin/users/<user_id>/membership", methods=["DELETE"])' in routes
+        assert '@route_once("/api/admin/users/<user_id>/manager", methods=["POST"])' in routes
+
+    def test_rota_de_rejeicao_preservada_no_app_composto(self):
+        app = _read(API_APP)
+        assert "/api/admin/users/<user_id>/reject" in app
+
+    def test_app_composto_registra_e_exporta_handlers_de_membership(self):
+        app = _read(API_APP)
+        assert "from modules.admin.membership_routes import register_admin_membership_routes" in app
+        assert "register_admin_membership_routes(" in app
+        for handler in (
+            "admin_upsert_membership",
+            "admin_remove_membership",
+            "admin_set_manager",
+        ):
+            assert f'_admin_membership_route_handlers["{handler}"]' in app
 
     def test_role_id_to_slug_preservado_e_usado(self):
-        """`_ROLE_ID_TO_SLUG` é compartilhado com a rota 072 — não pode sair."""
+        """O mapeamento extraído continua sendo usado pela rota 072."""
         app = _read(API_APP)
-        assert "_ROLE_ID_TO_SLUG = {" in app
-        assert len(re.findall(r"_ROLE_ID_TO_SLUG\.get\(", app)) >= 1, (
-            "a 072 (admin_upsert_membership) precisa continuar usando _ROLE_ID_TO_SLUG"
-        )
+        routes = _read(ROOT / "api" / "modules" / "admin" / "membership_routes.py")
+        roles = _read(ROOT / "api" / "modules" / "admin" / "membership_roles.py")
+        assert "ROLE_ID_TO_SLUG = {" in roles
+        assert "membership_role_slug as _membership_role_slug" in app
+        assert 'membership_role_slug(body.get("role"))' in routes

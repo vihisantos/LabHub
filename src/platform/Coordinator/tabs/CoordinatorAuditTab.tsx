@@ -2,20 +2,34 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { icons } from '../../../lib/icons'
 import { cn } from '../../../lib/components/ui/utils'
 import type { CoordinatedUnit } from '../../../core/permissions/coordinatorService'
-import { serverAuditService } from '../../../core/logs/serverAuditService'
-import type { ServerAuditLog } from '../../../core/logs/serverAuditService'
+import {
+  AUDIT_FETCH_PAGE_SIZE,
+  AUDIT_WINDOW_LIMIT,
+  serverAuditService,
+  type AuditCursor,
+  type ServerAuditLog,
+} from '../../../core/logs/serverAuditService'
+import {
+  buildAuditFlows,
+  flowHasActor,
+  flowMatchesText,
+  formatAuditTimestampFull,
+  parseAuditQuery,
+  type AuditFlow,
+} from '../../../core/logs/auditProjection'
+import { useAuditActor } from '../../../core/logs/useAuditActor'
+import type { ResolvedAuditActor } from '../../../core/logs/auditActorService'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { SkeletonMetric, SkeletonRow } from '../components/Skeletons'
 
 /**
- * Limite aceito na V1: até 200 registros mais recentes por unidade
- * (`serverAuditService.getByWorkspace`). Não é "histórico completo" — a UI
- * documenta a limitação discretamente.
+ * Janela máxima de histórico por unidade, carregada em páginas sob demanda.
+ * Não é "histórico completo" — a UI documenta o limite discretamente.
  */
-export const AUDIT_UNIT_LIMIT = 200
+export const AUDIT_UNIT_LIMIT = AUDIT_WINDOW_LIMIT
 
-/** Períodos de filtro local (client-side, sobre os dados já carregados). */
+/** Períodos disponíveis; o limite temporal é aplicado diretamente no banco. */
 export type AuditPeriodDays = 7 | 30 | 90
 
 const AUDIT_PERIODS: readonly { days: AuditPeriodDays; label: string }[] = [
@@ -45,7 +59,10 @@ interface AuditRow {
 
 interface AuditGroup {
   unit: CoordinatedUnit
-  rows: AuditRow[]
+  /** Fluxos já filtrados e paginados para apresentação. */
+  flows: AuditFlow[]
+  /** Total de fluxos após filtros, antes da paginação. */
+  totalFlows: number
 }
 
 /** Registro dentro do período (início em `now - days`; eventos sem data → false). */
@@ -139,7 +156,15 @@ function AuditLoading() {
 }
 
 /** Um evento de auditoria, no padrão visual do `LogsPage.tsx`. */
-function AuditEventItem({ log, unitName }: { log: ServerAuditLog; unitName: string }) {
+function AuditEventItem({
+  log,
+  unitName,
+  highlighted,
+}: {
+  log: ServerAuditLog
+  unitName: string
+  highlighted: boolean
+}) {
   const [expanded, setExpanded] = useState(false)
   const style = AUDIT_ACTION_STYLE[log.action] ?? AUDIT_ACTION_DEFAULT_STYLE
   const Icon = icons.ui[style.icon]
@@ -149,7 +174,9 @@ function AuditEventItem({ log, unitName }: { log: ServerAuditLog; unitName: stri
   return (
     <div
       data-testid={`audit-event-${log.id}`}
-      className="flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-input"
+      className={`flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-input ${
+        highlighted ? 'bg-violet-500/10 ring-1 ring-violet-500/40' : ''
+      }`}
     >
       <span
         className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', style.cls)}
@@ -164,8 +191,8 @@ function AuditEventItem({ log, unitName }: { log: ServerAuditLog; unitName: stri
           {log.entity_label && <span className="text-fg-muted"> {log.entity_label}</span>}
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <span className="text-[10px] text-fg-dim">
-            {unitName} · {formatAuditTimestamp(log.timestamp)}
+          <span className="text-[10px] text-fg-dim tabular-nums">
+            {unitName} · {formatAuditTimestampFull(log.timestamp)}
           </span>
         </div>
         {hasMeta && (
@@ -203,19 +230,79 @@ function AuditEventItem({ log, unitName }: { log: ServerAuditLog; unitName: stri
 }
 
 /**
+ * Fluxo derivado de eventos REAIS de Chamados (`entity=ticket` + `entity_id`).
+ * Eventos originais continuam disponíveis na expansão; o ator de cada ação é
+ * preservado e as ações do ator de `@username` são destacadas.
+ */
+function AuditFlowItem({
+  flow,
+  actor,
+  unitName,
+}: {
+  flow: AuditFlow
+  actor: ResolvedAuditActor | null
+  unitName: string
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const single = flow.events.length === 1
+  const first = flow.events[0]
+  const last = flow.events[flow.events.length - 1]
+  const title = flow.isTicketFlow
+    ? `Chamado ${flow.label || flow.objectId}`
+    : `${flow.label || AUDIT_ENTITY_LABELS[flow.entity] || flow.entity}`
+
+  return (
+    <li data-testid={`audit-flow-${flow.key}`} className="rounded-lg bg-surface p-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-medium text-fg">{title}</p>
+          <p className="mt-0.5 text-[10px] text-fg-dim tabular-nums">
+            {flow.events.length} evento{flow.events.length !== 1 ? 's' : ''}
+            {flow.isTicketFlow &&
+              ` · ${formatAuditTimestampFull(first.timestamp)} → ${formatAuditTimestampFull(last.timestamp)}`}
+          </p>
+        </div>
+        {!single && (
+          <button
+            type="button"
+            data-testid={`audit-flow-toggle-${flow.key}`}
+            onClick={() => setExpanded((value) => !value)}
+            className="shrink-0 rounded-md px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:bg-input hover:text-fg"
+          >
+            {expanded ? 'Ocultar eventos' : `Ver ${flow.events.length} eventos`}
+          </button>
+        )}
+      </div>
+      {(single || expanded) && (
+        <ul className="mt-1 space-y-1">
+          {flow.events.map((log) => (
+            <li key={log.id}>
+              <AuditEventItem
+                log={log}
+                unitName={unitName}
+                highlighted={Boolean(actor && log.actor_id === actor.actorId)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/**
  * Aba "Auditoria" da Central do Coordenador (V1) — registro de eventos de
  * `public.app_audit_logs` SOMENTE LEITURA, por unidade do escopo.
  *
- * Fonte: `serverAuditService.getByWorkspace(unitId, 200)` para cada unidade
- * VISÍVEL (`visibleUnits` do shell) — no máximo 1 request por unidade, em
- * paralelo. A segurança real é a RLS `app_audit_logs_select` (super admin OU
- * membro ativo do workspace): o frontend apenas projeta as unidades recebidas
- * (fail-closed) e nunca descobre unidades via workspaceService.
+ * Fonte: primeira página de 50 registros por unidade visível; próximas páginas
+ * usam cursor estável (timestamp + id) e só são consultadas ao pedir continuação.
+ * A RLS continua sendo a autoridade de autorização e a UI projeta somente
+ * unidades recebidas pelo shell (fail-closed).
  *
- * Filtros são 100% client-side sobre os dados já carregados:
- * período (7/30/90, padrão 30), busca (ator/ação/entidade/label/id — nunca
- * dentro do JSONB), filtro de ação (DERIVADO das ações realmente presentes nos
- * registros carregados) e unidade. Sem paginação na V1.
+ * Período, ação e ator resolvido são filtros de banco quando aplicável.
+ * Busca textual e agrupamento são projeções locais dos eventos carregados;
+ * nenhum filtro consulta o JSONB nem altera os registros originais.
+ * A janela lógica permanece limitada a 500 registros por unidade.
  *
  * Estados honestos: loading (skeletons), erro com retry real, vazio e vazio
  * pós-filtro (diferenciados). Unidade no escopo com 0 eventos → "0 eventos no
@@ -228,44 +315,99 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   const [actionFilter, setActionFilter] = useState<string>('all')
 
   const [logsByUnit, setLogsByUnit] = useState<Record<string, ServerAuditLog[]>>({})
+  const [cursorByUnit, setCursorByUnit] = useState<Record<string, AuditCursor | null>>({})
+  const [hasMoreByUnit, setHasMoreByUnit] = useState<Record<string, boolean>>({})
+  const [loadingMoreByUnit, setLoadingMoreByUnit] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [flowPageByUnit, setFlowPageByUnit] = useState<Record<string, number>>({})
+
+  const { actorUsername, text } = useMemo(() => parseAuditQuery(query), [query])
+  const { actor, resolving, notFound } = useAuditActor(actorUsername)
 
   /** Chave das unidades VISÍVEIS — reload só quando o escopo visível muda. */
   const unitsKey = useMemo(() => units.map((u) => u.unitId).join('|'), [units])
 
-  const load = useCallback(async () => {
-    const currentUnits = unitsKey === '' ? [] : unitsKey.split('|')
+  const load = useCallback(async (forceRefresh = false) => {
+    const currentUnits = unitsKey === ''
+      ? []
+      : unitFilter === 'all'
+        ? unitsKey.split('|')
+        : unitsKey.split('|').filter((id) => id === unitFilter)
+
     if (currentUnits.length === 0) {
       setLogsByUnit({})
+      setCursorByUnit({})
+      setHasMoreByUnit({})
       setFailed(false)
       setLoading(false)
       return
     }
+
     setLoading(true)
     setFailed(false)
-    const results = await Promise.all(
-      currentUnits.map(
-        async (unitId): Promise<{ unitId: string; rows: ServerAuditLog[]; errored?: boolean }> => {
-          try {
-            const rows = await serverAuditService.getByWorkspace(unitId, AUDIT_UNIT_LIMIT)
-            return { unitId, rows }
-          } catch {
-            return { unitId, rows: [], errored: true }
-          }
-        },
-      ),
-    )
-    const next: Record<string, ServerAuditLog[]> = {}
-    let anyFailed = false
-    for (const result of results) {
-      next[result.unitId] = result.rows
-      if (result.errored) anyFailed = true
+    setFlowPageByUnit({})
+    const filters = {
+      periodDays: periodKey,
+      action: actionFilter === 'all' ? null : actionFilter,
     }
-    setLogsByUnit(next)
-    setFailed(anyFailed)
-    setLoading(false)
-  }, [unitsKey])
+    try {
+      const results = await Promise.all(currentUnits.map(async (unitId) => {
+        try {
+          const page = await serverAuditService.getByWorkspacePage(unitId, null, filters, 0, forceRefresh)
+          return { unitId, page }
+        } catch {
+          return { unitId, page: null }
+        }
+      }))
+      const nextLogs: Record<string, ServerAuditLog[]> = {}
+      const nextCursors: Record<string, AuditCursor | null> = {}
+      const nextHasMore: Record<string, boolean> = {}
+      let anyFailed = false
+      for (const result of results) {
+        if (!result.page) {
+          anyFailed = true
+          continue
+        }
+        nextLogs[result.unitId] = result.page.rows
+        nextCursors[result.unitId] = result.page.nextCursor
+        nextHasMore[result.unitId] = result.page.hasMore
+      }
+      setLogsByUnit(nextLogs)
+      setCursorByUnit(nextCursors)
+      setHasMoreByUnit(nextHasMore)
+      setFailed(anyFailed)
+    } finally {
+      setLoading(false)
+    }
+  }, [unitsKey, unitFilter, periodKey, actionFilter])
+
+  const loadMore = useCallback(async (unitId: string) => {
+    if (loadingMoreByUnit[unitId] || !hasMoreByUnit[unitId]) return
+    const cursor = cursorByUnit[unitId]
+    if (!cursor) return
+    setLoadingMoreByUnit((state) => ({ ...state, [unitId]: true }))
+    try {
+      const filters = {
+        periodDays: periodKey,
+        action: actionFilter === 'all' ? null : actionFilter,
+      }
+      const currentRows = logsByUnit[unitId] ?? []
+      const page = await serverAuditService.getByWorkspacePage(
+        unitId, cursor, filters, currentRows.length,
+      )
+      setLogsByUnit((state) => ({
+        ...state,
+        [unitId]: [...(state[unitId] ?? []), ...page.rows],
+      }))
+      setCursorByUnit((state) => ({ ...state, [unitId]: page.nextCursor }))
+      setHasMoreByUnit((state) => ({ ...state, [unitId]: page.hasMore }))
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoadingMoreByUnit((state) => ({ ...state, [unitId]: false }))
+    }
+  }, [loadingMoreByUnit, hasMoreByUnit, cursorByUnit, periodKey, actionFilter, actorUsername, actor, logsByUnit])
 
   useEffect(() => {
     void load()
@@ -297,6 +439,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   /** Ações realmente presentes nos registros carregados (não lista fixa). */
   const actionOptions = useMemo(() => {
     const set = new Set<string>()
+    for (const action of Object.keys(AUDIT_ACTION_STYLE)) set.add(action)
     for (const row of loadedRows) set.add(row.log.action || 'unknown')
     return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   }, [loadedRows])
@@ -306,20 +449,17 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
     if (actionFilter !== 'all' && !actionOptions.includes(actionFilter)) setActionFilter('all')
   }, [actionOptions, actionFilter])
 
+  useEffect(() => {
+    setFlowPageByUnit({})
+  }, [unitsKey, query, unitFilter, actionFilter, periodKey, actor?.actorId])
+
   const visibleRows = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('pt-BR')
     return periodRows.filter(({ log, unitId }) => {
       if (unitFilter !== 'all' && unitId !== unitFilter) return false
       if (actionFilter !== 'all' && log.action !== actionFilter) return false
-      if (q !== '') {
-        const haystack = [log.actor_name, log.action, log.entity, log.entity_label, log.entity_id]
-          .join(' ')
-          .toLocaleLowerCase('pt-BR')
-        if (!haystack.includes(q)) return false
-      }
       return true
     })
-  }, [periodRows, unitFilter, actionFilter, query])
+  }, [periodRows, unitFilter, actionFilter])
 
   const sortedUnits = useMemo(
     () => [...units].sort((a, b) => a.unitName.localeCompare(b.unitName, 'pt-BR')),
@@ -327,19 +467,32 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   )
 
   const groups = useMemo(() => {
-    const byUnit = new Map<string, AuditRow[]>()
+    const byUnit = new Map<string, ServerAuditLog[]>()
     for (const row of visibleRows) {
       const list = byUnit.get(row.unitId)
-      if (list) list.push(row)
-      else byUnit.set(row.unitId, [row])
+      if (list) list.push(row.log)
+      else byUnit.set(row.unitId, [row.log])
     }
-    for (const list of byUnit.values()) {
-      list.sort(
-        (a, b) => new Date(b.log.timestamp).getTime() - new Date(a.log.timestamp).getTime(),
-      )
-    }
-    return sortedUnits.map((unit): AuditGroup => ({ unit, rows: byUnit.get(unit.unitId) ?? [] }))
-  }, [sortedUnits, visibleRows])
+
+    // `@username` sem resolução única não expõe nenhum fluxo (fail-closed).
+    const actorReady = !actorUsername || (!resolving && actor !== null)
+    const matchingUnits =
+      unitFilter === 'all' ? sortedUnits : sortedUnits.filter((unit) => unit.unitId === unitFilter)
+
+    return matchingUnits.map((unit): AuditGroup => {
+      const logsForUnit = byUnit.get(unit.unitId) ?? []
+      const allFlows =
+        actorReady && logsForUnit.length > 0
+          ? buildAuditFlows(logsForUnit).filter((flow) =>
+              actorUsername && actor
+                ? flowHasActor(flow, actor.actorId)
+                : flowMatchesText(flow, text),
+            )
+          : []
+      const pageSize = flowPageByUnit[unit.unitId] ?? AUDIT_FETCH_PAGE_SIZE
+      return { unit, flows: allFlows.slice(0, pageSize), totalFlows: allFlows.length }
+    })
+  }, [sortedUnits, visibleRows, flowPageByUnit, actorUsername, actor, resolving, text, unitFilter])
 
   const kpi = useMemo(() => {
     const unitsWithEvents = new Set<string>()
@@ -352,8 +505,10 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
   }, [periodRows])
 
   const hasRows = loadedRows.length > 0
-  const filteredEmpty = hasRows && visibleRows.length === 0
-  const anyGroupHasData = groups.some((group) => group.rows.length > 0)
+  const hasMoreAvailable = Object.values(hasMoreByUnit).some(Boolean)
+  const filteredEmpty =
+    hasRows && !groups.some((group) => group.totalFlows > 0) && !hasMoreAvailable
+  const anyGroupHasData = groups.some((group) => group.totalFlows > 0)
 
   return (
     <section data-testid="tab-audit" className="rounded-2xl border border-line bg-card p-4">
@@ -372,9 +527,9 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
         <div className="flex flex-wrap items-center gap-2">
           <span
             className="shrink-0 rounded-lg bg-input px-2.5 py-1 text-[10px] font-medium text-fg-muted"
-            title={`Exibindo até ${AUDIT_UNIT_LIMIT} registros por unidade (sem paginação na V1).`}
+            title={`Exibindo até ${AUDIT_UNIT_LIMIT} registros por unidade, em páginas de ${AUDIT_FETCH_PAGE_SIZE}.`}
           >
-            Até {AUDIT_UNIT_LIMIT}/unidade
+Até {AUDIT_UNIT_LIMIT}/unidade
           </span>
           <span
             className="shrink-0 rounded-lg bg-input px-2.5 py-1 text-[10px] font-medium text-fg-muted"
@@ -393,7 +548,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
         <div className="mt-4">
           <ErrorState
             message="Não foi possível carregar os registros de auditoria."
-            onRetry={() => void load()}
+            onRetry={() => void load(true)}
           />
         </div>
       ) : (
@@ -403,7 +558,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
               data-testid="audit-summary-events"
               className="rounded-xl border border-line bg-surface px-3.5 py-3"
             >
-              <p className="text-[10px] text-fg-muted">Eventos</p>
+              <p className="text-[10px] text-fg-muted">Eventos carregados</p>
               <p className="mt-1 text-xl font-bold leading-none text-fg tabular-nums">
                 {kpi.events}
               </p>
@@ -499,17 +654,41 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
                 className="w-full rounded-xl border border-line bg-surface py-2 pl-8 pr-3 text-xs text-fg placeholder:text-fg-dim focus:border-violet-500/50 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
             </label>
+
+            <button
+              type="button"
+              data-testid="audit-refresh"
+              onClick={() => void load(true)}
+              disabled={loading}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-fg-muted transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <icons.ui.refresh size={13} />
+              Atualizar
+            </button>
           </div>
 
+          {actorUsername && actor && anyGroupHasData && (
+            <p className="mt-2 text-[10px] text-fg-muted">
+              Filtrando ações de @{actor.username} — contexto do chamado preservado.
+            </p>
+          )}
+
           <div className="mt-4">
-            {filteredEmpty ? (
+            {actorUsername && notFound ? (
+              <EmptyState
+                icon={<icons.ui.search size={20} className="text-fg-muted" />}
+                variant="soft"
+                title={`Nenhuma ação encontrada para @${actorUsername}`}
+                description="O usuário não foi resolvido de forma inequívoca no escopo autorizado."
+              />
+            ) : filteredEmpty ? (
               <EmptyState
                 icon={<icons.ui.search size={20} className="text-fg-muted" />}
                 variant="soft"
                 title="Nenhum registro corresponde aos filtros atuais."
                 description="Ajuste o período, a unidade, a ação ou a busca."
               />
-            ) : !anyGroupHasData ? (
+            ) : !anyGroupHasData && !hasMoreAvailable ? (
               <EmptyState
                 icon={<icons.ui.shield size={20} className="text-fg-muted" />}
                 variant="soft"
@@ -518,7 +697,7 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
               />
             ) : (
               <div className="flex flex-col gap-4">
-                {groups.map(({ unit, rows }) => (
+                {groups.map(({ unit, flows, totalFlows }) => (
                   <div key={unit.unitId} data-testid={`audit-unit-${unit.unitId}`}>
                     <div className="mb-2 flex items-center gap-2">
                       <icons.ui.home
@@ -530,21 +709,61 @@ export function CoordinatorAuditTab({ units, unitNameOf }: CoordinatorAuditTabPr
                         {unit.unitName}
                       </p>
                       <span className="shrink-0 rounded-full bg-input px-2 py-0.5 text-[10px] font-semibold text-fg-muted">
-                        {rows.length} evento{rows.length !== 1 ? 's' : ''}
+                        {totalFlows} registro{totalFlows !== 1 ? 's' : ''}
                       </span>
                     </div>
-                    {rows.length === 0 ? (
-                      <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[10px] text-fg-dim">
-                        0 eventos no período exibido
-                      </p>
+                    {totalFlows === 0 ? (
+                      <>
+                        <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[10px] text-fg-dim">
+                          0 eventos no período exibido nesta página
+                        </p>
+                        {hasMoreByUnit[unit.unitId] && (
+                          <button
+                            type="button"
+                            data-testid={`audit-load-more-${unit.unitId}`}
+                            onClick={() => void loadMore(unit.unitId)}
+                            disabled={Boolean(loadingMoreByUnit[unit.unitId])}
+                            className="mt-2 rounded-lg bg-input px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:text-fg"
+                          >
+                            {loadingMoreByUnit[unit.unitId] ? 'Carregando...' : 'Buscar mais registros'}
+                          </button>
+                        )}
+                      </>
                     ) : (
-                      <ul className="flex flex-col rounded-xl border border-line bg-surface p-1">
-                        {rows.map((row) => (
-                          <li key={row.log.id}>
-                            <AuditEventItem log={row.log} unitName={row.unitName} />
-                          </li>
-                        ))}
-                      </ul>
+                      <>
+                        <ul className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-1">
+                          {flows.map((flow) => (
+                            <AuditFlowItem
+                              key={flow.key}
+                              flow={flow}
+                              actor={actor}
+                              unitName={unit.unitName}
+                            />
+                          ))}
+                        </ul>
+                        {(flows.length < totalFlows || hasMoreByUnit[unit.unitId]) && (
+                          <button
+                            type="button"
+                            data-testid={`audit-load-more-${unit.unitId}`}
+                            onClick={() => {
+                              setFlowPageByUnit((pages) => ({
+                                ...pages,
+                                [unit.unitId]: Math.min(
+                                  (pages[unit.unitId] ?? AUDIT_FETCH_PAGE_SIZE) + AUDIT_FETCH_PAGE_SIZE,
+                                  AUDIT_WINDOW_LIMIT,
+                                ),
+                              }))
+                              if (flows.length >= totalFlows && hasMoreByUnit[unit.unitId]) {
+                                void loadMore(unit.unitId)
+                              }
+                            }}
+                            disabled={Boolean(loadingMoreByUnit[unit.unitId])}
+                            className="mt-2 rounded-lg bg-input px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:text-fg"
+                          >
+                            {loadingMoreByUnit[unit.unitId] ? 'Carregando...' : 'Carregar mais registros'}
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 ))}

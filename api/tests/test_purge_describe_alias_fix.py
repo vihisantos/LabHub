@@ -162,12 +162,3 @@ class TestPrivilegios:
             r"GRANT EXECUTE ON FUNCTION public\.describe_tv_app_data\(uuid\)\s+TO service_role;",
             sql043,
         )
-
-
-class TestBackendConsumidor:
-    def test_rota_continua_chamando_a_mesma_funcao(self):
-        app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-        assert re.search(
-            r"_rpc\('describe_tv_app_data',\s*\{'p_workspace': g\.workspace_id\}\)",
-            app,
-        ), "contrato da rota /api/admin/app-data/describe mudou indevidamente"

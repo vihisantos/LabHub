@@ -85,7 +85,6 @@ let cancelledGlobal = false
 // Invalida respostas assíncronas iniciadas sob outra sessão/identidade.
 let authGeneration = 0
 let eventTimer: ReturnType<typeof setTimeout> | null = null
-let refreshAfterFlight = false
 let lastAttemptAt = 0
 let lastSuccessAt = 0
 let realtimeConnected = false
@@ -98,10 +97,30 @@ function notifyListeners() {
   for (const l of listeners) l()
 }
 
-async function pollRemoteOnce(reason: 'poll' | 'event' = 'poll'): Promise<void> {
+type NotificationCursor = { created_at: string; id: string }
+type RefreshMode = 'snapshot' | 'incremental'
+
+let notificationCursor: NotificationCursor | null = null
+let refreshAfterFlightMode: RefreshMode | null = null
+let queuedRefreshMode: RefreshMode = 'snapshot'
+
+function mergeRefreshMode(current: RefreshMode | null, next: RefreshMode): RefreshMode {
+  return current === 'snapshot' || next === 'snapshot' ? 'snapshot' : 'incremental'
+}
+
+function isNotificationCursor(value: unknown): value is NotificationCursor {
+  if (!value || typeof value !== 'object') return false
+  const cursor = value as Record<string, unknown>
+  return typeof cursor.created_at === 'string' && cursor.created_at.length > 0
+    && typeof cursor.id === 'string' && cursor.id.length > 0
+}
+
+async function pollRemoteOnce(
+  reason: 'poll' | 'event' = 'poll',
+  requestedMode: RefreshMode = 'snapshot',
+): Promise<void> {
   if (pollInFlight) return pollInFlight
-  if (cancelledGlobal) return
-  if (!currentUser) return
+  if (cancelledGlobal || !currentUser) return
   if (typeof navigator !== 'undefined' && !navigator.onLine) return
 
   const generation = authGeneration
@@ -117,36 +136,99 @@ async function pollRemoteOnce(reason: 'poll' | 'event' = 'poll'): Promise<void> 
         if (ownsCache()) lastSuccessAt = 0
         return
       }
-      lastAttemptAt = Date.now()
-      recordNotificationSync(reason)
-      const res = await fetch('/api/app-notifications', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!ownsCache()) return
-      if (!res.ok) { lastSuccessAt = 0; recordNotificationSync('failure'); return }
-      const payload = await res.json()
-      if (!ownsCache()) return
-      if (!Array.isArray(payload?.notifications)) { lastSuccessAt = 0; recordNotificationSync('failure'); return }
-      const rows = payload.notifications as Record<string, unknown>[]
-      // Only reconcile on a valid server response; failures preserve offline cache.
-      if (rows.some(row => !row || typeof row.id !== 'string' || !row.id)) {
-        lastSuccessAt = 0
-        recordNotificationSync('failure')
-        return
-      }
-      let changed = payload.periodic_window === true
-        ? notificationService.reconcilePeriodic(new Set(rows.map(row => String(row.id))))
-        : false
-      for (const row of rows) {
-        // Sessão pode mudar enquanto a resposta está sendo processada.
+
+      // Sem cursor válido, sempre começa por um snapshot completo.
+      let mode: RefreshMode = requestedMode === 'incremental' && notificationCursor
+        ? 'incremental'
+        : 'snapshot'
+      let cursor = mode === 'incremental' ? notificationCursor : null
+      let changed = false
+      let pages = 0
+      let hasMore = false
+
+      do {
+        const url = mode === 'incremental' && cursor
+          ? `/api/app-notifications?after_created_at=${encodeURIComponent(cursor.created_at)}&after_id=${encodeURIComponent(cursor.id)}`
+          : '/api/app-notifications'
+        lastAttemptAt = Date.now()
+        recordNotificationSync(reason)
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
         if (!ownsCache()) return
-        if (notificationService.ingestRemote(appNotificationFromRow(row))) changed = true
-      }
+        if (!res.ok) {
+          lastSuccessAt = 0
+          recordNotificationSync('failure')
+          return
+        }
+        const payload = await res.json()
+        if (!ownsCache()) return
+        if (!Array.isArray(payload?.notifications)) {
+          lastSuccessAt = 0
+          recordNotificationSync('failure')
+          return
+        }
+        const rows = payload.notifications as Record<string, unknown>[]
+        if (rows.some(row => !row || typeof row.id !== 'string' || !row.id)) {
+          lastSuccessAt = 0
+          recordNotificationSync('failure')
+          return
+        }
+
+        // Somente snapshots completos podem reconciliar a janela periódica.
+        if (mode === 'snapshot' && payload.periodic_window === true) {
+          changed = notificationService.reconcilePeriodic(
+            new Set(rows.map(row => String(row.id))),
+          ) || changed
+        }
+        for (const row of rows) {
+          if (!ownsCache()) return
+          if (notificationService.ingestRemote(appNotificationFromRow(row))) changed = true
+        }
+
+        const responseCursor = isNotificationCursor(payload.cursor) ? payload.cursor : null
+        if (mode === 'snapshot') {
+          cursor = responseCursor
+          if (!cursor && rows.length) {
+            const newest = [...rows].sort((left, right) => {
+              const timeOrder = String(right.created_at ?? '').localeCompare(String(left.created_at ?? ''))
+              return timeOrder || String(right.id).localeCompare(String(left.id))
+            })[0]
+            if (typeof newest.created_at === 'string') {
+              cursor = { created_at: newest.created_at, id: String(newest.id) }
+            }
+          }
+          hasMore = false
+          break
+        }
+
+        hasMore = payload.has_more === true
+        if (responseCursor) {
+          if (cursor && responseCursor.created_at === cursor.created_at
+            && responseCursor.id === cursor.id && hasMore) {
+            lastSuccessAt = 0
+            recordNotificationSync('failure')
+            return
+          }
+          cursor = responseCursor
+        } else if (hasMore) {
+          lastSuccessAt = 0
+          recordNotificationSync('failure')
+          return
+        }
+        pages++
+        if (hasMore && pages < 10) continue
+        if (hasMore && cursor) {
+          refreshAfterFlightMode = mergeRefreshMode(refreshAfterFlightMode, 'incremental')
+        }
+        break
+      } while (hasMore && pages < 10 && ownsCache())
+
+      if (!ownsCache()) return
+      notificationCursor = cursor
       lastSuccessAt = Date.now()
       recordNotificationSync('success')
-      if (changed) {
-        notifyListeners()
-      }
+      if (changed) notifyListeners()
     } catch {
       if (!cancelledGlobal && generation === authGeneration) {
         lastSuccessAt = 0
@@ -160,12 +242,12 @@ async function pollRemoteOnce(reason: 'poll' | 'event' = 'poll'): Promise<void> 
   try {
     await run
   } finally {
-    // Uma execução antiga não pode limpar a referência de uma nova sessão.
     if (pollInFlight === run) {
       pollInFlight = null
-      if (refreshAfterFlight && generation === authGeneration && !cancelledGlobal) {
-        refreshAfterFlight = false
-        requestNotificationRefresh()
+      const nextMode = refreshAfterFlightMode
+      refreshAfterFlightMode = null
+      if (nextMode && generation === authGeneration && !cancelledGlobal) {
+        requestNotificationRefresh(nextMode)
       }
     }
   }
@@ -176,35 +258,45 @@ function tick() {
     recordNotificationSync('avoidedPoll')
     return
   }
-  void pollRemoteOnce()
+  // Desconectado: snapshot de recuperação a cada 10s. Conectado: snapshot de
+  // reconciliação a cada 5min, mesmo que os eventos tenham sido recebidos.
+  void pollRemoteOnce('poll', 'snapshot')
 }
 
 /** Invalidation is a hint only; content always comes from the authenticated API. */
-export function requestNotificationRefresh() {
+export function requestNotificationRefresh(mode: RefreshMode = 'snapshot') {
   if (cancelledGlobal || refCount === 0 || !currentUser || !navigator.onLine) return
   if (pollInFlight) {
-    refreshAfterFlight = true
+    refreshAfterFlightMode = mergeRefreshMode(refreshAfterFlightMode, mode)
     recordNotificationSync('coalesced')
     return
   }
   if (eventTimer !== null) {
+    queuedRefreshMode = mergeRefreshMode(queuedRefreshMode, mode)
     recordNotificationSync('coalesced')
     return
   }
   const generation = authGeneration
+  queuedRefreshMode = mode
   eventTimer = setTimeout(() => {
     eventTimer = null
+    const nextMode = queuedRefreshMode
+    queuedRefreshMode = 'incremental'
     if (generation !== authGeneration || cancelledGlobal) return
     if (pollInFlight) {
-      refreshAfterFlight = true
+      refreshAfterFlightMode = mergeRefreshMode(refreshAfterFlightMode, nextMode)
       return
     }
-    void pollRemoteOnce('event')
+    void pollRemoteOnce(nextMode === 'incremental' ? 'event' : 'poll', nextMode)
   }, EVENT_COALESCE_MS)
 }
 
 function onServiceWorkerMessage(event: MessageEvent) {
-  if (event.data?.type === 'labhub:notifications-changed') requestNotificationRefresh()
+  if (event.data?.type === 'labhub:notifications-changed') requestNotificationRefresh('snapshot')
+}
+
+function onOnline() {
+  requestNotificationRefresh('snapshot')
 }
 
 function onVisible() {
@@ -224,7 +316,7 @@ function startRealtime() {
   if (!currentUser || currentUser.status !== 'active' || cancelledGlobal) return
   const generation = authGeneration
   disposeRealtime = subscribeNotificationInvalidation(currentUser.id, () => {
-    if (generation === authGeneration && !cancelledGlobal) requestNotificationRefresh()
+    if (generation === authGeneration && !cancelledGlobal) requestNotificationRefresh('incremental')
   }, connected => {
     if (generation !== authGeneration || cancelledGlobal) return
     const wasConnected = realtimeConnected
@@ -237,7 +329,9 @@ function startRealtime() {
 function clearEventState() {
   if (eventTimer !== null) clearTimeout(eventTimer)
   eventTimer = null
-  refreshAfterFlight = false
+  refreshAfterFlightMode = null
+  queuedRefreshMode = 'snapshot'
+  notificationCursor = null
   lastAttemptAt = 0
   lastSuccessAt = 0
 }
@@ -249,7 +343,7 @@ function startGlobal() {
   void pollRemoteOnce()
   startRealtime()
   intervalId = setInterval(tick, POLL_INTERVAL_MS)
-  window.addEventListener('online', requestNotificationRefresh)
+  window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage)
 }
@@ -260,7 +354,7 @@ function stopGlobal() {
   pollInFlight = null
   clearEventState()
   stopRealtime()
-  window.removeEventListener('online', requestNotificationRefresh)
+  window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onVisible)
   navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage)
   if (intervalId !== null) {

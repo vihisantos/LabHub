@@ -6,9 +6,12 @@ name: CI Desktop (Tauri 2)
 # Agora a cadeia toda usa o lockfile raiz e o bundle desktop real:
 # renderer → testes → Rust → NSIS (sem publicar release).
 
+# Executa em PRs; o classificador conservador pula apenas mudanças comprovadamente web-only/docs.
+# Alterações em src/apps/tv, src/tv-desktop, src-tauri ou código compartilhado exigem validação Windows/Tauri.
 on:
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-desktop-${{ github.workflow }}-${{ github.ref }}
