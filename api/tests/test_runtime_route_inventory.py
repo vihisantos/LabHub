@@ -1,4 +1,12 @@
 """Regression checks for the runtime Flask route inventory."""
+import sys
+from pathlib import Path
+
+API_DIR = Path(__file__).resolve().parents[1]
+TOOLS_DIR = API_DIR / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
 from audit_runtime_routes import build_runtime_route_inventory
 
 
