@@ -2,10 +2,10 @@ import time
 from functools import wraps
 import json
 import hmac
-from flask import Flask, jsonify, request, g
+from flask import jsonify, request, g
 from openpyxl import load_workbook
 from datetime import date, timedelta, datetime, timezone, time as datetime_time
-from flask_cors import CORS
+
 import os
 import sys
 import logging
@@ -25,6 +25,9 @@ from pywebpush import webpush, WebPushException
 
 # Authorization layer
 sys.path.insert(0, os.path.dirname(__file__))
+
+# A aplicação Flask pertence ao Core da API central; ReservaLab apenas a consome.
+from core.application import create_app
 from auth import (
     require_auth,
     require_workspace,
@@ -190,8 +193,7 @@ def set_cached_reservas(cache_key, data):
             except OSError:
                 pass
 
-app = Flask(__name__)
-CORS(app)
+app = create_app(__name__)
 
 # VAPID — apenas env vars (Vercel/.env). Sem as chaves, o push falha com warning
 # (best-effort, não derruba o app).
