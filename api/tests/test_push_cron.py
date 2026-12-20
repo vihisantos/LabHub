@@ -231,76 +231,21 @@ def test_workspaces_with_spreadsheet_sem_supabase_retorna_vazio(push_module, mon
     assert push_module._workspaces_with_spreadsheet() == []
 
 
-def test_push_check_reserva_de_lab_mira_so_o_campus(push_module, monkeypatch):
-    """Reserva de lab de um campus deve mirar apenas os assinantes daquele
-    workspace — não vazar para campi vizinhos."""
+def test_push_check_nao_consulta_planilha_ou_envia_lembrete_de_lab(push_module, monkeypatch):
     from datetime import date, datetime
 
-    class CampusRedis(FakeRedis):
-        def __init__(self):
-            # Uma inscrição válida qualquer: basta sinalizar que há assinantes
-            # para o core do cron seguir em frente com o direcionamento.
-            super().__init__({json.dumps({'endpoint': 'https://push.example/x'})})
-
-    class Resp:
-        ok = True
-
-        def __init__(self, payload):
-            self._payload = payload
-
-        def json(self):
-            return self._payload
-
-    def fake_get(url, **kwargs):
-        if 'select=id,slug,spreadsheet_url' in url:
-            return Resp([{'id': 'ws-a', 'slug': 'campus-a', 'spreadsheet_url': 'https://share.example/a.xlsx'}])
-        if 'select=lab_count' in url:
-            return Resp([{'lab_count': 2}])
-        raise AssertionError(f'URL inesperada: {url}')
-
-    class CampusRequests:
-        @staticmethod
-        def get(url, **kwargs):
-            return fake_get(url, **kwargs)
-
-    monkeypatch.setattr(push_module, 'redis', CampusRedis())
-    monkeypatch.setattr(push_module, 'requests', CampusRequests())
-    monkeypatch.setattr(push_module, '_SUPABASE_URL', 'https://test.supabase.co')
-    monkeypatch.setattr(push_module, '_SUPABASE_SERVICE_KEY', 'test-service-key')
-    monkeypatch.delenv('SUPABASE_URL', raising=False)
-    monkeypatch.delenv('SUPABASE_SERVICE_KEY', raising=False)
+    monkeypatch.setattr(push_module, '_push_store_ready', lambda: True)
     monkeypatch.setattr(push_module, 'get_today_sp', lambda: date(2026, 9, 11))
     monkeypatch.setattr(push_module, 'get_now_sp', lambda: datetime(2026, 9, 11, 7, 20))
+    monkeypatch.delenv('SUPABASE_URL', raising=False)
+    monkeypatch.delenv('SUPABASE_SERVICE_KEY', raising=False)
 
-    reserva = {
-        'lab': 'LAB01', 'labs': ['LAB01'], 'horario': '07h30 às 09h20',
-        'responsavel': 'Prof. A', 'observacao': 'Matemática', 'alunos': '30',
-        'data': '11/09/2026',
-    }
-    monkeypatch.setattr(push_module, 'get_reservas', lambda *a, **k: ([dict(reserva)], []))
-
-    campus_sub = {'key': 'k', 'endpoint': 'https://push.example/a', 'keys': {}, 'user': {'id': 'u-a'}}
-    calls = []
-
-    def fake_target_subs(**kw):
-        calls.append(kw)
-        return [campus_sub] if kw.get('workspace_id') == 'ws-a' else []
-
-    monkeypatch.setattr(push_module, '_target_subs', fake_target_subs)
-    sent = []
-    monkeypatch.setattr(
-        push_module, 'push_notify',
-        lambda sub, title, body, **kwargs: (
-            sent.append((sub['user']['id'], title, body)) or push_module.PUSH_ACCEPTED
-        ),
-    )
-
+    target = Mock(side_effect=AssertionError('nenhum lembrete de laboratório deve ser direcionado'))
+    monkeypatch.setattr(push_module, '_target_subs', target)
     result = push_module._internal_push_check()
 
-    assert result['sent'] == 1
-    assert [s[0] for s in sent] == ['u-a']
-    assert any(c.get('workspace_id') == 'ws-a' for c in calls)
-
+    assert result == {'checked': True, 'queued': 0, 'sent': 0}
+    target.assert_not_called()
 
 def test_target_subs_filtra_por_workspace(push_module, monkeypatch):
     """Alerta de tablets de um campus só chega para quem tem acesso àquele workspace.
@@ -499,61 +444,33 @@ def test_target_subs_modulo_sem_criterio_somente_super_admin(push_module, monkey
     assert ids == ['u-admin']
 
 
-def test_periodic_reservations_require_campus_and_durable_queue(push_module, monkeypatch):
-    from datetime import date, datetime
+def test_periodic_reservations_only_queues_tablets_during_lab_pause(push_module, monkeypatch):
     from unittest.mock import Mock
     from zoneinfo import ZoneInfo
+    from datetime import date, datetime
 
     monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
-    monkeypatch.setattr(push_module, "_workspaces_with_spreadsheet", lambda: [
-        {"id": "ws-a", "slug": "campus-a", "spreadsheet_url": "https://example.com/a.xlsx"},
-    ])
-    monkeypatch.setattr(push_module, "_get_workspace_lab_count", lambda _: 2)
     monkeypatch.setattr(push_module, "get_today_sp", lambda: date(2026, 11, 24))
     monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")))
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
-    monkeypatch.setattr(push_module, "_parse_spreadsheet", lambda *a, **k: ([{
-        "reservation_id": "lab-reservation-a", "data": "24/11/2026", "lab": "LAB01", "horario": "10h30 às 12h00",
-        "responsavel": "Professor", "observacao": "",
-    }], []))
     response = Mock(ok=True)
     response.json.return_value = [
         {"id": "tablet-1", "workspace_id": "ws-a", "horario_inicio": "2026-11-24T13:30:00Z", "finalidade": ""},
-        {"id": "tablet-unscoped", "workspace_id": None, "horario_inicio": "2026-11-24T13:30:00Z", "finalidade": ""},
     ]
     get = Mock(return_value=response)
     monkeypatch.setattr(push_module.requests, "get", get)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
-    legacy = Mock(side_effect=AssertionError("periodic path cannot send legacy Push"))
-    monkeypatch.setattr(push_module, "_push_notify_subs_dedup", legacy)
 
     result = push_module._internal_push_check(strict_scope=True)
-    assert result["queued"] == 2
-    assert result["failures"] == 1
-    assert result["error"]
-    for call in queue.call_args_list:
-        assert call.kwargs["workspace_id"] == "ws-a"
-        assert call.kwargs["min_level"] == "full"
-        assert call.kwargs["expires_at"] == "2026-11-24T10:30:00-03:00"
-        assert call.kwargs["persist_inapp"] is True
-        assert call.kwargs["reservation_id"]
-    ids = [call.args[0] for call in queue.call_args_list]
-    assert "%2B" not in get.call_args.args[0]  # local timestamps have negative UTC offset
 
-    queue.reset_mock()
-    queue.return_value = "duplicate"
-    assert push_module._internal_push_check(strict_scope=True)["queued"] == 0
-    assert [call.args[0] for call in queue.call_args_list] == ids
-
-    queue.reset_mock()
-    queue.return_value = None
-    result = push_module._internal_push_check(strict_scope=True)
-    assert result["queued"] == 0
-    assert result["failures"] == 3
-    legacy.assert_not_called()
-
+    assert result == {"checked": True, "queued": 1, "sent": 0}
+    assert queue.call_count == 1
+    assert queue.call_args.kwargs["reservation_id"] == "tablet-1"
+    assert queue.call_args.kwargs["workspace_id"] == "ws-a"
+    assert queue.call_args.kwargs["context"] == "tablet"
+    assert get.call_count == 1
 
 def test_periodic_never_uses_global_spreadsheet_fallback(push_module, monkeypatch):
     from unittest.mock import Mock
@@ -600,27 +517,17 @@ def test_periodic_approval_persists_bell_and_push_atomically(push_module, monkey
     legacy.assert_not_called()
 
 
-def test_periodic_reservations_cross_midnight_without_scanning_full_tablet_day(push_module, monkeypatch):
+def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_module, monkeypatch):
     from datetime import date, datetime
     from unittest.mock import Mock
     from zoneinfo import ZoneInfo
 
     monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
-    monkeypatch.setattr(push_module, "_workspaces_with_spreadsheet", lambda: [
-        {"id": "ws-a", "slug": "campus-a", "spreadsheet_url": "https://example.test/a.xlsx"},
-    ])
-    monkeypatch.setattr(push_module, "_get_workspace_lab_count", lambda _: 2)
     monkeypatch.setattr(push_module, "_push_advance_minutes", lambda: 30)
     monkeypatch.setattr(push_module, "get_today_sp", lambda: date(2026, 11, 24))
     monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 23, 50, tzinfo=ZoneInfo("America/Sao_Paulo")))
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
-    monkeypatch.setattr(push_module, "_parse_spreadsheet", lambda *a, **k: ([], [
-        {"reservation_id": "next-day", "data": date(2026, 11, 25), "lab": "LAB01",
-         "horario": "00h10 às 01h00", "responsavel": "QA", "observacao": None},
-        {"reservation_id": "too-late", "data": date(2026, 11, 25), "lab": "LAB02",
-         "horario": "01h00 às 02h00", "responsavel": "QA"},
-    ]))
     response = Mock(ok=True)
     response.json.return_value = [
         {"id": "tablet-next-day", "workspace_id": "ws-a", "horario_inicio": "2026-11-25T03:10:00Z"},
@@ -629,13 +536,15 @@ def test_periodic_reservations_cross_midnight_without_scanning_full_tablet_day(p
     monkeypatch.setattr(push_module.requests, "get", get)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
+
     result = push_module._internal_push_check(strict_scope=True)
-    assert result == {"checked": True, "queued": 2, "sent": 0}
-    assert {call.kwargs["reservation_id"] for call in queue.call_args_list} == {"next-day", "tablet-next-day"}
-    assert all(call.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00" for call in queue.call_args_list)
+
+    assert result == {"checked": True, "queued": 1, "sent": 0}
+    assert queue.call_count == 1
+    assert queue.call_args.kwargs["reservation_id"] == "tablet-next-day"
+    assert queue.call_args.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00"
     assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args.args[0]
     assert "horario_inicio=lte.2026-11-25T00%3A20" in get.call_args.args[0]
-
 
 def test_strict_spreadsheet_distinguishes_fetch_failure_from_empty(push_module, monkeypatch):
     monkeypatch.setattr(push_module, "_ext_validate_source_url", lambda *_: True)
