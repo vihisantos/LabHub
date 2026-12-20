@@ -1,7 +1,7 @@
 # Issue #413 — contratos das rotas administrativas
 
-**Data:** 20/12/2026  
-**Base:** `main`, após a integração da PR #666  
+**Data:** 20/12/2026
+**Base:** `main`, após a integração da PR #666
 **Escopo:** auditoria documental das rotas administrativas; nenhuma alteração de runtime, contrato, migration, banco, secret, variável, Worker, schedule ou produção.
 
 ## 1. Resultado executivo
