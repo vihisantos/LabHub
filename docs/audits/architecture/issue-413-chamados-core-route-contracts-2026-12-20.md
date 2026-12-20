@@ -1,7 +1,7 @@
 # Issue #413 — contratos das rotas centrais de Chamados
 
-**Data:** 20/12/2026  
-**Base:** `main`, commit `3d1e0fc7c87895fa2b3fc76fec660ee1045c420e` (após PR #667)  
+**Data:** 20/12/2026
+**Base:** `main`, commit `3d1e0fc7c87895fa2b3fc76fec660ee1045c420e` (após PR #667)
 **Escopo:** auditoria estática dos fluxos de domínio e acompanhamento público. Nenhuma alteração de runtime, contrato, banco, migration, secret, variável, Worker, schedule ou produção.
 
 ## 1. Resultado executivo
