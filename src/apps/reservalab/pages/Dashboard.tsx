@@ -11,8 +11,8 @@ import { ChartContainer } from '../components/ChartContainer'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { normalizeLabName } from '../utils/labUtils'
 import { parseHorario } from '../utils/timeUtils'
-import { fetchReservas } from '../services/api'
 import { fetchTabletReservas } from '../services/supabase'
+import { LabReservationsMaintenanceNotice } from '../components/LabReservationsMaintenanceNotice'
 import type { LaboratorioReserva, ReservasAPIResponse, TabletReserva } from '../types'
 
 export function DashboardView() {
@@ -32,12 +32,8 @@ export function DashboardView() {
       if (inFlight) return
       inFlight = true
       try {
-        const [res, rows] = await Promise.all([
-          fetchReservas(workspace?.slug).catch(() => ({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })),
-          fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[]),
-        ])
+        const rows = await fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[])
         if (!mounted) return
-        setData(res as ReservasAPIResponse)
         const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
         const amanha = new Date(hoje); amanha.setDate(amanha.getDate() + 1)
         setTabletReservas(rows.filter((r) => { const d = new Date(r.horario_inicio); return d >= hoje && d < amanha }))
@@ -61,7 +57,7 @@ export function DashboardView() {
       document.removeEventListener('visibilitychange', onVisible)
     }
     // Re-busca quando o workspace (campus) muda — antes a closure ficava com o valor antigo
-  }, [workspace?.slug, workspace?.id])
+  }, [workspace?.id])
 
   const lab1Today = data?.lab1_reservas?.length || 0
   const lab2Today = data?.lab2_reservas?.length || 0
@@ -250,6 +246,8 @@ export function DashboardView() {
           </div>
         </div>
       </div>
+
+      <LabReservationsMaintenanceNotice />
 
       {/* Stats Grid */}
       <div style={{
