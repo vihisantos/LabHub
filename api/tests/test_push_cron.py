@@ -233,6 +233,7 @@ def test_workspaces_with_spreadsheet_sem_supabase_retorna_vazio(push_module, mon
 
 def test_push_check_nao_consulta_planilha_ou_envia_lembrete_de_lab(push_module, monkeypatch):
     from datetime import date, datetime
+    from unittest.mock import Mock
 
     monkeypatch.setattr(push_module, '_push_store_ready', lambda: True)
     monkeypatch.setattr(push_module, 'get_today_sp', lambda: date(2026, 9, 11))
