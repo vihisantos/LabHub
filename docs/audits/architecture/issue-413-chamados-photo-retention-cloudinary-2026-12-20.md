@@ -1,7 +1,7 @@
 # Issue #413 — contratos de retenção de fotos e Cloudinary
 
-**Data da leitura:** 2026-12-20  
-**Base auditada:** `main` após a PR #669  
+**Data da leitura:** 2026-12-20
+**Base auditada:** `main` após a PR #669
 **Escopo:** leitura estática do backend, módulos puros, testes, workflows e documentação operacional. Nenhuma foto foi apagada; nenhum endpoint, schedule, segredo, banco, Redis, Cloudinary ou ambiente foi acionado ou alterado.
 
 ## 1. Visão geral
