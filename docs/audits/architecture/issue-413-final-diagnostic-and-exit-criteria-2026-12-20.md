@@ -1,7 +1,7 @@
 # Issue #413 — diagnóstico consolidado e critérios de encerramento
 
-**Data:** 20/12/2026  
-**Base:** `main` após a PR #684.  
+**Data:** 20/12/2026
+**Base:** `main` após a PR #684.
 **Natureza:** consolidação documental da auditoria; não altera código executável nem configurações remotas.
 
 ## 1. Conclusão executiva
