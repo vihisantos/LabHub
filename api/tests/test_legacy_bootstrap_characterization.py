@@ -52,7 +52,7 @@ def test_core_factory_can_create_a_distinct_app_without_mutating_legacy_routes()
 
     assert independent is not root_api.app
     assert independent is not legacy.app
-    assert list(independent.url_map.iter_rules()) == []
+    assert set(independent.view_functions) == {"static"}
     assert {
         (rule.rule, rule.endpoint, tuple(sorted(rule.methods or ())))
         for rule in legacy.app.url_map.iter_rules()
