@@ -46,3 +46,53 @@ def test_runtime_inventory_keeps_stdout_clean_for_json_artifact():
         build_runtime_route_inventory()
 
     assert output.getvalue() == ""
+
+
+def test_membership_routes_preserve_distinct_http_methods():
+    routes = build_runtime_route_inventory()
+    membership_routes = {
+        route["endpoint"]: set(route["methods"])
+        for route in routes
+        if route["rule"] == "/api/admin/users/<user_id>/membership"
+    }
+
+    assert membership_routes["admin_upsert_membership"] == {"POST", "OPTIONS"}
+    assert membership_routes["admin_remove_membership"] == {"DELETE", "OPTIONS"}
+
+
+def test_runtime_inventory_has_no_overlapping_methods_for_distinct_endpoints():
+    routes = build_runtime_route_inventory()
+    by_rule = {}
+    for route in routes:
+        methods = set(route["methods"]) - {"HEAD", "OPTIONS"}
+        by_rule.setdefault(route["rule"], []).append((route["endpoint"], methods))
+
+    collisions = []
+    for rule, entries in by_rule.items():
+        for index, (endpoint, methods) in enumerate(entries):
+            for other_endpoint, other_methods in entries[index + 1:]:
+                overlap = methods & other_methods
+                if endpoint != other_endpoint and overlap:
+                    collisions.append((rule, endpoint, other_endpoint, sorted(overlap)))
+
+    assert collisions == []
+
+
+def test_versioned_inventory_matches_current_runtime_inventory():
+    import json
+
+    repository_root = Path(__file__).resolve().parents[2]
+    inventory_path = (
+        repository_root
+        / "docs"
+        / "audits"
+        / "architecture"
+        / "runtime-route-inventory-2026-12-19.json"
+    )
+    versioned_inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+
+    runtime_routes = build_runtime_route_inventory()
+    assert versioned_inventory == {
+        "route_count": len(runtime_routes),
+        "routes": runtime_routes,
+    }
