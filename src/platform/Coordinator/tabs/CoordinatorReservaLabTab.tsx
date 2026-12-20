@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { icons } from '../../../lib/icons'
 import { fetchTabletReservas } from '../../../apps/reservalab/services/supabase'
-import { getLabDisplayName } from '../../../apps/reservalab/utils/labUtils'
-import { isoToBrDate } from '../../../apps/reservalab/utils/tvEvent'
 import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
 import type { CoordinatedUnit } from '../../../core/permissions/coordinatorService'
 import type { Workspace } from '../../../core/workspaces/types'
-import type {
-  LaboratorioReserva,
-  ReservasAPIResponse,
-  TabletReserva,
-} from '../../../apps/reservalab/types'
+import type { TabletReserva } from '../../../apps/reservalab/types'
 
 const SP_TZ = 'America/Sao_Paulo'
 
-const LABS_ERROR = 'Não foi possível carregar as reservas de laboratório desta unidade.'
 const TABLETS_ERROR = 'Não foi possível carregar as reservas de tablets desta unidade.'
 
 /**
@@ -42,15 +35,6 @@ export interface CoordinatorReservaLabTabProps {
   workspaces: Workspace[]
 }
 
-interface LabReservaView {
-  id: string
-  lab: string
-  horario: string
-  responsavel: string
-  observacao: string
-  reservaFeitaPor: string
-}
-
 interface TabletReservaView {
   id: string
   sala: string
@@ -64,7 +48,7 @@ interface TabletReservaView {
 interface UnitReservasState {
   /** Workspace da unidade (null = fora do contexto — nada é buscado). */
   workspace: Workspace | null
-  labs: LabReservaView[] | null
+  labs: null
   labsError: string | null
   labsMissingSpreadsheet: boolean
   tablets: TabletReservaView[] | null
@@ -82,41 +66,6 @@ function labViewOf(r: LaboratorioReserva): LabReservaView {
     observacao: r.observacao || '',
     reservaFeitaPor: r.reserva_feita_por || '',
   }
-}
-
-/**
- * Reservas de laboratório da data selecionada (chave DD/MM/YYYY). Lê o dia
- * (`lab_reservas`, fallback Lab 01/02) E a semana (`reservas_semana`) —
- * datas fora de hoje só existem na semana — com dedupe por
- * reservation_id/chave de conteúdo (o mesmo registro pode vir nas duas).
- */
-function collectLabs(res: ReservasAPIResponse | undefined, brKey: string): LabReservaView[] {
-  if (!res) return []
-  const seen = new Set<string>()
-  const out: LabReservaView[] = []
-  const push = (r: LaboratorioReserva) => {
-    if (r.data !== brKey) return
-    const key = r.reservation_id || `${r.lab || 'lab'}|${r.horario}|${r.responsavel}|${r.data || ''}`
-    if (seen.has(key)) return
-    seen.add(key)
-    out.push(labViewOf(r))
-  }
-  const map = res.lab_reservas
-  if (map && Object.keys(map).length > 0) {
-    for (const [, reservas] of Object.entries(map).sort(([a], [b]) =>
-      a.localeCompare(b, undefined, { numeric: true }),
-    )) {
-      reservas.forEach(push)
-    }
-  } else {
-    ;[...(res.lab1_reservas ?? []), ...(res.lab2_reservas ?? [])].forEach(push)
-  }
-  ;(res.reservas_semana ?? []).forEach(push)
-  return out.sort(
-    (a, b) =>
-      (a.lab || '').localeCompare(b.lab, undefined, { numeric: true }) ||
-      a.horario.localeCompare(b.horario),
-  )
 }
 
 /**
@@ -147,8 +96,7 @@ function collectTablets(rows: TabletReserva[] | undefined, selectedKey: string):
  * Aba "ReservaLab" da Central (PR E) — visão consolidada em LEITURA.
  *
  * Por unidade do escopo visível (`units` já filtrado por `?unit=` na Central):
- *   - labs: `fetchReservas(workspace.slug)` (planilha do campus, via API
- *     existente — sem parser novo no frontend, sem endpoint novo);
+ *   - labs: temporariamente pausado durante a migração da fonte;
  *   - tablets: `fetchTabletReservas(desde, ate, workspace.id)` (Supabase,
  *     RLS/membership, `status: 'ativa'` — sem RPC/escrita nova).
  * As duas fontes rodam em paralelo por unidade, com falha isolada por fonte.
@@ -187,7 +135,7 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
         }
       }
       // Janela bruta (pré-filtro do serviço): cobre a virada de fuso; o dia
-      // exato é resolvido no fuso do negócio em collectLabs/collectTablets.
+      // exato é resolvido no fuso do negócio em collectTablets.
       const base = spKeyToLocalMidnight(selectedKey)
       const desde = new Date(base)
       desde.setDate(desde.getDate() - 1)
