@@ -892,57 +892,12 @@ def get_reservas(workspace_slug=None, spreadsheet_url=_UNSET, lab_count=2):
 
 @app.route('/api/reservas', methods=['GET'])
 def api_reservas():
-    try:
-        workspace_slug = request.args.get('workspace')
-        spreadsheet_url, spreadsheet_source = _resolve_spreadsheet_url(workspace_slug)
-        lab_count = _get_workspace_lab_count(workspace_slug) if workspace_slug else 2
-        reservas_hoje, reservas_semana = get_reservas(workspace_slug, spreadsheet_url=spreadsheet_url, lab_count=lab_count)
-        
-        for r in reservas_hoje:
-            if isinstance(r.get('data'), (date, datetime)):
-                r['data'] = r['data'].strftime('%d/%m/%Y')
-        
-        for r in reservas_semana:
-            if isinstance(r.get('data'), (date, datetime)):
-                r['data'] = r['data'].strftime('%d/%m/%Y')
-
-        lab1 = [r for r in reservas_hoje if 'LAB01' in r.get('labs', [])]
-        lab2 = [r for r in reservas_hoje if 'LAB02' in r.get('labs', [])]
-        lab_reservas = {}
-        for r in reservas_hoje:
-            for lab in r.get('labs', []):
-                lab_reservas.setdefault(lab, []).append(r)
-        labs_ordenados = sorted(lab_reservas.keys(), key=lambda x: int(re.sub(r'\D', '', x) or 0))
-        
-        meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
-                 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
-        hoje = get_today_sp()
-        data_formatada = f"{hoje.day:02d} de {meses[hoje.month-1]} de {hoje.year}"
-        
-        cache_info = {}
-        cache_path = _cache_path(_cache_key_for(workspace_slug))
-        if os.path.exists(cache_path):
-            try:
-                with open(cache_path, 'r', encoding='utf-8') as f:
-                    cache_data = json.load(f)
-                    cache_info = {'timestamp': cache_data.get('timestamp', 0)}
-            except Exception:
-                pass
-
-        return jsonify({
-            'lab1_reservas': lab1,
-            'lab2_reservas': lab2,
-            'lab_reservas': lab_reservas,
-            'labs': labs_ordenados,
-            'lab_count': lab_count,
-            'reservas_semana': reservas_semana,
-            'data': data_formatada,
-            'cache_info': cache_info,
-            'spreadsheet': spreadsheet_source
-        })
-    except Exception as e:
-        logger.error("Erro na rota api_reservas: %s", e)
-        return jsonify({'error': 'Erro ao processar reservas'}), 500
+    """Mantém o contrato HTTP, mas pausa reservas de laboratório até a migração Supabase."""
+    return jsonify({
+        'error': 'lab_reservations_temporarily_unavailable',
+        'message': 'As reservas de laboratório estão temporariamente indisponíveis durante a migração da fonte de dados.',
+        'source': 'supabase_migration',
+    }), 503
 
 @app.route('/api/health')
 def health():
@@ -2324,132 +2279,11 @@ def _internal_push_check(*, strict_scope=False):
         window_start = get_now_sp()
         window_end = window_start + timedelta(minutes=_push_advance_minutes())
 
-        # Reserva de lab: a planilha é POR CAMPUS. Quando há workspaces com
-        # planilha própria, agrega as reservas de hoje de cada campus. O
-        # targeting de Push é resolvido pelo worker no momento da entrega.
-        # Sem nenhum workspace
-        # configurado, mantém o fallback legado da planilha global.
+        # Reservas de laboratório pausadas durante a migração da fonte para Supabase.
+        # O fluxo de tablets abaixo permanece ativo e independente.
         reservas_hoje = []
         errors = 0
-        _lab_workspaces = _workspaces_with_spreadsheet()
-        if _lab_workspaces:
-            def read_campus(_ws):
-                _lab_count = _get_workspace_lab_count(_ws['slug'])
-                if strict_scope:
-                    current, upcoming = _parse_spreadsheet(_ws['spreadsheet_url'], lab_count=_lab_count, strict=True)
-                    if window_end.date() != today:
-                        current = [*current, *upcoming]
-                else:
-                    current, _ = get_reservas(_ws['slug'], spreadsheet_url=_ws['spreadsheet_url'], lab_count=_lab_count)
-                return [{**r, '_scope': _ws['id']} for r in current]
 
-            if strict_scope:
-                # Independent source reads, bounded concurrency; do not let a
-                # single slow campus serialize all other campus downloads.
-                from concurrent.futures import ThreadPoolExecutor, as_completed
-                with ThreadPoolExecutor(max_workers=3) as pool:
-                    futures = {pool.submit(read_campus, ws): ws for ws in _lab_workspaces}
-                    for future in as_completed(futures):
-                        try:
-                            reservas_hoje.extend(future.result())
-                        except Exception as exc:
-                            errors += 1
-                            logger.warning("Push check: campus source failed: %s", type(exc).__name__)
-            else:
-                for ws in _lab_workspaces:
-                    try:
-                        reservas_hoje.extend(read_campus(ws))
-                    except Exception as exc:
-                        errors += 1
-                        logger.warning("Push check: campus source failed: %s", type(exc).__name__)
-        elif not strict_scope:
-            reservas_hoje, _ = get_reservas()
-        else:
-            # A global fallback could disclose campus-specific reservation data.
-            errors += 1
-
-        agora = get_now_sp()
-        agora_min = agora.hour * 60 + agora.minute
-        limite_min = agora_min + _push_advance_minutes()
-
-        sent = 0
-        queued = 0
-        
-        for r in reservas_hoje:
-            data_reserva = r.get('data')
-            if isinstance(data_reserva, str):
-                try:
-                    data_reserva = datetime.strptime(data_reserva, '%d/%m/%Y').date()
-                except:
-                    continue
-            if isinstance(data_reserva, datetime):
-                data_reserva = data_reserva.date()
-            if not isinstance(data_reserva, date):
-                continue
-            if not strict_scope and data_reserva != today:
-                continue
-            
-            inicio = parse_horario_inicio(r.get('horario', ''))
-            if inicio is None:
-                continue
-            
-            reservation_start = datetime.combine(data_reserva, datetime.min.time(), tzinfo=ZoneInfo('America/Sao_Paulo')) + timedelta(minutes=inicio)
-            eligible = (window_start < reservation_start <= window_end) if strict_scope else (agora_min <= inicio <= limite_min)
-            if eligible:
-                if strict_scope and not r.get('_scope'):
-                    errors += 1
-                    continue
-                expires_at = reservation_start.isoformat()
-                reserva_data_key = (
-                    data_reserva.isoformat() if hasattr(data_reserva, 'isoformat')
-                    else str(data_reserva)
-                )
-                notify_id = hashlib.md5(
-                    f"{r.get('_scope') or ''}|{reserva_data_key}|{r['lab']}|"
-                    f"{r['horario']}|{r.get('responsavel','')}".encode()
-                ).hexdigest()
-
-                if strict_scope:
-                    reservation_id = r.get('reservation_id')
-                    if not reservation_id:
-                        errors += 1
-                        continue
-                    notify_id = hashlib.md5(f"lab-reserva|{r['_scope']}|{reservation_id}".encode()).hexdigest()
-                title = f"{' '.join(r.get('labs', [r.get('lab', 'Lab')]))}"
-                alunos = r.get('alunos', '')
-                evento = str(r.get('observacao') or '').strip()
-                body = f"{r['horario']} — {r.get('responsavel', 'Professor') or 'Sem professor'}"
-                if evento:
-                    body += f" — {evento}"
-                if alunos:
-                    body += f" — {alunos} alunos"
-                
-                queue_status = _queue_push_event(
-                    notify_id, title, body, module='reservalab',
-                    workspace_id=r.get('_scope') or None, min_level='full',
-                    ttl=_push_dedup_seconds(), context='lab-reserva',
-                    **({'expires_at': expires_at, 'reservation_id': reservation_id, 'persist_inapp': True} if strict_scope else {}),
-                )
-                if queue_status == 'queued':
-                    queued += 1
-                elif queue_status is None and strict_scope:
-                    errors += 1
-                elif queue_status is None:
-                    accepted, rejected, unknown, skipped, dedup_failed = _push_notify_subs_dedup(
-                        _target_subs(
-                            module='reservalab',
-                            workspace_id=r.get('_scope') or None,
-                            min_level='full',
-                        ), notify_id, _push_dedup_seconds(), title, body,
-                        workspace_id=r.get('_scope') or None, context='lab-reserva',
-                    )
-                    sent += accepted
-                    if rejected or unknown or skipped or dedup_failed:
-                        logger.info(
-                            "Push legado não confirmado para %s: rejected=%s unknown=%s skipped=%s "
-                            "dedup_failed=%s", title, rejected, unknown, skipped, dedup_failed,
-                        )
-        
         # ─── Push para reservas de tablets ──────────────────────────
         supabase_url = os.environ.get('SUPABASE_URL', '')
         supabase_key = os.environ.get('SUPABASE_SERVICE_KEY', '')
