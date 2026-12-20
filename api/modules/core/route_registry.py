@@ -1,13 +1,21 @@
 """Idempotent Flask route registration used by the composed API application."""
 
 
-def _effective_methods(view, options):
-    """Mirror Flask's method defaults so duplicate registrations are comparable."""
-    configured_methods = options.get("methods") or getattr(view, "methods", None) or ("GET",)
+def _effective_methods(app, view, options):
+    """Mirror Flask's effective method defaults for a route registration."""
+    configured_methods = options.get("methods")
+    if configured_methods is None:
+        configured_methods = getattr(view, "methods", None)
+    if configured_methods is None:
+        configured_methods = ("GET",)
     methods = {configured_methods} if isinstance(configured_methods, str) else set(configured_methods)
+
     provide_automatic_options = options.get("provide_automatic_options")
     if provide_automatic_options is None:
-        provide_automatic_options = "OPTIONS" not in methods
+        provide_automatic_options = (
+            "OPTIONS" not in methods and app.config["PROVIDE_AUTOMATIC_OPTIONS"]
+        )
+
     methods.update(getattr(view, "required_methods", ()) or ())
     if "GET" in methods:
         methods.add("HEAD")
@@ -21,7 +29,7 @@ def register_route_once(app, rule, **options):
     def decorator(view):
         route_options = dict(options)
         endpoint = route_options.pop("endpoint", None) or getattr(view, "__name__", "route")
-        requested_methods = _effective_methods(view, route_options)
+        requested_methods = _effective_methods(app, view, route_options)
         if endpoint in app.view_functions:
             matching_rules = [
                 registered for registered in app.url_map.iter_rules()
