@@ -12,6 +12,8 @@ def _effective_methods(app, view, options):
 
     provide_automatic_options = options.get("provide_automatic_options")
     if provide_automatic_options is None:
+        provide_automatic_options = getattr(view, "provide_automatic_options", None)
+    if provide_automatic_options is None:
         provide_automatic_options = (
             "OPTIONS" not in methods and app.config["PROVIDE_AUTOMATIC_OPTIONS"]
         )
@@ -51,8 +53,8 @@ def register_route_once(app, rule, **options):
         for registered in app.url_map.iter_rules():
             if registered.rule != rule or registered.endpoint == endpoint:
                 continue
-            registered_methods = set(registered.methods or ()) - {"HEAD", "OPTIONS"}
-            explicit_methods = requested_methods - {"HEAD", "OPTIONS"}
+            registered_methods = set(registered.methods or ()) - {"OPTIONS"}
+            explicit_methods = requested_methods - {"OPTIONS"}
             overlap = registered_methods & explicit_methods
             if overlap:
                 raise AssertionError(
