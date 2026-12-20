@@ -20,7 +20,7 @@ export function DashboardView() {
   const { workspace } = useWorkspace()
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })
 
-  const [data, setData] = useState<ReservasAPIResponse>({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
+  const data: ReservasAPIResponse = { lab1_reservas: [], lab2_reservas: [], reservas_semana: [] }
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
   const [tabletSemana, setTabletSemana] = useState<TabletReserva[]>([])
   const [tabletsLoaded, setTabletsLoaded] = useState(false)
