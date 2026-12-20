@@ -49,6 +49,7 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
+import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
 import { useIsMobile } from '../../hooks/useIsMobile'
 
