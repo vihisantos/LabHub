@@ -1920,30 +1920,10 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
     expect(mockGetAuditLogs).toHaveBeenCalledWith('ws1', 500)
   })
 
-  it('aba ReservaLab (PR E) consolida em leitura: labs via slug, tablets via id, por unidade', async () => {
+  it('aba ReservaLab informa pausa de labs e mantém tablets por unidade', async () => {
     workspaceContextMock.workspaces = [
       { id: 'ws1', name: 'Campus A', slug: 'campus-a' },
     ]
-    const brKey = isoToBrDate(spTodayKey())
-    mockFetchReservas.mockResolvedValue({
-      lab1_reservas: [],
-      lab2_reservas: [],
-      lab_reservas: {
-        LAB01: [
-          {
-            horario: '07h30 às 09h20',
-            responsavel: 'Prof. Ana',
-            observacao: 'Química',
-            reserva_feita_por: 'Coordenação',
-            alunos: 12,
-            labs: ['LAB01'],
-            lab: 'LAB01',
-            data: brKey,
-          },
-        ],
-      },
-      reservas_semana: [],
-    })
     mockFetchTabletReservas.mockResolvedValue([
       {
         id: 'tb-1',
@@ -1963,21 +1943,15 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
     await act(async () => {})
 
     const unitBlock = screen.getByTestId('reservalab-unit-ws1')
-    expect(within(unitBlock).getByTestId('reservalab-lab-card')).toBeInTheDocument()
-    expect(within(unitBlock).getByText('Lab 01')).toBeInTheDocument()
-    expect(within(unitBlock).getByText(/Prof\. Ana/)).toBeInTheDocument()
+    expect(within(unitBlock).getByText(/temporariamente pausadas durante a migração/i)).toBeInTheDocument()
     expect(within(unitBlock).getByTestId('reservalab-tablet-card')).toBeInTheDocument()
     expect(within(unitBlock).getByText('10 tablets')).toBeInTheDocument()
-
-    // Fontes corretas: labs por slug da workspace, tablets por id.
-    expect(mockFetchReservas).toHaveBeenCalledWith('campus-a')
+    expect(mockFetchReservas).not.toHaveBeenCalled()
     expect(mockFetchTabletReservas).toHaveBeenCalledWith(
       expect.any(Date),
       expect.any(Date),
       'ws1',
     )
-
-    // Read-only: nenhum botão de criar/editar/cancelar/gerenciar.
     expect(within(unitBlock).queryByRole('button')).toBeNull()
   })
 })
