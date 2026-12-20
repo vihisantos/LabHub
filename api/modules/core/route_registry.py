@@ -1,27 +1,80 @@
 """Idempotent Flask route registration used by the composed API application."""
 
 
-def register_route_once(app, rule, **options):
-    """Register a route once, tolerating only an identical endpoint/rule pair.
+def _effective_methods(app, view, options):
+    """Mirror Flask's effective method defaults for a route registration."""
+    configured_methods = options.get("methods") or getattr(view, "methods", None) or ("GET",)
+    methods = {configured_methods} if isinstance(configured_methods, str) else set(configured_methods)
+    methods = {method.upper() for method in methods}
+    methods.update(
+        method.upper()
+        for method in (getattr(view, "required_methods", ()) or ())
+    )
 
-    The caller supplies the Flask app explicitly. This keeps the registry
-    independent from the legacy application module while preserving its
-    fail-loud behavior for endpoint collisions.
-    """
+    provide_automatic_options = options.get("provide_automatic_options")
+    if provide_automatic_options is None:
+        provide_automatic_options = getattr(view, "provide_automatic_options", None)
+    if provide_automatic_options is None:
+        provide_automatic_options = (
+            "OPTIONS" not in methods and app.config["PROVIDE_AUTOMATIC_OPTIONS"]
+        )
+
+    if "GET" in methods:
+        methods.add("HEAD")
+    if provide_automatic_options:
+        methods.add("OPTIONS")
+    return methods, bool(provide_automatic_options)
+
+
+def register_route_once(app, rule, **options):
+    """Register a route once, tolerating only an identical endpoint/rule/method set."""
     def decorator(view):
         route_options = dict(options)
-        endpoint = route_options.pop('endpoint', None) or getattr(view, '__name__', 'route')
+        endpoint = route_options.pop("endpoint", None) or getattr(view, "__name__", "route")
+        requested_methods, requested_automatic_options = _effective_methods(
+            app, view, route_options
+        )
+        contracts = app.extensions.setdefault("route_registry_method_contracts", {})
+
         if endpoint in app.view_functions:
-            same_rule = any(
-                registered.endpoint == endpoint and registered.rule == rule
-                for registered in app.url_map.iter_rules()
-            )
-            if same_rule:
-                return view
+            matching_rules = [
+                registered for registered in app.url_map.iter_rules()
+                if registered.endpoint == endpoint and registered.rule == rule
+            ]
+            if matching_rules:
+                registered_method_sets = [set(item.methods or ()) for item in matching_rules]
+                if requested_methods in registered_method_sets:
+                    return view
+                raise AssertionError(
+                    f"colisão de métodos: {endpoint!r} em {rule!r} já registrado "
+                    f"com {[sorted(methods) for methods in registered_method_sets]!r}, "
+                    f"tentando {sorted(requested_methods)!r}"
+                )
             raise AssertionError(
-                f'colisão de endpoint: {endpoint!r} já registrado em rota '
-                f'diferente (tentando registrar {rule!r})'
+                f"colisão de endpoint: {endpoint!r} já registrado em rota "
+                f"diferente (tentando {rule!r})"
             )
+
+        for registered in app.url_map.iter_rules():
+            if registered.rule != rule or registered.endpoint == endpoint:
+                continue
+            registered_contract = contracts.get((rule, registered.endpoint))
+            if registered_contract is None:
+                registered_methods = set(registered.methods or ())
+                registered_automatic_options = False
+            else:
+                registered_methods, registered_automatic_options = registered_contract
+
+            overlap = set(registered_methods) & set(requested_methods)
+            if registered_automatic_options and requested_automatic_options:
+                overlap.discard("OPTIONS")
+            if overlap:
+                raise AssertionError(
+                    f"colisão de rota: {rule!r} já usa {sorted(overlap)!r} "
+                    f"no endpoint {registered.endpoint!r}"
+                )
+
         app.add_url_rule(rule, endpoint=endpoint, view_func=view, **route_options)
+        contracts[(rule, endpoint)] = (set(requested_methods), requested_automatic_options)
         return view
     return decorator
