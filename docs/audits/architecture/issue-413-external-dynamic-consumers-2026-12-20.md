@@ -17,6 +17,20 @@ A evidência versionada confirma consumidores operacionais fora do frontend:
 
 **Conclusão:** a configuração versionada prova parte dos consumidores operacionais, mas não permite afirmar o estado atual de schedules remotos nem a inexistência de clientes externos. Nenhuma rota é classificada como removível.
 
+## 1A. Revalidação operacional em 20/12/2026
+
+A PR #683 realizou leitura somente de leitura da conta Upstash Primary / região US. Foram confirmados dois schedules QStash ativos, não pausados:
+- Tick global `*/5 * * * *` UTC → `POST https://lab-hub-pi.vercel.app/api/notifications/qstash/tick`, retries 3, última entrega reportada `SUCCESS`.
+- Purge Chamados `30 6 * * 0` UTC → `POST https://lab-hub-pi.vercel.app/api/chamados/photos/qstash/purge`, retries 3, última entrega reportada `SUCCESS`.
+
+A PR #683 contém IDs, corpos fixos, horário de leitura e próximas execuções observadas. O estado QStash `SUCCESS` comprova a entrega reportada pelo provedor, não o sucesso integral do efeito de negócio.
+
+Os arquivos `.github/workflows/push-cron.yml` e `.github/workflows/photos-cleanup.yml` foram revalidados em `main`:
+- Push Cron: schedule `3-59/5 * * * *` UTC e execução manual. Faz check-all; worker global e dispatcher Chamados são condicionais a execução manual ou `periodic_owner != qstash`.
+- Photos Cleanup: somente execução manual, sem schedule declarado; chama a rota manual de purge.
+
+**Limite importante:** esta revalidação confirma o conteúdo dos YAMLs, mas não confirma se os workflows estão habilitados no GitHub nem o histórico recente de execuções. Esses itens continuam pendentes e não devem ser inferidos da existência dos arquivos. Nenhum workflow foi executado/reexecutado.
+
 ## 2. Inventário de consumidores com evidência positiva
 
 | Consumidor | Origem / evidência | Endpoint e comportamento | Confiança e limite |
