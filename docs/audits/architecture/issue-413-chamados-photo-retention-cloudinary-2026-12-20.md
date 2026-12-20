@@ -94,7 +94,7 @@ Quando a flag destrutiva está ativa, o caminho manual e o QStash compartilham u
 - aceita somente o corpo do job semanal ou o corpo explícito de dry-run; não aceita parâmetros de usuário, URL de destino ou payload variável;
 - assinatura inválida retorna 401; ambiente/destino não permitido retorna 404; configuração de assinatura ou Supabase indisponível retorna 503.
 
-A flag `LABHUB_QSTASH_PHOTO_PURGE_ENABLED` controla o corte destrutivo. Ausente/0 mantém o job assinado em dry-run; o corpo de dry-run permanece somente leitura mesmo com a flag em 1. A rota manual também não apaga mídia enquanto a flag estiver desligada.
+A flag `LABHUB_QSTASH_PHOTO_PURGE_ENABLED` controla o corte destrutivo do caminho QStash: ausente/0 mantém o job assinado em dry-run; o corpo explícito de dry-run permanece somente leitura mesmo com a flag em 1. **A rota manual legada tem comportamento diferente:** sem `dry_run: true` no corpo, ela continua executando o expurgo destrutivo mesmo quando a flag está desligada. Nesse estado legado, ela também não adquire o lease compartilhado. Com a flag em 1, os caminhos manual e QStash usam o lease. Não tratar a flag como um kill switch global do endpoint manual.
 
 ### 6.3 Schedules e recuperação
 
@@ -141,6 +141,6 @@ Os testes comprovam contratos locais e cenários simulados; não comprovam a exe
 
 ## 10. Itens que não podem ser removidos/alterados nesta etapa
 
-Não remover as duas rotas, `require_cron`, assinatura QStash, URL/corpos fixos, flag de ativação, dry-run, workflow_dispatch, schedule semanal, lease Redis, limite de 20 assets, cutoff de dois dias, filtros de workspace/status/timestamp, revalidação de pais, allowlist `chamados/`, parser Cloudinary, PATCH condicional, tratamento `not found`, testes ou logs. Não incluir fotos de Estoque/perfil, não apagar órfãos, não alterar variáveis, secrets, QStash, Redis, Supabase, Cloudinary, Vercel ou Cloudflare.
+Não remover as duas rotas, `require_cron`, assinatura QStash, URL/corpos fixos, flag de ativação, dry-run, workflow_dispatch, schedule semanal, lease Redis, limite de 20 assets, cutoff de dois dias, filtros de workspace/status/timestamp, revalidação de pais, allowlist `chamados/`, parser Cloudinary, PATCH condicional, tratamento `not found`, testes ou logs. Não presumir que a flag QStash bloqueia o endpoint manual legado. Não incluir fotos de Estoque/perfil, não apagar órfãos, não alterar variáveis, secrets, QStash, Redis, Supabase, Cloudinary, Vercel ou Cloudflare.
 
 **Conclusão:** o expurgo de fotos de Chamados tem política e helpers de domínio parcialmente extraídos, mas os handlers e a orquestração permanecem no entrypoint legado. O desenho protege referências compartilhadas e usa validação/releitura antes do destroy, porém depende de consistência eventual entre Cloudinary e Supabase e de observabilidade do schedule. A próxima extração deve preservar o Core como dono dos contratos globais de assinatura/wake-up, mantendo o expurgo como responsabilidade de domínio de Chamados.
