@@ -65,6 +65,7 @@ vi.mock('../../components/WeeklyCalendar', () => ({
   ),
 }))
 
+import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
 
 const mockReservasData = {
