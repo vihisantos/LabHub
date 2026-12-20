@@ -8,7 +8,7 @@ Escopo: somente leitura de código, documentação e testes. Nenhum runtime, ban
 
 Foram examinadas duas rotas distintas:
 
-- `GET /api/chamados/reports`: leitura agregada autenticada, consumida pelo serviço `ticketService.getReports` em telas do Chamados e na Central de Coordenação. A documentação histórica descreve escopo por workspace e exceção de super-admin; a implementação atual e os testes precisam continuar sendo a autoridade durante a extração.
+- `GET /api/chamados/reports`: leitura agregada autenticada, consumida pelo serviço `ticketService.getReports` em telas do Chamados e na Central de Coordenação. O handler aplica `ticket.report` por workspace e trata super-admin separadamente.
 - `POST /api/chamados/reports/weekly-email`: operação com efeito externo, protegida por autenticação, administração e Action global `ticket.weeklyEmail`; monta o resumo semanal e envia via Resend.
 
 As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente compartilhado. Este documento não propõe movê-las nem alterar suas políticas.
@@ -68,9 +68,9 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 
 ### Consumidor frontend
 
-- A tela `src/apps/chamados/pages/Reports.tsx` é identificada no catálogo RBAC como origem do fluxo de envio: campo `emailTo` → POST da rota.
-- O catálogo `docs/architecture/rbac2.0-actions-catalog.md` classifica `ticket.weeklyEmail` como operação administrativa que envia e-mail via Resend.
-- A tela de relatórios também usa `ticketService.getReports`; o envio de e-mail é um fluxo separado e não deve ser confundido com a leitura agregada.
+- O código atual de `src/apps/chamados/pages/Reports.tsx` **não chama** esta rota: o bloco “Enviar resumo semanal por email” está temporariamente desativado e o botão apenas abre um aviso informando que o relatório não foi enviado e que a configuração do remetente está pendente.
+- O catálogo `docs/architecture/rbac2.0-actions-catalog.md` ainda registra `Reports.tsx`/`emailTo` como consumidor, mas essa referência está desatualizada em relação ao componente atual. A busca estática pelo endpoint encontrou o handler, documentação e testes, mas nenhum chamador frontend ativo.
+- `Reports.tsx` continua consumindo `ticketService.getReports` para a leitura agregada; isso não é consumidor da rota de envio semanal.
 
 ### Riscos e limites
 
@@ -85,7 +85,7 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 | Rota | Auth | Autorização adicional | Dados/efeito | Consumidores identificados |
 |---|---|---|---|---|
 | GET `/api/chamados/reports` | `require_auth` | `ticket.report` por workspace; super-admin bypass; membership validada quando workspace explícito | Leitura agregada apenas dos workspaces reportáveis | Reports, Ranking, CoordinatorReportsTab |
-| POST `/api/chamados/reports/weekly-email` | `require_auth` | `require_admin` + `ticket.weeklyEmail` global; membership validada se `workspace_id` informado | Gera resumo de 7 dias; sem workspace explícito, consulta todos | Reports.tsx |
+| POST `/api/chamados/reports/weekly-email` | `require_auth` | `require_admin` + `ticket.weeklyEmail` global; membership validada se `workspace_id` informado | Gera resumo de 7 dias; sem workspace explícito, consulta todos | Nenhum chamador frontend ativo identificado; UI atual desativada |
 
 ## 4. Testes e evidências a preservar
 
@@ -93,7 +93,7 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 - `api/tests/test_chamados.py`: período inválido e falha Supabase no relatório; weekly-email sem Supabase, token ausente/inválido, ausência de `RESEND_API_KEY`, ausência de destinatário, envio bem-sucedido, filtro por workspace e falha do Resend.
 - `api/tests/test_rbac_etapa6.py`: enforcement da Action `ticket.weeklyEmail` (nega Action ausente e permite super-admin com Action concedida).
 - `src/apps/chamados/services/__tests__/ticketService.test.ts`: contrato frontend do `getReports` e parâmetros de período/workspace.
-- `src/apps/chamados/pages/__tests__/Reports.test.tsx` e `Ranking.test.tsx`: comportamento das telas com serviço mockado.
+- `src/apps/chamados/pages/__tests__/Reports.test.tsx` e `Ranking.test.tsx`: comportamento das telas; no estado atual, a UI de envio semanal exibe o aviso de desativação.
 - `src/platform/Coordinator/tabs/__tests__/CoordinatorReportsTab.test.tsx`: isolamento de falha e relatórios por unidade.
 
 Os testes frontend com mocks validam integração de UI/serviço, não autorização real. Os testes backend com requests/fakes validam os ramos simulados, mas não substituem teste integrado com PostgreSQL/Supabase nem comprovam execução de e-mail real.
@@ -113,7 +113,8 @@ Os testes frontend com mocks validam integração de UI/serviço, não autoriza�
 - Adicionar teste de rejeição do weekly-email para `workspace_id` fora da membership e testes específicos de `ticket.report`/isolamento para GET, caso não existam em outra suíte.
 - Conferir se o frontend e o backend concordam sobre todos os filtros aceitos; a assinatura do serviço frontend, por si só, não prova que cada filtro seja aplicado pelo servidor.
 - Verificar se há limites/rate limiting no envio semanal e qual camada os aplica.
-- Completar busca de consumidores indiretos/dinâmicos e agendadores externos; não foi encontrado indício de schedule para weekly-email nesta inspeção.
+- Completar busca de consumidores indiretos/dinâmicos e agendadores externos; não foi encontrado chamador frontend ativo nem indício de schedule para weekly-email nesta inspeção.
+- Atualizar o catálogo `docs/architecture/rbac2.0-actions-catalog.md` em trabalho documental futuro: a referência `Reports.tsx:225 (emailTo)` não corresponde à UI atual, que desativa o envio.
 - Validar bootstrap independente do módulo Chamados, ainda pendente na Issue #413.
 
 ## Referências examinadas
