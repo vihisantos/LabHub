@@ -1,6 +1,6 @@
 # Issue #413 — contratos de Reservas, Health e notificações globais
 
-**Base:** main, consultada em 2026-12-19.  
+**Base:** main, consultada em 2026-12-19.
 **Escopo:** auditoria somente leitura de código, testes, documentação e workflows. Nenhum runtime, banco, migration, secret, variável, Worker, schedule ou ambiente foi alterado.
 
 ## 1. Resumo executivo
