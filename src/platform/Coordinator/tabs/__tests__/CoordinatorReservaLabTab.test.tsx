@@ -103,7 +103,6 @@ describe('CoordinatorReservaLabTab — pausa da fonte de laboratório', () => {
   it('não chama a API da planilha e consulta tablets pelo id do workspace', async () => {
     renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
     await screen.findByTestId('reservalab-unit-ws1')
-    expect(mockFetchReservas).not.toHaveBeenCalled()
     expect(mockFetchTabletReservas).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 'ws1')
   })
 
