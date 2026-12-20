@@ -143,9 +143,7 @@ export function ReservasView() {
       </motion.div>
 
       <UpcomingReservationBanner
-        labReservas={labSections.flatMap((s) =>
-          s.reservations.map((r) => ({ label: s.labName, horario: r.time, responsavel: r.professor })),
-        )}
+        labReservas={[]}
         tabletReservas={tabletReservas}
       />
 
