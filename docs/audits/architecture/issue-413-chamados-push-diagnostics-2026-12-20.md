@@ -1,7 +1,7 @@
 # Issue #413 — contratos de diagnóstico Push em Chamados
 
-**Data da leitura:** 2026-12-20  
-**Base auditada:** `main` após a PR #669  
+**Data da leitura:** 2026-12-20
+**Base auditada:** `main` após a PR #669
 **Escopo:** leitura estática das rotas de teste, store compartilhado, targeting, consumidores frontend e testes. Nenhuma notificação real foi enviada; nenhum dispositivo, inscrição, banco, Redis, segredo ou configuração foi alterado.
 
 ## 1. Conclusão executiva
