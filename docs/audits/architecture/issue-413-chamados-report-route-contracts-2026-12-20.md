@@ -1,7 +1,7 @@
 # Issue #413 — contratos das rotas de relatórios do Chamados
 
-Data da inspeção: 20/12/2026  
-Base examinada: `main` no commit `3d1e0fc7c87895fa2b3fc76fec660ee1045c420e`.  
+Data da inspeção: 20/12/2026
+Base examinada: `main` no commit `3d1e0fc7c87895fa2b3fc76fec660ee1045c420e`.
 Escopo: somente leitura de código, documentação e testes. Nenhum runtime, banco, migration, secret ou configuração externa foi alterado.
 
 ## Resumo
