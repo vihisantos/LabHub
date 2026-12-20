@@ -1,184 +1,23 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Tablet as TabletIcon } from 'lucide-react'
 import { LabReservationsMaintenanceNotice } from '../components/LabReservationsMaintenanceNotice'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
-import { ReservationCard } from '../components/ReservationCard'
-import { ReservationModal } from '../components/ReservationModal'
 import { TabletReservationCard } from '../components/TabletReservationCard'
 import { TabletModal } from '../components/TabletModal'
 import { WeeklyCalendar } from '../components/WeeklyCalendar'
 import { UpcomingReservationBanner } from '../components/UpcomingReservationBanner'
 import { fetchTabletReservas } from '../services/supabase'
-import { diasSemana, getPeriodo, isReservaAtiva, isReservaEmBreve, isReservaEncerrada } from '../utils/timeUtils'
+import { diasSemana } from '../utils/timeUtils'
 import { buildWeeklyData } from '../utils/weeklyData'
-import { getLabDisplayName } from '../utils/labUtils'
-import type { ReservasAPIResponse, TabletReserva, TransformedReservation, WeekDayData } from '../types'
-
-function FigmaLabSection({
-  labName,
-  reservations,
-  missingSpreadsheet = false,
-}: {
-  labName: string
-  reservations: TransformedReservation[]
-  missingSpreadsheet?: boolean
-}) {
-  const [filter, setFilter] = useState('todos')
-  const [selectedReserva, setSelectedReserva] = useState<TransformedReservation | null>(null)
-
-  const filteredReservations = reservations.filter(
-    (res) => filter === 'todos' || res.period === filter
-  )
-
-  const periods = ['todos', 'manhã', 'tarde', 'noite']
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      style={{ position: 'relative', width: '100%', marginBottom: '5rem' }}
-    >
-      {/* Smoky Background Text */}
-      <div style={{
-        position: 'absolute', top: '-40px', left: 0, zIndex: 0,
-        width: '100%', height: '100%', overflow: 'hidden',
-        pointerEvents: 'none', userSelect: 'none',
-      }}>
-        <motion.h2
-          initial={{ opacity: 0, x: -50 }}
-          animate={{ opacity: 0.15, x: 0 }}
-          transition={{ duration: 1, delay: 0.2 }}
-          className="smoky-bg-text"
-          style={{
-            fontSize: 'clamp(3.5rem, 12vw, 10rem)', fontWeight: 900, lineHeight: 1,
-            color: 'var(--text-primary)', letterSpacing: '-0.05em',
-            filter: 'blur(3px)', whiteSpace: 'nowrap',
-          }}
-        >
-          {labName}
-        </motion.h2>
-      </div>
-
-      <div className="lab-header" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '1rem', position: 'relative', zIndex: 1, flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div>
-          <h3 style={{ fontSize: 'clamp(1.25rem, 5vw, 1.875rem)', fontWeight: 700, letterSpacing: '-0.025em', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text-primary)' }}>
-            {labName}
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e', display: 'block' }} />
-          </h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)' }}>Reservas do dia para este laboratório</p>
-        </div>
-
-        {/* Segmented Control Filter */}
-        <div className="filter-segmented" style={{ display: 'flex', padding: '3px', background: 'color-mix(in srgb, var(--bg-card) 75%, transparent)', borderRadius: '9999px', border: '1px solid var(--border)', backdropFilter: 'blur(8px)', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
-          {periods.map((period) => (
-            <motion.button
-              key={period}
-              onClick={() => setFilter(period)}
-              whileTap={{ scale: 0.95 }}
-              style={{
-                padding: '6px 12px', borderRadius: '9999px', border: 'none',
-                fontSize: 'clamp(12px, 3.5vw, 14px)', fontWeight: 500, cursor: 'pointer',
-                background: 'transparent', color: filter === period ? '#ffffff' : 'var(--text-secondary)',
-                position: 'relative', zIndex: 1, transition: 'color 0.2s',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {filter === period && (
-                <motion.div
-                  layoutId={`labFilter-${labName}`}
-                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                  style={{ position: 'absolute', inset: 0, background: 'var(--accent)', borderRadius: '9999px', zIndex: -1 }}
-                />
-              )}
-              {period.charAt(0).toUpperCase() + period.slice(1)}
-            </motion.button>
-          ))}
-        </div>
-      </div>
-
-      {/* Horizontal List */}
-      <div style={{ position: 'relative' }}>
-        <div style={{ display: 'flex', gap: '1.25rem', overflowX: 'auto', paddingBottom: '2rem', paddingTop: '0.5rem' }}>
-          {filteredReservations.length > 0 ? (
-            <AnimatePresence>
-              {filteredReservations.map((reservation) => (
-                <motion.div
-                  key={reservation.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.35 }}
-                >
-                  <ReservationCard
-                    reservation={reservation}
-                    onClick={() => setSelectedReserva(reservation)}
-                  />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          ) : missingSpreadsheet ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              style={{
-                width: '100%', padding: '2rem', display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center', textAlign: 'center',
-                border: '1.5px dashed rgba(245,158,11,0.5)', borderRadius: '1rem',
-                background: 'rgba(245,158,11,0.06)', color: '#f59e0b',
-              }}
-            >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ opacity: 0.7, marginBottom: '0.5rem' }}>
-                <path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
-              </svg>
-              <p style={{ fontSize: '0.9rem', fontWeight: 600 }}>Planilha deste campus não configurada</p>
-              <p style={{ fontSize: '0.75rem', marginTop: '0.25rem', opacity: 0.8 }}>
-                Adicione o link em Configurar workspace → Apps do workspace para ver as reservas.
-              </p>
-            </motion.div>
-          ) : (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              style={{
-                width: '100%', padding: '3rem', display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center',
-                border: '2px dashed var(--border)', borderRadius: '1rem', color: 'var(--text-muted)',
-              }}
-            >
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ opacity: 0.5, marginBottom: '0.5rem' }}>
-                <circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>
-              </svg>
-              <p>Nenhuma reserva encontrada</p>
-            </motion.div>
-          )}
-        </div>
-
-        {selectedReserva && (
-          <ReservationModal
-            reservation={selectedReserva}
-            onClose={() => setSelectedReserva(null)}
-          />
-        )}
-      </div>
-    </motion.div>
-  )
-}
+import type { TabletReserva, WeekDayData } from '../types'
 
 export function ReservasView() {
   const { workspace } = useWorkspace()
-  const data: ReservasAPIResponse = { lab1_reservas: [], lab2_reservas: [], reservas_semana: [] }
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
   const [tabletWeekData, setTabletWeekData] = useState<WeekDayData[]>([])
   const [loadingTablets, setLoadingTablets] = useState(true)
   const [selectedTablet, setSelectedTablet] = useState<TabletReserva | null>(null)
-  const error = 'As reservas de laboratório estão temporariamente pausadas durante a migração para o Supabase.'
-
-  const atualizadoEm = data.cache_info?.timestamp
-    ? new Date(data.cache_info.timestamp * 1000)
-    : null
 
   const buscarTablets = useCallback(async () => {
     try {
@@ -244,59 +83,6 @@ export function ReservasView() {
     return () => clearInterval(timer)
   }, [buscarTablets])
 
-  const transformReservations = (reservas: any[] | undefined): TransformedReservation[] => {
-    if (!reservas || !Array.isArray(reservas)) return []
-
-    const transformed = reservas.map((r) => ({
-      // Chave estável derivada do conteúdo (o id da planilha muda a cada linha)
-      id: `${r.lab || 'lab'}|${r.horario}|${r.responsavel}|${r.data || ''}`,
-      time: r.horario,
-      period: getPeriodo(r.horario),
-      subject: r.observacao || 'Disciplina',
-      professor: r.responsavel,
-      reservaFeitaPor: r.reserva_feita_por,
-      lab: getLabDisplayName(r.lab || r.labs?.join(' e ') || ''),
-      isLive: isReservaAtiva(r.horario),
-      isEmBreve: isReservaEmBreve(r.horario),
-      isEnded: isReservaEncerrada(r.horario),
-      combined: r.labs?.length > 1,
-      alunos: r.alunos || 12,
-      data: r.data,
-      horario_inicio: r.horario_inicio != null ? Number(r.horario_inicio) : null,
-      horario_fim: r.horario_fim != null ? Number(r.horario_fim) : null,
-      reservation_id: r.reservation_id || null,
-    }))
-
-    return transformed.sort((a, b) => {
-      if (a.isLive && !b.isLive) return -1
-      if (!a.isLive && b.isLive) return 1
-      if (a.isEmBreve && !b.isEmBreve) return -1
-      if (!a.isEmBreve && b.isEmBreve) return 1
-      if (a.isEnded && !b.isEnded) return 1
-      if (!a.isEnded && b.isEnded) return -1
-      return 0
-    })
-  }
-
-  // Seções de lab dinâmicas: a API manda lab_reservas (LAB01..LAB0N conforme o
-  // lab_count do workspace); fallback para Lab 01/02 quando a API antiga não manda.
-  const labSections = useMemo(() => {
-    const map = data.lab_reservas
-    if (map && Object.keys(map).length > 0) {
-      return Object.entries(map)
-        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-        .map(([lab, res]) => ({
-          labName: `Lab ${String(lab.replace(/\D/g, '')).padStart(2, '0')}`,
-          reservations: transformReservations(res),
-        }))
-    }
-    return [
-      { labName: 'Lab 01', reservations: transformReservations(data.lab1_reservas) },
-      { labName: 'Lab 02', reservations: transformReservations(data.lab2_reservas) },
-    ]
-  }, [data])
-
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -354,33 +140,6 @@ export function ReservasView() {
           Consulte a disponibilidade em tempo real e verifique os agendamentos. Filtre por período ou visualize toda a grade da semana.
         </p>
 
-        {error && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: '8px', marginTop: '1rem',
-            padding: '10px 14px', borderRadius: '0.75rem',
-            background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)',
-            color: '#ef4444', fontSize: '0.85rem', fontWeight: 500,
-          }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
-              <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
-            </svg>
-            {error}
-          </div>
-        )}
-
-        {!error && data.spreadsheet === 'missing' && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: '8px', marginTop: '1rem',
-            padding: '10px 14px', borderRadius: '0.75rem',
-            background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)',
-            color: '#f59e0b', fontSize: '0.85rem', fontWeight: 500,
-          }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
-              <path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
-            </svg>
-            Este campus ainda não tem planilha configurada. Adicione o link em Configurar workspace → Apps do workspace.
-          </div>
-        )}
       </motion.div>
 
       <UpcomingReservationBanner
@@ -389,16 +148,6 @@ export function ReservasView() {
         )}
         tabletReservas={tabletReservas}
       />
-
-      {/* Lab Sections */}
-      {labSections.map((section) => (
-        <FigmaLabSection
-          key={section.labName}
-          labName={section.labName}
-          reservations={section.reservations}
-          missingSpreadsheet={data.spreadsheet === 'missing'}
-        />
-      ))}
 
       {/* Tablets Section */}
       <motion.div
@@ -471,7 +220,7 @@ export function ReservasView() {
         <TabletModal reservation={selectedTablet} onClose={() => setSelectedTablet(null)} />
       )}
 
-      <WeeklyCalendar weekData={buildWeeklyData(data.reservas_semana, tabletWeekData)} />
+      <WeeklyCalendar weekData={buildWeeklyData([], tabletWeekData)} />
     </motion.div>
   )
 }
