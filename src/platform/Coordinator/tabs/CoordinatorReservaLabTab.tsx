@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { icons } from '../../../lib/icons'
-import { fetchReservas } from '../../../apps/reservalab/services/api'
 import { fetchTabletReservas } from '../../../apps/reservalab/services/supabase'
 import { getLabDisplayName } from '../../../apps/reservalab/utils/labUtils'
 import { isoToBrDate } from '../../../apps/reservalab/utils/tvEvent'
@@ -195,20 +194,15 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
       const ate = new Date(base)
       ate.setDate(ate.getDate() + 2)
 
-      const [labsSettled, tabletsSettled] = await Promise.allSettled([
-        fetchReservas(workspace.slug),
+      const tabletsSettled = await Promise.allSettled([
         fetchTabletReservas(desde, ate, workspace.id),
-      ])
+      ]).then(([result]) => result)
 
       return {
         workspace,
-        labs:
-          labsSettled.status === 'fulfilled'
-            ? collectLabs(labsSettled.value, isoToBrDate(selectedKey))
-            : null,
-        labsError: labsSettled.status === 'rejected' ? LABS_ERROR : null,
-        labsMissingSpreadsheet:
-          labsSettled.status === 'fulfilled' && labsSettled.value.spreadsheet === 'missing',
+        labs: null,
+        labsError: 'Reservas de laboratório temporariamente pausadas durante a migração para o Supabase.',
+        labsMissingSpreadsheet: false,
         tablets:
           tabletsSettled.status === 'fulfilled'
             ? collectTablets(tabletsSettled.value, selectedKey)
@@ -354,7 +348,7 @@ function LabsBlock({ state }: { state: UnitReservasState }) {
         Laboratórios
       </p>
       {state.labsError ? (
-        <p data-testid="reservalab-labs-error" className="mt-2 text-[11px] font-medium text-red-500">
+        <p data-testid="reservalab-labs-error" className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
           {state.labsError}
         </p>
       ) : state.labsMissingSpreadsheet ? (
