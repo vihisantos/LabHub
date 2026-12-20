@@ -1598,26 +1598,17 @@ def test_status_de_acesso_gera_um_unico_alerta_para_o_super_admin(
     assert URL_COMPARTILHAMENTO not in repr(payload)
 
 
-def test_rota_reservas_dispara_o_alerta_de_link_inacessivel(
-    legacy_module, dns_allows, requests_alerta, alerta_limpo,
+def test_rota_reservas_fica_pausada_sem_consultar_planilha(
+    legacy_module, requests_alerta,
 ):
-    """Cenário B (ponta a ponta): a rota pública `/api/reservas` aciona o alerta.
-
-    É a prova de que o alerta não depende de alguém chamar a função interna:
-    o caminho é rota → planilha → erro → notificação.
-    """
-    requests_alerta.workspace = {
-        'spreadsheet_url': URL_COMPARTILHAMENTO,
-        'lab_count': 2,
-    }
-    requests_alerta.planilha = FakeResponse(status_code=403)
-
+    """A rota antiga não deve buscar planilha nem emitir alerta durante a migração."""
     cliente = legacy_module.app.test_client()
     resp = cliente.get(f'/api/reservas?workspace={WORKSPACE_ALERTA}')
 
-    assert resp.status_code == 200
-    assert len(requests_alerta.posts) == 1
-    assert requests_alerta.posts[0]["json"]["target_super_admin"] is True
+    assert resp.status_code == 503
+    assert resp.get_json()['error'] == 'lab_reservations_temporarily_unavailable'
+    assert requests_alerta.calls == []
+    assert requests_alerta.posts == []
 
 
 # ── D: HTTP 200 com HTML de autenticação ────────────────────────────────────
