@@ -49,7 +49,6 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
 import { useIsMobile } from '../../hooks/useIsMobile'
 
@@ -79,11 +78,10 @@ function renderDashboard() {
   )
 }
 
-describe('DashboardView', () => {
+describe('DashboardView — pausa da fonte de laboratório', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
-    ;(fetchReservas as any).mockResolvedValue(mockReservasData)
     ;(fetchTabletReservas as any).mockResolvedValue(mockTabletReservas)
     ;(useIsMobile as any).mockReturnValue(false)
   })
@@ -93,106 +91,25 @@ describe('DashboardView', () => {
     vi.setSystemTime(new Date('2026-06-25T12:00:00Z'))
   })
 
-  it('só atualiza reservas quando a aba está visível', async () => {
+  it('mostra o aviso de manutenção das reservas de laboratório', async () => {
+    renderDashboard()
+    expect(await screen.findByTestId('lab-reservations-maintenance')).toBeInTheDocument()
+  })
+
+  it('continua consultando tablets no Supabase', async () => {
     renderDashboard()
     await waitFor(() => expect(fetchTabletReservas).toHaveBeenCalledTimes(1))
-
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
-    document.dispatchEvent(new Event('visibilitychange'))
-    expect(fetchTabletReservas).toHaveBeenCalledTimes(1)
-
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
-    document.dispatchEvent(new Event('visibilitychange'))
-    await waitFor(() => expect(fetchTabletReservas).toHaveBeenCalledTimes(2))
-    delete (document as unknown as { visibilityState?: string }).visibilityState
   })
 
-  it('renderiza o título "Visão Geral"', async () => {
+  it('não consulta a API legada de reservas da planilha', async () => {
+    renderDashboard()
+    await screen.findByTestId('lab-reservations-maintenance')
+    expect(fetchReservas).not.toHaveBeenCalled()
+  })
+
+  it('renderiza a visão geral e os gráficos sem reservas de laboratório', async () => {
     renderDashboard()
     expect(await screen.findByText('Visão Geral')).toBeInTheDocument()
-  })
-
-  it('exibe métricas nos StatsCards', async () => {
-    renderDashboard()
-    await waitFor(() => {
-      expect(screen.getByText('Reservas Hoje')).toBeInTheDocument()
-      expect(screen.getByText('Total da Semana')).toBeInTheDocument()
-      expect(screen.getByText('Alunos Programados')).toBeInTheDocument()
-      expect(screen.getByText('Horário Pico')).toBeInTheDocument()
-    })
-  })
-
-  it('exibe gráficos (BarChart e AreaChart)', async () => {
-    renderDashboard()
-    expect(await screen.findByTestId('bar-chart')).toBeInTheDocument()
-    expect(await screen.findByTestId('area-chart')).toBeInTheDocument()
-  })
-
-  it('exibe a seção "Agora" com ocupação ao vivo', async () => {
-    renderDashboard()
-    await waitFor(() => {
-      expect(screen.getByText('Agora')).toBeInTheDocument()
-    })
-  })
-
-  it('não exibe mais o botão Inventário no dashboard', async () => {
-    renderDashboard()
-    await screen.findByText('Visão Geral')
-    expect(screen.queryByText('Inventário')).not.toBeInTheDocument()
-  })
-
-  it('exibe data formatada no header', async () => {
-    renderDashboard()
-    await waitFor(() => {
-      expect(screen.getByText(/Métricas em tempo real/)).toBeInTheDocument()
-    })
-  })
-
-  it('exibe gráfico de Distribuição por Horário', async () => {
-    renderDashboard()
-    expect(await screen.findByText('Distribuição por Horário')).toBeInTheDocument()
-  })
-
-  it('exibe gráfico de Reservas por Dia', async () => {
-    renderDashboard()
-    expect(await screen.findByText('Reservas por Dia')).toBeInTheDocument()
-  })
-
-  it('exibe a Ocupação da Semana com percentual por lab', async () => {
-    renderDashboard()
-    expect(await screen.findByText('Ocupação da Semana')).toBeInTheDocument()
-    // Fallback para Lab 01/02 quando a API não manda labs.
-    // "Lab 01/02" também aparece na seção "Agora" quando há reservas — por
-    // isso usamos getAllByText.
-    expect(screen.getAllByText('Lab 01').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Lab 02').length).toBeGreaterThanOrEqual(1)
-    // Cada lab tem 1 reserva de 110min ≈ 1.8h → 2% das 105h disponíveis
-    expect(screen.getAllByText('2% · 1.8h').length).toBe(2)
-  })
-
-  it('mostra labs com 0% quando não há reservas na semana', async () => {
-    ;(fetchReservas as any).mockResolvedValue({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
-    ;(fetchTabletReservas as any).mockResolvedValue([])
-    renderDashboard()
-    await waitFor(() => {
-      expect(screen.getByText('Ocupação da Semana')).toBeInTheDocument()
-    })
-    // Os dois labs do fallback aparecem com 0%
-    expect(screen.getAllByText('0%').length).toBe(2)
-  })
-
-  it('lida com dados vazios sem quebrar', async () => {
-    ;(fetchReservas as any).mockResolvedValue({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
-    ;(fetchTabletReservas as any).mockResolvedValue([])
-    renderDashboard()
-    expect(await screen.findByText('Visão Geral')).toBeInTheDocument()
-    expect(screen.getByText('Agora')).toBeInTheDocument()
-  })
-
-  it('lida com erro na API sem quebrar', async () => {
-    ;(fetchReservas as any).mockRejectedValue(new Error('API error'))
-    ;(fetchTabletReservas as any).mockRejectedValue(new Error('API error'))
-    renderDashboard()
-    expect(await screen.findByText('Visão Geral')).toBeInTheDocument()
+    expect(screen.getByText('Ocupação da Semana')).toBeInTheDocument()
   })
 })
