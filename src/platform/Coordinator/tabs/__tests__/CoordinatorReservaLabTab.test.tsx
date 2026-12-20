@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { CoordinatorReservaLabTab } from '../CoordinatorReservaLabTab'
 import type { CoordinatedUnit } from '../../../../core/permissions/coordinatorService'
 import type { Workspace } from '../../../../core/workspaces/types'
@@ -42,24 +42,6 @@ function workspace(id: string, slug: string): Workspace {
     spreadsheet_url: '',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
-  }
-}
-
-function labsResponse(over: Record<string, unknown> = {}) {
-  return { lab1_reservas: [], lab2_reservas: [], reservas_semana: [], ...over }
-}
-
-function labReserva(data: string, over: Record<string, unknown> = {}) {
-  return {
-    horario: '07h30 às 09h20',
-    responsavel: 'Prof. Ana',
-    observacao: 'Química',
-    reserva_feita_por: 'Coordenação',
-    alunos: 12,
-    labs: ['LAB01'],
-    lab: 'LAB01',
-    data,
-    ...over,
   }
 }
 
