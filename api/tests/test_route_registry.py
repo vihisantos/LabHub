@@ -169,3 +169,17 @@ def test_explicit_options_method_collides_with_another_endpoint():
         assert "OPTIONS" in str(exc)
     else:
         raise AssertionError("expected an explicit OPTIONS collision to fail")
+
+
+
+def test_required_options_method_disables_automatic_options():
+    app = Flask("route-registry-required-options")
+
+    def endpoint():
+        return "ok"
+
+    endpoint.required_methods = {"OPTIONS"}
+    register_route_once(app, "/_registry/required-options", methods=["POST"])(endpoint)
+
+    rule = next(rule for rule in app.url_map.iter_rules() if rule.rule == "/_registry/required-options")
+    assert rule.methods == {"POST", "OPTIONS"}
