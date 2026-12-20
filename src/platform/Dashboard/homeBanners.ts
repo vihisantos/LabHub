@@ -7,6 +7,17 @@ export interface HomeBannerPair {
 }
 
 /**
+ * Banner principal do Coordenador Multiunidade com a caixa do CTA desenhado
+ * na arte. A caixa é percentual do canvas 3723×1845 e cobre exatamente a
+ * pílula do botão — cada arte tem a sua, porque a posição do botão muda
+ * de banner para banner.
+ */
+export interface CoordinatorBanner {
+  src: string
+  ctaBox: { left: number; top: number; width: number; height: number }
+}
+
+/**
  * ÚNICA fonte de configuração do mapeamento
  * `theme_variant` (preferência global do usuário) → par de banners da Home.
  *
@@ -53,11 +64,34 @@ export const HOME_THEME_LABELS: Record<ThemeVariant, string> = {
 /**
  * Banner principal EXCLUSIVO do Coordenador Multiunidade — exceção contextual
  * à regra por tema. Quando `isCoordinatorMultiUnit` (fonte RBAC 2.0 existente,
- * `useCoordinator`) é verdadeiro, a Home exibe este asset em QUALQUER tema
- * (Claro/Sutil/Escuro). O banner secundário continua seguindo o tema global.
- * Não existe variante por tema deste banner neste momento.
+ * `useCoordinator`) é verdadeiro, a Home exibe o banner do Coordenador em vez
+ * do principal do tema. O banner secundário continua seguindo o tema global.
  */
 export const COORDINATOR_HOME_BANNER = '/banners/coordenador.svg'
+
+/**
+ * Banner do Coordenador padrão, usado nos temas sem variante própria.
+ * A caixa do CTA cobre a pílula `<rect x="279" y="1458" width="1407"
+ * height="202">` de `coordenador.svg` (viewBox 3723×1845), em porcentagem.
+ */
+export const COORDINATOR_BANNER_DEFAULT: CoordinatorBanner = {
+  src: COORDINATOR_HOME_BANNER,
+  ctaBox: { left: 7.49, top: 79.02, width: 37.79, height: 10.95 },
+}
+
+/**
+ * Variantes do banner do Coordenador por tema. Tema sem entrada aqui cai no
+ * banner padrão — para tematizar um tema novo, basta adicionar a arte em
+ * `public/banners/<tema>/coordenador.svg` e registrar a caixa da pílula
+ * desenhada nela.
+ */
+export const COORDINATOR_BANNERS_BY_THEME: Partial<Record<ThemeVariant, CoordinatorBanner>> = {
+  grinch: {
+    src: '/banners/grinchhub/coordenador.svg',
+    // Pílula "Acessar agora" da arte GrinchHub: x=210, y=1450, w=1240, h=240.
+    ctaBox: { left: 5.64, top: 78.59, width: 33.31, height: 13.01 },
+  },
+}
 
 /**
  * Resolve o par de banners do tema global ativo.
@@ -65,4 +99,12 @@ export const COORDINATOR_HOME_BANNER = '/banners/coordenador.svg'
  */
 export function homeBannersFor(theme: ThemeVariant): HomeBannerPair {
   return HOME_BANNERS_BY_THEME[theme] ?? HOME_BANNERS_BY_THEME.dark
+}
+
+/**
+ * Resolve o banner do Coordenador para o tema ativo: a variante do tema
+ * quando existe (ex.: GrinchHub), senão o banner padrão.
+ */
+export function coordinatorBannerFor(theme: ThemeVariant): CoordinatorBanner {
+  return COORDINATOR_BANNERS_BY_THEME[theme] ?? COORDINATOR_BANNER_DEFAULT
 }

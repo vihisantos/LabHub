@@ -5,7 +5,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ThemeVariant } from '../../../core/auth/types'
 import { HomeBanner, HomeBannerSecondary } from '../HomeBanner'
-import { COORDINATOR_HOME_BANNER, HOME_BANNERS_BY_THEME, homeBannersFor } from '../homeBanners'
+import {
+  COORDINATOR_BANNER_DEFAULT,
+  COORDINATOR_HOME_BANNER,
+  HOME_BANNERS_BY_THEME,
+  coordinatorBannerFor,
+  homeBannersFor,
+} from '../homeBanners'
 
 const mockTheme = vi.hoisted(() => vi.fn<() => ThemeVariant>(() => 'dark'))
 const mockIsCoordinatorMultiUnit = vi.hoisted(() => vi.fn<() => boolean>(() => false))
@@ -190,6 +196,40 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(COORDINATOR_HOME_BANNER).toBe('/banners/coordenador.svg')
   })
 
+  it('no tema GrinchHub o coordenador vê a variante tematizada do banner', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('grinch')
+    renderBanners()
+    const srcs = bannerSrcs()
+    // Principal: variante do Coordenador do tema GrinchHub.
+    expect(srcs).toContain('/banners/grinchhub/coordenador.svg')
+    expect(srcs).not.toContain('/banners/coordenador.svg')
+    // Secundário: continua no par do tema global.
+    expect(srcs).toContain('/banners/grinchhub/secundario.svg')
+    expect(srcs).not.toContain('/banners/grinchhub/principal.svg')
+    expect(srcs.length).toBe(2)
+  })
+
+  it('o CTA do GrinchHub cobre a pílula desenhada na arte tematizada', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('grinch')
+    renderBanners()
+    const cta = coordinatorCta()!
+    expect(cta).toHaveAttribute('href', '/coordenador')
+    // Pílula "Acessar agora" da arte GrinchHub: x=210 y=1450 w=1240 h=240 (3723x1845).
+    expect(cta.style.left).toBe('5.64%')
+    expect(cta.style.top).toBe('78.59%')
+    expect(cta.style.width).toBe('33.31%')
+    expect(cta.style.height).toBe('13.01%')
+  })
+
+  it('coordinatorBannerFor cai no banner padrão nos temas sem variante', () => {
+    for (const theme of ['light', 'dim', 'dark'] as const) {
+      expect(coordinatorBannerFor(theme)).toEqual(COORDINATOR_BANNER_DEFAULT)
+    }
+    expect(coordinatorBannerFor('grinch').src).toBe('/banners/grinchhub/coordenador.svg')
+  })
+
   it('o CTA "Entrar" existe e aponta para /coordenador', () => {
     mockIsCoordinatorMultiUnit.mockReturnValue(true)
     renderBanners()
@@ -277,6 +317,17 @@ describe('Assets dos temas da Home (paths corretos e completos)', () => {
     for (const p of paths) {
       expect(p).toContain('fill="')
     }
+  })
+
+  it('grinchhub/coordenador.svg existe e é um SVG autocontido', () => {
+    const content = readFileSync(
+      resolve(process.cwd(), 'public/banners/grinchhub/coordenador.svg'),
+      'utf8',
+    )
+    expect(content).toMatch(/<svg[^>]*viewBox="0 0 3723 1845"/)
+    expect(content).toContain('base64')
+    expect(content).not.toMatch(/<image[^>]*href="http/)
+    expect(content.trimEnd().endsWith('</svg>')).toBe(true)
   })
 
   it('coordenador.svg existe e é um SVG autocontido (asset oficial, não reconstruído)', () => {

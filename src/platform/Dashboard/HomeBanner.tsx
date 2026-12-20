@@ -1,16 +1,7 @@
 import { useTheme } from '../../lib/ThemeContext'
 import { useCoordinator } from '../../core/permissions/useCoordinator'
 import { BannerImage } from '../../lib/components/BannerImage'
-import { COORDINATOR_HOME_BANNER, HOME_THEME_LABELS, homeBannersFor } from './homeBanners'
-
-/**
- * Área do CTA "Entrar" em `coordenador.svg`, em % do viewBox 3723×1845.
- *
- * Origem: a pílula do CTA no asset é o `<rect x="279" y="1458" width="1407"
- * height="202" rx="101">`. Convertido para porcentagem, o hotspot cobre
- * exatamente a pílula — e só a pílula, sem invadir a arte ao redor.
- */
-const COORDINATOR_CTA_BOX = { left: 7.49, top: 79.02, width: 37.79, height: 10.95 } as const
+import { HOME_THEME_LABELS, coordinatorBannerFor, homeBannersFor } from './homeBanners'
 
 /**
  * Banner principal da Home — SVG completo do tema global ativo.
@@ -18,29 +9,33 @@ const COORDINATOR_CTA_BOX = { left: 7.49, top: 79.02, width: 37.79, height: 10.9
  * não existe seletor de banner na Home.
  *
  * EXCEÇÃO (sem nova RBAC): Coordenador Multiunidade (`isCoordinatorMultiUnit`
- * da fonte já existente `useCoordinator`) vê `/banners/coordenador.svg` em
- * QUALQUER tema — o asset não varia com Claro/Sutil/Escuro neste momento.
- * Usuários comuns continuam no par do `theme_variant` (light/dim/dark → 1/2/3).
+ * da fonte já existente `useCoordinator`) vê o banner do Coordenador em vez
+ * do principal do tema. O banner acompanha o tema quando o tema tem variante
+ * própria do Coordenador (ex.: GrinchHub); nos demais temas, cai no banner
+ * padrão `/banners/coordenador.svg`. Usuários comuns continuam no par do
+ * `theme_variant` (light/dim/dark → 1/2/3).
  *
- * Nesse banner, o próprio CTA "Entrar" da arte leva para `/coordenador` — é o
- * único ponto de acesso à área de Coordenação na Home. A condição é a MESMA
- * que já decide a exibição do asset (`isCoordinatorMultiUnit`); nenhuma regra
- * de acesso é criada ou alterada aqui.
+ * Nesse banner, o próprio CTA desenhado na arte leva para `/coordenador` — é o
+ * único ponto de acesso à área de Coordenação na Home. A caixa clicável cobre
+ * exatamente a pílula do botão de cada arte (ver `coordinatorBannerFor`). A
+ * condição é a MESMA que já decide a exibição do asset
+ * (`isCoordinatorMultiUnit`); nenhuma regra de acesso é criada ou alterada aqui.
  */
 export function HomeBanner() {
   const { theme } = useTheme()
   const { isCoordinatorMultiUnit } = useCoordinator()
 
   if (isCoordinatorMultiUnit) {
+    const coordinator = coordinatorBannerFor(theme)
     return (
       <BannerImage
-        src={COORDINATOR_HOME_BANNER}
+        src={coordinator.src}
         alt="Banner principal da Home — Coordenador Multiunidade"
         eager
         hotspot={{
           to: '/coordenador',
           label: 'Entrar na área de Coordenação',
-          box: COORDINATOR_CTA_BOX,
+          box: coordinator.ctaBox,
         }}
       />
     )
