@@ -22,7 +22,7 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 - Não foi encontrado decorator `require_action_rbac` diretamente no registro da rota.
 - O inventário/matriz runtime identifica o handler como `chamados_reports`, origem `root_api`.
 - O teste `test_chamados_reports_requires_auth` em `api/tests/test_auth_layer.py` verifica resposta 401 sem autenticação.
-- A documentação RBAC anterior descreve escopo server-side por `workspace_ids` e `is_super_admin`, e informa que o acesso a dados protegidos é mediado pela API (tabelas com privilégios diretos revogados). Tratar essa documentação como evidência histórica complementar; confirmar no corpo integral do handler antes de qualquer mudança de autorização.
+- A autorização efetiva é aplicada no handler: com `workspace_id` explícito, usuário não super-admin precisa pertencer ao workspace e passar por `ticket.report` no escopo `workspace`; super-admin ignora o gate de Action. Sem `workspace_id`, o handler agrega somente workspaces para os quais `rbac_two_can(..., 'ticket.report', 'workspace')` retorna verdadeiro. Se o usuário não tem workspaces, retorna agregação vazia; se tem workspaces, mas nenhum é reportável, retorna 403. Membership sozinha não concede `ticket.report`.
 
 ### Contrato funcional e parâmetros
 
@@ -41,7 +41,7 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 - É uma rota de leitura; não foi identificado efeito de escrita associado ao contrato de relatório.
 - O domínio Chamados persiste tickets em `chamados_tickets`; o inventário de schema e os testes de backend identificam `workspace_id` como coluna de escopo.
 - A resposta é agregada no servidor. Não presumir que os filtros enviados pelo cliente substituem autorização ou validação server-side.
-- O uso de `workspace_id` pelo frontend não prova, isoladamente, que qualquer workspace informado seja autorizado. A verificação de membership/super-admin no handler é uma barreira que deve ser preservada e validada no código durante a extração.
+- O filtro explícito valida membership e `ticket.report` no servidor; sem filtro, o handler calcula a lista de workspaces reportáveis e limita a consulta a essa lista. Preservar a distinção entre membership e Action na extração.
 - Não foi provado por esta inspeção que todos os consumidores possíveis sejam apenas os três identificados; busca estática não exclui consumidores dinâmicos ou externos.
 
 ## 2. POST /api/chamados/reports/weekly-email
@@ -59,7 +59,7 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 ### Entrada, dados e envio externo
 
 - A docstring descreve envio do resumo semanal dos chamados, considerando os últimos sete dias.
-- O handler aceita destinatário `to` no corpo; se ausente, consulta `REPORT_EMAIL_TO`.
+- O handler aceita `workspace_id` e `to` no corpo. Se `workspace_id` for informado, valida membership do usuário (salvo super-admin), tenta obter o nome do workspace e restringe a consulta de tickets a esse workspace. Se `workspace_id` for omitido, a consulta não recebe filtro de workspace e o resumo abrange os tickets de todos os workspaces. O destinatário `to` é opcional e, se ausente, usa `REPORT_EMAIL_TO`.
 - O envio usa o helper `_send_email_via_resend(to, subject, html)`.
 - O helper lê `RESEND_API_KEY`; sem chave retorna erro explícito. Lê também `EMAIL_FROM`, com fallback `LabHub <labhub@resend.dev>`.
 - O assunto inclui a contagem total do relatório; o conteúdo HTML é montado no servidor a partir do resumo.
@@ -75,7 +75,7 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 ### Riscos e limites
 
 - O efeito externo (envio de e-mail) exige preservar autenticação, gate administrativo, Action global, validação do destinatário e tratamento de falhas do Resend.
-- A Action global não deve ser reinterpretada como autorização por workspace durante a extração sem decisão explícita de produto/RBAC e testes correspondentes.
+- A Action global não deve ser reinterpretada como autorização por workspace durante a extração sem decisão explícita de produto/RBAC e testes correspondentes. Separadamente, o handler valida membership quando recebe `workspace_id`, mas não chama `ticket.report`; quando o campo é omitido, o resumo pode abranger todos os workspaces. Isso decorre do contrato atual combinado com `require_admin` e `ticket.weeklyEmail` global e deve ser preservado/documentado ou deliberadamente revisto com decisão de produto e testes.
 - O destinatário informado no corpo é dado controlado pelo chamador; preservar as restrições atuais e avaliar abuso/rate limit antes de qualquer mudança.
 - Não foi comprovado neste levantamento se existe rate limit específico para esta rota. Não assumir sua existência nem sua ausência sem inspeção direcionada.
 - Nenhuma chamada real ao Resend foi realizada nesta auditoria.
@@ -84,14 +84,14 @@ As duas rotas estão registradas em `api/app.py`, no entrypoint Flask atualmente
 
 | Rota | Auth | Autorização adicional | Dados/efeito | Consumidores identificados |
 |---|---|---|---|---|
-| GET `/api/chamados/reports` | `require_auth` | Escopo workspace/super-admin descrito na documentação histórica; confirmar handler e testes antes de alterar | Leitura agregada | Reports, Ranking, CoordinatorReportsTab |
-| POST `/api/chamados/reports/weekly-email` | `require_auth` | `require_admin` + `ticket.weeklyEmail` global | Gera resumo de 7 dias e envia e-mail via Resend | Reports.tsx |
+| GET `/api/chamados/reports` | `require_auth` | `ticket.report` por workspace; super-admin bypass; membership validada quando workspace explícito | Leitura agregada apenas dos workspaces reportáveis | Reports, Ranking, CoordinatorReportsTab |
+| POST `/api/chamados/reports/weekly-email` | `require_auth` | `require_admin` + `ticket.weeklyEmail` global; membership validada se `workspace_id` informado | Gera resumo de 7 dias; sem workspace explícito, consulta todos | Reports.tsx |
 
 ## 4. Testes e evidências a preservar
 
 - `api/tests/test_auth_layer.py`: autenticação obrigatória para as duas rotas.
-- `api/tests/test_chamados.py`: período inválido no relatório; weekly-email sem Supabase e falha do Resend.
-- `api/tests/test_rbac_etapa6.py`: enforcement da Action `ticket.weeklyEmail`.
+- `api/tests/test_chamados.py`: período inválido e falha Supabase no relatório; weekly-email sem Supabase, token ausente/inválido, ausência de `RESEND_API_KEY`, ausência de destinatário, envio bem-sucedido, filtro por workspace e falha do Resend.
+- `api/tests/test_rbac_etapa6.py`: enforcement da Action `ticket.weeklyEmail` (nega Action ausente e permite super-admin com Action concedida).
 - `src/apps/chamados/services/__tests__/ticketService.test.ts`: contrato frontend do `getReports` e parâmetros de período/workspace.
 - `src/apps/chamados/pages/__tests__/Reports.test.tsx` e `Ranking.test.tsx`: comportamento das telas com serviço mockado.
 - `src/platform/Coordinator/tabs/__tests__/CoordinatorReportsTab.test.tsx`: isolamento de falha e relatórios por unidade.
@@ -104,12 +104,13 @@ Os testes frontend com mocks validam integração de UI/serviço, não autoriza�
 2. Manter `POST /api/chamados/reports/weekly-email` como operação de domínio Chamados, preservando o gate global atual até decisão formal em contrário.
 3. O helper Resend e a montagem do resumo semanal são responsabilidades do fluxo de Chamados; não devem ser confundidos com o Core global de notificações Push/in-app.
 4. Ao extrair as rotas, registrar explicitamente os dois contratos no módulo Chamados e preservar os decorators/ordem de autorização, serialização, status HTTP e tratamento de falhas.
-5. Adicionar testes de regressão para isolamento cross-workspace do relatório e para tentativa de envio com Action ausente, destinatário inválido/ausente e falha do provedor, se ainda não estiverem cobertos.
+5. Adicionar testes de regressão para isolamento cross-workspace e `ticket.report` no GET; para weekly-email, cobrir tentativa com `workspace_id` fora da membership e deixar explícita a decisão esperada para envio sem `workspace_id` (todos os workspaces). Os testes atuais cobrem destinatário ausente, Action ausente e falha do provedor; não foi identificado teste específico para destinatário malformado.
 6. Não remover os handlers atuais, helper Resend, variáveis de ambiente, tipos, serviços frontend ou testes nesta etapa.
 
 ## 6. Pendências explícitas da auditoria
 
-- Revalidar linha a linha a lógica atual de autorização e filtragem do handler GET antes de qualquer extração runtime.
+- Decidir formalmente se o resumo semanal sem `workspace_id` deve continuar agregando todos os workspaces; hoje isso ocorre para quem passa por `require_admin` e `ticket.weeklyEmail` global.
+- Adicionar teste de rejeição do weekly-email para `workspace_id` fora da membership e testes específicos de `ticket.report`/isolamento para GET, caso não existam em outra suíte.
 - Conferir se o frontend e o backend concordam sobre todos os filtros aceitos; a assinatura do serviço frontend, por si só, não prova que cada filtro seja aplicado pelo servidor.
 - Verificar se há limites/rate limiting no envio semanal e qual camada os aplica.
 - Completar busca de consumidores indiretos/dinâmicos e agendadores externos; não foi encontrado indício de schedule para weekly-email nesta inspeção.
