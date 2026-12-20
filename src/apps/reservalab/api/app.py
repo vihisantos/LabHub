@@ -868,13 +868,13 @@ def get_reservas(workspace_slug=None, spreadsheet_url=_UNSET, lab_count=2):
         if link_error:
             _notify_super_admin_spreadsheet_link(workspace_slug, link_error)
         return cached
-    
+
     if spreadsheet_url is _UNSET:
         spreadsheet_url, _ = _resolve_spreadsheet_url(workspace_slug)
-    
+
     if spreadsheet_url and workspace_slug:
         logger.info(f"Usando planilha do workspace '{workspace_slug}'")
-    
+
     reservas_hoje, reservas_semana = _parse_spreadsheet(spreadsheet_url, lab_count=lab_count)
     status_key = _spreadsheet_status_key(spreadsheet_url)
     _SPREADSHEET_WORKSPACE_STATUS_KEYS[str(workspace_slug or 'default')] = status_key
@@ -884,7 +884,7 @@ def get_reservas(workspace_slug=None, spreadsheet_url=_UNSET, lab_count=2):
     if status_key in _SPREADSHEET_LINK_SUCCESSES:
         _clear_spreadsheet_link_alert(workspace_slug)
         _SPREADSHEET_LINK_SUCCESSES.discard(status_key)
-    
+
     logger.info(f"Planilha[{cache_key}]: {len(reservas_hoje)} hoje, {len(reservas_semana)} semana")
     result = (reservas_hoje, reservas_semana)
     set_cached_reservas(cache_key, result)
@@ -2316,7 +2316,7 @@ def _internal_push_check(*, strict_scope=False):
                     agora = get_now_sp()
                     agora_min = agora.hour * 60 + agora.minute
                     limite_min = agora_min + _push_advance_minutes()
-                    
+
                     for t in tablets_hoje:
                         inicio_str = t.get('horario_inicio', '')
                         if not inicio_str:
@@ -2327,7 +2327,7 @@ def _internal_push_check(*, strict_scope=False):
                             inicio_min = dt_sp.hour * 60 + dt_sp.minute
                         except:
                             continue
-                        
+
                         eligible = (window_start < dt_sp <= window_end) if strict_scope else (dt_sp.date() == today and agora_min <= inicio_min <= limite_min)
                         if eligible:
                             key = f"tablet|{t['id']}"
@@ -2342,7 +2342,7 @@ def _internal_push_check(*, strict_scope=False):
                             if evento:
                                 body += f" — {evento}"
                             body += f" — {t.get('quantidade_tablets', '?')} tablets"
-                            
+
                             # Alerta do campus → só quem tem acesso àquele workspace
                             # (super admin vê todos; reserva sem workspace vai para todos).
                             # Só nível 'full' do reservalab recebe push de reserva.
@@ -2382,7 +2382,7 @@ def _internal_push_check(*, strict_scope=False):
                 logger.error(f"Tablet push check error: {e}")
         elif strict_scope:
             errors += 1
-        
+
         result = {'checked': True, 'queued': queued, 'sent': sent}
         if strict_scope and errors:
             result.update(error='reservation checks incomplete', failures=errors)
