@@ -166,43 +166,10 @@ def test_parse_spreadsheet_sem_url_retorna_vazio(spread_module):
 
 
 
-def test_horario_nativo_excel_na_planilha_e_na_api(cache_isolado, monkeypatch):
-    """Hora real do Excel não pode quebrar /api/reservas nem o cache."""
-    today = date(2026, 11, 23)
-    monkeypatch.setattr(cache_isolado, 'get_today_sp', lambda: today)
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url',
-                        lambda slug: 'https://sharepoint/reservas.xlsx')
-    monkeypatch.setattr(cache_isolado, '_get_workspace_lab_count', lambda slug: 2)
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = 'RESERVA LAB. INFORMÁTICA'
-    ws.append(['Reserva feita por', 'Professor', 'Email', 'Data', 'Horário',
-               'Alunos', 'Obs', '', 'Lab'])
-    ws.append(['Maria', 'Prof. A', 'a@x', today, datetime_time(9, 30),
-               30, '', None, 'Lab 01'])
-    ws.append(['João', 'Prof. B', 'b@x', today + timedelta(days=1),
-               datetime_time(14, 15, 30), 20, '', None, 'Lab 02'])
-    buffer = BytesIO()
-    wb.save(buffer)
-    _route_download(cache_isolado, monkeypatch, buffer.getvalue())
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-    assert resp.status_code == 200
-    body = resp.get_json()
-    assert body['lab1_reservas'][0]['horario'] == '09:30'
-    assert body['lab1_reservas'][0]['horario_inicio'] == 570
-    assert body['lab1_reservas'][0]['horario_fim'] is None
-    assert body['reservas_semana'][0]['horario'] == '14:15:30'
-    assert body['reservas_semana'][0]['horario_inicio'] == 855
-
-    # Segunda chamada lê arquivo serializado, sem alterar os dados.
-    again = client.get('/api/reservas?workspace=ws-a')
-    assert again.status_code == 200
-    assert again.get_json()['lab1_reservas'][0]['horario'] == '09:30'
-    assert not list(Path(cache_isolado._cache_path('reservas_ws-a')).parent.glob('*.tmp'))
-
+def test_api_reservas_permanece_com_503_durante_migracao(cache_isolado):
+    response = cache_isolado.app.test_client().get('/api/reservas?workspace=ws-a')
+    assert response.status_code == 503
+    assert response.get_json()['error'] == 'lab_reservations_temporarily_unavailable'
 
 def test_date_encoder_serializa_hora_nativa_do_excel(spread_module):
     payload = {'hora': datetime_time(9, 30), 'hora_com_segundos': datetime_time(14, 15, 30)}
@@ -305,64 +272,19 @@ def test_cache_default_separado_do_cache_por_workspace(cache_isolado, monkeypatc
     assert len(calls) == 2
 
 
-# ── GET /api/reservas ──
+# ── GET /api/reservas: endpoint temporariamente pausado ──
 
 
-def test_api_reservas_formata_data_e_labs(cache_isolado, monkeypatch):
-    from datetime import date as dt
+def test_api_reservas_nao_consulta_planilha_durante_migracao(cache_isolado, monkeypatch):
+    def fail_if_called(*args, **kwargs):
+        raise AssertionError("a rota pausada não pode consultar a planilha")
 
-    def fake_parse(url, lab_count=2):
-        return (
-            [{'labs': ['LAB01'], 'data': dt(2026, 6, 25), 'horario': '07h30', 'responsavel': 'Prof. A'}],
-            [],
-        )
+    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', fail_if_called)
+    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', fail_if_called)
+    response = cache_isolado.app.test_client().get('/api/reservas?workspace=ws-a')
 
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', fake_parse)
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: None)
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-
-    assert resp.status_code == 200
-    body = resp.get_json()
-    assert len(body['lab1_reservas']) == 1
-    assert body['lab1_reservas'][0]['data'] == '25/06/2026'
-    assert 'data' in body and 'cache_info' in body
-
-
-def test_api_reservas_indica_planilha_do_workspace(cache_isolado, monkeypatch):
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', lambda url, lab_count=2: ([], []))
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: 'http://planilha/ws-a.xlsx')
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-
-    assert resp.status_code == 200
-    assert resp.get_json()['spreadsheet'] == 'workspace'
-
-
-def test_api_reservas_sem_planilha_indica_missing(cache_isolado, monkeypatch):
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', lambda url, lab_count=2: ([], []))
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: None)
-    monkeypatch.setattr(cache_isolado, 'ARQUIVO_URL', '')
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-
-    assert resp.status_code == 200
-    assert resp.get_json()['spreadsheet'] == 'missing'
-
-
-def test_api_reservas_sem_planilha_do_workspace_usa_fallback(cache_isolado, monkeypatch):
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', lambda url, lab_count=2: ([], []))
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: None)
-    monkeypatch.setattr(cache_isolado, 'ARQUIVO_URL', 'http://fallback/global.xlsx')
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-
-    assert resp.status_code == 200
-    assert resp.get_json()['spreadsheet'] == 'fallback'
+    assert response.status_code == 503
+    assert response.get_json()['error'] == 'lab_reservations_temporarily_unavailable'
 
 
 # ── Quantidade de labs por workspace (lab_count) ──
@@ -431,38 +353,10 @@ def test_parse_spreadsheet_respeita_lab_count(spread_module, monkeypatch):
     assert labs03['Prof. B'] == ['LAB01', 'LAB03']
 
 
-def test_api_reservas_retorna_lab_reservas_e_lab_count(cache_isolado, monkeypatch):
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: 'http://planilha/ws-a.xlsx')
-    monkeypatch.setattr(cache_isolado, '_get_workspace_lab_count', lambda slug: 3)
-
-    def fake_parse(url, lab_count=2):
-        return (
-            [
-                {'labs': ['LAB02'], 'data': date(2026, 6, 25), 'horario': '07h30', 'responsavel': 'Prof. A'},
-                {'labs': ['LAB01', 'LAB03'], 'data': date(2026, 6, 25), 'horario': '09h20', 'responsavel': 'Prof. B'},
-            ],
-            [],
-        )
-
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', fake_parse)
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-    assert resp.status_code == 200
-    body = resp.get_json()
-
-    assert body['lab_count'] == 3
-    assert body['labs'] == ['LAB01', 'LAB02', 'LAB03']
-    assert set(body['lab_reservas'].keys()) == {'LAB01', 'LAB02', 'LAB03'}
-    assert len(body['lab_reservas']['LAB03']) == 1
-    # Compat: lab1/lab2 continuam presentes
-    assert len(body['lab1_reservas']) == 1
-    assert len(body['lab2_reservas']) == 1
-
-
-# ── Horário (início/fim) e chave determinística da reserva (FASE 2.2, Issue #222) ──
-
-
+def test_api_reservas_nao_expoe_dados_legacy_durante_migracao(cache_isolado):
+    response = cache_isolado.app.test_client().get('/api/reservas?workspace=ws-a')
+    assert response.status_code == 503
+    assert response.get_json()['error'] == 'lab_reservations_temporarily_unavailable'
 
 def test_parse_horario_inicio_preserva_formatos_aceitos(spread_module):
     assert spread_module.parse_horario_inicio('07h30 às 09h20') == 450
@@ -578,52 +472,12 @@ def test_reservation_key_sensivel_a_mudancas_reais(spread_module):
 # ── Exposição no GET /api/reservas (FASE 2.3, Issue #222) ──
 
 
-def test_api_reservas_expoe_horario_inicio_fim_e_reservation_id(cache_isolado, monkeypatch):
-    # Reserva com intervalo válido: o JSON precisa carregar os três campos
-    # (horario_inicio/horario_fim em minutos desde meia-noite + chave
-    # determinística), já que a rota serializa o dict completo do parser.
-    def fake_parse(url, lab_count=2):
-        return (
-            [{
-                'labs': ['LAB01'], 'data': date(2026, 6, 25), 'horario': '07h30 às 09h20',
-                'responsavel': 'Prof. A', 'horario_inicio': 450, 'horario_fim': 560,
-                'reservation_id': 'chave-abc',
-            }],
-            [],
-        )
+def test_api_reservas_nao_expoe_campos_legacy_durante_migracao(cache_isolado):
+    response = cache_isolado.app.test_client().get('/api/reservas?workspace=ws-a')
+    assert response.status_code == 503
+    assert response.get_json()['error'] == 'lab_reservations_temporarily_unavailable'
 
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', fake_parse)
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: 'http://planilha/ws-a.xlsx')
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-    assert resp.status_code == 200
-    reserva = resp.get_json()['lab1_reservas'][0]
-    assert reserva['horario_inicio'] == 450
-    assert reserva['horario_fim'] == 560
-    assert reserva['reservation_id'] == 'chave-abc'
-
-
-def test_api_reservas_sem_horario_declarado_continua_seguro(cache_isolado, monkeypatch):
-    # Reserva sem intervalo (ex: "09h20" avulso): parser não inventa fim.
-    # A chave ainda existe e o JSON não quebra — horario_fim vem como None.
-    def fake_parse(url, lab_count=2):
-        return (
-            [{
-                'labs': ['LAB02'], 'data': date(2026, 6, 25), 'horario': '09h20',
-                'responsavel': 'Prof. B', 'horario_inicio': 560, 'horario_fim': None,
-                'reservation_id': 'chave-b',
-            }],
-            [],
-        )
-
-    monkeypatch.setattr(cache_isolado, '_parse_spreadsheet', fake_parse)
-    monkeypatch.setattr(cache_isolado, '_get_workspace_spreadsheet_url', lambda slug: 'http://planilha/ws-a.xlsx')
-
-    client = cache_isolado.app.test_client()
-    resp = client.get('/api/reservas?workspace=ws-a')
-    assert resp.status_code == 200
-    reserva = resp.get_json()['lab2_reservas'][0]
-    assert reserva['horario_inicio'] == 560
-    assert reserva['horario_fim'] is None
-    assert reserva['reservation_id'] == 'chave-b'
+def test_api_reservas_rejeita_sem_tentar_parser_legacy(cache_isolado):
+    response = cache_isolado.app.test_client().get('/api/reservas?workspace=ws-a')
+    assert response.status_code == 503
+    assert response.get_json()['error'] == 'lab_reservations_temporarily_unavailable'
