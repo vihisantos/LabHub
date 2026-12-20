@@ -65,7 +65,6 @@ vi.mock('../../components/WeeklyCalendar', () => ({
   ),
 }))
 
-import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
 
 const mockReservasData = {
@@ -91,11 +90,10 @@ function renderReservas() {
   )
 }
 
-describe('ReservasView', () => {
+describe('ReservasView — pausa da fonte de laboratório', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
-    ;(fetchReservas as any).mockResolvedValue(mockReservasData)
     ;(fetchTabletReservas as any).mockResolvedValue(mockTabletReservas)
   })
 
@@ -104,172 +102,26 @@ describe('ReservasView', () => {
     vi.setSystemTime(new Date('2026-06-25T12:00:00Z'))
   })
 
-  it('renderiza o título principal', async () => {
+  it('informa que as reservas de laboratório estão temporariamente pausadas', async () => {
     renderReservas()
-    expect(await screen.findByText('Gestão inteligente de laboratórios')).toBeInTheDocument()
+    expect(await screen.findByTestId('lab-reservations-maintenance')).toBeInTheDocument()
+    expect(screen.getByText(/preparando a migração das reservas para o Supabase/i)).toBeInTheDocument()
   })
 
-  it('exibe o subtítulo da página', async () => {
+  it('mantém a consulta e a exibição de reservas de tablets', async () => {
     renderReservas()
-    expect(await screen.findByText(/Consulte a disponibilidade em tempo real/)).toBeInTheDocument()
+    expect(await screen.findByTestId('tablet-card')).toBeInTheDocument()
+    expect(fetchTabletReservas).toHaveBeenCalledTimes(1)
   })
 
-  it('renderiza seção Lab 01', async () => {
+  it('não consulta mais a API legada da planilha', async () => {
     renderReservas()
-    // "Lab 01" aparece no título e no texto decorativo de fundo
-    const lab01Elements = await screen.findAllByText('Lab 01')
-    expect(lab01Elements.length).toBeGreaterThanOrEqual(1)
+    await screen.findByTestId('lab-reservations-maintenance')
+    expect(fetchReservas).not.toHaveBeenCalled()
   })
 
-  it('renderiza seção Lab 02', async () => {
-    renderReservas()
-    const lab02Elements = await screen.findAllByText('Lab 02')
-    expect(lab02Elements.length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('exibe reservas de tablets', async () => {
-    renderReservas()
-    expect(await screen.findByText('Reserva de Tablets')).toBeInTheDocument()
-    await waitFor(() => {
-      expect(screen.getByTestId('tablet-card')).toBeInTheDocument()
-    })
-  })
-
-  it('exibe calendário semanal (WeeklyCalendar)', async () => {
+  it('mantém o calendário semanal disponível para dados de tablets', async () => {
     renderReservas()
     expect(await screen.findByTestId('weekly-calendar')).toBeInTheDocument()
-  })
-
-  it('exibe filtros de período nas seções de lab', async () => {
-    renderReservas()
-    // "Manhã" aparece em Lab 01 e Lab 02
-    const manhaBtns = await screen.findAllByText('Manhã')
-    expect(manhaBtns.length).toBe(2)
-    const tardeBtns = screen.getAllByText('Tarde')
-    expect(tardeBtns.length).toBe(2)
-    const noiteBtns = screen.getAllByText('Noite')
-    expect(noiteBtns.length).toBe(2)
-  })
-
-  it('abre modal de detalhes ao clicar em uma reserva', async () => {
-    renderReservas()
-    const cards = await screen.findAllByTestId('reservation-card')
-    fireEvent.click(cards[0])
-    await waitFor(() => {
-      expect(screen.getByTestId('reservation-modal')).toBeInTheDocument()
-    })
-  })
-
-  it('fecha modal de detalhes', async () => {
-    renderReservas()
-    const cards = await screen.findAllByTestId('reservation-card')
-    fireEvent.click(cards[0])
-    expect(await screen.findByTestId('reservation-modal')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Fechar'))
-    await waitFor(() => {
-      expect(screen.queryByTestId('reservation-modal')).not.toBeInTheDocument()
-    })
-  })
-
-  it('abre modal de tablet ao clicar em um card de tablet', async () => {
-    renderReservas()
-    const tabletCards = await screen.findAllByTestId('tablet-card')
-    fireEvent.click(tabletCards[0])
-    await waitFor(() => {
-      expect(screen.getByTestId('tablet-modal')).toBeInTheDocument()
-    })
-  })
-
-  it('fecha modal de tablet', async () => {
-    renderReservas()
-    const tabletCards = await screen.findAllByTestId('tablet-card')
-    fireEvent.click(tabletCards[0])
-    expect(await screen.findByTestId('tablet-modal')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Fechar'))
-    await waitFor(() => {
-      expect(screen.queryByTestId('tablet-modal')).not.toBeInTheDocument()
-    })
-  })
-
-  it('exibe "Nenhuma reserva encontrada" quando não há reservas', async () => {
-    ;(fetchReservas as any).mockResolvedValue({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
-    renderReservas()
-    // "Nenhuma reserva encontrada" aparece em cada seção vazia (Lab 01, Lab 02, Tablets)
-    const emptyMessages = await screen.findAllByText('Nenhuma reserva encontrada')
-    expect(emptyMessages.length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('exibe contagem de reservas de tablets', async () => {
-    renderReservas()
-    await waitFor(() => {
-      expect(screen.getByText(/1 reserva/)).toBeInTheDocument()
-    })
-  })
-
-  it('filtra reservas por período no Lab 01', async () => {
-    renderReservas()
-    const lab01Elements = await screen.findAllByText('Lab 01')
-    expect(lab01Elements.length).toBeGreaterThanOrEqual(1)
-
-    // Clica em "Tarde" no primeiro FigmaLabSection (Lab 01)
-    const tardeBtns = screen.getAllByText('Tarde')
-    fireEvent.click(tardeBtns[0])
-
-    await waitFor(() => {
-      // Lab 01 tem reservas só de manhã, então "Tarde" deve mostrar vazio
-      const emptyMessages = screen.getAllByText('Nenhuma reserva encontrada')
-      expect(emptyMessages.length).toBeGreaterThanOrEqual(1)
-    })
-  })
-
-  it('lida com erro na API sem quebrar', async () => {
-    ;(fetchReservas as any).mockRejectedValue(new Error('API error'))
-    ;(fetchTabletReservas as any).mockRejectedValue(new Error('API error'))
-    renderReservas()
-    expect(await screen.findByText('Gestão inteligente de laboratórios')).toBeInTheDocument()
-  })
-
-  it('avisa quando a planilha não está configurada, mas mantém os tablets', async () => {
-    ;(fetchReservas as any).mockResolvedValue({
-      lab1_reservas: [],
-      lab2_reservas: [],
-      reservas_semana: [],
-      spreadsheet: 'missing',
-    })
-    ;(fetchTabletReservas as any).mockResolvedValue(mockTabletReservas)
-    renderReservas()
-
-    // Aviso da planilha aparece (nas seções de lab e no hero)
-    expect((await screen.findAllByText(/Planilha deste campus não configurada/)).length).toBeGreaterThanOrEqual(1)
-    expect((await screen.findAllByText(/Adicione o link em Configurar workspace/)).length).toBeGreaterThanOrEqual(1)
-
-    // Tablets continuam funcionando normalmente
-    expect((await screen.findAllByTestId('tablet-card')).length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('renderiza N seções de lab conforme o lab_count do campus', async () => {
-    ;(fetchReservas as any).mockResolvedValue({
-      lab1_reservas: [],
-      lab2_reservas: [],
-      lab_reservas: {
-        LAB01: [
-          { horario: '07h30', responsavel: 'Prof. A', observacao: 'Matemática', reserva_feita_por: '', alunos: '30', labs: ['LAB01'], lab: 'Lab 01', data: '25/06/2026' },
-        ],
-        LAB03: [
-          { horario: '09h20', responsavel: 'Prof. C', observacao: 'Biologia', reserva_feita_por: '', alunos: '20', labs: ['LAB03'], lab: 'Lab 03', data: '25/06/2026' },
-        ],
-      },
-      labs: ['LAB01', 'LAB03'],
-      lab_count: 3,
-      reservas_semana: [],
-    })
-    ;(fetchTabletReservas as any).mockResolvedValue([])
-    renderReservas()
-
-    // Seções dinâmicas: Lab 01 e Lab 03 aparecem, com as reservas de cada um
-    expect((await screen.findAllByText('Lab 03')).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Lab 01').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText(/Biologia - 09h20/)).toBeInTheDocument()
-    expect(screen.getByText(/Matemática - 07h30/)).toBeInTheDocument()
   })
 })
