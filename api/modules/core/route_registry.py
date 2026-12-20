@@ -6,7 +6,6 @@ def _effective_methods(app, view, options):
     configured_methods = options.get("methods") or getattr(view, "methods", None) or ("GET",)
     methods = {configured_methods} if isinstance(configured_methods, str) else set(configured_methods)
     methods = {method.upper() for method in methods}
-
     methods.update(
         method.upper()
         for method in (getattr(view, "required_methods", ()) or ())
@@ -24,11 +23,7 @@ def _effective_methods(app, view, options):
         methods.add("HEAD")
     if provide_automatic_options:
         methods.add("OPTIONS")
-
-    collision_methods = set(methods)
-    if provide_automatic_options:
-        collision_methods.discard("OPTIONS")
-    return methods, collision_methods
+    return methods, bool(provide_automatic_options)
 
 
 def register_route_once(app, rule, **options):
@@ -36,7 +31,7 @@ def register_route_once(app, rule, **options):
     def decorator(view):
         route_options = dict(options)
         endpoint = route_options.pop("endpoint", None) or getattr(view, "__name__", "route")
-        requested_methods, requested_collision_methods = _effective_methods(
+        requested_methods, requested_automatic_options = _effective_methods(
             app, view, route_options
         )
         contracts = app.extensions.setdefault("route_registry_method_contracts", {})
@@ -63,13 +58,16 @@ def register_route_once(app, rule, **options):
         for registered in app.url_map.iter_rules():
             if registered.rule != rule or registered.endpoint == endpoint:
                 continue
-            contract_key = (rule, registered.endpoint)
-            registered_collision_methods = contracts.get(contract_key)
-            if registered_collision_methods is None:
-                # Routes registered outside this helper have no metadata to
-                # distinguish explicit OPTIONS from Flask's automatic OPTIONS.
-                registered_collision_methods = set(registered.methods or ()) - {"OPTIONS"}
-            overlap = set(registered_collision_methods) & requested_collision_methods
+            registered_contract = contracts.get((rule, registered.endpoint))
+            if registered_contract is None:
+                registered_methods = set(registered.methods or ())
+                registered_automatic_options = False
+            else:
+                registered_methods, registered_automatic_options = registered_contract
+
+            overlap = set(registered_methods) & set(requested_methods)
+            if registered_automatic_options and requested_automatic_options:
+                overlap.discard("OPTIONS")
             if overlap:
                 raise AssertionError(
                     f"colisão de rota: {rule!r} já usa {sorted(overlap)!r} "
@@ -77,6 +75,6 @@ def register_route_once(app, rule, **options):
                 )
 
         app.add_url_rule(rule, endpoint=endpoint, view_func=view, **route_options)
-        contracts[(rule, endpoint)] = requested_collision_methods
+        contracts[(rule, endpoint)] = (set(requested_methods), requested_automatic_options)
         return view
     return decorator
