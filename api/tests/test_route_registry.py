@@ -120,3 +120,33 @@ def test_automatic_options_respects_flask_app_configuration():
 
     rule = next(rule for rule in app.url_map.iter_rules() if rule.rule == "/_registry/no-options")
     assert rule.methods == {"GET", "HEAD"}
+
+
+def test_view_can_disable_automatic_options():
+    app = Flask("route-registry-view-options")
+
+    def endpoint():
+        return "ok"
+
+    endpoint.provide_automatic_options = False
+    register_route_once(app, "/_registry/view-options", methods=["GET"])(endpoint)
+
+    rule = next(rule for rule in app.url_map.iter_rules() if rule.rule == "/_registry/view-options")
+    assert rule.methods == {"GET", "HEAD"}
+
+
+def test_head_method_collisions_are_not_ignored():
+    app = Flask("route-registry-head-collision")
+
+    @register_route_once(app, "/_registry/head", methods=["HEAD"])
+    def head_only():
+        return "head"
+
+    try:
+        @register_route_once(app, "/_registry/head", methods=["GET"])
+        def get_route():
+            return "get"
+    except AssertionError as exc:
+        assert "colisão de rota" in str(exc)
+    else:
+        raise AssertionError("expected GET/HEAD overlap to fail")
