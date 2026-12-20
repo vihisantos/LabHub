@@ -150,3 +150,22 @@ def test_head_method_collisions_are_not_ignored():
         assert "colisão de rota" in str(exc)
     else:
         raise AssertionError("expected GET/HEAD overlap to fail")
+
+
+
+def test_explicit_options_method_collides_with_another_endpoint():
+    app = Flask("route-registry-explicit-options-collision")
+
+    @register_route_once(app, "/_registry/explicit-options", methods=["OPTIONS"])
+    def explicit_options():
+        return "options"
+
+    try:
+        @register_route_once(app, "/_registry/explicit-options", methods=["POST"])
+        def post_route():
+            return "post"
+    except AssertionError as exc:
+        assert "colisão de rota" in str(exc)
+        assert "OPTIONS" in str(exc)
+    else:
+        raise AssertionError("expected an explicit OPTIONS collision to fail")
