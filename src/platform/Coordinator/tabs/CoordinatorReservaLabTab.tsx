@@ -55,19 +55,6 @@ interface UnitReservasState {
   tabletsError: string | null
 }
 
-function labViewOf(r: LaboratorioReserva): LabReservaView {
-  return {
-    // Chave estável derivada do conteúdo (mesmo padrão do app: o id da
-    // planilha muda a cada linha; reservation_id quando o backend manda).
-    id: r.reservation_id || `${r.lab || 'lab'}|${r.horario}|${r.responsavel}|${r.data || ''}`,
-    lab: getLabDisplayName(r.lab || r.labs?.join(' e ') || ''),
-    horario: r.horario,
-    responsavel: r.responsavel,
-    observacao: r.observacao || '',
-    reservaFeitaPor: r.reserva_feita_por || '',
-  }
-}
-
 /**
  * Reservas de tablets do dia selecionado. O serviço devolve uma janela bruta
  * (pré-filtro); o dia exato é resolvido AQUI no fuso do negócio, cobrindo a
@@ -99,7 +86,7 @@ function collectTablets(rows: TabletReserva[] | undefined, selectedKey: string):
  *   - labs: temporariamente pausado durante a migração da fonte;
  *   - tablets: `fetchTabletReservas(desde, ate, workspace.id)` (Supabase,
  *     RLS/membership, `status: 'ativa'` — sem RPC/escrita nova).
- * As duas fontes rodam em paralelo por unidade, com falha isolada por fonte.
+ * A leitura de tablets permanece independente da pausa de reservas de laboratório.
  *
  * Read-only absoluto: nenhum modal de reserva/TV, nenhum botão de
  * criar/editar/cancelar, nenhum "Gerenciar no ReservaLab". A Central não
