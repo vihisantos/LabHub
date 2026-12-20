@@ -12,7 +12,6 @@ import { UpcomingReservationBanner } from '../components/UpcomingReservationBann
 import { fetchTabletReservas } from '../services/supabase'
 import { diasSemana, getPeriodo, isReservaAtiva, isReservaEmBreve, isReservaEncerrada } from '../utils/timeUtils'
 import { buildWeeklyData } from '../utils/weeklyData'
-import { getLabDisplayName } from '../utils/labUtils'
 import type { ReservasAPIResponse, TabletReserva, TransformedReservation, WeekDayData } from '../types'
 
 function FigmaLabSection({
@@ -169,12 +168,12 @@ function FigmaLabSection({
 
 export function ReservasView() {
   const { workspace } = useWorkspace()
-  const [data, setData] = useState<ReservasAPIResponse>({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
+  const data: ReservasAPIResponse = { lab1_reservas: [], lab2_reservas: [], reservas_semana: [] }
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
   const [tabletWeekData, setTabletWeekData] = useState<WeekDayData[]>([])
   const [loadingTablets, setLoadingTablets] = useState(true)
   const [selectedTablet, setSelectedTablet] = useState<TabletReserva | null>(null)
-  const [error, setError] = useState('')
+  const error = 'As reservas de laboratório estão temporariamente pausadas durante a migração para o Supabase.'
 
   const atualizadoEm = data.cache_info?.timestamp
     ? new Date(data.cache_info.timestamp * 1000)
