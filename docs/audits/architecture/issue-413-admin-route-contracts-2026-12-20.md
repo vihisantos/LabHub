@@ -17,7 +17,7 @@ A matriz runtime da PR #661 identifica 11 rotas administrativas. Nesta revisão,
 
 As rotas já estão parcialmente extraídas em módulos Admin, mas ainda são registradas no objeto Flask composto pelo entrypoint legado. Extração de handlers não equivale a bootstrap independente.
 
-As rotas de auditoria e backups usam guardas de super-admin e, nas operações mutáveis, Actions globais adicionais. As rotas de membership e rejeição usam `require_admin`; as operações de membership delegam invariantes ao banco/RPCs. A rota `/api/admin/wipe` permanece no handler raiz e requer inspeção específica adicional antes de qualquer decisão de migração.
+As rotas de auditoria e backups usam guardas de super-admin e, nas operações mutáveis, Actions globais adicionais. As rotas de membership e rejeição usam `require_admin`; as operações de membership delegam invariantes ao banco/RPCs. A rota `/api/admin/wipe` permanece no handler raiz; seu contrato destrutivo, token adicional e consumidor frontend foram localizados, mas ainda falta fechar a lista nominal das tabelas e o comportamento de falha parcial.
 
 ## 2. Matriz rota a rota
 
@@ -54,7 +54,11 @@ As três rotas de membership e a rota de rejeição usam `require_admin`. O cont
 
 Na rejeição, a transição condicional no UPDATE é a garantia contra corrida entre leitura e escrita. O ban no Auth só ocorre se o UPDATE realmente retornou linha. Se o ban falha, há tentativa de rollback condicional. Esse comportamento não deve ser simplificado para uma sequência não condicional.
 
-### 3.3 Workspace e isolamento
+### 3.3 Wipe global
+
+`POST /api/admin/wipe` é um fluxo distinto das operações de backup: exige sessão, `require_admin`, Action global `admin.system.wipe` e comparação do header `X-Wipe-Token` com `WIPE_TOKEN`. A tela `SettingsPage` restringe a ação a `is_super_admin` e exige duas confirmações; após sucesso remoto, `reset.ts` remove dados locais (`localStorage` `labhub_*` e IndexedDB `labhub`). A allowlist `WIPE_TABLES` foi descrita na auditoria anterior como 27 tabelas operacionais, excluindo workspaces, perfis e cargos. O fluxo não possui auditoria server-side específica identificada. Antes de qualquer refatoração, registrar a lista nominal, ordem, resultados por tabela e semântica de falha parcial; não confundir o token enviado pelo bundle frontend com um segredo server-side.
+
+### 3.4 Workspace e isolamento
 
 As rotas administrativas globais operam com credenciais de serviço e não usam filtro por workspace no handler. Isso é compatível com o escopo super-admin global, mas torna indispensável preservar a guarda de autorização antes de cada acesso. Não reclassificar essas rotas como operações de administrador local.
 
@@ -85,8 +89,8 @@ A suíte de API contém cobertura administrativa para guards, payloads, RPCs, is
 4. Restore: backup ausente/expirado/inválido, falha no upsert, auditoria e consumo do backup.
 5. Exclusão de workspace: backup deve ser criado antes da exclusão; falha ao criar backup deve impedir delete; falha de auditoria/prune deve manter o comportamento documentado.
 6. RPCs de membership: validação de profile active, idempotência de remoção, workspace correto, manager ativo e ausência de ciclos.
-8. Consumidores frontend: contratos HTTP, payloads e comportamento após sucesso/falha.
-9. `/api/admin/wipe`: manter análise dedicada das 27 tabelas, ordem de deleção, falhas parciais, token e ausência de auditoria server-side.
+7. Consumidores frontend: contratos HTTP, payloads e comportamento após sucesso/falha.
+8. `/api/admin/wipe`: fechar a lista nominal das 27 tabelas, ordem de deleção, falhas parciais, token e ausência de auditoria server-side.
 
 Os testes não substituem verificação dos guards reais nem das funções SQL. A migration 072 e os triggers/FKs que protegem `managed_by` precisam permanecer no conjunto de evidências.
 
