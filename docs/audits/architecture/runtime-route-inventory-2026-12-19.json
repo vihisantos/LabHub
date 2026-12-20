@@ -607,7 +607,7 @@
       ],
       "endpoint": "static",
       "handler_module": "flask.app",
-      "handler_name": "static"
+      "handler_name": "<lambda>"
     }
   ]
 }
