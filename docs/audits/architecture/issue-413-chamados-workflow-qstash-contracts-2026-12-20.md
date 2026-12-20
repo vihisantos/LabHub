@@ -1,7 +1,7 @@
 # Issue #413 — contratos do workflow de lembretes e dispatcher QStash
 
-**Data da leitura:** 2026-12-20  
-**Base auditada:** `main` após o merge da PR #669  
+**Data da leitura:** 2026-12-20
+**Base auditada:** `main` após o merge da PR #669
 **Escopo:** leitura estática de código, migrations, workflows e testes. Nenhum endpoint foi acionado; nenhum banco, schedule, secret ou configuração foi alterado.
 
 ## 1. Visão geral e separação de responsabilidades
