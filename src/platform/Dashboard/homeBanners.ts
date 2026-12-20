@@ -51,6 +51,10 @@ export const HOME_BANNERS_BY_THEME: Record<ThemeVariant, HomeBannerPair> = {
     main: '/banners/grinchhub/principal.svg',
     secondary: '/banners/grinchhub/secundario.svg',
   },
+  anono: {
+    main: '/banners/anono/principal.svg',
+    secondary: '/banners/anono/secundario.svg',
+  },
 }
 
 /** Rótulo legível de cada tema global (textos alternativos/acessibilidade). */
@@ -59,6 +63,7 @@ export const HOME_THEME_LABELS: Record<ThemeVariant, string> = {
   dim: 'Sutil',
   light: 'Claro',
   grinch: 'GrinchHub',
+  anono: 'Ano Novo',
 }
 
 /**
@@ -90,6 +95,11 @@ export const COORDINATOR_BANNERS_BY_THEME: Partial<Record<ThemeVariant, Coordina
     src: '/banners/grinchhub/coordenador.svg',
     // Pílula "Acessar agora" da arte GrinchHub: x=210, y=1450, w=1240, h=240.
     ctaBox: { left: 5.64, top: 78.59, width: 33.31, height: 13.01 },
+  },
+  anono: {
+    src: '/banners/anono/coordenador.svg',
+    // Pílula "Hub do Coordenador" da arte de Ano Novo: x=1285, y=1431, w=1153, h=212.
+    ctaBox: { left: 34.52, top: 77.56, width: 30.97, height: 11.49 },
   },
 }
 

@@ -452,7 +452,7 @@ export const authService = {
     const desiredTheme = seasonal.loaded
       ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
       : personalSeasonal ?? effectiveTheme(profile.theme_variant)
-    const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme())
+    const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme(), seasonal.activeTheme)
     const changed =
       profile.status !== prev.status ||
       profile.roleId !== prev.roleId ||

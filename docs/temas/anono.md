@@ -1,0 +1,35 @@
+# Ano Novo
+
+Tema sazonal da virada do ano: céu azul-marinho profundo com dourado,
+banners com os personagens de taça na mão e fagulhas douradas subindo
+quando os efeitos sazonais estão ligados.
+
+## Ativação
+
+- **Janela automática:** 27 de dezembro a 10 de janeiro, todo ano,
+  no fuso `America/Sao_Paulo` (evento `anono` em
+  `seasonal_theme_events`, migration 131).
+- O GrinchHub entrega a vez no dia 27: ele fica ativo de 1º a 26 de
+  dezembro e o Ano Novo assume até 10 de janeiro.
+- Como todo evento sazonal, a ativação é só pelo calendário — não há
+  botão para ligar ou desligar.
+
+## Bloqueio
+
+Enquanto o Ano Novo está ativo, a escolha de aparência e cor de
+destaque permanente fica bloqueada para todos, com a mensagem
+"O ANO NOVO TOMOU CONTA". A preferência salva de cada usuário é
+preservada e volta sozinha no dia 11 de janeiro.
+
+## Visual
+
+- Tokens na classe `.anono` em `src/index.css`: fundo azul-marinho
+  `#0a1024`, destaque dourado `#f5c451`, texto creme.
+- Papel de parede do céu da virada em
+  `public/images/anono/ceu-ano-novo.webp`, com os cards translúcidos
+  deixando o céu aparecer.
+- Banners da Home em `public/banners/anono/` (`principal.svg`,
+  `secundario.svg` e a variante `coordenador.svg` com o botão
+  "Hub do Coordenador", visível só para o Coordenador Multiunidade).
+- Efeitos opt-in (fagulhas douradas subindo) em
+  `SeasonalThemeEffects`, no mesmo interruptor dos efeitos sazonais.

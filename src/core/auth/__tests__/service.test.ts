@@ -1202,16 +1202,24 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(user.accent).toBe('blue')
   })
 
-  it('em janeiro o bloqueio cessa e a preferência original volta sozinha', async () => {
-    vi.setSystemTime(new Date('2026-12-31T23:00:00Z'))
+  it('o GrinchHub entrega a vez ao Ano Novo e em 11 de janeiro a preferência volta sozinha', async () => {
+    vi.setSystemTime(new Date('2026-12-26T23:00:00Z'))
     mockSeasonProfile('dim')
     const authService = await signInSeason()
     const { themeStore } = await import('../../theme/store')
     expect(themeStore.getState().theme).toBe('grinch')
     expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
 
-    // Virada do ano com a aba aberta: o polling/realtime chama refreshProfile.
-    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    // Dia 27 com a aba aberta: o polling/realtime chama refreshProfile e o
+    // Ano Novo assume, mantendo o bloqueio.
+    vi.setSystemTime(new Date('2026-12-27T03:00:00Z'))
+    await authService.refreshProfile()
+
+    expect(themeStore.getState().theme).toBe('anono')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
+
+    // Fim das janelas sazonais: a preferência original volta sozinha.
+    vi.setSystemTime(new Date('2027-01-11T03:00:00Z'))
     await authService.refreshProfile()
 
     expect(themeStore.getState().theme).toBe('dim')

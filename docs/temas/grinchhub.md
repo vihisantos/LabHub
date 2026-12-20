@@ -16,7 +16,7 @@ flag manual em produção.
 |------|-------|
 | Evento | `grinchhub` (tabela `seasonal_theme_events`) |
 | Chave do tema | `grinch` (`ThemeVariant = ThemePreference \| 'grinch'`) |
-| Janela | **1º a 31 de dezembro**, inclusive, em qualquer ano |
+| Janela | **1º a 26 de dezembro**, inclusive, em qualquer ano (no dia 27 o Ano Novo assume) |
 | Fuso de referência | `America/Sao_Paulo` |
 | Acento sazonal | token `grinch` (não faz parte do tipo global `Accent`) |
 | Status | Ativo (`enabled: true`) |

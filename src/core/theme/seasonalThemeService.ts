@@ -15,8 +15,13 @@ export interface SeasonalThemeState {
 const DEFAULT_EVENTS: SeasonalThemeEvent[] = [
   {
     id: 'grinchhub', label: 'GrinchHub', theme_key: 'grinch',
-    start_month: 12, start_day: 1, end_month: 12, end_day: 31,
+    start_month: 12, start_day: 1, end_month: 12, end_day: 26,
     enabled: true, lock_message: null,
+  },
+  {
+    id: 'anono', label: 'Ano Novo', theme_key: 'anono',
+    start_month: 12, start_day: 27, end_month: 1, end_day: 10,
+    enabled: true, lock_message: 'O ANO NOVO TOMOU CONTA',
   },
 ]
 

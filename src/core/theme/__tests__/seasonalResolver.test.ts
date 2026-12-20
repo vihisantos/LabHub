@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isSeasonalEventInCalendar,
+  isSupportedSeasonalTheme,
   resolveActiveSeasonalEvent,
   resolveActiveSeasonalTheme,
   type SeasonalThemeEvent,
@@ -8,7 +9,13 @@ import {
 
 const grinch: SeasonalThemeEvent = {
   id: 'grinchhub', label: 'GrinchHub', theme_key: 'grinch',
-  start_month: 12, start_day: 1, end_month: 12, end_day: 31, enabled: true,
+  start_month: 12, start_day: 1, end_month: 12, end_day: 26, enabled: true,
+}
+
+const anono: SeasonalThemeEvent = {
+  id: 'anono', label: 'Ano Novo', theme_key: 'anono',
+  start_month: 12, start_day: 27, end_month: 1, end_day: 10, enabled: true,
+  lock_message: 'O ANO NOVO TOMOU CONTA',
 }
 
 function saoPaulo(year: number, month: number, day: number, hour = 12) {
@@ -16,9 +23,10 @@ function saoPaulo(year: number, month: number, day: number, hour = 12) {
 }
 
 describe('seasonalResolver — calendário global', () => {
-  it('aplica GrinchHub automaticamente durante dezembro em São Paulo', () => {
+  it('aplica GrinchHub automaticamente de 1º a 26 de dezembro em São Paulo', () => {
     expect(resolveActiveSeasonalTheme([grinch], saoPaulo(2026, 12, 1, 0))).toBe('grinch')
-    expect(resolveActiveSeasonalTheme([grinch], saoPaulo(2026, 12, 31, 23))).toBe('grinch')
+    expect(resolveActiveSeasonalTheme([grinch], saoPaulo(2026, 12, 26, 23))).toBe('grinch')
+    expect(resolveActiveSeasonalTheme([grinch], saoPaulo(2026, 12, 27, 0))).toBeNull()
     expect(resolveActiveSeasonalTheme([grinch], saoPaulo(2027, 1, 1, 0))).toBeNull()
   })
 
@@ -50,5 +58,34 @@ describe('seasonalResolver — calendário global', () => {
     expect(isSeasonalEventInCalendar(newYear, saoPaulo(2026, 12, 25))).toBe(true)
     expect(isSeasonalEventInCalendar(newYear, saoPaulo(2027, 1, 3))).toBe(true)
     expect(isSeasonalEventInCalendar(newYear, saoPaulo(2027, 1, 6))).toBe(false)
+  })
+})
+
+describe('seasonalResolver — Ano Novo', () => {
+  it('reconhece anono como visual sazonal suportado', () => {
+    expect(isSupportedSeasonalTheme('anono')).toBe(true)
+    expect(isSupportedSeasonalTheme('grinch')).toBe(true)
+    expect(isSupportedSeasonalTheme('halloween')).toBe(false)
+  })
+
+  it('aplica Ano Novo de 27 de dezembro a 10 de janeiro', () => {
+    expect(resolveActiveSeasonalTheme([anono], saoPaulo(2026, 12, 27, 0))).toBe('anono')
+    expect(resolveActiveSeasonalTheme([anono], saoPaulo(2026, 12, 31, 23))).toBe('anono')
+    expect(resolveActiveSeasonalTheme([anono], saoPaulo(2027, 1, 1, 0))).toBe('anono')
+    expect(resolveActiveSeasonalTheme([anono], saoPaulo(2027, 1, 10, 23))).toBe('anono')
+    expect(resolveActiveSeasonalTheme([anono], saoPaulo(2027, 1, 11, 0))).toBeNull()
+    expect(resolveActiveSeasonalTheme([anono], saoPaulo(2026, 12, 26, 23))).toBeNull()
+  })
+
+  it('o GrinchHub entrega a vez ao Ano Novo no dia 27, sem buraco nem sobreposição', () => {
+    const events = [grinch, anono]
+    expect(resolveActiveSeasonalTheme(events, saoPaulo(2026, 12, 26, 23))).toBe('grinch')
+    expect(resolveActiveSeasonalTheme(events, saoPaulo(2026, 12, 27, 0))).toBe('anono')
+    expect(resolveActiveSeasonalTheme(events, saoPaulo(2027, 1, 10, 23))).toBe('anono')
+    expect(resolveActiveSeasonalTheme(events, saoPaulo(2027, 1, 11, 0))).toBeNull()
+  })
+
+  it('expõe a mensagem de bloqueio do Ano Novo', () => {
+    expect(resolveActiveSeasonalEvent([anono], saoPaulo(2026, 12, 30))?.lock_message).toBe('O ANO NOVO TOMOU CONTA')
   })
 })

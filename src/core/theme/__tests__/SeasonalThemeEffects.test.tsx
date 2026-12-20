@@ -30,6 +30,20 @@ describe('SeasonalThemeEffects', () => {
     expect(container.querySelectorAll('.labhub-seasonal-snowflake')).toHaveLength(28)
   })
 
+  it('renderiza fagulhas douradas no Ano Novo quando ativada localmente', () => {
+    localStorage.setItem('labhub:seasonal-effects-enabled', 'true')
+    mockedUseTheme.mockReturnValue({ theme: 'anono' } as ReturnType<typeof useTheme>)
+    const { container } = render(<SeasonalThemeEffects />)
+    expect(container.querySelectorAll('.labhub-seasonal-spark')).toHaveLength(26)
+    expect(container.querySelector('.labhub-seasonal-snowflake')).not.toBeInTheDocument()
+  })
+
+  it('não renderiza fagulhas no Ano Novo com a preferência desativada', () => {
+    mockedUseTheme.mockReturnValue({ theme: 'anono' } as ReturnType<typeof useTheme>)
+    const { container } = render(<SeasonalThemeEffects />)
+    expect(container.querySelector('.labhub-seasonal-spark')).not.toBeInTheDocument()
+  })
+
   it('não renderiza neve em outro tema, mesmo com a preferência ativada', () => {
     localStorage.setItem('labhub:seasonal-effects-enabled', 'true')
     mockedUseTheme.mockReturnValue({ theme: 'dark' } as ReturnType<typeof useTheme>)

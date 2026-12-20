@@ -2,7 +2,8 @@
 // Used by both applyUserPreferences() (non-React) and ThemeContext (React)
 
 import type { Accent, ThemePreference, ThemeVariant } from '../auth/types'
-import { effectiveAccent, GRINCH_ACCENT_TOKEN, isAccentSelectable } from './seasonal'
+import { effectiveAccent, GRINCH_ACCENT_TOKEN, isAccentSelectable, seasonalAccentToken } from './seasonal'
+import { isSupportedSeasonalTheme } from './seasonalResolver'
 import { seasonalThemeService } from './seasonalThemeService'
 
 export interface ThemeState {
@@ -25,7 +26,13 @@ function applyToDom(theme: ThemeVariant, accent: Accent) {
   root.classList.toggle('dim', theme === 'dim')
   root.classList.toggle('light', theme === 'light')
   root.classList.toggle('grinch', theme === 'grinch')
-  root.setAttribute('data-accent', theme === 'grinch' ? GRINCH_ACCENT_TOKEN : effectiveAccent(accent, new Date(), hasSeasonalTheme()))
+  root.classList.toggle('anono', theme === 'anono')
+  root.setAttribute(
+    'data-accent',
+    isSupportedSeasonalTheme(theme)
+      ? seasonalAccentToken(theme)
+      : effectiveAccent(accent, new Date(), hasSeasonalTheme(), seasonalThemeService.getState().activeTheme),
+  )
 }
 
 export const themeStore = {
@@ -68,15 +75,25 @@ export const themeStore = {
   /** Preview an accent temporarily without persisting */
   previewAccent: (accent: Accent) => {
     // A prévia nunca pode contornar o bloqueio sazonal.
+    const seasonalTheme = seasonalThemeService.getState().activeTheme
     document.documentElement.setAttribute(
       'data-accent',
-      state.theme !== 'grinch' && isAccentSelectable(new Date(), hasSeasonalTheme()) ? accent : GRINCH_ACCENT_TOKEN,
+      !isSupportedSeasonalTheme(state.theme) && isAccentSelectable(new Date(), hasSeasonalTheme())
+        ? accent
+        : seasonalTheme
+          ? seasonalAccentToken(seasonalTheme)
+          : GRINCH_ACCENT_TOKEN,
     )
   },
 
   /** Reset accent back to the stored value */
   resetAccent: () => {
-    document.documentElement.setAttribute('data-accent', (state.theme === 'grinch' ? GRINCH_ACCENT_TOKEN : effectiveAccent(state.accent, new Date(), hasSeasonalTheme())))
+    document.documentElement.setAttribute(
+      'data-accent',
+      isSupportedSeasonalTheme(state.theme)
+        ? seasonalAccentToken(state.theme)
+        : effectiveAccent(state.accent, new Date(), hasSeasonalTheme(), seasonalThemeService.getState().activeTheme),
+    )
   },
 
   subscribe: (fn: Listener) => {

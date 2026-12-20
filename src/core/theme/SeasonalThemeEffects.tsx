@@ -12,6 +12,16 @@ const SNOW = Array.from({ length: 28 }, (_, index) => ({
   drift: ((index * 19) % 61) - 30,
 }))
 
+const SPARKS = Array.from({ length: 26 }, (_, index) => ({
+  id: index,
+  left: (index * 41.3) % 100,
+  delay: -((index * 2.37) % 18),
+  duration: 9 + ((index * 1.73) % 9),
+  size: 2 + ((index * 7) % 5),
+  opacity: 0.35 + ((index * 23) % 55) / 100,
+  drift: ((index * 29) % 71) - 35,
+}))
+
 function readPreference() {
   try { return window.localStorage.getItem(STORAGE_KEY) === 'true' } catch { return false }
 }
@@ -35,7 +45,46 @@ export function SeasonalThemeEffects() {
     }
   }, [])
 
-  if (!enabled || theme !== 'grinch') return null
+  if (!enabled || (theme !== 'grinch' && theme !== 'anono')) return null
+
+  if (theme === 'anono') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+        <style>{`
+          @keyframes labhub-seasonal-spark-rise {
+            0% { transform: translate3d(0, 112vh, 0) scale(0.6); opacity: 0; }
+            12% { opacity: var(--spark-opacity); }
+            55% { transform: translate3d(var(--spark-drift), 52vh, 0) scale(1); }
+            88% { opacity: var(--spark-opacity); }
+            100% { transform: translate3d(calc(var(--spark-drift) * -0.5), -12vh, 0) scale(0.5); opacity: 0; }
+          }
+          .labhub-seasonal-spark {
+            border-radius: 9999px;
+            background: radial-gradient(circle, rgba(255, 240, 190, 1) 0%, rgba(245, 197, 81, 0.85) 45%, rgba(245, 197, 81, 0) 100%);
+            box-shadow: 0 0 10px rgba(245, 197, 81, 0.65);
+            will-change: transform, opacity;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .labhub-seasonal-spark { animation: none !important; display: none; }
+          }
+        `}</style>
+        {SPARKS.map((spark) => (
+          <span
+            key={spark.id}
+            className="labhub-seasonal-spark absolute top-0 block"
+            style={{
+              left: `${spark.left}%`,
+              width: spark.size,
+              height: spark.size,
+              ['--spark-opacity' as string]: spark.opacity,
+              ['--spark-drift' as string]: `${spark.drift}px`,
+              animation: `labhub-seasonal-spark-rise ${spark.duration}s linear ${spark.delay}s infinite`,
+            }}
+          />
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">

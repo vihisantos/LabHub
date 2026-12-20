@@ -78,13 +78,17 @@ describe('homeBannersFor — mapeamento theme_variant → par de banners', () =>
       main: '/banners/grinchhub/principal.svg',
       secondary: '/banners/grinchhub/secundario.svg',
     })
+    expect(homeBannersFor('anono')).toEqual({
+      main: '/banners/anono/principal.svg',
+      secondary: '/banners/anono/secundario.svg',
+    })
   })
 
-  it('os três pares são distintos (nenhum tema reaproveita o par de outro)', () => {
+  it('os pares são distintos (nenhum tema reaproveita o par de outro)', () => {
     const mains = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.main)
-    expect(new Set(mains).size).toBe(4)
+    expect(new Set(mains).size).toBe(5)
     const secondaries = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.secondary)
-    expect(new Set(secondaries).size).toBe(4)
+    expect(new Set(secondaries).size).toBe(5)
   })
 
   it('valor inválido cai no tema padrão (Escuro)', () => {
@@ -98,6 +102,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
     ['dim', 'tema-2'],
     ['light', 'tema-1'],
     ['grinch', 'grinchhub'],
+    ['anono', 'anono'],
   ] as const)('tema %s renderiza o par %s (principal + secundário)', (theme, folder) => {
     mockTheme.mockReturnValue(theme as ThemeVariant)
     render(
@@ -112,7 +117,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
   })
 
   it('principal e secundário NUNCA ficam com temas diferentes', () => {
-    for (const theme of ['dark', 'dim', 'light', 'grinch'] as const) {
+    for (const theme of ['dark', 'dim', 'light', 'grinch', 'anono'] as const) {
       mockTheme.mockReturnValue(theme)
       const { unmount } = render(
         <>
@@ -223,11 +228,39 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(cta.style.height).toBe('13.01%')
   })
 
+  it('no tema Ano Novo o coordenador vê a variante tematizada do banner', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('anono')
+    renderBanners()
+    const srcs = bannerSrcs()
+    // Principal: variante do Coordenador do tema Ano Novo.
+    expect(srcs).toContain('/banners/anono/coordenador.svg')
+    expect(srcs).not.toContain('/banners/coordenador.svg')
+    // Secundário: continua no par do tema global.
+    expect(srcs).toContain('/banners/anono/secundario.svg')
+    expect(srcs).not.toContain('/banners/anono/principal.svg')
+    expect(srcs.length).toBe(2)
+  })
+
+  it('o CTA do Ano Novo cobre a pílula desenhada na arte tematizada', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('anono')
+    renderBanners()
+    const cta = coordinatorCta()!
+    expect(cta).toHaveAttribute('href', '/coordenador')
+    // Pílula "Hub do Coordenador" da arte de Ano Novo: x=1285 y=1431 w=1153 h=212 (3723x1845).
+    expect(cta.style.left).toBe('34.52%')
+    expect(cta.style.top).toBe('77.56%')
+    expect(cta.style.width).toBe('30.97%')
+    expect(cta.style.height).toBe('11.49%')
+  })
+
   it('coordinatorBannerFor cai no banner padrão nos temas sem variante', () => {
     for (const theme of ['light', 'dim', 'dark'] as const) {
       expect(coordinatorBannerFor(theme)).toEqual(COORDINATOR_BANNER_DEFAULT)
     }
     expect(coordinatorBannerFor('grinch').src).toBe('/banners/grinchhub/coordenador.svg')
+    expect(coordinatorBannerFor('anono').src).toBe('/banners/anono/coordenador.svg')
   })
 
   it('o CTA "Entrar" existe e aponta para /coordenador', () => {
@@ -326,6 +359,17 @@ describe('Assets dos temas da Home (paths corretos e completos)', () => {
   it('grinchhub/coordenador.svg existe e é um SVG autocontido', () => {
     const content = readFileSync(
       resolve(process.cwd(), 'public/banners/grinchhub/coordenador.svg'),
+      'utf8',
+    )
+    expect(content).toMatch(/<svg[^>]*viewBox="0 0 3723 1845"/)
+    expect(content).toContain('base64')
+    expect(content).not.toMatch(/<image[^>]*href="http/)
+    expect(content.trimEnd().endsWith('</svg>')).toBe(true)
+  })
+
+  it('anono/coordenador.svg existe e é um SVG autocontido', () => {
+    const content = readFileSync(
+      resolve(process.cwd(), 'public/banners/anono/coordenador.svg'),
       'utf8',
     )
     expect(content).toMatch(/<svg[^>]*viewBox="0 0 3723 1845"/)

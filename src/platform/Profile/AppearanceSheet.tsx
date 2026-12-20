@@ -4,6 +4,7 @@ import { authService } from '../../core/auth/service'
 import type { Accent, ThemePreference } from '../../core/auth/types'
 import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
 import { seasonalThemeService, type SeasonalThemeState } from '../../core/theme/seasonalThemeService'
+import { isSupportedSeasonalTheme } from '../../core/theme/seasonalResolver'
 import { themeStore } from '../../core/theme/store'
 import { useTheme } from '../../lib/ThemeContext'
 import { BottomSheet, SheetHeader } from '../ui/BottomSheet'
@@ -91,7 +92,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
     }
   }
 
-  async function changePersonalSeasonal(theme: 'grinch' | null) {
+  async function changePersonalSeasonal(theme: 'grinch' | 'anono' | null) {
     if (!currentUser.is_super_admin || seasonalActive) return
     setSaving(true)
     setFeedback(null)
@@ -200,12 +201,12 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
                   <button
                     key={event.id}
                     type="button"
-                    disabled={saving || event.theme_key !== 'grinch'}
+                    disabled={saving || !isSupportedSeasonalTheme(event.theme_key)}
                     aria-pressed={currentUser.seasonal_theme_preference === event.theme_key}
-                    onClick={() => event.theme_key === 'grinch' && void changePersonalSeasonal('grinch')}
+                    onClick={() => isSupportedSeasonalTheme(event.theme_key) && void changePersonalSeasonal(event.theme_key)}
                     className={`min-h-11 w-full rounded-xl px-3 text-left text-sm ${currentUser.seasonal_theme_preference === event.theme_key ? 'ring-2 ring-[var(--accent)] bg-[var(--accent)]/10' : 'bg-input text-fg-muted'} disabled:opacity-50`}
                   >
-                    {event.label}{event.theme_key !== 'grinch' ? ' · visual ainda não implementado' : ''}
+                    {event.label}{!isSupportedSeasonalTheme(event.theme_key) ? ' · visual ainda não implementado' : ''}
                   </button>
                 ))}
               </div>
