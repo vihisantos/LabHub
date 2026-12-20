@@ -239,14 +239,18 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(cta).toHaveAttribute('aria-label', 'Entrar na área de Coordenação')
   })
 
-  it('o CTA é transparente e cobre só a pílula desenhada no SVG', () => {
+  it('o CTA é transparente em repouso e cobre só a pílula desenhada no SVG', () => {
     mockIsCoordinatorMultiUnit.mockReturnValue(true)
     renderBanners()
     const cta = coordinatorCta()!
-    // Sem fundo, sem borda, sem texto: o visual continua sendo o do SVG.
-    expect(cta.className).not.toMatch(/bg-|background/)
+    // Sem texto e sem fundo em repouso: o visual continua sendo o do SVG.
+    // O fundo só aparece no hover/clique, como feedback de botão.
     expect(cta.textContent).toBe('')
     expect(cta.className).toContain('cursor-pointer')
+    expect(cta.className).toContain('hover:bg-white/15')
+    expect(cta.className).toContain('active:scale-[0.97]')
+    const classes = cta.className.split(/\s+/)
+    expect(classes.some((c) => c.startsWith('bg-'))).toBe(false)
     // Alinhado ao <rect x=279 y=1458 w=1407 h=202> do viewBox 3723x1845.
     expect(cta.style.left).toBe('7.49%')
     expect(cta.style.top).toBe('79.02%')
