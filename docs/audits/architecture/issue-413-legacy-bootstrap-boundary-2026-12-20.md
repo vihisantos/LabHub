@@ -1,7 +1,7 @@
 # Issue #413 — fronteira de bootstrap entre a API raiz e o legado ReservaLab
 
-**Data:** 20/12/2026  
-**Base analisada:** `main` após a PR #681 (commit `ba7af23b7ec20509d4e86ea42f3a9e4d5930ed9e`).  
+**Data:** 20/12/2026
+**Base analisada:** `main` após a PR #681 (commit `ba7af23b7ec20509d4e86ea42f3a9e4d5930ed9e`).
 **Escopo:** inspeção estática do bootstrap, imports e inicialização dos dois entrypoints. Nenhum código executável, banco, migration, secret, variável, schedule, Worker ou ambiente foi alterado.
 
 ## 1. Conclusão executiva
