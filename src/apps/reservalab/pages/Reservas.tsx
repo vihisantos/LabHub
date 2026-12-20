@@ -12,6 +12,7 @@ import { UpcomingReservationBanner } from '../components/UpcomingReservationBann
 import { fetchTabletReservas } from '../services/supabase'
 import { diasSemana, getPeriodo, isReservaAtiva, isReservaEmBreve, isReservaEncerrada } from '../utils/timeUtils'
 import { buildWeeklyData } from '../utils/weeklyData'
+import { getLabDisplayName } from '../utils/labUtils'
 import type { ReservasAPIResponse, TabletReserva, TransformedReservation, WeekDayData } from '../types'
 
 function FigmaLabSection({
