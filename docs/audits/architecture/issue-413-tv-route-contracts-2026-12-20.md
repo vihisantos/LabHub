@@ -1,6 +1,6 @@
 # Issue #413 — contratos das rotas restantes de TV (20/12/2026)
 
-**Base:** `main` no commit `990eac1e7d0ad465f22798eec145e7ca7ba32828` (pós-PR #665).  
+**Base:** `main` no commit `990eac1e7d0ad465f22798eec145e7ca7ba32828` (pós-PR #665).
 **Escopo:** auditoria somente leitura de cinco rotas TV ainda presentes no inventário runtime. Nenhuma alteração de runtime, configuração, banco ou produção.
 
 ## Resultado executivo
