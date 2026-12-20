@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Tablet as TabletIcon } from 'lucide-react'
+import { LabReservationsMaintenanceNotice } from '../components/LabReservationsMaintenanceNotice'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { ReservationCard } from '../components/ReservationCard'
 import { ReservationModal } from '../components/ReservationModal'
@@ -8,7 +9,6 @@ import { TabletReservationCard } from '../components/TabletReservationCard'
 import { TabletModal } from '../components/TabletModal'
 import { WeeklyCalendar } from '../components/WeeklyCalendar'
 import { UpcomingReservationBanner } from '../components/UpcomingReservationBanner'
-import { fetchReservas } from '../services/api'
 import { fetchTabletReservas } from '../services/supabase'
 import { diasSemana, getPeriodo, isReservaAtiva, isReservaEmBreve, isReservaEncerrada } from '../utils/timeUtils'
 import { buildWeeklyData } from '../utils/weeklyData'
@@ -238,29 +238,11 @@ export function ReservasView() {
     }
   }, [workspace?.id])
 
-  const carregarReservas = useCallback(async () => {
-    try {
-      const res = await fetchReservas(workspace?.slug)
-      if (res) {
-        setData(res as ReservasAPIResponse)
-        setError('')
-      }
-    } catch (err) {
-      console.error('Erro ao buscar reservas da planilha:', err)
-      setError('Não foi possível carregar as reservas. Verifique a conexão e tente novamente.')
-    }
-  }, [workspace?.slug])
-
   useEffect(() => {
-    const tick = () => {
-      carregarReservas()
-      buscarTablets()
-    }
-    tick()
-    // Polling a cada 15s para manter o badge "ao vivo" fiel ao que é exibido
-    const timer = setInterval(tick, 15000)
+    void buscarTablets()
+    const timer = setInterval(() => void buscarTablets(), 15000)
     return () => clearInterval(timer)
-  }, [carregarReservas, buscarTablets])
+  }, [buscarTablets])
 
   const transformReservations = (reservas: any[] | undefined): TransformedReservation[] => {
     if (!reservas || !Array.isArray(reservas)) return []
@@ -333,6 +315,8 @@ export function ReservasView() {
         zIndex: 1,
       }}
     >
+      <LabReservationsMaintenanceNotice />
+
       {/* Page Hero Title */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
