@@ -2283,6 +2283,8 @@ def _internal_push_check(*, strict_scope=False):
         # O fluxo de tablets abaixo permanece ativo e independente.
         reservas_hoje = []
         errors = 0
+        sent = 0
+        queued = 0
 
         # ─── Push para reservas de tablets ──────────────────────────
         supabase_url = os.environ.get('SUPABASE_URL', '')
