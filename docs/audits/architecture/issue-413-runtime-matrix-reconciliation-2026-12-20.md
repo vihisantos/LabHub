@@ -1,7 +1,7 @@
 # Issue #413 — reconciliação da cobertura da matriz runtime
 
-**Data:** 20/12/2026  
-**Base:** `main`, commit `b9bbbfaed5762b4515afe173ac74e49211f691db` (após a PR #672).  
+**Data:** 20/12/2026
+**Base:** `main`, commit `b9bbbfaed5762b4515afe173ac74e49211f691db` (após a PR #672).
 **Escopo:** reconciliação documental entre o inventário runtime de 58 regras e os blocos de auditoria já integrados. Nenhuma alteração de runtime, contrato, banco, migration, secret, variável, schedule, Worker ou produção.
 
 ## 1. Resultado executivo
