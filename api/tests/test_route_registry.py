@@ -108,3 +108,15 @@ def test_same_rule_can_be_registered_by_distinct_endpoints_for_disjoint_methods(
 
     rules = [rule for rule in app.url_map.iter_rules() if rule.rule == "/_registry/shared-methods"]
     assert len(rules) == 2
+
+
+def test_automatic_options_respects_flask_app_configuration():
+    app = Flask("route-registry-no-automatic-options")
+    app.config["PROVIDE_AUTOMATIC_OPTIONS"] = False
+
+    @register_route_once(app, "/_registry/no-options", methods=["GET"])
+    def endpoint():
+        return "ok"
+
+    rule = next(rule for rule in app.url_map.iter_rules() if rule.rule == "/_registry/no-options")
+    assert rule.methods == {"GET", "HEAD"}
