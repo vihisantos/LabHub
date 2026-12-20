@@ -7,6 +7,11 @@ def _effective_methods(app, view, options):
     methods = {configured_methods} if isinstance(configured_methods, str) else set(configured_methods)
     methods = {method.upper() for method in methods}
 
+    methods.update(
+        method.upper()
+        for method in (getattr(view, "required_methods", ()) or ())
+    )
+
     provide_automatic_options = options.get("provide_automatic_options")
     if provide_automatic_options is None:
         provide_automatic_options = getattr(view, "provide_automatic_options", None)
@@ -15,10 +20,6 @@ def _effective_methods(app, view, options):
             "OPTIONS" not in methods and app.config["PROVIDE_AUTOMATIC_OPTIONS"]
         )
 
-    methods.update(
-        method.upper()
-        for method in (getattr(view, "required_methods", ()) or ())
-    )
     if "GET" in methods:
         methods.add("HEAD")
     if provide_automatic_options:
