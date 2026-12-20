@@ -17,7 +17,7 @@ A matriz runtime da PR #661 identifica 11 rotas administrativas. Nesta revisão,
 
 As rotas já estão parcialmente extraídas em módulos Admin, mas ainda são registradas no objeto Flask composto pelo entrypoint legado. Extração de handlers não equivale a bootstrap independente.
 
-As rotas de auditoria e backups usam guardas de super-admin e, nas operações mutáveis, Actions globais adicionais. As rotas de membership e rejeição usam `require_admin`; as operações de membership delegam invariantes ao banco/RPCs. A rota `/api/admin/wipe` permanece no handler raiz; seu contrato destrutivo, token adicional e consumidor frontend foram localizados, mas ainda falta fechar a lista nominal das tabelas e o comportamento de falha parcial.
+As rotas de auditoria e backups usam guardas de super-admin e, nas operações mutáveis, Actions globais adicionais. As rotas de membership e rejeição usam `require_admin`; as operações de membership delegam invariantes ao banco/RPCs. A rota `/api/admin/wipe` permanece no handler raiz; seu contrato destrutivo, token adicional, consumidor frontend, lista nominal das 29 tabelas e comportamento de falha parcial estão documentados. Permanecem pendentes a cobertura de testes específica e a avaliação de auditoria server-side.
 
 ## 2. Matriz rota a rota
 
