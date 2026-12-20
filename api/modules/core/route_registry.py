@@ -3,11 +3,7 @@
 
 def _effective_methods(app, view, options):
     """Mirror Flask's effective method defaults for a route registration."""
-    configured_methods = options.get("methods")
-    if configured_methods is None:
-        configured_methods = getattr(view, "methods", None)
-    if configured_methods is None:
-        configured_methods = ("GET",)
+    configured_methods = options.get("methods") or getattr(view, "methods", None) or ("GET",)
     methods = {configured_methods} if isinstance(configured_methods, str) else set(configured_methods)
 
     provide_automatic_options = options.get("provide_automatic_options")
