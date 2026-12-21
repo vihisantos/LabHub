@@ -928,8 +928,11 @@
     url('/images/grinchhub/wreath-corner-bl.svg'),
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
-  background-position: left top, right top, left bottom, right bottom;
-  background-size: clamp(48px, 27%, 72px) clamp(48px, 27%, 72px);
+  background-position: left 3px top 3px, right 3px top 3px, left 3px bottom 3px, right 3px bottom 3px;
+  /* Teto menor que a metade da altura dos cards baixos do perfil: com
+     72px os cantos de cima e de baixo se encontravam e viravam uma
+     faixa contínua sobre o ícone e o texto. */
+  background-size: clamp(34px, 9vw, 52px) clamp(34px, 9vw, 52px);
 }
 
 /* Moldura leve dos cards de módulo: quatro ornamentos independentes,
@@ -970,7 +973,7 @@
 }
 .grinch .grinch-quick-action-card::after {
   inset: 0;
-  background-size: clamp(42px, 25%, 58px) clamp(42px, 25%, 58px);
+  background-size: clamp(32px, 22%, 48px) clamp(32px, 22%, 48px);
 }
 
 
