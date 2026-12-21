@@ -26,11 +26,9 @@ O fundo permanece sólido e respeita a aparência escolhida pelo usuário.
 
 ## Visual
 
-- Tokens na classe `.anono` em `src/index.css`: fundo azul-marinho
-  `#0a1024`, destaque dourado `#f5c451`, texto creme.
-- Papel de parede do céu da virada em
-  `public/images/anono/ceu-ano-novo.webp`, com os cards translúcidos
-  deixando o céu aparecer.
+- Paleta dourada `#f5c451` para o destaque sazonal.
+- Não há wallpaper de Ano Novo: o fundo permanece sólido e usa a paleta
+  da aparência permanente selecionada (Escuro, Sutil ou Claro).
 - Banners da Home em `public/banners/anono/` (`principal.svg`,
   `secundario.svg` e a variante `coordenador.svg` com o botão
   "Hub do Coordenador", visível só para o Coordenador Multiunidade).
