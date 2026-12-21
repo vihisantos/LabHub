@@ -26,7 +26,12 @@ let currentSignInId = 0
 let signInIdCounter = 0
 
 /** Coluna Supabase `role` (string legada ou id) → campo TS `roleId` (id estável). */
-function fromDbUser<T extends Record<string, unknown>>(row: T): Omit<T, 'role'> & { roleId: string } {
+function fromDbUser<T extends Record<string, unknown>>(
+  row: T,
+): Omit<T, 'role' | 'seasonal_theme_preference' | 'seasonal_theme_preference_v2'> & {
+  seasonal_theme_preference: unknown
+  roleId: string
+} {
   const { role, seasonal_theme_preference_v2, seasonal_theme_preference, ...rest } = row as T & {
     seasonal_theme_preference_v2?: unknown
     seasonal_theme_preference?: unknown
