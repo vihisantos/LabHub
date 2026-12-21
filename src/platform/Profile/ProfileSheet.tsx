@@ -337,7 +337,9 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
               </div>
 
               {/* Avatar + identidade */}
-              <div className="relative -mt-12 flex items-end gap-4 px-5 pt-0 pb-4 sm:-mt-14">
+              {/* items-start: no modo edição o formulário é mais alto que o
+                  avatar; com items-end o avatar descia até o campo de recado. */}
+              <div className="relative -mt-12 flex items-start gap-4 px-5 pt-0 pb-4 sm:-mt-14">
                 <div className="relative shrink-0">
                   <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-surface bg-surface">
                     <AvatarIcon user={user} size={96} />
@@ -414,7 +416,7 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
                             onClick={() => setBannerOverlayEnabled((enabled) => !enabled)}
                             className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${bannerOverlayEnabled ? 'bg-[var(--accent-strong)]' : 'bg-input'}`}
                           >
-                            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${bannerOverlayEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                            <span className={`pointer-events-none absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${bannerOverlayEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
                           </button>
                         </div>
                       </div>
