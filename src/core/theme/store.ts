@@ -95,7 +95,7 @@ export const themeStore = {
     const seasonalTheme = seasonalThemeService.getState().activeTheme
     document.documentElement.setAttribute(
       'data-accent',
-      seasonalAccentToken(seasonalTheme ?? state.theme),
+      seasonalTheme ? seasonalAccentToken(seasonalTheme) : state.accent,
     )
   },
 
