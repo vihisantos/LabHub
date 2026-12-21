@@ -129,13 +129,20 @@ describe('AppearanceSheet', () => {
     expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
   })
 
-  it('durante o Ano Novo bloqueia todas as opções com a mensagem do evento', () => {
+  it('durante o Ano Novo permite trocar aparência, mas mantém os destaques bloqueados', async () => {
     mockSeason.current.activeEvent = { id: 'anono', label: 'Ano Novo', theme_key: 'anono', lock_message: 'O ANO NOVO TOMOU CONTA' }
     mockSeason.current.activeTheme = 'anono'
     render(<AppearanceSheet open onClose={() => {}} />)
-    expect(screen.getAllByText('O ANO NOVO TOMOU CONTA').length).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByRole('button', { name: 'Sutil' })).not.toBeInTheDocument()
+
+    expect(screen.getByRole('button', { name: 'Escuro' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sutil' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Claro' })).toBeInTheDocument()
+    expect(screen.getAllByText('O ANO NOVO TOMOU CONTA').length).toBe(1)
     expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escuro' }))
+    await settle()
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ theme_variant: 'dark' })
   })
 
   it('usa mensagem padrão ou personalizada para eventos que não são GrinchHub', () => {
