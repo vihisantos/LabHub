@@ -51,7 +51,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         const eventLocksAppearance = next.activeTheme !== null && next.activeTheme !== 'anono'
         themeStore.setState({
           theme: eventLocksAppearance
-            ? next.activeTheme
+            ? next.activeTheme ?? currentUser.theme_variant
             : currentUser.is_super_admin
               ? currentUser.seasonal_theme_preference ?? currentUser.theme_variant
               : currentUser.theme_variant,
