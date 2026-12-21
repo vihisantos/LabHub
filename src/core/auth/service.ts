@@ -67,7 +67,9 @@ export function applyUserPreferences(user: User) {
   const seasonal = seasonalThemeService.getState()
   const personalSeasonal = user.is_super_admin ? user.seasonal_theme_preference ?? null : null
   const theme = seasonal.loaded
-    ? seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
+    ? seasonal.activeTheme === 'anono'
+      ? user.theme_variant
+      : seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
     : personalSeasonal ?? effectiveTheme(user.theme_variant)
   themeStore.hydrate(theme, user.accent)
 }
@@ -345,7 +347,9 @@ export const authService = {
     if (!currentUser) throw new Error('Não autenticado')
     requireDb()
 
-    const seasonalLock = seasonalThemeService.hasActiveTheme()
+    const activeSeasonalTheme = seasonalThemeService.getState().activeTheme
+    const seasonalLock = activeSeasonalTheme !== null
+    const appearanceLock = seasonalLock && activeSeasonalTheme !== 'anono'
     if (data.seasonal_theme_preference !== undefined && !currentUser.is_super_admin) {
       throw new Error('Somente o admin absoluto pode escolher um tema sazonal pessoal.')
     }
@@ -363,7 +367,7 @@ export const authService = {
       delete userPatch.seasonal_theme_preference
     }
 
-    if (seasonalLock && data.theme_variant !== undefined) {
+    if (appearanceLock && data.theme_variant !== undefined) {
       // Evento sazonal: o tema é somente leitura. A preferência permanente
       // permanece intacta e volta a valer quando o evento terminar.
       delete dbPatch.theme_variant
@@ -475,7 +479,9 @@ export const authService = {
     const seasonal = seasonalThemeService.getState()
     const personalSeasonal = profile.is_super_admin ? profile.seasonal_theme_preference ?? null : null
     const desiredTheme = seasonal.loaded
-      ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
+      ? seasonal.activeTheme === 'anono'
+        ? profile.theme_variant
+        : seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
       : personalSeasonal ?? effectiveTheme(profile.theme_variant)
     const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme(), seasonal.activeTheme)
     const changed =
