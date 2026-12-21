@@ -362,7 +362,11 @@ export const authService = {
       delete userPatch.accent
     }
 
-    if (seasonalLock && data.seasonal_theme_preference !== undefined) {
+    if (
+      seasonalLock &&
+      data.seasonal_theme_preference !== undefined &&
+      !(activeSeasonalTheme === 'anono' && data.seasonal_theme_preference === null)
+    ) {
       delete dbPatch.seasonal_theme_preference_v2
       delete userPatch.seasonal_theme_preference
     }
