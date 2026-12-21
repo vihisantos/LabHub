@@ -1,3 +1,4 @@
+// Retentativa do deploy preview da Vercel apos o rate limit de 20/12/2026.
 import type { ThemeVariant } from '../../core/auth/types'
 
 /** Par de banners (principal + secundário) de um tema visual da Home. */
