@@ -182,3 +182,9 @@ Observações registradas na captura:
 - `supabase/migrations/126_add_grinchhub_theme.sql`,
   `127_global_seasonal_themes.sql`,
   `128_seasonal_personal_preference_and_calendar_only.sql`
+
+## Créditos de arte
+
+- Guirlanda do GrinchHub: folha, bolas de Natal e laço de
+  [Vecteezy](https://www.vecteezy.com) (licença gratuita com atribuição),
+  compostos no Figma.

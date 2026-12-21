@@ -99,20 +99,24 @@ describe('themeStore — accent sazonal', () => {
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
   })
 
-  it('aplica o laranja do Halloween no DOM sem substituir a preferência salva', () => {
+  it('não ativa o Halloween pelo calendário enquanto a migration dele não entra', () => {
+    // Os assets do Halloween estão prontos, mas a ativação no calendário
+    // ficou para depois da migration dele (ver seasonalThemeForDate).
+    // Até lá, 31 de outubro é um dia comum: preferência salva vale,
+    // sem bloqueio de aparência nem de cor.
     vi.setSystemTime(new Date('2026-10-31T15:00:00Z'))
 
     themeStore.hydrate('dark', 'blue')
 
-    expect(themeStore.getState()).toEqual({ theme: 'halloween', accent: 'blue' })
-    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
-    expect(document.documentElement.classList.contains('halloween')).toBe(true)
+    expect(themeStore.getState()).toEqual({ theme: 'dark', accent: 'blue' })
+    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
+    expect(document.documentElement.classList.contains('halloween')).toBe(false)
     expect(document.documentElement.classList.contains('grinch')).toBe(false)
 
     themeStore.apply('dark', 'purple')
-    expect(themeStore.getState()).toEqual({ theme: 'halloween', accent: 'blue' })
+    expect(themeStore.getState()).toEqual({ theme: 'dark', accent: 'purple' })
     themeStore.previewAccent('cyan')
-    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('cyan')
   })
 
   it('troca do verde Grinch para o dourado na virada do dia 27', () => {

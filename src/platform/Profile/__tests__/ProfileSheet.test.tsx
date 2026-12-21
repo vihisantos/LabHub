@@ -56,6 +56,9 @@ vi.mock('../../../core/permissions/coordinatorService', () => ({
 
 vi.mock('../../../core/memberships/service', () => ({
   membershipService: { resolveRoleInfo: mockResolveRoleInfo },
+  // buildPushUser (via ProfileSheet) consome assignedWorkspaceIds; sem
+  // memberships carregadas o serviço real devolve [] (fail-closed).
+  assignedWorkspaceIds: () => [],
 }))
 
 vi.mock('../../../lib/usePushNotifications', () => ({
