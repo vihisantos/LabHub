@@ -40,7 +40,12 @@ function fromDbUser<T extends Record<string, unknown>>(
     ...rest,
     // A coluna v2 (migration 131) é a fonte atual; a legada só entra como
     // fallback para linhas anteriores ao backfill.
-    seasonal_theme_preference: seasonal_theme_preference_v2 ?? seasonal_theme_preference ?? null,
+    // A presença da coluna v2 indica que ela é a fonte de verdade, inclusive quando
+    // seu valor é NULL (remoção explícita da preferência). Só usa a coluna legada
+    // quando a resposta veio de um schema anterior que ainda não possui a v2.
+    seasonal_theme_preference: Object.prototype.hasOwnProperty.call(row, 'seasonal_theme_preference_v2')
+      ? seasonal_theme_preference_v2 ?? null
+      : seasonal_theme_preference ?? null,
     roleId: resolveRoleId(typeof role === 'string' ? role : undefined),
   }
 }
