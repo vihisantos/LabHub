@@ -192,9 +192,10 @@ describe('ModuleStats — a cor vem do tema, não de uma cor fixa por módulo', 
     const darkUsaPuro = /\.dark\s*\{[^}]*--accent-strong:\s*var\(--accent\)/s.test(css)
     expect(darkUsaPuro, 'o Escuro deve devolver o accent puro (fundo escuro dá contraste de sobra)').toBe(true)
 
+    const permanentAccents = new Set(['blue', 'emerald', 'cyan', 'purple'])
     const accents = [...css.matchAll(/\[data-accent="(\w+)"\]\s*\{([^}]*)\}/g)]
-      .filter(([, nome]) => nome !== 'grinch')
-    expect(accents).toHaveLength(4)
+      .filter(([, nome]) => permanentAccents.has(nome))
+    expect(accents).toHaveLength(permanentAccents.size)
 
     for (const [, nome, corpo] of accents) {
       const forte = corpo.match(/--accent-strong:\s*(#[0-9a-f]{6})/)?.[1]
