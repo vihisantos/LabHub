@@ -180,6 +180,37 @@ describe('authService.fetchUserProfile — perfil + memberships em paralelo', ()
   })
 })
 
+  it('prefere NULL explícito da coluna v2 à preferência legada', async () => {
+    const authService = await loadAuthService()
+    mockFetchProfile({
+      id: 'u-v2-null', email: 'v2-null@labhub.com', name: 'V2 Null', role: 'role-viewer',
+      status: 'active', is_super_admin: true, workspace_ids: [],
+      accent: 'blue', theme_variant: 'dim',
+      seasonal_theme_preference: 'grinch',
+      seasonal_theme_preference_v2: null,
+    })
+    mockGetByUser.mockResolvedValue([])
+
+    const user = await authService.fetchUserProfile('u-v2-null')
+
+    expect(user?.seasonal_theme_preference).toBeNull()
+  })
+
+  it('usa a preferência legada somente quando a coluna v2 não veio no registro', async () => {
+    const authService = await loadAuthService()
+    mockFetchProfile({
+      id: 'u-legacy', email: 'legacy@labhub.com', name: 'Legacy', role: 'role-viewer',
+      status: 'active', is_super_admin: true, workspace_ids: [],
+      accent: 'blue', theme_variant: 'dim',
+      seasonal_theme_preference: 'grinch',
+    })
+    mockGetByUser.mockResolvedValue([])
+
+    const user = await authService.fetchUserProfile('u-legacy')
+
+    expect(user?.seasonal_theme_preference).toBe('grinch')
+  })
+
 describe('authService.refreshProfile — detecção de mudança por memberships', () => {
   const MEMBERSHIP = (m: { workspace_id: string; status?: 'active' | 'suspended' }) => ({
     id: `m-${m.workspace_id}`,
