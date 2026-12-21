@@ -142,11 +142,11 @@ describe('seasonal — janela do Halloween', () => {
 })
 
 describe('seasonal — tema do calendário', () => {
-  it('resolve grinch, anono, halloween e nenhum fora das janelas', () => {
+  it('resolve GrinchHub e Ano Novo; Halloween fica fora até sua migration', () => {
     expect(seasonalThemeForDate(saoPaulo(2026, 12, 20))).toBe('grinch')
     expect(seasonalThemeForDate(saoPaulo(2026, 12, 28))).toBe('anono')
     expect(seasonalThemeForDate(saoPaulo(2027, 1, 3))).toBe('anono')
-    expect(seasonalThemeForDate(saoPaulo(2026, 10, 31))).toBe('halloween')
+    expect(seasonalThemeForDate(saoPaulo(2026, 10, 31))).toBeNull()
     expect(seasonalThemeForDate(saoPaulo(2027, 1, 15))).toBeNull()
     expect(seasonalThemeForDate(saoPaulo(2026, 6, 25))).toBeNull()
   })
@@ -157,6 +157,8 @@ describe('seasonal — tema do calendário', () => {
     expect(isSeasonalWindowActive(saoPaulo(2027, 1, 10, 23))).toBe(true)
     expect(isSeasonalWindowActive(saoPaulo(2027, 1, 11, 0))).toBe(false)
     expect(isSeasonalWindowActive(saoPaulo(2026, 11, 30, 23))).toBe(false)
+    // O calendário do Halloween ainda depende de migration posterior.
+    expect(isSeasonalWindowActive(saoPaulo(2026, 10, 31, 23))).toBe(false)
   })
 })
 
@@ -190,12 +192,11 @@ describe('seasonal — temas selecionáveis', () => {
     expect(isThemeSelectable('dark', saoPaulo(2027, 1, 11))).toBe(true)
   })
 
-  it('na janela do Halloween o bloqueio vale e libera em 1º de novembro', () => {
+  it('Halloween ainda não bloqueia a seleção antes da migration de calendário', () => {
     const now = saoPaulo(2026, 10, 31)
-    expect(isThemeSelectable('dark', now)).toBe(false)
-    expect(isThemeSelectable('dim', now)).toBe(false)
-    expect(isThemeSelectable('light', now)).toBe(false)
-    expect(isThemeSelectable('dark', saoPaulo(2026, 11, 1))).toBe(true)
+    expect(isThemeSelectable('dark', now)).toBe(true)
+    expect(isThemeSelectable('dim', now)).toBe(true)
+    expect(isThemeSelectable('light', now)).toBe(true)
   })
 })
 
@@ -254,16 +255,11 @@ describe('seasonal — cores de destaque', () => {
     expect(effectiveAccent('cyan', saoPaulo(2027, 1, 8))).toBe('anono')
   })
 
-  it('no Halloween bloqueia a seleção, aplica o laranja e restaura em 1º de novembro', () => {
+  it('Halloween ainda não altera tema ou accent antes da migration de calendário', () => {
     const now = saoPaulo(2026, 10, 31)
-    expect(isAccentSelectable(now)).toBe(false)
-    for (const accent of ['blue', 'emerald', 'cyan', 'purple'] as const) {
-      expect(effectiveAccent(accent, now)).toBe('halloween')
-    }
-    expect(effectiveTheme('dim', now)).toBe('halloween')
-    expect(isAccentSelectable(saoPaulo(2026, 11, 1))).toBe(true)
-    expect(effectiveAccent('cyan', saoPaulo(2026, 11, 1))).toBe('cyan')
-    expect(effectiveTheme('dim', saoPaulo(2026, 11, 1))).toBe('dim')
+    expect(isAccentSelectable(now)).toBe(true)
+    expect(effectiveAccent('cyan', now)).toBe('cyan')
+    expect(effectiveTheme('dim', now)).toBe('dim')
   })
 
   it('restaura a cor original automaticamente em 11 de janeiro', () => {

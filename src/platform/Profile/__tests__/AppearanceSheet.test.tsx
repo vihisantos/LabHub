@@ -120,18 +120,6 @@ describe('AppearanceSheet', () => {
     expect(mockUpdateProfile).toHaveBeenCalledWith({ seasonal_theme_preference: 'anono' })
   })
 
-  it('salva Halloween como preferência pessoal do admin', async () => {
-    mockUser.current = user(true)
-    mockSeason.current.events = [
-      { id: 'grinchhub', label: 'GrinchHub', theme_key: 'grinch', enabled: true },
-      { id: 'halloween', label: 'Halloween', theme_key: 'halloween', enabled: true },
-    ]
-    render(<AppearanceSheet open onClose={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Halloween' }))
-    await settle()
-    expect(mockUpdateProfile).toHaveBeenCalledWith({ seasonal_theme_preference: 'halloween' })
-  })
-
   it('durante o Halloween bloqueia todas as opções com a mensagem do evento', () => {
     mockSeason.current.activeEvent = { id: 'halloween', label: 'Halloween', theme_key: 'halloween', lock_message: 'DOCES OU TRAVESSURAS' }
     mockSeason.current.activeTheme = 'halloween'

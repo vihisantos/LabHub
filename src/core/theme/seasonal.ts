@@ -63,9 +63,10 @@ export function isHalloweenSeasonActive(now: Date = new Date()): boolean {
   return month === 10 && day >= 25
 }
 
-/** Tema sazonal do calendário de fallback, ou `null` fora das janelas. */
+/** Tema sazonal do calendário de fallback, ou `null` fora das janelas habilitadas. */
 export function seasonalThemeForDate(now: Date = new Date()): SeasonalVisualTheme | null {
-  if (isHalloweenSeasonActive(now)) return 'halloween'
+  // Halloween tem os assets prontos, mas só será ativado após sua migration
+  // de calendário; até lá, o fallback reconhece apenas GrinchHub e Ano Novo.
   if (isGrinchSeasonActive(now)) return 'grinch'
   if (isNewYearSeasonActive(now)) return 'anono'
   return null

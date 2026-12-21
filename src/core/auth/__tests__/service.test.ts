@@ -1258,7 +1258,7 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
   })
 
-  it('o Halloween assume em 25 de outubro e a preferência volta em 1º de novembro', async () => {
+  it('não ativa Halloween antes da migration de calendário', async () => {
     vi.setSystemTime(new Date('2026-10-24T23:00:00Z'))
     mockSeasonProfile('dim')
     const authService = await signInSeason()
@@ -1266,11 +1266,6 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(themeStore.getState().theme).toBe('dim')
 
     vi.setSystemTime(new Date('2026-10-25T03:00:00Z'))
-    await authService.refreshProfile()
-    expect(themeStore.getState().theme).toBe('halloween')
-    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
-
-    vi.setSystemTime(new Date('2026-11-01T03:00:00Z'))
     await authService.refreshProfile()
     expect(themeStore.getState().theme).toBe('dim')
     expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
