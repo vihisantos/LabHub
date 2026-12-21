@@ -22,11 +22,12 @@ import { HOME_THEME_LABELS, coordinatorBannerFor, homeBannersFor } from './homeB
  * (`isCoordinatorMultiUnit`); nenhuma regra de acesso é criada ou alterada aqui.
  */
 export function HomeBanner() {
-  const { theme } = useTheme()
+  const { theme, seasonalTheme } = useTheme()
+  const bannerTheme = seasonalTheme ?? theme
   const { isCoordinatorMultiUnit } = useCoordinator()
 
   if (isCoordinatorMultiUnit) {
-    const coordinator = coordinatorBannerFor(theme)
+    const coordinator = coordinatorBannerFor(bannerTheme)
     return (
       <BannerImage
         src={coordinator.src}
@@ -41,8 +42,8 @@ export function HomeBanner() {
     )
   }
 
-  const { main } = homeBannersFor(theme)
-  const label = HOME_THEME_LABELS[theme] ?? 'Escuro'
+  const { main } = homeBannersFor(bannerTheme)
+  const label = HOME_THEME_LABELS[bannerTheme] ?? 'Escuro'
   return <BannerImage src={main} alt={`Banner principal da Home — tema ${label}`} eager />
 }
 
@@ -52,8 +53,9 @@ export function HomeBanner() {
  * (NÃO recebe a exceção do Coordenador: segue o `theme_variant`.)
  */
 export function HomeBannerSecondary() {
-  const { theme } = useTheme()
-  const { secondary } = homeBannersFor(theme)
-  const label = HOME_THEME_LABELS[theme] ?? 'Escuro'
+  const { theme, seasonalTheme } = useTheme()
+  const bannerTheme = seasonalTheme ?? theme
+  const { secondary } = homeBannersFor(bannerTheme)
+  const label = HOME_THEME_LABELS[bannerTheme] ?? 'Escuro'
   return <BannerImage src={secondary} alt={`Banner de apoio da Home — tema ${label}`} />
 }
