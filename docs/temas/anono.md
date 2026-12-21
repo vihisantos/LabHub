@@ -16,12 +16,13 @@ quando os efeitos sazonais estão ligados.
 - Como todo evento sazonal, a ativação é só pelo calendário — não há
   botão para ligar ou desligar.
 
-## Bloqueio
+## Preferências durante o evento
 
-Enquanto o Ano Novo está ativo, a escolha de aparência e cor de
-destaque permanente fica bloqueada para todos, com a mensagem
-"O ANO NOVO TOMOU CONTA". A preferência salva de cada usuário é
-preservada e volta sozinha no dia 11 de janeiro.
+- Todos os usuários podem alternar entre Escuro, Sutil e Claro normalmente.
+- A cor de destaque permanente fica bloqueada; o dourado #f5c451 é aplicado sem sobrescrever a preferência salva.
+- Os banners de Ano Novo (principal, secundário e variante do Coordenador) permanecem ativos para todos, independentemente da aparência escolhida.
+- O fundo usa a cor sólida da aparência selecionada. O wallpaper de céu não é aplicado.
+- Em 11 de janeiro, os banners voltam a acompanhar a aparência escolhida e o destaque original é restaurado.
 
 ## Visual
 
