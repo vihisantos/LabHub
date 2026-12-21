@@ -32,29 +32,16 @@ SET label = 'Ano Novo',
     updated_at = NOW()
 WHERE id = 'anono';
 
--- O tema sazonal pessoal do admin absoluto passa a aceitar Ano Novo e Halloween.
--- A coluna legada e sua regra ficam intocadas, sem remoção destrutiva.
+-- O tema sazonal pessoal do admin absoluto passa a aceitar o Ano Novo.
+-- Expansão incremental: a coluna nova nasce com a regra larga, recebe os
+-- valores da coluna legada e o app passa a ler e escrever nela. A coluna
+-- legada e sua regra ficam intocadas, sem remoção destrutiva.
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS seasonal_theme_preference_v2 TEXT NULL;
 
--- Valida o formato da chave, não uma lista fechada de temas.
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_constraint
-    WHERE conname = 'profiles_seasonal_theme_preference_v2_valid'
-      AND conrelid = 'public.profiles'::regclass
-  ) THEN
-    ALTER TABLE public.profiles
-      ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
-      CHECK (
-        seasonal_theme_preference_v2 IS NULL
-        OR seasonal_theme_preference_v2 ~ '^[a-z][a-z0-9_-]{0,39}$'
-      );
-  END IF;
-END;
-$$;
+ALTER TABLE public.profiles
+  ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
+  CHECK (seasonal_theme_preference_v2 IS NULL OR seasonal_theme_preference_v2 IN ('grinch', 'anono'));
 
 UPDATE public.profiles
 SET seasonal_theme_preference_v2 = seasonal_theme_preference
@@ -62,7 +49,7 @@ WHERE seasonal_theme_preference IS NOT NULL
   AND seasonal_theme_preference_v2 IS NULL;
 
 COMMENT ON COLUMN public.profiles.seasonal_theme_preference_v2 IS
-  'Tema sazonal pessoal do admin absoluto (grinch, anono ou halloween); nunca altera o tema global dos demais usuários. Substitui seasonal_theme_preference, mantida intacta como legado.';
+  'Tema sazonal pessoal do admin absoluto (grinch ou anono); nunca altera o tema global dos demais usuários. Substitui seasonal_theme_preference, mantida intacta como legado.';
 COMMENT ON COLUMN public.profiles.seasonal_theme_preference IS
   'Legado da migration 128: substituída por seasonal_theme_preference_v2 na 131; o app não lê nem escreve mais nesta coluna.';
 
