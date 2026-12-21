@@ -1241,12 +1241,12 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(themeStore.getState().theme).toBe('grinch')
     expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
 
-    // Dia 27 com a aba aberta: o polling/realtime chama refreshProfile e o
-    // Ano Novo assume, mantendo o bloqueio.
+    // Dia 27 com a aba aberta: o Ano Novo assume, mantém a aparência salva
+    // e troca somente o destaque efetivo para dourado.
     vi.setSystemTime(new Date('2026-12-27T03:00:00Z'))
     await authService.refreshProfile()
 
-    expect(themeStore.getState().theme).toBe('anono')
+    expect(themeStore.getState().theme).toBe('dim')
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
 
     // Fim das janelas sazonais: a preferência original volta sozinha.
@@ -1256,6 +1256,22 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(themeStore.getState().theme).toBe('dim')
     expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+
+  it('durante o Ano Novo permite persistir a aparência, mas mantém o destaque bloqueado', async () => {
+    vi.setSystemTime(new Date('2026-12-30T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const changedTheme = await authService.updateProfile({ theme_variant: 'light' })
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatchObject({ theme_variant: 'light' })
+    expect(changedTheme.theme_variant).toBe('light')
+
+    const changedAccent = await authService.updateProfile({ accent: 'purple' })
+    expect(updates).toHaveLength(1)
+    expect(changedAccent.accent).toBe('blue')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
   })
 
   it('não ativa Halloween antes da migration de calendário', async () => {
