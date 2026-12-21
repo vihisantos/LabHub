@@ -14,10 +14,11 @@ import {
 } from '../homeBanners'
 
 const mockTheme = vi.hoisted(() => vi.fn<() => ThemeVariant>(() => 'dark'))
+const mockSeasonalTheme = vi.hoisted(() => vi.fn<() => ThemeVariant | null>(() => null))
 const mockIsCoordinatorMultiUnit = vi.hoisted(() => vi.fn<() => boolean>(() => false))
 
 vi.mock('../../../lib/ThemeContext', () => ({
-  useTheme: () => ({ theme: mockTheme(), accent: 'blue', setTheme: vi.fn(), setAccent: vi.fn(), toggle: vi.fn() }),
+  useTheme: () => ({ theme: mockTheme(), seasonalTheme: mockSeasonalTheme(), accent: 'blue', setTheme: vi.fn(), setAccent: vi.fn(), toggle: vi.fn(), seasonalActive: !!mockSeasonalTheme() }),
 }))
 
 vi.mock('../../../core/permissions/useCoordinator', () => ({
@@ -53,6 +54,7 @@ function coordinatorCta(): HTMLAnchorElement | null {
 
 beforeEach(() => {
   mockTheme.mockReturnValue('dark')
+  mockSeasonalTheme.mockReturnValue(null)
   mockIsCoordinatorMultiUnit.mockReturnValue(false)
 })
 
@@ -353,6 +355,39 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     const srcs = bannerSrcs()
     expect(srcs).not.toContain('/banners/coordenador.svg')
     expect(srcs).toContain('/banners/tema-2/principal.svg')
+  })
+
+  it('todos os usuários mantêm os banners de Ano Novo ao trocar a aparência', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(false)
+    mockTheme.mockReturnValue('light')
+    mockSeasonalTheme.mockReturnValue('anono')
+    const { rerender } = render(
+      <>
+        <HomeBanner />
+        <HomeBannerSecondary />
+      </>,
+    )
+    expect(bannerSrcs()).toContain('/banners/anono/principal.svg')
+    expect(bannerSrcs()).toContain('/banners/anono/secundario.svg')
+
+    mockSeasonalTheme.mockReturnValue(null)
+    rerender(
+      <>
+        <HomeBanner />
+        <HomeBannerSecondary />
+      </>,
+    )
+    expect(bannerSrcs()).toContain('/banners/tema-1/principal.svg')
+    expect(bannerSrcs()).toContain('/banners/tema-1/secundario.svg')
+  })
+
+  it('Coordenador mantém a variante de Ano Novo mesmo com aparência clara', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('light')
+    mockSeasonalTheme.mockReturnValue('anono')
+    renderBanners()
+    expect(bannerSrcs()).toContain('/banners/anono/coordenador.svg')
+    expect(bannerSrcs()).toContain('/banners/anono/secundario.svg')
   })
 })
 
