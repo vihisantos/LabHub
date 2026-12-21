@@ -38,6 +38,13 @@ describe('SeasonalThemeEffects', () => {
     expect(container.querySelector('.labhub-seasonal-snowflake')).not.toBeInTheDocument()
   })
 
+  it('mantém as fagulhas do Ano Novo mesmo com aparência escura selecionada', () => {
+    localStorage.setItem('labhub:seasonal-effects-enabled', 'true')
+    mockedUseTheme.mockReturnValue({ theme: 'dark', seasonalTheme: 'anono' } as ReturnType<typeof useTheme>)
+    const { container } = render(<SeasonalThemeEffects />)
+    expect(container.querySelectorAll('.labhub-seasonal-spark')).toHaveLength(26)
+  })
+
   it('renderiza morcegos no Halloween quando ativada localmente', () => {
     localStorage.setItem('labhub:seasonal-effects-enabled', 'true')
     mockedUseTheme.mockReturnValue({ theme: 'halloween' } as ReturnType<typeof useTheme>)
