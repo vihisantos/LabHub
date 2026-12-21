@@ -918,9 +918,10 @@
 .grinch .grinch-corner-card::after {
   content: '';
   position: absolute;
-  /* Mesmo efeito dos cards de módulo da Home: os ornamentos saltam 8px
-     para fora do card, como guirlanda pendurada na borda. */
-  inset: -8px;
+  /* Moldura de verdade: a guirlanda abraça a borda do card, com a faixa
+     de folhagem centrada no contorno e boa parte saltando para fora,
+     como guirlanda pendurada na moldura. */
+  inset: -14px;
   z-index: 1;
   pointer-events: none;
   background-image:
@@ -930,7 +931,7 @@
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
   background-position: left top, right top, left bottom, right bottom;
-  background-size: clamp(48px, 13%, 70px) clamp(48px, 13%, 70px);
+  background-size: clamp(76px, 18%, 104px);
 }
 /* O conteúdo fica acima da guirlanda: ela emoldura e salta para fora,
    mas nunca cobre ícone, título ou texto do card. */
