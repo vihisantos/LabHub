@@ -6,6 +6,10 @@ const mockSignOut = vi.hoisted(() => vi.fn())
 const mockNavigate = vi.hoisted(() => vi.fn())
 const mockThemeApply = vi.hoisted(() => vi.fn())
 const mockUser = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }))
+const mockAssignedWorkspaces = vi.hoisted(() => ({ current: [] as Record<string, unknown>[] }))
+const mockCoordinatorScope = vi.hoisted(() => vi.fn(async () => [] as unknown[]))
+const mockTeamByManager = vi.hoisted(() => vi.fn(async () => [] as unknown[]))
+const mockResolveRoleInfo = vi.hoisted(() => vi.fn(async () => new Map()))
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }))
 
@@ -41,8 +45,17 @@ vi.mock('../../../lib/ThemeContext', () => ({
 vi.mock('../../../core/workspaces/WorkspaceContext', () => ({
   useWorkspace: () => ({
     workspace: { id: 'ws-1', name: 'Lab Central', location: 'Bloco A', color: '#6366f1', disabled_apps: [] },
-    assignedWorkspaces: [],
+    assignedWorkspaces: mockAssignedWorkspaces.current,
   }),
+}))
+
+vi.mock('../../../core/permissions/coordinatorService', () => ({
+  getCoordinatorScope: mockCoordinatorScope,
+  getTeamByManagerMembership: mockTeamByManager,
+}))
+
+vi.mock('../../../core/memberships/service', () => ({
+  membershipService: { resolveRoleInfo: mockResolveRoleInfo },
 }))
 
 vi.mock('../../../lib/usePushNotifications', () => ({
@@ -103,6 +116,10 @@ async function settle() {
 
 beforeEach(() => {
   mockUser.current = baseUser()
+  mockAssignedWorkspaces.current = []
+  mockCoordinatorScope.mockResolvedValue([])
+  mockTeamByManager.mockResolvedValue([])
+  mockResolveRoleInfo.mockResolvedValue(new Map())
   mockUpdateProfile.mockResolvedValue({})
   vi.clearAllMocks()
 })
@@ -276,6 +293,69 @@ describe('ProfileSheet — seções', () => {
     expect(screen.queryByText('Configurações do Admin')).not.toBeInTheDocument()
   })
 
+})
+
+describe('ProfileSheet — equipe gerenciada no perfil', () => {
+  function userComVinculo(roleId: string) {
+    return baseUser({
+      membershipsLoaded: true,
+      memberships: [{ id: 'm-1', workspace_id: 'ws-1', role_id: roleId, status: 'active', profile_id: 'u-1' }],
+    })
+  }
+
+  beforeEach(() => {
+    mockAssignedWorkspaces.current = [
+      { id: 'ws-1', name: 'Lab Central', location: 'Bloco A', color: '#6366f1', disabled_apps: [] },
+    ]
+  })
+
+  it('coordenador vê as bolinhas das lideranças e das equipes na unidade', async () => {
+    mockUser.current = userComVinculo('role-coordinator')
+    mockResolveRoleInfo.mockResolvedValue(new Map([['role-coordinator', { slug: 'coordinator', name: 'Coordenador Multiunidade' }]]))
+    mockCoordinatorScope.mockResolvedValue([
+      {
+        coordination: { id: 'm-1', workspace_id: 'ws-1', profile_id: 'u-1' },
+        unitId: 'ws-1',
+        unitName: 'Lab Central',
+        leaders: [
+          {
+            leadership: { id: 'm-2', workspace_id: 'ws-1', profile_id: 'u-2' },
+            profile: { id: 'u-2', name: 'Lia Lider', avatar: 'https://cdn/lia.png' },
+            members: [
+              { membership: { id: 'm-3', workspace_id: 'ws-1', profile_id: 'u-3' }, profile: { id: 'u-3', name: 'Teo Tecnico' } },
+            ],
+          },
+        ],
+      },
+    ])
+    renderSheet()
+    await settle()
+    expect(screen.getByText('Gerencia 2 pessoas')).toBeInTheDocument()
+    expect(screen.getByAltText('Lia Lider')).toBeInTheDocument()
+    expect(screen.getByTitle('Teo Tecnico')).toBeInTheDocument()
+  })
+
+  it('liderança vê as bolinhas da própria equipe', async () => {
+    mockUser.current = userComVinculo('role-lider')
+    mockResolveRoleInfo.mockResolvedValue(new Map([['role-lider', { slug: 'lider', name: 'Liderança' }]]))
+    mockTeamByManager.mockResolvedValue([
+      { membership: { id: 'm-4', workspace_id: 'ws-1', profile_id: 'u-4' }, profile: { id: 'u-4', name: 'Ana Apoio', avatar: 'https://cdn/ana.png' } },
+    ])
+    renderSheet()
+    await settle()
+    expect(mockTeamByManager).toHaveBeenCalledWith('m-1')
+    expect(screen.getByText('Gerencia 1 pessoa')).toBeInTheDocument()
+    expect(screen.getByAltText('Ana Apoio')).toBeInTheDocument()
+  })
+
+  it('quem não gerencia ninguém não vê bolinhas', async () => {
+    mockUser.current = userComVinculo('role-tec')
+    mockResolveRoleInfo.mockResolvedValue(new Map([['role-tec', { slug: 'tec', name: 'Técnico' }]]))
+    renderSheet()
+    await settle()
+    expect(screen.queryByText(/Gerencia/)).not.toBeInTheDocument()
+    expect(mockTeamByManager).not.toHaveBeenCalled()
+  })
 })
 
 describe('ProfileSheet — acessibilidade e alvos de toque', () => {

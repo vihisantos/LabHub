@@ -17,6 +17,52 @@ import { usePushNotifications } from '../../lib/usePushNotifications'
 import { buildPushUser } from '../../lib/buildPushUser'
 import { defaultDb as supabase } from '../../lib/supabase'
 import { membershipService } from '../../core/memberships/service'
+import { getCoordinatorScope, getTeamByManagerMembership } from '../../core/permissions/coordinatorService'
+
+interface ManagedPerson {
+  id: string
+  name: string
+  avatar?: string
+}
+
+/** Bolinhas com a foto de quem a pessoa gerencia numa unidade. */
+function ManagedPeopleBubbles({ people }: { people: ManagedPerson[] }) {
+  const visible = people.slice(0, 8)
+  const extra = people.length - visible.length
+  return (
+    <div className="mt-2">
+      <p className="text-[11px] text-fg-muted">
+        Gerencia {people.length} {people.length === 1 ? 'pessoa' : 'pessoas'}
+      </p>
+      <div className="mt-1.5 flex items-center" aria-label={`Equipe gerenciada: ${people.map((p) => p.name).join(', ')}`}>
+        {visible.map((person, index) => (
+          person.avatar ? (
+            <img
+              key={person.id}
+              src={person.avatar}
+              alt={person.name}
+              title={person.name}
+              className={`h-7 w-7 rounded-full border-2 border-card object-cover ${index > 0 ? '-ml-2' : ''}`}
+            />
+          ) : (
+            <span
+              key={person.id}
+              title={person.name}
+              className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-[var(--accent-strong)] text-[11px] font-bold text-white ${index > 0 ? '-ml-2' : ''}`}
+            >
+              {person.name.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+          )
+        ))}
+        {extra > 0 && (
+          <span className="-ml-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-input text-[10px] font-semibold text-fg-dim">
+            +{extra}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
 
 interface ProfileSheetProps {
   open: boolean
@@ -52,6 +98,53 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
+  const [managedPeople, setManagedPeople] = useState<Map<string, ManagedPerson[]>>(new Map())
+
+  // Quem coordena ou lidera vê, em cada unidade, as pessoas que gerencia.
+  // Coordenador Multiunidade: lideranças diretas + equipes delas (escopo
+  // server-side). Liderança: a própria equipe. Fail-closed: sem escopo,
+  // sem bolinhas.
+  useEffect(() => {
+    let cancelled = false
+    if (!user || user.membershipsLoaded !== true) {
+      setManagedPeople(new Map())
+      return
+    }
+    void (async () => {
+      const byWorkspace = new Map<string, ManagedPerson[]>()
+      const add = (workspaceId: string, person: ManagedPerson) => {
+        if (person.id === user.id) return
+        const list = byWorkspace.get(workspaceId) ?? []
+        if (!list.some((p) => p.id === person.id)) list.push(person)
+        byWorkspace.set(workspaceId, list)
+      }
+      const scope = await getCoordinatorScope()
+      for (const unit of scope) {
+        for (const leader of unit.leaders) {
+          if (leader.profile) add(unit.unitId, leader.profile)
+          for (const member of leader.members) {
+            if (member.profile) add(unit.unitId, member.profile)
+          }
+        }
+      }
+      const leaderMemberships = (user.memberships ?? []).filter(
+        (membership) =>
+          membership.status === 'active' &&
+          workspaceRoles.get(membership.role_id)?.slug === 'lider' &&
+          !byWorkspace.has(membership.workspace_id),
+      )
+      await Promise.all(
+        leaderMemberships.map(async (membership) => {
+          const team = await getTeamByManagerMembership(membership.id)
+          for (const member of team) {
+            if (member.profile) add(membership.workspace_id, member.profile)
+          }
+        }),
+      )
+      if (!cancelled) setManagedPeople(byWorkspace)
+    })()
+    return () => { cancelled = true }
+  }, [user?.id, user?.membershipsLoaded, user?.memberships, workspaceRoles])
 
 
   useEffect(() => {
@@ -475,6 +568,9 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
                                     Gestor: <span className="font-medium text-fg-dim">{workspaceManagers.get(campus.id)?.name}</span>
                                     {workspaceManagers.get(campus.id)?.role ? ` · ${workspaceManagers.get(campus.id)?.role}` : ''}
                                   </p>
+                                )}
+                                {(managedPeople.get(campus.id)?.length ?? 0) > 0 && (
+                                  <ManagedPeopleBubbles people={managedPeople.get(campus.id) ?? []} />
                                 )}
                               </div>
                               <span className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs font-medium text-fg-dim">
