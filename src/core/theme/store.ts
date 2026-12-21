@@ -47,7 +47,8 @@ export const themeStore = {
 
   setState: (partial: Partial<ThemeState>) => {
     // O store também é uma barreira: chamadas diretas não substituem a
-    // aparência nem a cor permanentes enquanto um evento sazonal estiver ativo.
+    // aparência durante eventos que a travam; a cor permanece bloqueada
+    // durante qualquer evento sazonal.
     const seasonalTheme = seasonalThemeService.getState().activeTheme
     const theme = locksAppearance() ? seasonalTheme ?? state.theme : partial.theme ?? state.theme
     const accent = isAccentSelectable(new Date(), hasSeasonalTheme()) ? (partial.accent ?? state.accent) : state.accent
