@@ -4,9 +4,9 @@ import { BannerImage } from '../../lib/components/BannerImage'
 import { HOME_THEME_LABELS, coordinatorBannerFor, homeBannersFor } from './homeBanners'
 
 /**
- * Banner principal da Home — SVG completo do tema global ativo.
- * O tema é lido da infraestrutura existente (`ThemeContext`/`theme_variant`);
- * não existe seletor de banner na Home.
+ * Banner principal da Home — SVG completo do tema sazonal ativo ou da
+ * aparência escolhida. O calendário sazonal é independente da preferência
+ * visual para que Ano Novo mantenha seus banners durante a troca de aparência.
  *
  * EXCEÇÃO (sem nova RBAC): Coordenador Multiunidade (`isCoordinatorMultiUnit`
  * da fonte já existente `useCoordinator`) vê o banner do Coordenador em vez
@@ -48,9 +48,8 @@ export function HomeBanner() {
 }
 
 /**
- * Banner secundário (rodapé do conteúdo) — sempre o par do tema global ativo.
- * Nunca pode exibir um tema diferente do banner principal.
- * (NÃO recebe a exceção do Coordenador: segue o `theme_variant`.)
+ * Banner secundário (rodapé do conteúdo) — segue o tema sazonal ativo ou,
+ * fora de evento, o par da aparência escolhida. Nunca diverge do principal.
  */
 export function HomeBannerSecondary() {
   const { theme, seasonalTheme } = useTheme()
