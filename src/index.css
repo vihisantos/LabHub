@@ -921,7 +921,7 @@
   /* Moldura de verdade: a guirlanda abraça a borda do card, com a faixa
      de folhagem centrada no contorno e boa parte saltando para fora,
      como guirlanda pendurada na moldura. */
-  inset: -22px;
+  inset: -26px;
   z-index: 1;
   pointer-events: none;
   background-image:
@@ -931,7 +931,7 @@
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
   background-position: left top, right top, left bottom, right bottom;
-  background-size: clamp(96px, 25%, 132px);
+  background-size: clamp(120px, 30%, 160px);
 }
 /* O conteúdo fica acima da guirlanda: ela emoldura e salta para fora,
    mas nunca cobre ícone, título ou texto do card. */
