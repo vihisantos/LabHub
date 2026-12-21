@@ -922,7 +922,7 @@
      de folhagem centrada no contorno e boa parte saltando para fora,
      como guirlanda pendurada na moldura. */
   inset: -22px;
-  z-index: 3;
+  z-index: 1;
   pointer-events: none;
   background-image:
     url('/images/grinchhub/wreath-corner.svg'),
