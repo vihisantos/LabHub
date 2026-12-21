@@ -1,8 +1,8 @@
 # Ano Novo
 
-Tema sazonal da virada do ano: céu azul-marinho profundo com dourado,
-banners com os personagens de taça na mão e fagulhas douradas subindo
-quando os efeitos sazonais estão ligados.
+Identidade sazonal da virada do ano em dourado, com banners dos personagens
+de taça na mão e fagulhas douradas subindo quando os efeitos estão ligados.
+O fundo permanece sólido e respeita a aparência escolhida pelo usuário.
 
 ## Ativação
 
