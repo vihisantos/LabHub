@@ -92,7 +92,8 @@ export function isThemeSelectable(
  * configuração global ainda não foi carregada.
  */
 export function effectiveTheme(preferred: ThemePreference, now: Date = new Date()): ThemeVariant {
-  return seasonalThemeForDate(now) ?? preferred
+  // Só o GrinchHub substitui a aparência; Ano Novo mantém a escolha pessoal.
+  return seasonalThemeForDate(now) === 'grinch' ? 'grinch' : preferred
 }
 
 
