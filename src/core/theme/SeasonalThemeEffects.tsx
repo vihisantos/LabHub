@@ -39,7 +39,8 @@ function readPreference() {
 
 /** Decorative effects are opt-in and stored locally; they never call the API. */
 export function SeasonalThemeEffects() {
-  const { theme } = useTheme()
+  const { theme, seasonalTheme } = useTheme()
+  const visualTheme = seasonalTheme ?? theme
   const [enabled, setEnabled] = useState(readPreference)
 
   useEffect(() => {
@@ -56,9 +57,9 @@ export function SeasonalThemeEffects() {
     }
   }, [])
 
-  if (!enabled || (theme !== 'grinch' && theme !== 'anono' && theme !== 'halloween')) return null
+  if (!enabled || (visualTheme !== 'grinch' && visualTheme !== 'anono' && visualTheme !== 'halloween')) return null
 
-  if (theme === 'halloween') {
+  if (visualTheme === 'halloween') {
     return (
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
         <style>{`
@@ -109,7 +110,7 @@ export function SeasonalThemeEffects() {
     )
   }
 
-  if (theme === 'anono') {
+  if (visualTheme === 'anono') {
     return (
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
         <style>{`
