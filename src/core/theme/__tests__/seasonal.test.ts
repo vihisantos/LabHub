@@ -184,11 +184,10 @@ describe('seasonal — temas selecionáveis', () => {
     expect(isThemeSelectable('light', now)).toBe(false)
   })
 
-  it('na janela do Ano Novo o bloqueio continua valendo', () => {
+  it('na janela do Ano Novo as três aparências continuam selecionáveis', () => {
     const now = saoPaulo(2027, 1, 5)
-    expect(isThemeSelectable('dark', now)).toBe(false)
-    expect(isThemeSelectable('dim', now)).toBe(false)
-    expect(isThemeSelectable('light', now)).toBe(false)
+    for (const theme of ALL_THEMES) expect(isThemeSelectable(theme, now)).toBe(true)
+    expect(isAccentSelectable(now)).toBe(false)
     expect(isThemeSelectable('dark', saoPaulo(2027, 1, 11))).toBe(true)
   })
 
@@ -215,10 +214,10 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     expect(effectiveTheme('light', now)).toBe('grinch')
   })
 
-  it('de 27 de dezembro a 10 de janeiro o tema efetivo é Ano Novo', () => {
-    expect(effectiveTheme('dark', saoPaulo(2026, 12, 28))).toBe('anono')
-    expect(effectiveTheme('dim', saoPaulo(2027, 1, 1, 0))).toBe('anono')
-    expect(effectiveTheme('light', saoPaulo(2027, 1, 10, 23))).toBe('anono')
+  it('de 27 de dezembro a 10 de janeiro preserva a aparência escolhida', () => {
+    expect(effectiveTheme('dark', saoPaulo(2026, 12, 28))).toBe('dark')
+    expect(effectiveTheme('dim', saoPaulo(2027, 1, 1, 0))).toBe('dim')
+    expect(effectiveTheme('light', saoPaulo(2027, 1, 10, 23))).toBe('light')
   })
 
   it('em 11 de janeiro a preferência original volta a valer automaticamente', () => {
@@ -226,7 +225,7 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     const virada = saoPaulo(2026, 12, 27, 0)
     const janeiro = saoPaulo(2027, 1, 11, 0)
     expect(effectiveTheme('dim', dezembro)).toBe('grinch')
-    expect(effectiveTheme('dim', virada)).toBe('anono')
+    expect(effectiveTheme('dim', virada)).toBe('dim')
     expect(effectiveTheme('dim', janeiro)).toBe('dim')
   })
 })
