@@ -74,23 +74,26 @@ describe('themeStore — accent sazonal', () => {
     expect(document.documentElement.getAttribute('data-accent')).toBe('emerald')
   })
 
-  it('aplica o dourado do Ano Novo no DOM sem substituir a preferência salva', () => {
+  it('mantém a aparência salva e aplica o dourado do Ano Novo no DOM', () => {
     vi.setSystemTime(new Date('2026-12-30T15:00:00Z'))
 
-    themeStore.hydrate('dark', 'blue')
+    themeStore.hydrate('light', 'blue')
 
-    expect(themeStore.getState()).toEqual({ theme: 'anono', accent: 'blue' })
+    expect(themeStore.getState()).toEqual({ theme: 'light', accent: 'blue' })
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
-    expect(document.documentElement.classList.contains('anono')).toBe(true)
+    expect(document.documentElement.classList.contains('anono')).toBe(false)
+    expect(document.documentElement.classList.contains('light')).toBe(true)
     expect(document.documentElement.classList.contains('grinch')).toBe(false)
   })
 
-  it('impede troca direta de aparência e preview durante o Ano Novo', () => {
+  it('permite trocar aparência no Ano Novo, mas mantém o dourado e bloqueia preview', () => {
     vi.setSystemTime(new Date('2027-01-05T15:00:00Z'))
     themeStore.hydrate('dark', 'blue')
 
-    themeStore.apply('dark', 'purple')
-    expect(themeStore.getState()).toEqual({ theme: 'anono', accent: 'blue' })
+    themeStore.apply('light', 'purple')
+    expect(themeStore.getState()).toEqual({ theme: 'light', accent: 'blue' })
+    expect(document.documentElement.classList.contains('light')).toBe(true)
+    expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
 
     themeStore.previewAccent('cyan')
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
