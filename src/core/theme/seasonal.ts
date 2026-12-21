@@ -77,13 +77,14 @@ export function isSeasonalWindowActive(now: Date = new Date()): boolean {
   return seasonalThemeForDate(now) !== null
 }
 
-/** Nenhuma aparência permanente pode ser escolhida durante um evento sazonal. */
+/** GrinchHub bloqueia a aparência; no Ano Novo ela continua selecionável. */
 export function isThemeSelectable(
   _theme: ThemePreference,
   now: Date = new Date(),
   seasonalActive = isSeasonalWindowActive(now),
+  seasonalTheme: SeasonalVisualTheme | null = seasonalThemeForDate(now),
 ): boolean {
-  return !seasonalActive
+  return !seasonalActive || seasonalTheme === 'anono'
 }
 
 /**
