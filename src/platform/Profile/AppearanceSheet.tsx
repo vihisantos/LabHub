@@ -92,7 +92,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
     }
   }
 
-  async function changePersonalSeasonal(theme: 'grinch' | 'anono' | null) {
+  async function changePersonalSeasonal(theme: 'grinch' | 'anono' | 'halloween' | null) {
     if (!currentUser.is_super_admin || seasonalActive) return
     setSaving(true)
     setFeedback(null)

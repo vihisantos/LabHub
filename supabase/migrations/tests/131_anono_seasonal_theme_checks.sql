@@ -39,8 +39,8 @@ BEGIN
   FROM pg_constraint
   WHERE conname = 'profiles_seasonal_theme_preference_v2_valid'
     AND conrelid = 'public.profiles'::regclass;
-  IF v2_check IS NULL OR v2_check NOT LIKE '%anono%' THEN
-    RAISE EXCEPTION '131: regra v2 deveria aceitar anono, veio %', v2_check;
+  IF v2_check IS NULL OR v2_check NOT LIKE '%seasonal_theme_preference_v2%' THEN
+    RAISE EXCEPTION '131: regra v2 deveria validar o formato da chave, veio %', v2_check;
   END IF;
 
   SELECT pg_get_constraintdef(oid) INTO legacy_check

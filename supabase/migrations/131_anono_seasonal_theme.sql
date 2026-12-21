@@ -39,9 +39,13 @@ WHERE id = 'anono';
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS seasonal_theme_preference_v2 TEXT NULL;
 
+-- A regra valida o formato da chave (o mesmo padrão de
+-- seasonal_theme_events.theme_key), não uma lista fechada: temas
+-- sazonais novos entram sem precisar trocar a regra de novo. Quem
+-- restringe aos temas com visual implementado é o app.
 ALTER TABLE public.profiles
   ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
-  CHECK (seasonal_theme_preference_v2 IS NULL OR seasonal_theme_preference_v2 IN ('grinch', 'anono'));
+  CHECK (seasonal_theme_preference_v2 IS NULL OR seasonal_theme_preference_v2 ~ '^[a-z][a-z0-9_-]{0,39}$');
 
 UPDATE public.profiles
 SET seasonal_theme_preference_v2 = seasonal_theme_preference

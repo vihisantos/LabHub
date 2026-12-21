@@ -54,8 +54,18 @@ export function isNewYearSeasonActive(now: Date = new Date()): boolean {
   return (month === 12 && day >= 27) || (month === 1 && day <= 10)
 }
 
+/**
+ * Janela do Halloween: 25 a 31 de outubro, a última semana do mês, no
+ * fuso `America/Sao_Paulo`, em qualquer ano.
+ */
+export function isHalloweenSeasonActive(now: Date = new Date()): boolean {
+  const { month, day } = monthDayInSaoPaulo(now)
+  return month === 10 && day >= 25
+}
+
 /** Tema sazonal do calendário de fallback, ou `null` fora das janelas. */
 export function seasonalThemeForDate(now: Date = new Date()): SeasonalVisualTheme | null {
+  if (isHalloweenSeasonActive(now)) return 'halloween'
   if (isGrinchSeasonActive(now)) return 'grinch'
   if (isNewYearSeasonActive(now)) return 'anono'
   return null
@@ -92,12 +102,18 @@ export const GRINCH_ACCENT_BLOCKED_MESSAGE = SEASONAL_ACCENT_BLOCKED_MESSAGE
 /** Tokens visuais sazonais; não fazem parte do tipo/persistência global `Accent`. */
 export const GRINCH_ACCENT_TOKEN = 'grinch' as const
 export const ANONO_ACCENT_TOKEN = 'anono' as const
+export const HALLOWEEN_ACCENT_TOKEN = 'halloween' as const
 
-export type SeasonalAccentToken = typeof GRINCH_ACCENT_TOKEN | typeof ANONO_ACCENT_TOKEN
+export type SeasonalAccentToken =
+  | typeof GRINCH_ACCENT_TOKEN
+  | typeof ANONO_ACCENT_TOKEN
+  | typeof HALLOWEEN_ACCENT_TOKEN
 
 /** Token de destaque de cada tema sazonal. */
 export function seasonalAccentToken(theme: SeasonalVisualTheme): SeasonalAccentToken {
-  return theme === 'anono' ? ANONO_ACCENT_TOKEN : GRINCH_ACCENT_TOKEN
+  if (theme === 'anono') return ANONO_ACCENT_TOKEN
+  if (theme === 'halloween') return HALLOWEEN_ACCENT_TOKEN
+  return GRINCH_ACCENT_TOKEN
 }
 
 /** Durante um evento sazonal, nenhuma cor permanente pode ser selecionada. */

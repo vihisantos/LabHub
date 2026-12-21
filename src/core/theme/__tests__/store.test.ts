@@ -99,6 +99,22 @@ describe('themeStore — accent sazonal', () => {
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
   })
 
+  it('aplica o laranja do Halloween no DOM sem substituir a preferência salva', () => {
+    vi.setSystemTime(new Date('2026-10-31T15:00:00Z'))
+
+    themeStore.hydrate('dark', 'blue')
+
+    expect(themeStore.getState()).toEqual({ theme: 'halloween', accent: 'blue' })
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
+    expect(document.documentElement.classList.contains('halloween')).toBe(true)
+    expect(document.documentElement.classList.contains('grinch')).toBe(false)
+
+    themeStore.apply('dark', 'purple')
+    expect(themeStore.getState()).toEqual({ theme: 'halloween', accent: 'blue' })
+    themeStore.previewAccent('cyan')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
+  })
+
   it('troca do verde Grinch para o dourado na virada do dia 27', () => {
     vi.setSystemTime(new Date('2026-12-26T15:00:00Z'))
     themeStore.hydrate('dark', 'blue')

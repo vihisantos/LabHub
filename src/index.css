@@ -123,6 +123,7 @@
   [data-accent="purple"]  { --accent: #a855f7; --accent-soft: rgba(168,85,247,0.15); --accent-ring: rgba(168,85,247,0.3); --accent-strong: #8f43d8; }
   [data-accent="grinch"]  { --accent: #a3e635; --accent-soft: rgba(163,230,53,0.15); --accent-ring: rgba(163,230,53,0.3); --accent-strong: #84cc16; }
   [data-accent="anono"]   { --accent: #f5c451; --accent-soft: rgba(245,197,81,0.15); --accent-ring: rgba(245,197,81,0.3); --accent-strong: #d9a62e; }
+  [data-accent="halloween"] { --accent: #ff8c1a; --accent-soft: rgba(255,140,26,0.15); --accent-ring: rgba(255,140,26,0.3); --accent-strong: #e06f00; }
 
   /* Escuro: fundo escuro, então o accent puro tem contraste de sobra sobre o
      tile (3.51:1 no pior caso, purple). Depois desta linha de propósito —
@@ -1065,4 +1066,83 @@
 .anono .focus\:ring-blue-500:focus {
   border-color: #f5c451;
   --tw-ring-color: rgba(245, 197, 81, 0.45);
+}
+
+/* Halloween — laboratório assombrado em roxo profundo com laranja abóbora;
+   cards translúcidos deixam o fundo aparecer, no mesmo espírito dos
+   outros temas sazonais. */
+.halloween {
+  --bg-primary: #150a24;
+  --bg-secondary: rgba(28, 14, 48, 0.9);
+  --bg-card: rgba(21, 10, 36, 0.88);
+  --bg-module-card: rgba(38, 20, 66, 0.9);
+  --bg-quick-card: rgba(38, 20, 66, 0.9);
+  --bg-input: rgba(14, 6, 26, 0.78);
+  --border: rgba(255, 140, 26, 0.22);
+  --border-focus: #ff8c1a;
+  --text-primary: #fff3e4;
+  --text-secondary: #e6d5f2;
+  --text-muted: #b39ec4;
+  --shadow-card: 0 2px 8px rgba(5, 2, 12, 0.36), inset 0 1px rgba(255, 190, 120, 0.06);
+  --shadow-elevated: 0 8px 28px rgba(5, 2, 12, 0.52);
+  --bg-card-hover: rgba(50, 27, 84, 0.94);
+  --bg-segmented: rgba(16, 8, 30, 0.86);
+  --accent: #ff8c1a;
+  --accent-soft: rgba(255, 140, 26, 0.18);
+  --accent-ring: rgba(255, 170, 80, 0.38);
+  --accent-strong: #ff8c1a;
+  --on-accent: #2a1400;
+  --color-chart-hover: rgba(255, 232, 204, 0.08);
+  --color-chart-bar: #ff8c1a;
+}
+
+.halloween body {
+  background-color: #150a24;
+  background-image: linear-gradient(rgba(10, 4, 22, 0.4), rgba(10, 4, 22, 0.4)), url('/images/halloween/laboratorio-assombrado.webp');
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+/* Primary page canvases stay transparent so the haunted lab is actually visible. */
+.halloween .bg-surface {
+  background-color: transparent;
+}
+
+.halloween .bg-card,
+.halloween [class~='bg-card'] {
+  backdrop-filter: saturate(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halloween *,
+  .halloween *::before,
+  .halloween *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Brand-colored utility classes used by the existing sign-in screen and legacy
+   controls follow the Halloween palette while this theme is active. */
+.halloween .bg-blue-500 {
+  background-color: #ff8c1a;
+  color: #2a1400;
+}
+.halloween .hover\:bg-blue-400:hover {
+  background-color: #ffa64d;
+}
+.halloween .text-blue-500,
+.halloween .focus-within\:border-blue-500:focus-within,
+.halloween .focus\:border-blue-500:focus {
+  color: #ff8c1a;
+  border-color: #ff8c1a;
+}
+.halloween .border-blue-500,
+.halloween .focus-within\:ring-blue-500:focus-within,
+.halloween .focus\:ring-blue-500:focus {
+  border-color: #ff8c1a;
+  --tw-ring-color: rgba(255, 140, 26, 0.45);
 }

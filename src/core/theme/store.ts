@@ -27,6 +27,7 @@ function applyToDom(theme: ThemeVariant, accent: Accent) {
   root.classList.toggle('light', theme === 'light')
   root.classList.toggle('grinch', theme === 'grinch')
   root.classList.toggle('anono', theme === 'anono')
+  root.classList.toggle('halloween', theme === 'halloween')
   root.setAttribute(
     'data-accent',
     isSupportedSeasonalTheme(theme)

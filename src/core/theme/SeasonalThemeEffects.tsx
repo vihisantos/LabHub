@@ -12,6 +12,17 @@ const SNOW = Array.from({ length: 28 }, (_, index) => ({
   drift: ((index * 19) % 61) - 30,
 }))
 
+const BATS = Array.from({ length: 9 }, (_, index) => ({
+  id: index,
+  top: 6 + ((index * 13.7) % 46),
+  delay: -((index * 3.41) % 26),
+  duration: 18 + ((index * 2.93) % 14),
+  size: 26 + ((index * 9) % 22),
+  opacity: 0.5 + ((index * 19) % 40) / 100,
+  bob: 14 + ((index * 7) % 20),
+  reverse: index % 3 === 2,
+}))
+
 const SPARKS = Array.from({ length: 26 }, (_, index) => ({
   id: index,
   left: (index * 41.3) % 100,
@@ -45,7 +56,58 @@ export function SeasonalThemeEffects() {
     }
   }, [])
 
-  if (!enabled || (theme !== 'grinch' && theme !== 'anono')) return null
+  if (!enabled || (theme !== 'grinch' && theme !== 'anono' && theme !== 'halloween')) return null
+
+  if (theme === 'halloween') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+        <style>{`
+          @keyframes labhub-seasonal-bat-fly {
+            0% { transform: translate3d(-14vw, 0, 0); }
+            50% { transform: translate3d(50vw, var(--bat-bob), 0); }
+            100% { transform: translate3d(114vw, calc(var(--bat-bob) * -0.6), 0); }
+          }
+          @keyframes labhub-seasonal-bat-fly-reverse {
+            0% { transform: translate3d(114vw, 0, 0) scaleX(-1); }
+            50% { transform: translate3d(50vw, var(--bat-bob), 0) scaleX(-1); }
+            100% { transform: translate3d(-14vw, calc(var(--bat-bob) * -0.6), 0) scaleX(-1); }
+          }
+          @keyframes labhub-seasonal-bat-flap {
+            0%, 100% { transform: scaleY(1); }
+            50% { transform: scaleY(0.55); }
+          }
+          .labhub-seasonal-bat {
+            will-change: transform;
+          }
+          .labhub-seasonal-bat svg {
+            display: block;
+            animation: labhub-seasonal-bat-flap 0.5s ease-in-out infinite;
+            transform-origin: center;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .labhub-seasonal-bat { animation: none !important; display: none; }
+          }
+        `}</style>
+        {BATS.map((bat) => (
+          <span
+            key={bat.id}
+            className="labhub-seasonal-bat absolute left-0 block"
+            style={{
+              top: `${bat.top}%`,
+              opacity: bat.opacity,
+              ['--bat-bob' as string]: `${bat.bob}px`,
+              animation: `${bat.reverse ? 'labhub-seasonal-bat-fly-reverse' : 'labhub-seasonal-bat-fly'} ${bat.duration}s linear ${bat.delay}s infinite`,
+            }}
+          >
+            <svg width={bat.size} height={bat.size * 0.55} viewBox="0 0 100 55" fill="rgba(20, 8, 34, 0.92)" aria-hidden="true">
+              <path d="M50 22 C44 12 34 6 22 8 C14 9 6 6 2 0 C6 10 6 16 4 22 C10 18 16 18 20 24 C24 30 28 30 32 26 C36 32 42 34 50 30 C58 34 64 32 68 26 C72 30 76 30 80 24 C84 18 90 18 96 22 C94 16 94 10 98 0 C94 6 86 9 78 8 C66 6 56 12 50 22 Z" />
+              <circle cx="50" cy="26" r="5" />
+            </svg>
+          </span>
+        ))}
+      </div>
+    )
+  }
 
   if (theme === 'anono') {
     return (

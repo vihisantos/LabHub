@@ -55,6 +55,10 @@ export const HOME_BANNERS_BY_THEME: Record<ThemeVariant, HomeBannerPair> = {
     main: '/banners/anono/principal.svg',
     secondary: '/banners/anono/secundario.svg',
   },
+  halloween: {
+    main: '/banners/halloween/principal.svg',
+    secondary: '/banners/halloween/secundario.svg',
+  },
 }
 
 /** Rótulo legível de cada tema global (textos alternativos/acessibilidade). */
@@ -64,6 +68,7 @@ export const HOME_THEME_LABELS: Record<ThemeVariant, string> = {
   light: 'Claro',
   grinch: 'GrinchHub',
   anono: 'Ano Novo',
+  halloween: 'Halloween',
 }
 
 /**

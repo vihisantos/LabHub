@@ -18,6 +18,12 @@ const anono: SeasonalThemeEvent = {
   lock_message: 'O ANO NOVO TOMOU CONTA',
 }
 
+const halloween: SeasonalThemeEvent = {
+  id: 'halloween', label: 'Halloween', theme_key: 'halloween',
+  start_month: 10, start_day: 25, end_month: 10, end_day: 31, enabled: true,
+  lock_message: 'DOCES OU TRAVESSURAS',
+}
+
 function saoPaulo(year: number, month: number, day: number, hour = 12) {
   return new Date(Date.UTC(year, month - 1, day, hour + 3))
 }
@@ -44,13 +50,13 @@ describe('seasonalResolver — calendário global', () => {
   })
 
   it('não aplica visual que ainda não foi implementado', () => {
-    const unsupported = { ...grinch, id: 'halloween', theme_key: 'halloween' } as unknown as SeasonalThemeEvent
+    const unsupported = { ...grinch, id: 'carnaval', theme_key: 'carnaval' } as unknown as SeasonalThemeEvent
     expect(resolveActiveSeasonalTheme([unsupported], saoPaulo(2026, 12, 15))).toBeNull()
   })
 
   it('retorna metadados da mensagem personalizada do evento ativo', () => {
-    const halloween = { ...grinch, id: 'halloween', label: 'Halloween', lock_message: 'BLOQUEADO POR EVENTO' }
-    expect(resolveActiveSeasonalEvent([halloween], saoPaulo(2026, 12, 15))?.lock_message).toBe('BLOQUEADO POR EVENTO')
+    const custom = { ...grinch, id: 'custom', label: 'Custom', lock_message: 'BLOQUEADO POR EVENTO' }
+    expect(resolveActiveSeasonalEvent([custom], saoPaulo(2026, 12, 15))?.lock_message).toBe('BLOQUEADO POR EVENTO')
   })
 
   it('suporta janelas que atravessam o ano novo', () => {
@@ -65,7 +71,8 @@ describe('seasonalResolver — Ano Novo', () => {
   it('reconhece anono como visual sazonal suportado', () => {
     expect(isSupportedSeasonalTheme('anono')).toBe(true)
     expect(isSupportedSeasonalTheme('grinch')).toBe(true)
-    expect(isSupportedSeasonalTheme('halloween')).toBe(false)
+    expect(isSupportedSeasonalTheme('halloween')).toBe(true)
+    expect(isSupportedSeasonalTheme('carnaval')).toBe(false)
   })
 
   it('aplica Ano Novo de 27 de dezembro a 10 de janeiro', () => {
@@ -87,5 +94,18 @@ describe('seasonalResolver — Ano Novo', () => {
 
   it('expõe a mensagem de bloqueio do Ano Novo', () => {
     expect(resolveActiveSeasonalEvent([anono], saoPaulo(2026, 12, 30))?.lock_message).toBe('O ANO NOVO TOMOU CONTA')
+  })
+})
+
+describe('seasonalResolver — Halloween', () => {
+  it('aplica Halloween de 25 a 31 de outubro', () => {
+    expect(resolveActiveSeasonalTheme([halloween], saoPaulo(2026, 10, 24, 23))).toBeNull()
+    expect(resolveActiveSeasonalTheme([halloween], saoPaulo(2026, 10, 25, 0))).toBe('halloween')
+    expect(resolveActiveSeasonalTheme([halloween], saoPaulo(2026, 10, 31, 23))).toBe('halloween')
+    expect(resolveActiveSeasonalTheme([halloween], saoPaulo(2026, 11, 1, 0))).toBeNull()
+  })
+
+  it('expõe a mensagem de bloqueio do Halloween', () => {
+    expect(resolveActiveSeasonalEvent([halloween], saoPaulo(2026, 10, 31))?.lock_message).toBe('DOCES OU TRAVESSURAS')
   })
 })

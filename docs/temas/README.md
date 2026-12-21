@@ -10,6 +10,7 @@ de ativação e prints reais do sistema.
 |------|--------|--------|
 | **GrinchHub** | [`grinchhub.md`](grinchhub.md) | Sazonal, ativo de 1º a 26 de dezembro |
 | **Ano Novo** | [`anono.md`](anono.md) | Sazonal, ativo de 27 de dezembro a 10 de janeiro |
+| **Halloween** | [`halloween.md`](halloween.md) | Sazonal, ativo de 25 a 31 de outubro |
 
 ## Como funciona
 

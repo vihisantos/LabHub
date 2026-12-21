@@ -82,13 +82,17 @@ describe('homeBannersFor — mapeamento theme_variant → par de banners', () =>
       main: '/banners/anono/principal.svg',
       secondary: '/banners/anono/secundario.svg',
     })
+    expect(homeBannersFor('halloween')).toEqual({
+      main: '/banners/halloween/principal.svg',
+      secondary: '/banners/halloween/secundario.svg',
+    })
   })
 
   it('os pares são distintos (nenhum tema reaproveita o par de outro)', () => {
     const mains = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.main)
-    expect(new Set(mains).size).toBe(5)
+    expect(new Set(mains).size).toBe(6)
     const secondaries = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.secondary)
-    expect(new Set(secondaries).size).toBe(5)
+    expect(new Set(secondaries).size).toBe(6)
   })
 
   it('valor inválido cai no tema padrão (Escuro)', () => {
@@ -103,6 +107,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
     ['light', 'tema-1'],
     ['grinch', 'grinchhub'],
     ['anono', 'anono'],
+    ['halloween', 'halloween'],
   ] as const)('tema %s renderiza o par %s (principal + secundário)', (theme, folder) => {
     mockTheme.mockReturnValue(theme as ThemeVariant)
     render(
@@ -117,7 +122,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
   })
 
   it('principal e secundário NUNCA ficam com temas diferentes', () => {
-    for (const theme of ['dark', 'dim', 'light', 'grinch', 'anono'] as const) {
+    for (const theme of ['dark', 'dim', 'light', 'grinch', 'anono', 'halloween'] as const) {
       mockTheme.mockReturnValue(theme)
       const { unmount } = render(
         <>

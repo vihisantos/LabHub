@@ -1227,6 +1227,25 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
   })
 
+  it('o Halloween assume em 25 de outubro e a preferência volta em 1º de novembro', async () => {
+    vi.setSystemTime(new Date('2026-10-24T23:00:00Z'))
+    mockSeasonProfile('dim')
+    const authService = await signInSeason()
+    const { themeStore } = await import('../../theme/store')
+    expect(themeStore.getState().theme).toBe('dim')
+
+    vi.setSystemTime(new Date('2026-10-25T03:00:00Z'))
+    await authService.refreshProfile()
+    expect(themeStore.getState().theme).toBe('halloween')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
+
+    vi.setSystemTime(new Date('2026-11-01T03:00:00Z'))
+    await authService.refreshProfile()
+    expect(themeStore.getState().theme).toBe('dim')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+
   it('fora de dezembro a troca de tema funciona normalmente', async () => {
     vi.setSystemTime(new Date('2026-06-25T12:00:00Z'))
     const updates = mockSeasonProfile('dim')

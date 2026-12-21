@@ -120,6 +120,27 @@ describe('AppearanceSheet', () => {
     expect(mockUpdateProfile).toHaveBeenCalledWith({ seasonal_theme_preference: 'anono' })
   })
 
+  it('salva Halloween como preferência pessoal do admin', async () => {
+    mockUser.current = user(true)
+    mockSeason.current.events = [
+      { id: 'grinchhub', label: 'GrinchHub', theme_key: 'grinch', enabled: true },
+      { id: 'halloween', label: 'Halloween', theme_key: 'halloween', enabled: true },
+    ]
+    render(<AppearanceSheet open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Halloween' }))
+    await settle()
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ seasonal_theme_preference: 'halloween' })
+  })
+
+  it('durante o Halloween bloqueia todas as opções com a mensagem do evento', () => {
+    mockSeason.current.activeEvent = { id: 'halloween', label: 'Halloween', theme_key: 'halloween', lock_message: 'DOCES OU TRAVESSURAS' }
+    mockSeason.current.activeTheme = 'halloween'
+    render(<AppearanceSheet open onClose={() => {}} />)
+    expect(screen.getAllByText('DOCES OU TRAVESSURAS').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByRole('button', { name: 'Sutil' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
+  })
+
   it('durante o Ano Novo bloqueia todas as opções com a mensagem do evento', () => {
     mockSeason.current.activeEvent = { id: 'anono', label: 'Ano Novo', theme_key: 'anono', lock_message: 'O ANO NOVO TOMOU CONTA' }
     mockSeason.current.activeTheme = 'anono'
