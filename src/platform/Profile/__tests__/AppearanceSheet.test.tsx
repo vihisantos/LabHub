@@ -137,7 +137,7 @@ describe('AppearanceSheet', () => {
     expect(screen.getByRole('button', { name: 'Escuro' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sutil' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Claro' })).toBeInTheDocument()
-    expect(screen.getAllByText('O ANO NOVO TOMOU CONTA').length).toBe(1)
+    expect(screen.getAllByText('O ANO NOVO TOMOU CONTA').length).toBe(2)
     expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Escuro' }))
