@@ -81,7 +81,7 @@ export const themeStore = {
   },
 
   /** Preview an accent temporarily without persisting */
-  previewAccent: (accent: Accent) => {
+  previewAccent: (_accent: Accent) => {
     // A prévia nunca pode contornar o bloqueio sazonal.
     const seasonalTheme = seasonalThemeService.getState().activeTheme
     document.documentElement.setAttribute(
