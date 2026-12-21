@@ -125,8 +125,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const shouldClearPersonalSeasonal = Boolean(user?.is_super_admin && user.seasonal_theme_preference)
 
   const setTheme = useCallback(async (theme: ThemePreference) => {
-    // Preferências permanentes ficam bloqueadas enquanto um tema sazonal
-    // estiver ativo; o visual sazonal nunca é salvo no perfil.
+    // GrinchHub e demais eventos travam a aparência. No Ano Novo, a escolha
+    // permanente continua livre; o evento sazonal nunca é salvo no perfil.
     const activeTheme = seasonalThemeService.getState().activeTheme
     if (activeTheme && activeTheme !== 'anono') return
     themeStore.apply(theme, themeState.accent)
