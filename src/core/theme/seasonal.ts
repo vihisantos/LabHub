@@ -88,8 +88,8 @@ export function isThemeSelectable(
 }
 
 /**
- * Tema efetivamente aplicado como fallback de calendário enquanto a
- * configuração global ainda não foi carregada.
+ * Aparência efetiva no fallback do calendário: GrinchHub a substitui;
+ * Ano Novo preserva a aparência escolhida e controla banner/destaque à parte.
  */
 export function effectiveTheme(preferred: ThemePreference, now: Date = new Date()): ThemeVariant {
   // Só o GrinchHub substitui a aparência; Ano Novo mantém a escolha pessoal.
