@@ -20,6 +20,12 @@ function hasSeasonalTheme(): boolean {
   return seasonalThemeService.hasActiveTheme()
 }
 
+/** O Ano Novo preserva a aparência escolhida; GrinchHub e demais eventos a travam. */
+function locksAppearance(): boolean {
+  const activeTheme = seasonalThemeService.getState().activeTheme
+  return activeTheme !== null && activeTheme !== 'anono'
+}
+
 function applyToDom(theme: ThemeVariant, accent: Accent) {
   const root = document.documentElement
   root.classList.toggle('dark', theme === 'dark')
@@ -43,7 +49,7 @@ export const themeStore = {
     // O store também é uma barreira: chamadas diretas não substituem a
     // aparência nem a cor permanentes enquanto um evento sazonal estiver ativo.
     const seasonalTheme = seasonalThemeService.getState().activeTheme
-    const theme = hasSeasonalTheme() ? seasonalTheme ?? state.theme : partial.theme ?? state.theme
+    const theme = locksAppearance() ? seasonalTheme ?? state.theme : partial.theme ?? state.theme
     const accent = isAccentSelectable(new Date(), hasSeasonalTheme()) ? (partial.accent ?? state.accent) : state.accent
     state = { ...state, ...partial, theme, accent }
     applyToDom(state.theme, state.accent)
@@ -58,7 +64,7 @@ export const themeStore = {
    */
   hydrate: (theme: ThemeVariant, accent: Accent) => {
     const seasonalTheme = seasonalThemeService.getState().activeTheme
-    state = { theme: seasonalTheme ?? theme, accent }
+    state = { theme: locksAppearance() ? seasonalTheme ?? theme : theme, accent }
     applyToDom(state.theme, accent)
     listeners.forEach((fn) => fn(state))
   },
@@ -66,7 +72,7 @@ export const themeStore = {
   /** Applies a user-selected theme + accent, respecting seasonal locks. */
   apply: (theme: ThemePreference, accent: Accent) => {
     const seasonalTheme = seasonalThemeService.getState().activeTheme
-    const effectiveTheme = hasSeasonalTheme() ? seasonalTheme ?? state.theme : theme
+    const effectiveTheme = locksAppearance() ? seasonalTheme ?? state.theme : theme
     const effectivePreference = isAccentSelectable(new Date(), hasSeasonalTheme()) ? accent : state.accent
     state = { theme: effectiveTheme, accent: effectivePreference }
     applyToDom(effectiveTheme, effectivePreference)
@@ -79,11 +85,9 @@ export const themeStore = {
     const seasonalTheme = seasonalThemeService.getState().activeTheme
     document.documentElement.setAttribute(
       'data-accent',
-      !isSupportedSeasonalTheme(state.theme) && isAccentSelectable(new Date(), hasSeasonalTheme())
-        ? accent
-        : seasonalTheme
-          ? seasonalAccentToken(seasonalTheme)
-          : GRINCH_ACCENT_TOKEN,
+      isSupportedSeasonalTheme(state.theme) && !hasSeasonalTheme()
+        ? seasonalAccentToken(state.theme)
+        : effectiveAccent(state.accent, new Date(), hasSeasonalTheme(), seasonalTheme),
     )
   },
 
