@@ -28,8 +28,8 @@ const ACCENTS: { value: Accent; label: string; color: string }[] = [
 ]
 
 function ThemePickerStep() {
-  const { theme, accent, setTheme, setAccent, seasonalActive } = useTheme()
-  const seasonalLocked = seasonalActive
+  const { theme, accent, setTheme, setAccent, seasonalActive, seasonalTheme } = useTheme()
+  const seasonalLocked = seasonalActive && seasonalTheme !== 'anono'
   const accentLocked = seasonalActive
   const [feedback, setFeedback] = useState<string | null>(null)
 
@@ -43,7 +43,7 @@ function ThemePickerStep() {
   }
 
   function handleTheme(t: ThemePreference) {
-    if (seasonalActive) {
+    if (seasonalLocked) {
       setFeedback(SEASONAL_THEME_BLOCKED_MESSAGE)
       return
     }
