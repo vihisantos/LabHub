@@ -59,11 +59,12 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
   const lockMessage = activeEvent?.id === 'grinchhub'
     ? 'CONFISCADO PELO GRINCH'
     : activeEvent?.lock_message?.trim() || 'BLOQUEADO POR EVENTO'
+  const appearanceLocked = seasonalActive && activeEvent?.id !== 'anono'
   const accent = accentColor(currentUser.accent)
   const seasonalChoices = seasonalState.events.filter((event) => event.enabled)
 
   async function changeTheme(theme: ThemePreference) {
-    if (seasonalActive) return
+    if (appearanceLocked) return
     setSaving(true)
     setFeedback(null)
     try {
@@ -111,7 +112,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
       <div className="space-y-5 overflow-y-auto px-5 pb-8">
         <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
           <h3 className="mb-3 text-sm font-semibold text-fg">Aparência padrão</h3>
-          {seasonalActive ? <SeasonalLock message={lockMessage} /> : (
+          {appearanceLocked ? <SeasonalLock message={lockMessage} /> : (
             <div className="grid grid-cols-3 gap-2">
               {THEMES.map((item) => {
                 const Icon = item.icon
