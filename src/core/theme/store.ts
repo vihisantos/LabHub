@@ -2,7 +2,7 @@
 // Used by both applyUserPreferences() (non-React) and ThemeContext (React)
 
 import type { Accent, ThemePreference, ThemeVariant } from '../auth/types'
-import { effectiveAccent, GRINCH_ACCENT_TOKEN, isAccentSelectable, seasonalAccentToken } from './seasonal'
+import { effectiveAccent, isAccentSelectable, seasonalAccentToken } from './seasonal'
 import { isSupportedSeasonalTheme } from './seasonalResolver'
 import { seasonalThemeService } from './seasonalThemeService'
 
