@@ -1,4 +1,3 @@
-// Retentativa do deploy preview da Vercel apos o rate limit de 20/12/2026.
 import type { ThemeVariant } from '../../core/auth/types'
 
 /** Par de banners (principal + secundário) de um tema visual da Home. */
@@ -106,6 +105,11 @@ export const COORDINATOR_BANNERS_BY_THEME: Partial<Record<ThemeVariant, Coordina
     src: '/banners/anono/coordenador.svg',
     // Pílula "Hub do Coordenador" da arte de Ano Novo: x=1285, y=1431, w=1153, h=212.
     ctaBox: { left: 34.52, top: 77.56, width: 30.97, height: 11.49 },
+  },
+  halloween: {
+    src: '/banners/halloween/coordenador.svg',
+    // Pílula "Hub do Coordenador" da arte de Halloween: x=1152, y=1472, w=1177, h=212.
+    ctaBox: { left: 30.94, top: 79.78, width: 31.62, height: 11.49 },
   },
 }
 

@@ -260,12 +260,38 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(cta.style.height).toBe('11.49%')
   })
 
+  it('no tema Halloween o coordenador vê a variante tematizada do banner', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('halloween')
+    renderBanners()
+    const srcs = bannerSrcs()
+    expect(srcs).toContain('/banners/halloween/coordenador.svg')
+    expect(srcs).not.toContain('/banners/coordenador.svg')
+    expect(srcs).toContain('/banners/halloween/secundario.svg')
+    expect(srcs).not.toContain('/banners/halloween/principal.svg')
+    expect(srcs.length).toBe(2)
+  })
+
+  it('o CTA do Halloween cobre a pílula desenhada na arte tematizada', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('halloween')
+    renderBanners()
+    const cta = coordinatorCta()!
+    expect(cta).toHaveAttribute('href', '/coordenador')
+    // Pílula "Hub do Coordenador" da arte de Halloween: x=1152 y=1472 w=1177 h=212 (3723x1845).
+    expect(cta.style.left).toBe('30.94%')
+    expect(cta.style.top).toBe('79.78%')
+    expect(cta.style.width).toBe('31.62%')
+    expect(cta.style.height).toBe('11.49%')
+  })
+
   it('coordinatorBannerFor cai no banner padrão nos temas sem variante', () => {
     for (const theme of ['light', 'dim', 'dark'] as const) {
       expect(coordinatorBannerFor(theme)).toEqual(COORDINATOR_BANNER_DEFAULT)
     }
     expect(coordinatorBannerFor('grinch').src).toBe('/banners/grinchhub/coordenador.svg')
     expect(coordinatorBannerFor('anono').src).toBe('/banners/anono/coordenador.svg')
+    expect(coordinatorBannerFor('halloween').src).toBe('/banners/halloween/coordenador.svg')
   })
 
   it('o CTA "Entrar" existe e aponta para /coordenador', () => {
@@ -378,6 +404,18 @@ describe('Assets dos temas da Home (paths corretos e completos)', () => {
       'utf8',
     )
     expect(content).toMatch(/<svg[^>]*viewBox="0 0 3723 1845"/)
+    expect(content).toContain('base64')
+    expect(content).not.toMatch(/<image[^>]*href="http/)
+    expect(content.trimEnd().endsWith('</svg>')).toBe(true)
+  })
+
+  it.each([
+    'public/banners/halloween/principal.svg',
+    'public/banners/halloween/secundario.svg',
+    'public/banners/halloween/coordenador.svg',
+  ])('%s existe e é um SVG autocontido', (path) => {
+    const content = readFileSync(resolve(process.cwd(), path), 'utf8')
+    expect(content).toMatch(/<svg[^>]*viewBox="/)
     expect(content).toContain('base64')
     expect(content).not.toMatch(/<image[^>]*href="http/)
     expect(content.trimEnd().endsWith('</svg>')).toBe(true)
