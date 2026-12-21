@@ -368,8 +368,8 @@ export const authService = {
     }
 
     if (appearanceLock && data.theme_variant !== undefined) {
-      // Evento sazonal: o tema é somente leitura. A preferência permanente
-      // permanece intacta e volta a valer quando o evento terminar.
+      // GrinchHub e demais eventos travam a aparência; Ano Novo é a exceção
+      // e permite atualizar a preferência permanente durante o evento.
       delete dbPatch.theme_variant
       delete userPatch.theme_variant
     }
