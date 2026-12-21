@@ -128,10 +128,10 @@ describe('themeStore — accent sazonal', () => {
     expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
 
     vi.setSystemTime(new Date('2026-12-27T15:00:00Z'))
-    // Simula a recomposição do tema feita pelo calendário na troca de evento.
-    themeStore.setState({ theme: 'anono' })
+    // A troca de evento preserva a aparência permanente escolhida.
+    themeStore.setState({ theme: 'dark' })
 
-    expect(themeStore.getState().theme).toBe('anono')
+    expect(themeStore.getState().theme).toBe('dark')
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
     expect(document.documentElement.classList.contains('grinch')).toBe(false)
   })
