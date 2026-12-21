@@ -10,9 +10,16 @@ const auth = vi.hoisted(() => ({
 }))
 const visibility = vi.hoisted(() => vi.fn(() => ({ isVisible: () => false })))
 const themeActions = vi.hoisted(() => ({ setTheme: vi.fn(), setAccent: vi.fn() }))
+const mockSeasonalTheme = vi.hoisted(() => ({ current: null as 'grinch' | 'anono' | 'halloween' | null }))
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => auth.value }))
 vi.mock('../../lib/ThemeContext', () => ({
-  useTheme: () => ({ theme: 'light', accent: 'blue', seasonalActive: new Date().getMonth() === 11, ...themeActions }),
+  useTheme: () => ({
+    theme: 'light',
+    accent: 'blue',
+    seasonalTheme: mockSeasonalTheme.current,
+    seasonalActive: new Date().getMonth() === 11 || mockSeasonalTheme.current !== null,
+    ...themeActions,
+  }),
 }))
 vi.mock('../../core/permissions/useModuleVisibility', () => ({ useModuleVisibilities: visibility }))
 
@@ -36,6 +43,7 @@ beforeEach(() => {
   localStorage.clear()
   auth.value = { user: null, loading: false }
   vi.clearAllMocks()
+  mockSeasonalTheme.current = null
   vi.useRealTimers()
 })
 
@@ -96,6 +104,23 @@ describe('onboarding — bloqueio sazonal das cores', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Roxo' }))
     expect(screen.getByRole('status')).toHaveTextContent(GRINCH_ACCENT_BLOCKED_MESSAGE)
+  })
+
+  it('no Ano Novo permite trocar aparência, mas mantém as cores bloqueadas', () => {
+    vi.setSystemTime(new Date('2027-01-05T15:00:00Z'))
+    mockSeasonalTheme.current = 'anono'
+    auth.value.user = user('active')
+    render(<Tree />)
+
+    const dark = screen.getByRole('button', { name: /Dark/ })
+    expect(dark).toHaveAttribute('aria-disabled', 'false')
+    fireEvent.click(dark)
+    expect(themeActions.setTheme).toHaveBeenCalledWith('dark')
+
+    const purple = screen.getByRole('button', { name: 'Roxo' })
+    expect(purple).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(purple)
+    expect(themeActions.setAccent).not.toHaveBeenCalled()
   })
 
   it('libera a seleção de cores em janeiro', () => {
