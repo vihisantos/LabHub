@@ -8,7 +8,9 @@ quando os efeitos sazonais estão ligados.
 
 - **Janela automática:** 27 de dezembro a 10 de janeiro, todo ano,
   no fuso `America/Sao_Paulo` (evento `anono` em
-  `seasonal_theme_events`, migration 131).
+  `seasonal_theme_events`, migration 131). A preferência pessoal do admin
+  absoluto mora em `profiles.seasonal_theme_preference_v2` (migration 131,
+  expansão incremental: a coluna legada da 128 ficou intacta).
 - O GrinchHub entrega a vez no dia 27: ele fica ativo de 1º a 26 de
   dezembro e o Ano Novo assume até 10 de janeiro.
 - Como todo evento sazonal, a ativação é só pelo calendário — não há

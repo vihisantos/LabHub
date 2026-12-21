@@ -27,14 +27,29 @@ let signInIdCounter = 0
 
 /** Coluna Supabase `role` (string legada ou id) → campo TS `roleId` (id estável). */
 function fromDbUser<T extends Record<string, unknown>>(row: T): Omit<T, 'role'> & { roleId: string } {
-  const { role, ...rest } = row
-  return { ...rest, roleId: resolveRoleId(typeof role === 'string' ? role : undefined) }
+  const { role, seasonal_theme_preference_v2, seasonal_theme_preference, ...rest } = row as T & {
+    seasonal_theme_preference_v2?: unknown
+    seasonal_theme_preference?: unknown
+  }
+  return {
+    ...rest,
+    // A coluna v2 (migration 131) é a fonte atual; a legada só entra como
+    // fallback para linhas anteriores ao backfill.
+    seasonal_theme_preference: seasonal_theme_preference_v2 ?? seasonal_theme_preference ?? null,
+    roleId: resolveRoleId(typeof role === 'string' ? role : undefined),
+  }
 }
 
 /** Campo TS `roleId` → payload do Supabase (`role`). */
 function toDbUser(data: Record<string, unknown>): Record<string, unknown> {
-  const { roleId, ...rest } = data
-  return { ...rest, ...(roleId !== undefined ? { role: roleId } : {}) }
+  const { roleId, seasonal_theme_preference, ...rest } = data
+  return {
+    ...rest,
+    ...(roleId !== undefined ? { role: roleId } : {}),
+    ...(seasonal_theme_preference !== undefined
+      ? { seasonal_theme_preference_v2: seasonal_theme_preference }
+      : {}),
+  }
 }
 
 export function applyUserPreferences(user: User) {
@@ -334,7 +349,7 @@ export const authService = {
     }
 
     if (seasonalLock && data.seasonal_theme_preference !== undefined) {
-      delete dbPatch.seasonal_theme_preference
+      delete dbPatch.seasonal_theme_preference_v2
       delete userPatch.seasonal_theme_preference
     }
 

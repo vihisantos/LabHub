@@ -18,21 +18,60 @@ INSERT INTO public.seasonal_theme_events
   (id, label, theme_key, start_month, start_day, end_month, end_day, enabled, lock_message)
 VALUES
   ('anono', 'Ano Novo', 'anono', 12, 27, 1, 10, TRUE, 'O ANO NOVO TOMOU CONTA')
-ON CONFLICT (id) DO UPDATE
-SET label = EXCLUDED.label,
-    theme_key = EXCLUDED.theme_key,
-    start_month = EXCLUDED.start_month,
-    start_day = EXCLUDED.start_day,
-    end_month = EXCLUDED.end_month,
-    end_day = EXCLUDED.end_day,
-    enabled = EXCLUDED.enabled,
-    lock_message = EXCLUDED.lock_message,
-    updated_at = NOW();
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE public.seasonal_theme_events
+SET label = 'Ano Novo',
+    theme_key = 'anono',
+    start_month = 12,
+    start_day = 27,
+    end_month = 1,
+    end_day = 10,
+    enabled = TRUE,
+    lock_message = 'O ANO NOVO TOMOU CONTA',
+    updated_at = NOW()
+WHERE id = 'anono';
 
 -- O tema sazonal pessoal do admin absoluto passa a aceitar o Ano Novo.
+-- Expansão incremental: a coluna nova nasce com a regra larga, recebe os
+-- valores da coluna legada e o app passa a ler e escrever nela. A coluna
+-- legada e sua regra ficam intocadas, sem remoção destrutiva.
 ALTER TABLE public.profiles
-  DROP CONSTRAINT IF EXISTS profiles_seasonal_theme_preference_valid;
+  ADD COLUMN IF NOT EXISTS seasonal_theme_preference_v2 TEXT NULL;
 
 ALTER TABLE public.profiles
-  ADD CONSTRAINT profiles_seasonal_theme_preference_valid
-  CHECK (seasonal_theme_preference IS NULL OR seasonal_theme_preference IN ('grinch', 'anono'));
+  ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
+  CHECK (seasonal_theme_preference_v2 IS NULL OR seasonal_theme_preference_v2 IN ('grinch', 'anono'));
+
+UPDATE public.profiles
+SET seasonal_theme_preference_v2 = seasonal_theme_preference
+WHERE seasonal_theme_preference IS NOT NULL
+  AND seasonal_theme_preference_v2 IS NULL;
+
+COMMENT ON COLUMN public.profiles.seasonal_theme_preference_v2 IS
+  'Tema sazonal pessoal do admin absoluto (grinch ou anono); nunca altera o tema global dos demais usuários. Substitui seasonal_theme_preference, mantida intacta como legado.';
+COMMENT ON COLUMN public.profiles.seasonal_theme_preference IS
+  'Legado da migration 128: substituída por seasonal_theme_preference_v2 na 131; o app não lê nem escreve mais nesta coluna.';
+
+CREATE OR REPLACE FUNCTION public.guard_seasonal_theme_preference_v2()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF NEW.seasonal_theme_preference_v2 IS DISTINCT FROM OLD.seasonal_theme_preference_v2
+     AND NOT public.is_super_admin() THEN
+    RAISE EXCEPTION 'Somente o admin absoluto pode escolher um tema sazonal pessoal.'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS profiles_guard_seasonal_theme_preference_v2 ON public.profiles;
+CREATE TRIGGER profiles_guard_seasonal_theme_preference_v2
+  BEFORE UPDATE OF seasonal_theme_preference_v2 ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.guard_seasonal_theme_preference_v2();
+
+REVOKE ALL ON FUNCTION public.guard_seasonal_theme_preference_v2() FROM PUBLIC, anon, authenticated;
