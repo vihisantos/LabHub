@@ -81,14 +81,21 @@ export const themeStore = {
   },
 
   /** Preview an accent temporarily without persisting */
-  previewAccent: (_accent: Accent) => {
-    // A prévia nunca pode contornar o bloqueio sazonal.
+  previewAccent: (accent: Accent) => {
+    // A prévia funciona normalmente fora de eventos e nunca contorna
+    // o bloqueio de destaque sazonal.
+    if (!hasSeasonalTheme()) {
+      document.documentElement.setAttribute(
+        'data-accent',
+        isSupportedSeasonalTheme(state.theme) ? seasonalAccentToken(state.theme) : accent,
+      )
+      return
+    }
+
     const seasonalTheme = seasonalThemeService.getState().activeTheme
     document.documentElement.setAttribute(
       'data-accent',
-      isSupportedSeasonalTheme(state.theme) && !hasSeasonalTheme()
-        ? seasonalAccentToken(state.theme)
-        : effectiveAccent(state.accent, new Date(), hasSeasonalTheme(), seasonalTheme),
+      seasonalAccentToken(seasonalTheme ?? state.theme),
     )
   },
 
