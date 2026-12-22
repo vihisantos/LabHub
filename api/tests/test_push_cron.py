@@ -8,14 +8,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
 
-API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
+API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservelab' / 'api' / 'app.py'
 
 
 @pytest.fixture(scope='session')
 def push_module():
-    spec = importlib.util.spec_from_file_location('reservalab_api', API_FILE)
+    spec = importlib.util.spec_from_file_location('reservelab_api', API_FILE)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_api'] = mod
+    sys.modules['reservelab_api'] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -250,8 +250,8 @@ def test_target_subs_filtra_por_workspace(push_module, monkeypatch):
     membro de B não recebe o alerta de A.
     """
     admin = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'adm', 'is_super_admin': True, 'workspace_ids': [], 'apps': {}, 'notify_settings': {}}
-    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservalab': False}, 'notify_settings': {}}
-    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservelab': False}, 'notify_settings': {}}
+    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservelab': True}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(admin), ensure_ascii=False),
@@ -264,7 +264,7 @@ def test_target_subs_filtra_por_workspace(push_module, monkeypatch):
         '33333333-3333-4333-8333-333333333333': {'b': 'role-tec'},
     }, {'role-tec': {'reservelab.tablet.reserve'}})
 
-    out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='full')
+    out = push_module._target_subs(module='reservelab', workspace_id='a', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
     # Admin absoluto vê todos; tech do campus B fica de fora (mesmo com apps True)
@@ -277,7 +277,7 @@ def test_target_subs_workspace_resolvido_por_memberships(push_module, monkeypatc
     O `workspace_ids` do snapshot aponta para 'stale'; a membership ativa
     resolve 'a' — e sem membership no workspace pedido, ninguém é selecionado.
     """
-    tech = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['stale'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['stale'], 'apps': {'reservelab': True}, 'notify_settings': {}}
 
     fake = FakeRedis({json.dumps(_push_sub(tech), ensure_ascii=False)})
     monkeypatch.setattr(push_module, 'redis', fake)
@@ -285,10 +285,10 @@ def test_target_subs_workspace_resolvido_por_memberships(push_module, monkeypatc
         '22222222-2222-4222-8222-222222222222': {'a': 'role-tec'},
     }, {'role-tec': {'reservelab.tablet.reserve'}})
 
-    out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='full')
+    out = push_module._target_subs(module='reservelab', workspace_id='a', min_level='full')
     assert [s['user']['id'] for s in out] == ['22222222-2222-4222-8222-222222222222']
 
-    out = push_module._target_subs(module='reservalab', workspace_id='stale', min_level='full')
+    out = push_module._target_subs(module='reservelab', workspace_id='stale', min_level='full')
     assert out == []
 
 
@@ -351,8 +351,8 @@ def _mock_rbac(push_module, monkeypatch, memberships, role_actions, overrides=No
 def test_target_subs_sem_workspace_atinge_todos(push_module, monkeypatch):
     """Push de tablets sem workspace_id mantém o comportamento legado: todos os
     assinantes ELEGÍVEIS do módulo (membership + Action resolvidas) recebem."""
-    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
-    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['b'], 'apps': {'reservalab': False}, 'notify_settings': {}}
+    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['b'], 'apps': {'reservelab': False}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(tech_a), ensure_ascii=False),
@@ -364,10 +364,10 @@ def test_target_subs_sem_workspace_atinge_todos(push_module, monkeypatch):
         '33333333-3333-4333-8333-333333333333': {'b': 'role-tec'},
     }, {'role-tec': {'reservelab.tablet.reserve'}})
 
-    out = push_module._target_subs(module='reservalab', min_level='full')
+    out = push_module._target_subs(module='reservelab', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
-    # O `apps.reservalab: False` do tech_b NÃO exclui — quem decide é a Action
+    # O `apps.reservelab: False` do tech_b NÃO exclui — quem decide é a Action
     assert ids == ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333']
 
 
@@ -380,8 +380,8 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
     Usuário com membership mas SEM Action (ex.: role sem reservelab) ainda
     assina o push, mas não recebe o alerta deste app.
     """
-    com_action = {'id': '44444444-4444-4444-8444-444444444444', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
-    sem_action = {'id': '55555555-5555-4555-8555-555555555555', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
+    com_action = {'id': '44444444-4444-4444-8444-444444444444', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
+    sem_action = {'id': '55555555-5555-4555-8555-555555555555', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(com_action), ensure_ascii=False),
@@ -393,10 +393,10 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
         '55555555-5555-4555-8555-555555555555': {'a': 'role-vis'},
     }, {'role-tec': {'reservelab.tablet.reserve'}, 'role-vis': {'ticket.view'}})
 
-    out = push_module._target_subs(module='reservalab', min_level='full')
+    out = push_module._target_subs(module='reservelab', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
-    # O `apps: {'reservalab': 'full'}` no payload NÃO basta: sem Action, fica fora
+    # O `apps: {'reservelab': 'full'}` no payload NÃO basta: sem Action, fica fora
     assert ids == ['44444444-4444-4444-8444-444444444444']
 
 
@@ -404,9 +404,9 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
 
 def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     """Push de laboratório exige reserve/manage de laboratório, não Action de tablets."""
-    tech = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservalab': True}, 'notify_settings': {}}
-    adm = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservalab': True}, 'notify_settings': {}}
-    tablet_only = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+    adm = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+    tablet_only = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservelab': True}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(tech), ensure_ascii=False),
@@ -442,12 +442,12 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     assert resolved_actions.get('role-adm') == {'reservelab.lab.manage'}
     assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['role_id'] == 'role-tec'
     assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['membership_id']
-    assert 'lab' in push_module._MODULE_PUSH_ACTIONS['reservalab']
+    assert 'lab' in push_module._MODULE_PUSH_ACTIONS['reservelab']
     assert push_module._module_action_ok(
-        tech, 'reservalab', 'lab', role_members, resolved_actions, resolved_overrides,
+        tech, 'reservelab', 'lab', role_members, resolved_actions, resolved_overrides,
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     )
-    out = push_module._target_subs(module='reservalab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
+    out = push_module._target_subs(module='reservelab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
     ids = sorted(s['user']['id'] for s in out)
     assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
 
@@ -455,7 +455,7 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
 def test_target_subs_super_admin_sempre_recebe(push_module, monkeypatch):
     """Super admin recebe o push de reservas mesmo sem membership/Action resolvida."""
     admin = {'id': 'u-admin', 'role': 'coordinator', 'is_super_admin': True, 'workspace_ids': [], 'apps': {}, 'notify_settings': {}}
-    read = {'id': 'u-read', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': 'read'}, 'notify_settings': {}}
+    read = {'id': 'u-read', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': 'read'}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(admin), ensure_ascii=False),
@@ -464,7 +464,7 @@ def test_target_subs_super_admin_sempre_recebe(push_module, monkeypatch):
     monkeypatch.setattr(push_module, 'redis', fake)
     _mock_rbac(push_module, monkeypatch, {}, {})
 
-    out = push_module._target_subs(module='reservalab', min_level='full')
+    out = push_module._target_subs(module='reservelab', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
     assert ids == ['u-admin']
@@ -562,7 +562,7 @@ def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbo
     assert result == {"checked": True, "queued": 1, "sent": 0}
     queue.assert_called_once()
     args, kwargs = queue.call_args
-    assert kwargs["module"] == "reservalab"
+    assert kwargs["module"] == "reservelab"
     assert kwargs["workspace_id"] == "ws-a"
     assert kwargs["user_id"] == "tech-a"
     assert kwargs["min_level"] == "lab"
@@ -570,7 +570,7 @@ def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbo
     assert kwargs["reservation_id"] == "lab-reservation-1"
     assert kwargs["reservation_status"] == "ativa"
     assert kwargs["updated_at"] == "2026-11-24T09:00:00+00:00"
-    assert kwargs["url"] == "/reservalab?reservationId=lab-reservation-1&date=2026-11-24"
+    assert kwargs["url"] == "/reservelab?reservationId=lab-reservation-1&date=2026-11-24"
     assert kwargs["persist_inapp"] is True
     assert kwargs["expires_at"] == "2026-11-24T10:20:00-03:00"
     assert post.call_args.kwargs["json"] == {"p_from": "2026-11-24T10:00:00-03:00", "p_to": "2026-11-24T10:30:00-03:00"}
