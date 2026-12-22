@@ -12,6 +12,10 @@ vi.mock('../../services/supabase', () => ({
   fetchTabletReservas: vi.fn(),
 }))
 
+vi.mock('../../services/labReservations', () => ({
+  fetchLabReservations: vi.fn().mockResolvedValue([]),
+}))
+
 // Mock useIsMobile
 vi.mock('../../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false),
@@ -51,6 +55,7 @@ vi.mock('react-router-dom', async () => {
 
 import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
+import { fetchLabReservations } from '../../services/labReservations'
 import { useIsMobile } from '../../hooks/useIsMobile'
 
 const mockTabletReservas = [
@@ -65,7 +70,7 @@ function renderDashboard() {
   )
 }
 
-describe('DashboardView — pausa da fonte de laboratório', () => {
+describe('DashboardView — dados Supabase', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
@@ -78,9 +83,10 @@ describe('DashboardView — pausa da fonte de laboratório', () => {
     vi.setSystemTime(new Date('2026-06-25T12:00:00Z'))
   })
 
-  it('mostra o aviso de manutenção das reservas de laboratório', async () => {
+  it('consulta reservas de laboratório no Supabase sem usar a planilha', async () => {
     renderDashboard()
-    expect(await screen.findByTestId('lab-reservations-maintenance')).toBeInTheDocument()
+    await waitFor(() => expect(fetchLabReservations).toHaveBeenCalled())
+    expect(screen.queryByTestId('lab-reservations-maintenance')).not.toBeInTheDocument()
   })
 
   it('continua consultando tablets no Supabase', async () => {
@@ -90,7 +96,7 @@ describe('DashboardView — pausa da fonte de laboratório', () => {
 
   it('não consulta a API legada de reservas da planilha', async () => {
     renderDashboard()
-    await screen.findByTestId('lab-reservations-maintenance')
+    await screen.findByText('Visão Geral')
     expect(fetchReservas).not.toHaveBeenCalled()
   })
 
