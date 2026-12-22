@@ -37,6 +37,9 @@ for _reservalab_export in (
     '_profiles_patch', '_log_rejection_audit',
 ):
     globals()[_reservalab_export] = getattr(_reservalab_api, _reservalab_export)
+
+# Vercel's Python builder requires a statically visible top-level WSGI export.
+app = _reservalab_api.app
 from core.security.external_sources import (
     _is_safe_url,
     _ext_validate_source_url,
