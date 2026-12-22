@@ -106,7 +106,11 @@ def plan(candidates, current, applied, fingerprints, event):
     # A shared staging instance can hold exactly one unmerged SQL candidate
     # (possibly multiple files reserved atomically). Do not allow another PR
     # to append migrations to that candidate, even with identical earlier SQL.
-    if additions and any(version in reserved for version in candidates):
+    if additions and any(
+        version in reserved
+        and (version not in verified or applied_map.get(version) != current[version][0])
+        for version in candidates
+    ):
         raise ValueError("staging has an unmerged candidate; promote it before adding migrations")
     return additions
 
