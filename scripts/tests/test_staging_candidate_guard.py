@@ -7,7 +7,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from ci.staging_candidate_guard import plan, PREVERIFIED, has_verified_applied_candidate  # noqa: E402
+from ci.staging_candidate_guard import plan, PREVERIFIED, RECONCILE_133, has_verified_applied_candidate  # noqa: E402
 
 NAME = "122_chamados_queue_revisions.sql"
 DIGEST = "a" * 64
@@ -72,6 +72,25 @@ def test_fingerprint_collision_reports_both_identities_without_bypassing_guard()
     assert "sha256=" + "1" * 64 in message
     assert "sha256=" + "2" * 64 in message
     assert "reconcile the exact SQL previously applied" in message
+
+
+def test_migration_133_reconciliation_requires_exact_old_and_current_hashes():
+    policy = RECONCILE_133["133"]
+    name = policy["filename"]
+    candidates = {"133": (name, policy["current_sha256"], policy["blob_sha1"])}
+    current = {"133": (name, policy["current_sha256"])}
+    applied = [{"version": "133", "filename": name}]
+    fingerprints = [{
+        "version": "133", "filename": name, "sha256": policy["reserved_sha256"],
+    }]
+    assert plan(
+        candidates, current, applied, fingerprints, "pull_request", {"133"}
+    ) == []
+    with pytest.raises(ValueError, match="fingerprint collision"):
+        plan(candidates, current, applied, fingerprints, "pull_request")
+    wrong = [dict(fingerprints[0], sha256="f" * 64)]
+    with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
+        plan(candidates, current, applied, wrong, "pull_request", {"133"})
 
 
 def test_applied_other_pr_is_blocked():
