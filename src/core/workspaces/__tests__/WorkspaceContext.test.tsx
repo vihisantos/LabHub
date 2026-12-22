@@ -209,6 +209,19 @@ describe('WorkspaceContext — usuários e seus workspaces (fonte: memberships)'
     expect(screen.getByTestId('probe').dataset.workspace).toBe('ws-mooca')
   })
 
+  it('falha na sincronização Supabase libera loading e descarta workspace antigo', async () => {
+    mockUseAuth.mockReturnValue({ user: memberUser(['ws-sjc']) })
+    mockSync.mockRejectedValueOnce(new Error('network unavailable'))
+
+    renderProvider()
+
+    await waitFor(() => expect(screen.getByTestId('probe').dataset.loading).toBe('false'))
+    expect(screen.getByTestId('probe').dataset.workspace).toBe('')
+    expect(screen.getByTestId('probe').dataset.assigned).toBe('')
+    expect(screen.getByTestId('probe').dataset.pending).toBe('false')
+    expect(mockGateProps.current).toBeNull()
+  })
+
   it('falha ao carregar memberships encerra loading sem decidir acesso nem abrir gate', async () => {
     mockUseAuth.mockReturnValue({
       user: makeUser({ memberships: undefined, membershipsLoaded: false, workspace_ids: ['ws-sjc'] }),
