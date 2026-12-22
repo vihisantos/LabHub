@@ -1,34 +1,31 @@
 import { useEffect, useState } from 'react'
-import { fetchReservas } from '../services/api'
+import { fetchLabReservations } from '../services/labReservations'
 import { fetchTabletReservas } from '../services/supabase'
 import type { LabReservationLike } from '../utils/upcomingReservation'
-import type { ReservasAPIResponse, TabletReserva } from '../types'
+import type { TabletReserva } from '../types'
 
-function collectTodayLabs(res: ReservasAPIResponse | null): LabReservationLike[] {
-  if (!res) return []
-  const map = res.lab_reservas && Object.keys(res.lab_reservas).length
-    ? res.lab_reservas
-    : { LAB01: res.lab1_reservas, LAB02: res.lab2_reservas }
+function dateKey(date: Date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+}
 
-  return Object.entries(map).flatMap(([lab, reservas]) =>
-    (reservas || []).map((r) => ({
-      label: `Lab ${String(lab.replace(/\D/g, '')).padStart(2, '0')}`,
-      horario: String(r.horario ?? ''),
-      responsavel: r.responsavel,
-    })),
-  )
+function collectTodayLabs(rows: Awaited<ReturnType<typeof fetchLabReservations>>): LabReservationLike[] {
+  return rows.filter((row) => row.status === 'ativa').map((row) => ({
+    label: row.labs.map((lab) => 'Lab ' + lab.replace('LAB', '')).join(' + '),
+    horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
+    responsavel: row.professor,
+  }))
 }
 
 /**
  * Reservas de hoje (lab + tablet) do campus, com polling leve, para os avisos
  * de "reserva chegando". Passe workspace undefined para não buscar.
  */
-export function useUpcomingReservations(workspaceSlug?: string, workspaceId?: string) {
+export function useUpcomingReservations(workspaceId?: string) {
   const [labReservas, setLabReservas] = useState<LabReservationLike[]>([])
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
 
   useEffect(() => {
-    if (!workspaceSlug && !workspaceId) return
+    if (!workspaceId) return
     let mounted = true
     let inFlight = false
 
@@ -36,17 +33,18 @@ export function useUpcomingReservations(workspaceSlug?: string, workspaceId?: st
       if (inFlight) return
       inFlight = true
       try {
-        const [res, tablets] = await Promise.all([
-          fetchReservas(workspaceSlug).catch(() => null),
-          fetchTabletReservas(new Date(), new Date(Date.now() + 86400000), workspaceId)
+        const hoje = new Date()
+        const [labs, tablets] = await Promise.all([
+          fetchLabReservations(workspaceId, dateKey(hoje), dateKey(hoje)).catch(() => []),
+          fetchTabletReservas(hoje, new Date(hoje.getTime() + 86400000), workspaceId)
             .catch(() => [] as TabletReserva[]),
         ])
         if (!mounted) return
-        const hoje = new Date()
-        hoje.setHours(0, 0, 0, 0)
-        const amanha = new Date(hoje)
+        const inicioHoje = new Date(hoje)
+        inicioHoje.setHours(0, 0, 0, 0)
+        const amanha = new Date(inicioHoje)
         amanha.setDate(amanha.getDate() + 1)
-        setLabReservas(collectTodayLabs(res))
+        setLabReservas(collectTodayLabs(labs))
         setTabletReservas(
           tablets.filter((r) => {
             const d = new Date(r.horario_inicio)
@@ -71,7 +69,7 @@ export function useUpcomingReservations(workspaceSlug?: string, workspaceId?: st
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [workspaceSlug, workspaceId])
+  }, [workspaceId])
 
   return { labReservas, tabletReservas }
 }
