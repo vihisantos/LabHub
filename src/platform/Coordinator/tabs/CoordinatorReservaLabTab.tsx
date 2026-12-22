@@ -156,7 +156,7 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
             assunto: row.assunto,
             finalidade: row.finalidade,
             alunos: row.alunos,
-            status: row.status,
+            status: row.status as 'ativa' | 'pendente',
           }))
         : null
 
