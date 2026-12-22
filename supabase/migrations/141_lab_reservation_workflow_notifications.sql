@@ -18,7 +18,7 @@ DECLARE
   v_type text;
   v_severity text;
 BEGIN
-  v_context := 'lab-reserva';
+  v_context := CASE WHEN TG_OP = 'INSERT' THEN 'lab-created' ELSE 'lab-updated' END;
 
   IF TG_OP = 'INSERT' AND NEW.status = 'pendente' THEN
     FOR v_recipient IN
