@@ -272,6 +272,38 @@ BEGIN
     NULL;
   END;
 
+  -- Uma reserva no mesmo dia não pode começar em um horário já passado.
+  IF (timezone('America/Sao_Paulo', now()))::time >= time '08:00' THEN
+    BEGIN
+      INSERT INTO public.lab_reservations
+        (workspace_id, created_by, professor, assunto, finalidade, data,
+         horario_inicio, horario_fim, labs)
+      VALUES
+        (v_ws, v_uid, 'Prof. Passado', 'Horário passado', 'Teste de horário',
+         (timezone('America/Sao_Paulo', now()))::date,
+         GREATEST(
+           time '07:00',
+           LEAST(
+             ((timezone('America/Sao_Paulo', now()))::time - interval '1 hour')::time,
+             time '18:00'
+           )
+         ),
+         GREATEST(
+           time '08:00',
+           LEAST(
+             ((timezone('America/Sao_Paulo', now()))::time - interval '1 hour')::time,
+             time '18:00'
+           ) + interval '1 hour'
+         ),
+         ARRAY['LAB01']);
+      RAISE EXCEPTION 'FAIL: reserva com horário passado foi aceita';
+    EXCEPTION WHEN check_violation THEN
+      IF SQLERRM <> 'lab_reservation_start_in_past' THEN
+        RAISE;
+      END IF;
+    END;
+  END IF;
+
   -- A lista de laboratórios aceita apenas valores únicos.
   BEGIN
     INSERT INTO public.lab_reservations
