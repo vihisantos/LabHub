@@ -29,7 +29,7 @@ O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e
 
 ## Agenda e serviços
 
-- `pages/Agenda.tsx` — calendário semanal, dias, régua horária, filtros por laboratório e formulário de reserva.
+- `pages/Agenda.tsx` — calendário semanal, dias, régua horária 07h–20h, filtros por laboratório e formulário de reserva.
 - `services/labReservations.ts` — consulta, criação, edição e cancelamento no Supabase.
 - `pages/Dashboard.tsx` — indicadores derivados das reservas reais da semana.
 - `CoordinatorReservaLabTab.tsx` — leitura por unidade na Central de coordenação.
@@ -61,7 +61,7 @@ Retorna o estado do servidor e identifica a fonte atual:
 
 ## Variáveis de ambiente
 
-ReservaLab não utiliza `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>` nem links `workspaces.spreadsheet_url`. O campo antigo no schema é legado e não deve ser lido nem atualizado.
+ReservaLab não utiliza `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>` nem links `workspaces.spreadsheet_url`. Os campos antigos `workspaces.spreadsheet_url` e `workspaces.lab_count` no schema são legados e não devem ser lidos nem atualizados.
 
 As variáveis de backend ainda usadas por notificações e infraestrutura geral incluem:
 
@@ -76,7 +76,7 @@ As variáveis de backend ainda usadas por notificações e infraestrutura geral 
 
 ## Testes
 
-- `supabase/migrations/tests/133_lab_reservations_checks.sql` — RLS, Actions, overrides, conflitos, cancelamento e auditoria.
+- `supabase/migrations/tests/133_lab_reservations_checks.sql` — RLS, módulo desabilitado, Actions, overrides, conflitos, janela horária, arrays, notificações/outbox, cancelamento e auditoria.
 - `api/tests/test_qstash_notification_tick.py` — revalidação de lembretes no Supabase.
 - `src/apps/reservalab/pages/__tests__/` e `src/platform/Coordinator/tabs/__tests__/` — frontend e Central.
 
