@@ -719,7 +719,8 @@ class TestErrorSanitization:
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-def test_tv_delega_para_o_helper_generico(
+class TestTVCore:
+    def test_tv_delega_para_o_helper_generico(
         self, root_api, monkeypatch,
     ):
         """A TV usa a MESMA implementação, e isso é verificável: trocar o helper
@@ -728,10 +729,8 @@ def test_tv_delega_para_o_helper_generico(
         Duas proteções SSRF divergem, e a que diverge é a que esquece um hop de
         redirect. Delegar é o que garante que não divirjam.
 
-        O monkeypatch é no NOME do módulo raiz, e não no atributo do legado:
-        `api/app.py` faz `from app import _ext_validate_source_url`, então a
-        referência fica presa no namespace dele. Patchear o atributo do legado
-        não afetaria a TV — e o teste passaria sem provar nada.
+        O root API importa o helper do Core; patchear o alias no root prova que
+        a função da TV delega para a implementação compartilhada.
         """
         monkeypatch.setattr(root_api, "_ext_validate_source_url",
                             lambda url, max_url_len=None: False)
