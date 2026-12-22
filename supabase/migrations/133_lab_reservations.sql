@@ -15,8 +15,11 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
   horario_inicio time NOT NULL,
   horario_fim time NOT NULL,
   labs text[] NOT NULL,
-  status text NOT NULL DEFAULT 'ativa'
-    CHECK (status IN ('ativa', 'cancelada', 'concluida')),
+  status text NOT NULL DEFAULT 'pendente'
+    CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida')),
+  rejection_reason text,
+  decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  decided_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT lab_reservations_valid_interval CHECK (
@@ -24,13 +27,6 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
     AND horario_fim <= time '20:00'
     AND horario_fim > horario_inicio
   ),
-  CONSTRAINT lab_reservations_valid_labs CHECK (
-    cardinality(labs) BETWEEN 1 AND 2
-    AND labs <@ ARRAY['LAB01', 'LAB02']::text[]
-    AND cardinality(labs) =
-      (CASE WHEN 'LAB01' = ANY(labs) THEN 1 ELSE 0 END
-       + CASE WHEN 'LAB02' = ANY(labs) THEN 1 ELSE 0 END)
-  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
@@ -161,12 +157,16 @@ CREATE POLICY "lab_reservations_insert"
   ON public.lab_reservations FOR INSERT TO authenticated
   WITH CHECK (
     public.reservalab_workspace_enabled(workspace_id)
-    AND status = 'ativa'
     AND created_by = auth.uid()
     AND (
-      public.is_super_admin()
-      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
-      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+      (status = 'pendente' AND (
+        public.is_super_admin()
+        OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      ))
+      OR (status = 'ativa' AND (
+        public.is_super_admin()
+        OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+      ))
     )
   );
 
@@ -212,7 +212,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF TG_OP = 'INSERT' AND NEW.status <> 'ativa' THEN
+  IF TG_OP = 'INSERT' AND NEW.status NOT IN ('ativa', 'pendente') THEN
     RAISE EXCEPTION 'lab_reservation_initial_status_must_be_active'
       USING ERRCODE = '42501';
   END IF;
@@ -238,12 +238,12 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
 
-  IF NEW.status = 'ativa' AND EXISTS (
+  IF NEW.status IN ('ativa', 'pendente') AND EXISTS (
     SELECT 1
     FROM public.lab_reservations existing
     WHERE existing.workspace_id = NEW.workspace_id
       AND existing.data = NEW.data
-      AND existing.status = 'ativa'
+      AND existing.status IN ('ativa', 'pendente')
       AND existing.id <> NEW.id
       AND existing.labs && NEW.labs
       AND existing.horario_inicio < NEW.horario_fim
