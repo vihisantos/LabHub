@@ -9,6 +9,7 @@ import {
   getWorkspaceLabIds,
   isPastAgendaSlot,
   startOfWeek,
+  suggestAvailableSlots,
 } from '../../utils/agendaCalendar'
 
 describe('agenda semanal — calendário e régua horária', () => {
@@ -47,6 +48,26 @@ describe('agenda semanal — calendário e régua horária', () => {
     expect(getWorkspaceLabIds(4)).toEqual(['LAB01', 'LAB02', 'LAB03', 'LAB04'])
     expect(getWorkspaceLabIds(0)).toEqual(['LAB01', 'LAB02'])
     expect(getWorkspaceLabIds(99)).toHaveLength(20)
+  })
+
+  it('sugere horários livres respeitando duração, laboratórios e solicitações pendentes', () => {
+    const now = new Date(2026, 11, 22, 7, 0)
+    const slots = suggestAvailableSlots('2026-12-22', 60, ['LAB01'], [
+      { data: '2026-12-22', horario_inicio: '07:00', horario_fim: '08:00', labs: ['LAB01'], status: 'ativa' },
+      { data: '2026-12-22', horario_inicio: '08:00', horario_fim: '09:00', labs: ['LAB01'], status: 'pendente' },
+      { data: '2026-12-22', horario_inicio: '09:00', horario_fim: '10:00', labs: ['LAB02'], status: 'ativa' },
+    ], now, 2)
+
+    expect(slots).toEqual([
+      { start: '09:00', end: '10:00' },
+      { start: '10:00', end: '11:00' },
+    ])
+  })
+
+  it('não sugere horário em data passada nem quando a duração é inválida', () => {
+    const now = new Date(2026, 11, 22, 10, 0)
+    expect(suggestAvailableSlots('2026-12-21', 60, ['LAB01'], [], now)).toEqual([])
+    expect(suggestAvailableSlots('2026-12-23', 0, ['LAB01'], [], now)).toEqual([])
   })
 
   it('bloqueia dias e horários passados sem bloquear os próximos horários de hoje', () => {
