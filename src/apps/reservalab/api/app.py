@@ -959,6 +959,7 @@ _MODULE_PUSH_ACTIONS = {
     },
     'reservalab': {
         'full': frozenset({'reservelab.tablet.reserve', 'reservelab.tablet.cancel'}),
+        'lab': frozenset({'reservelab.lab.reserve', 'reservelab.lab.manage'}),
     },
     'stock': {
         None: frozenset({
