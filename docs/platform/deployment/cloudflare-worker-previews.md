@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Usar o modelo atual de Worker Previews: cada branch Git tem seu próprio Preview e URL, sem publicar alterações no Worker de produção. O Vercel continua hospedando a API Flask durante esta etapa; o Worker entrega os assets e encaminha somente `/api` e `/api/*`.
+Usar o modelo atual de Worker Previews: cada branch Git tem seu próprio Preview e URL, sem publicar alterações no Worker de produção. **Estado atual (transitório):** o Worker entrega os assets e encaminha `/api` para um backend Vercel Preview isolado. O objetivo aprovado é remover essa dependência dos Previews e executar a API Flask no Cloudflare, mantendo Vercel somente para produção. A auditoria técnica está em [cloudflare-flask-compatibility-audit.md](./cloudflare-flask-compatibility-audit.md).
 
 ## Fluxo
 
@@ -11,7 +11,7 @@ Usar o modelo atual de Worker Previews: cada branch Git tem seu próprio Preview
 - GitHub Actions: executa testes, TypeScript e build do Worker; não faz deploy e não precisa de token Cloudflare.
 - `npm run preview:cloudflare`: cria/atualiza o Preview da branch atual manualmente, usando o nome da branch.
 
-## Segurança da API
+## Migração da API Flask (em andamento)\n\nFlask é suportado por Cloudflare Python Workers via adaptador WSGI, mas o backend atual ainda tem dependências e acoplamentos ao runtime Vercel. Não remover o proxy nem habilitar o corte antes de concluir os critérios da auditoria. Em particular, Preview deve usar exclusivamente Supabase/Upstash de staging e manter notificações/jobs desabilitados por padrão.\n\nA etapa atual documenta e valida compatibilidade; a migração do entrypoint e das dependências será feita em commits posteriores nesta PR.\n\n## Segurança da API
 
 O Worker não tem fallback para o alias Vercel de produção. Sem `LABHUB_API_ORIGIN`, as chamadas de API retornam HTTP 503 e não fazem requisição externa.
 
