@@ -519,6 +519,7 @@ def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(pu
     assert queue.call_args.kwargs["workspace_id"] == "ws-a"
     assert queue.call_args.kwargs["context"] == "tablet"
     assert get.call_count == 2
+    assert get.call_args_list[1].kwargs["headers"]["Range"] == "0-99"
 
 def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbox(push_module, monkeypatch):
     from datetime import date, datetime
@@ -566,6 +567,7 @@ def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbo
     assert kwargs["reservation_status"] == "ativa"
     assert kwargs["updated_at"] == "2026-11-24T09:00:00+00:00"
     assert kwargs["url"] == "/reservalab?reservationId=lab-reservation-1&date=2026-11-24"
+    assert get.call_args_list[1].kwargs["headers"]["Range"] == "0-99"
     assert kwargs["persist_inapp"] is True
     assert kwargs["expires_at"] == "2026-11-24T10:20:00-03:00"
 
