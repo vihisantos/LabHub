@@ -19,7 +19,9 @@ BEGIN
      OR v_definition NOT LIKE '%notification_create_with_outbox%'
      OR v_definition NOT LIKE '%lab-created%'
      OR v_definition NOT LIKE '%lab-updated%'
-     OR v_definition NOT LIKE '%membership_overrides%' THEN
+     OR v_definition NOT LIKE '%membership_overrides%'
+     OR v_definition NOT LIKE '%reservationId=%'
+     OR v_definition NOT LIKE '%date=%' THEN
     RAISE EXCEPTION 'FAIL: notificações não cobrem NSA, decisões e overrides de permissão';
   END IF;
 
