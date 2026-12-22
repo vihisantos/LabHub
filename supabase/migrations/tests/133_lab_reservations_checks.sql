@@ -31,14 +31,15 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relname = 'lab_reservations' AND c.relrowsecurity
+    WHERE n.nspname = 'public' AND c.relname = 'lab_reservations' AND c.relrowsecurity AND c.relforcerowsecurity
   ) THEN
     RAISE EXCEPTION 'FAIL: RLS precisa estar habilitada em lab_reservations';
   END IF;
 
   IF has_table_privilege('anon', 'public.lab_reservations', 'SELECT')
      OR has_table_privilege('anon', 'public.lab_reservations', 'INSERT')
-     OR has_table_privilege('authenticated', 'public.lab_reservations', 'DELETE') THEN
+     OR has_table_privilege('authenticated', 'public.lab_reservations', 'DELETE')
+     OR has_table_privilege('authenticated', 'public.lab_reservations', 'TRUNCATE') THEN
     RAISE EXCEPTION 'FAIL: acesso anon ou DELETE físico indevido em lab_reservations';
   END IF;
 
