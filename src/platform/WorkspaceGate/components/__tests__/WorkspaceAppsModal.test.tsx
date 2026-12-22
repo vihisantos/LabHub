@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { WorkspaceAppsModal } from '../WorkspaceAppsModal'
+import type { ComponentType } from 'react'
 import type { Workspace } from '../../../../core/workspaces/types'
 
 vi.mock('framer-motion', () => ({
@@ -31,6 +31,12 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
     ...overrides,
   }
 }
+
+let WorkspaceAppsModal: ComponentType<any>
+
+beforeAll(async () => {
+  ;({ WorkspaceAppsModal } = await import('../WorkspaceAppsModal'))
+})
 
 describe('WorkspaceAppsModal', () => {
   beforeEach(() => {
