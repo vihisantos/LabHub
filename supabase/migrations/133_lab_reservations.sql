@@ -227,18 +227,6 @@ BEGIN
     END IF;
   END IF;
 
-  IF NEW.data = (timezone('America/Sao_Paulo', now()))::date
-     AND NEW.horario_inicio <= (timezone('America/Sao_Paulo', now()))::time THEN
-    IF TG_OP = 'INSERT' THEN
-      RAISE EXCEPTION 'lab_reservation_start_in_past'
-        USING ERRCODE = '23514';
-    ELSIF NEW.data IS DISTINCT FROM OLD.data
-       OR NEW.horario_inicio IS DISTINCT FROM OLD.horario_inicio THEN
-      RAISE EXCEPTION 'lab_reservation_start_in_past'
-        USING ERRCODE = '23514';
-    END IF;
-  END IF;
-
   IF TG_OP = 'UPDATE' AND (
     NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
     OR NEW.created_by IS DISTINCT FROM OLD.created_by
