@@ -116,19 +116,45 @@ END $$;
 ALTER TABLE public.lab_reservations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lab_reservations FORCE ROW LEVEL SECURITY;
 
+-- Respeita o bloqueio do módulo configurado no workspace também no acesso direto ao PostgREST.
+CREATE OR REPLACE FUNCTION public.reservalab_workspace_enabled(ws_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.workspaces w
+    WHERE w.id = ws_id
+      AND NOT ('reservalab' = ANY(COALESCE(w.disabled_apps, ARRAY[]::text[])))
+  )
+$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.reservalab_workspace_enabled(uuid) FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.reservalab_workspace_enabled(uuid) FROM anon;
+GRANT ALL PRIVILEGES ON FUNCTION public.reservalab_workspace_enabled(uuid) TO authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.reservalab_workspace_enabled(uuid) TO service_role;
+
+
 DROP POLICY IF EXISTS "lab_reservations_select" ON public.lab_reservations;
 CREATE POLICY "lab_reservations_select"
   ON public.lab_reservations FOR SELECT TO authenticated
   USING (
-    public.is_super_admin()
-    OR public.user_belongs_to_workspace(workspace_id)
+    public.reservalab_workspace_enabled(workspace_id)
+    AND (
+      public.is_super_admin()
+      OR public.user_belongs_to_workspace(workspace_id)
+    )
   );
 
 DROP POLICY IF EXISTS "lab_reservations_insert" ON public.lab_reservations;
 CREATE POLICY "lab_reservations_insert"
   ON public.lab_reservations FOR INSERT TO authenticated
   WITH CHECK (
-    created_by = auth.uid()
+    public.reservalab_workspace_enabled(workspace_id)
+    AND created_by = auth.uid()
     AND (
       public.is_super_admin()
       OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
@@ -140,19 +166,25 @@ DROP POLICY IF EXISTS "lab_reservations_update" ON public.lab_reservations;
 CREATE POLICY "lab_reservations_update"
   ON public.lab_reservations FOR UPDATE TO authenticated
   USING (
-    public.is_super_admin()
-    OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    public.reservalab_workspace_enabled(workspace_id)
+    AND (
+      public.is_super_admin()
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
     OR (
       created_by = auth.uid()
       AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      )
     )
   )
   WITH CHECK (
-    public.is_super_admin()
-    OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    public.reservalab_workspace_enabled(workspace_id)
+    AND (
+      public.is_super_admin()
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
     OR (
       created_by = auth.uid()
       AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      )
     )
   );
 
