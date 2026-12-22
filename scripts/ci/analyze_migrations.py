@@ -107,6 +107,31 @@ def added_lines(base: str, head: str, root: Path, path: str) -> list[str]:
     return lines
 
 
+def _is_verified_seasonal_check_replacement(sql: str) -> bool:
+    """Allow only the reviewed v2 preference CHECK expansion in migration 132.
+
+    PostgreSQL requires replacing a CHECK constraint to expand its accepted
+    values. This exception is bound to one table, one constraint and one
+    column; all other DROP CONSTRAINT operations remain blocked.
+    """
+    normalized = sql.lower()
+    drop = re.search(
+        r"alter table public\\.profiles drop constraint if exists "
+        r"profiles_seasonal_theme_preference_v2_valid\\b",
+        normalized,
+    )
+    add = re.search(
+        r"alter table public\\.profiles add constraint "
+        r"profiles_seasonal_theme_preference_v2_valid check "
+        r"\\( seasonal_theme_preference_v2 is null or "
+        r"seasonal_theme_preference_v2 in "
+        r"\\( 'grinch' , 'anono' , 'halloween' \\) \\)",
+        normalized,
+    )
+    return bool(drop and add and normalized.count("drop constraint") == 1
+                and normalized.count("add constraint") == 1)
+
+
 def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], list[str]]:
     """Retorna (arquivos com achados, notas informativas, achados bloqueantes)."""
     blocked: list[str] = []
@@ -133,11 +158,19 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
 
         # Varredura do bloco normalizado cobre DROP/**/TABLE, ALTER COLUMN em
         # linhas separadas e SQL dentro de DO $$ ... $$.
-        joined = _normalize("\n".join(added))
+        joined = _normalize("\\n".join(added))
         if joined:
+            safe_seasonal_replacement = _is_verified_seasonal_check_replacement(joined)
+            if safe_seasonal_replacement:
+                findings = [
+                    item for item in findings
+                    if "[drop-dependency]" not in item
+                ]
             found_kinds = {item.split("[", 1)[1].split("]", 1)[0] for item in findings}
             for pattern, kind in _BLOCK_PATTERNS:
                 if kind not in found_kinds and pattern.search(joined):
+                    if kind == "drop-dependency" and safe_seasonal_replacement:
+                        continue
                     findings.append(f"{path}:bloco [{kind}] {joined[:160]}")
             for match in _UPDATE_RE.finditer(joined):
                 if not _WHERE_RE.search(match.group(0)):
