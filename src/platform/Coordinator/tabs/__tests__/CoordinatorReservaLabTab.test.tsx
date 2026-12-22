@@ -6,9 +6,14 @@ import type { Workspace } from '../../../../core/workspaces/types'
 
 const mockUseModuleLevel = vi.hoisted(() => vi.fn())
 const mockFetchTabletReservas = vi.hoisted(() => vi.fn())
+const mockFetchLabReservations = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../core/permissions/useModuleVisibility', () => ({
   useModuleLevel: (...args: unknown[]) => mockUseModuleLevel(...args),
+}))
+
+vi.mock('../../../../apps/reservalab/services/labReservations', () => ({
+  fetchLabReservations: (...args: unknown[]) => mockFetchLabReservations(...args),
 }))
 
 vi.mock('../../../../apps/reservalab/services/supabase', () => ({
@@ -65,26 +70,36 @@ function renderTab(units: CoordinatedUnit[], workspaces: Workspace[]) {
   return render(<CoordinatorReservaLabTab units={units} workspaces={workspaces} />)
 }
 
-describe('CoordinatorReservaLabTab — pausa da fonte de laboratório', () => {
+describe('CoordinatorReservaLabTab — leitura Supabase por unidade', () => {
   beforeEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
     mockUseModuleLevel.mockReturnValue({ visible: true, loading: false })
+    const now = new Date()
+    const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
     mockFetchTabletReservas.mockResolvedValue([
-      tabletReserva('tablet-1', '2026-09-20T13:00:00-03:00'),
+      tabletReserva('tablet-1', today + 'T13:00:00-03:00'),
     ])
+    mockFetchLabReservations.mockResolvedValue([{
+      id: 'lab-1', workspace_id: 'ws1', created_by: 'u1', professor: 'Prof. Ana',
+      assunto: 'Aula de redes', finalidade: 'Prática de infraestrutura', observacoes: '',
+      alunos: 25, data: today, horario_inicio: '09:00:00', horario_fim: '11:00:00',
+      labs: ['LAB01', 'LAB02'], status: 'ativa', created_at: '', updated_at: '',
+    }])
   })
 
-  it('informa que reservas de laboratório estão pausadas e mantém tablets', async () => {
+  it('exibe reservas de laboratório e mantém tablets em modo somente leitura', async () => {
     renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
     const unitBlock = await screen.findByTestId('reservalab-unit-ws1')
-    expect(within(unitBlock).getByText(/temporariamente pausadas durante a migração/i)).toBeInTheDocument()
+    expect(within(unitBlock).getByTestId('reservalab-lab-card')).toBeInTheDocument()
+    expect(within(unitBlock).getByText('Aula de redes')).toBeInTheDocument()
     expect(within(unitBlock).getByTestId('reservalab-tablet-card')).toBeInTheDocument()
   })
 
-  it('não chama a API da planilha e consulta tablets pelo id do workspace', async () => {
+  it('consulta reservas de laboratório e tablets pelo workspace', async () => {
     renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
     await screen.findByTestId('reservalab-unit-ws1')
+    expect(mockFetchLabReservations).toHaveBeenCalledWith('ws1', expect.any(String), expect.any(String))
     expect(mockFetchTabletReservas).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 'ws1')
   })
 
@@ -92,6 +107,7 @@ describe('CoordinatorReservaLabTab — pausa da fonte de laboratório', () => {
     renderTab([unit('ws2', 'Campus B')], [workspace('ws1', 'campus-a')])
     await waitFor(() => expect(screen.queryByTestId('reservalab-loading')).toBeNull())
     expect(mockFetchTabletReservas).not.toHaveBeenCalled()
+    expect(mockFetchLabReservations).not.toHaveBeenCalled()
   })
 
   it('papel sem acesso ao ReservaLab não busca dados', async () => {
@@ -99,5 +115,6 @@ describe('CoordinatorReservaLabTab — pausa da fonte de laboratório', () => {
     renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
     expect(await screen.findByTestId('reservalab-restricted')).toBeInTheDocument()
     expect(mockFetchTabletReservas).not.toHaveBeenCalled()
+    expect(mockFetchLabReservations).not.toHaveBeenCalled()
   })
 })
