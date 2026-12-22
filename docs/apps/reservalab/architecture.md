@@ -12,7 +12,7 @@
 
 ## Fontes de dados
 
-- **Reservas de laboratório** — planilha Excel no SharePoint, aba "RESERVA LAB. INFORMÁTICA", **por campus**. O link é configurado na interface do workspace (link da planilha) e salvo em `workspaces.spreadsheet_url`. A quantidade de laboratórios vem de `workspaces.lab_count` (padrão 2) e determina quantas seções (LAB01..LAB0N) a aplicação exibe. `SHAREPOINT_URL` é apenas um fallback global opcional. Não há banco de dados para as reservas de laboratório.
+- **Reservas de laboratório** — tabela `public.lab_reservations` no Supabase, sempre vinculada a `workspace_id`. A agenda consulta a semana selecionada e grava por Supabase JS; RLS valida membership e Actions `reservelab.lab.reserve` / `reservelab.lab.manage`. O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e impede sobreposição em qualquer laboratório selecionado. `tablet_reservations` permanece separado.
 - **Tablets** — Supabase, tabela `tablet_reservations`. É o único uso de banco de dados na aplicação.
 - **Inscrições de push** — Supabase PostgreSQL (`push_subscriptions`, `chamado_push_subscriptions`, `push_dedup_marks`).
 
@@ -20,14 +20,14 @@
 
 ```mermaid
 flowchart LR
-    RV["Tela de Reservas"] --> API["GET /api/reservas"]
+    RV["Agenda semanal"] --> DB["Supabase lab_reservations"]
     DASH["Dashboard"] --> API
     API --> CACHE["Cache por workspace (TTL 60s)"]
-    API --> SP["Planilha SharePoint (somente leitura)"]
+    DB --> RLS["RLS + RBAC por workspace"]
     TB["Tela de Tablets"] --> SB["Supabase - tablet_reservations"]
 ```
 
-As telas de Reservas e Dashboard leem a planilha pelo backend, sempre com cache por workspace. A tela de Tablets fala direto com o Supabase e é o único ponto de escrita em banco da aplicação. Os crons de push reaproveitam as mesmas fontes.
+A Agenda, Dashboard, Central e avisos de próximas reservas leem `lab_reservations` pelo Supabase/RLS. Criação, edição e cancelamento também usam Supabase; o backend revalida lembretes persistidos contra a reserva atual. Tablets continuam em `tablet_reservations` e não compartilham o modelo de laboratório.
 
 ## Arquitetura do backend
 
@@ -36,7 +36,7 @@ api/app.py (raiz — entry point da Vercel)
 └── importa src/apps/reservalab/api/app.py
 
 app.py (Flask)
-├── /api/reservas        → get_reservas(workspace_slug) → planilha no SharePoint
+├── /api/reservas        → 410 Gone (endpoint legado aposentado)
 ├── /api/health          → status do servidor e do cache
 └── /api/push/*          → Supabase PostgreSQL + Web Push (VAPID)
 ```
@@ -68,7 +68,7 @@ Todas as rotas `/api/*` do projeto estão em `src/apps/reservalab/api/app.py`.
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| `GET` | `/api/reservas` | Reservas do dia e da semana (planilha), com `cache_info` |
+| `GET` | `/api/reservas` | `410 Gone` — endpoint legado aposentado; frontend consulta `lab_reservations` no Supabase |
 | `GET` | `/api/health` | Status do servidor e do cache |
 | `POST` | `/api/push/subscribe` | Inscrever um dispositivo para push |
 | `GET` | `/api/push/test` | Enviar notificação de teste |
@@ -110,7 +110,7 @@ O endpoint `/api/push/action` não tem autenticação própria e exige `SUPABASE
 1. **Toda rota `/api/` mora em `src/apps/reservalab/api/app.py`** — é a aplicação Flask principal do projeto.
 2. **A planilha é somente leitura.** Reservas de laboratório vêm da planilha e nunca são escritas nela. A escrita no banco é exclusiva dos tablets (`tablet_reservations`).
 3. **Cache por workspace é obrigatório.** `get_reservas(workspace_slug)` usa a chave `reservas_{slug}` no Redis, com fallback em arquivo. Nunca deixe um campus receber o cache de outro.
-4. **`load_workbook` com `read_only=True, data_only=True`** — nunca carregue a planilha inteira em memória.
+4. **Conflitos no banco:** trigger transacional valida intervalos e sobreposição de `labs`, incluindo reservas conjuntas de Lab 1 e Lab 2.
 5. **Variáveis de ambiente:** nunca deixe valores fixos no código.
 6. **Endpoints de cron** são protegidos por `CRON_SECRET`.
 7. **Módulos novos são funções puras**, sem Flask: nunca levante exceção, retorne um dicionário com `error` e use `DateEncoder` para serializar datas.
@@ -127,7 +127,7 @@ src/apps/reservalab/
 ├── components/           # Cards, modais, calendário semanal, navbar
 ├── hooks/                # useIsMobile
 ├── services/
-│   ├── api.ts            # fetch /api/reservas (planilha)
+│   ├── labReservations.ts # CRUD Supabase de reservas de laboratório
 │   └── supabase.ts       # CRUD de tablet_reservations (único acesso a banco)
 ├── types/                # Tipos compartilhados
 └── utils/                # timeUtils (períodos e horários), labUtils (nomes dos labs)
