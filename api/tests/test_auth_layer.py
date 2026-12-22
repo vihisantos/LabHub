@@ -373,10 +373,10 @@ class TestPublicEndpoints:
         resp = reservalab_client.get("/api/health")
         assert resp.status_code == 200
 
-    def test_reservas_is_public(self, reservalab_client, fake_requests):
-        fake_requests.route("GET", "/rest/v1/tablet_reservations", FakeResponse([]))
+    def test_reservas_reports_temporary_migration_pause(self, reservalab_client):
         resp = reservalab_client.get("/api/reservas")
-        assert resp.status_code == 200
+        assert resp.status_code == 503
+        assert resp.get_json()["error"] == "lab_reservations_temporarily_unavailable"
 
     def test_chamados_create_is_public(self, root_client, fake_requests):
         fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{"id": "ws-a", "name": "Test", "slug": "test"}]))
@@ -984,17 +984,13 @@ class TestCodeQLHardening:
         token = _make_jwt({"sub": "user-1"})
         return {"Authorization": f"Bearer {token}"}
 
-    def test_error_responses_do_not_leak_exception_internals(self, reservalab_client, reservalab_module, monkeypatch):
-        """Erros 500 retornam mensagens genéricas e seguras, sem str(e) cru."""
-        def raise_boom(*args, **kwargs):
-            raise RuntimeError("Database connection string leaked: secret_pass@host")
-
-        monkeypatch.setattr(reservalab_module, "_parse_spreadsheet", raise_boom)
+    def test_paused_reservas_endpoint_does_not_expose_internal_details(self, reservalab_client):
+        """A rota desativada retorna resposta estável, sem detalhes internos."""
         resp = reservalab_client.get("/api/reservas?workspace=invalid")
-        assert resp.status_code == 500
+        assert resp.status_code == 503
         data = resp.get_json()
-        assert "secret_pass" not in str(data)
-        assert data.get("error") == "Erro ao processar reservas"
+        assert "secret" not in str(data).lower()
+        assert data.get("error") == "lab_reservations_temporarily_unavailable"
 
 
 # ── Tests: JWKS real cryptographic verification ──────────────────────────────
