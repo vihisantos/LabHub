@@ -76,7 +76,7 @@ describe('CoordinatorReservaLabTab — leitura Supabase por unidade', () => {
     vi.clearAllMocks()
     mockUseModuleLevel.mockReturnValue({ visible: true, loading: false })
     const now = new Date()
-    const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
     mockFetchTabletReservas.mockResolvedValue([
       tabletReserva('tablet-1', today + 'T13:00:00-03:00'),
     ])
