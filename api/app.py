@@ -4630,6 +4630,48 @@ def _periodic_bell_authorizer(user_id):
     return allowed
 
 
+def _lab_reservation_event_current(workspace_id, reservation_id, expected_status, expected_updated_at):
+    """Descarta Push obsoleto se a reserva foi alterada após o evento entrar no outbox."""
+    try:
+        workspace_uuid = str(uuid.UUID(str(workspace_id)))
+        reservation_uuid = str(uuid.UUID(str(reservation_id)))
+        expected = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+        if expected.tzinfo is None:
+            raise ValueError('timezone required')
+        expected = expected.astimezone(timezone.utc)
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('invalid lab reservation event identity') from exc
+    if not _require_supabase():
+        raise RuntimeError('lab reservation event revalidation unavailable')
+    response = requests.get(
+        f'{_SUPABASE_URL}/rest/v1/lab_reservations',
+        params={
+            'id': f'eq.{reservation_uuid}',
+            'workspace_id': f'eq.{workspace_uuid}',
+            'select': 'id,status,updated_at',
+        },
+        headers=_supabase_headers(), timeout=8,
+    )
+    if not response.ok:
+        raise RuntimeError('lab reservation event revalidation failed')
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) > 1:
+        raise RuntimeError('invalid lab reservation event response')
+    if not rows:
+        return False
+    row = rows[0]
+    if str(row.get('id')) != reservation_uuid or str(row.get('status')) != str(expected_status):
+        return False
+    try:
+        actual = datetime.fromisoformat(str(row['updated_at']).replace('Z', '+00:00'))
+        if actual.tzinfo is None:
+            raise ValueError('timezone required')
+        actual = actual.astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('invalid current lab reservation timestamp') from exc
+    return abs((actual - expected).total_seconds()) <= 1
+
+
 def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None):
     """Revalida o lembrete diretamente na tabela Supabase, sem fallback de planilha.
 
@@ -4760,8 +4802,17 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if datetime.now(timezone.utc) >= expires_at:
             return True
 
-    # Preserve the operational recipient restriction of the legacy reminder.
-    if module == 'reservalab' and context in ('lab-reserva', 'tablet'):
+    if module == 'reservalab' and context in ('lab-created', 'lab-updated'):
+        if not _lab_reservation_event_current(
+            workspace_id,
+            payload.get('reservation_id'),
+            payload.get('reservation_status'),
+            payload.get('updated_at'),
+        ):
+            return True
+
+    # Lab operations are delivered only to users with full ReservaLab access.
+    if module == 'reservalab' and context in ('lab-reserva', 'tablet', 'lab-created', 'lab-updated'):
         min_level = 'full'
 
     if module == 'auth' and context == 'pending-user':
