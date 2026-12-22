@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockFrom = vi.hoisted(() => vi.fn())
+const mockRpc = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../lib/supabase', () => ({
-  defaultDb: { from: (...args: unknown[]) => mockFrom(...args) },
+  defaultDb: { from: (...args: unknown[]) => mockFrom(...args), rpc: (...args: unknown[]) => mockRpc(...args) },
 }))
 
 import {
   cancelLabReservation,
+  decideLabReservation,
   createLabReservation,
   fetchLabReservations,
   fetchLabReservationAudit,
@@ -30,7 +32,7 @@ const input: LabReservationInput = {
 function builder(result: { data?: unknown; error?: unknown } = { data: [], error: null }) {
   const calls: Array<[string, ...unknown[]]> = []
   const query: Record<string, any> = {}
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'limit', 'insert', 'update']) {
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'insert', 'update']) {
     query[method] = vi.fn((...args: unknown[]) => {
       calls.push([method, ...args])
       return query
@@ -45,6 +47,7 @@ function builder(result: { data?: unknown; error?: unknown } = { data: [], error
 describe('labReservations service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockRpc.mockReset()
   })
 
   it('consulta somente a semana e o workspace selecionados, ordenando dia e hora', async () => {
@@ -55,13 +58,14 @@ describe('labReservations service', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('lab_reservations')
     expect(q.calls).toEqual([
-      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar'],
+      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at'],
       ['eq', 'workspace_id', 'ws-1'],
       ['gte', 'data', '2026-12-21'],
       ['lte', 'data', '2026-12-27'],
       ['order', 'data', { ascending: true }],
       ['order', 'horario_inicio', { ascending: true }],
-      ['limit', 100],
+      ['order', 'id', { ascending: true }],
+      ['range', 0, 99],
     ])
   })
 
@@ -114,6 +118,22 @@ describe('labReservations service', () => {
     expect(q.calls).toContainEqual(['eq', 'id', 'r1'])
     expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
     expect(q.calls).toContainEqual(['update', input])
+  })
+
+  it('rejeita sem motivo antes de chamar o RPC', async () => {
+    await expect(decideLabReservation('ws-1', 'r1', false, '  ')).rejects.toThrow(/motivo da rejeição/)
+    expect(mockRpc).not.toHaveBeenCalled()
+  })
+
+  it('decide a solicitação por RPC atômico e envia o motivo', async () => {
+    const reservation = { id: 'r1', status: 'rejeitada', rejection_reason: 'Laboratório indisponível' }
+    mockRpc.mockResolvedValue({ data: reservation, error: null })
+    await expect(decideLabReservation('ws-1', 'r1', false, 'Laboratório indisponível')).resolves.toEqual(reservation)
+    expect(mockRpc).toHaveBeenCalledWith('decide_lab_reservation', {
+      p_reservation_id: 'r1',
+      p_approve: false,
+      p_rejection_reason: 'Laboratório indisponível',
+    })
   })
 
   it('cancela por soft update, sem DELETE físico', async () => {
