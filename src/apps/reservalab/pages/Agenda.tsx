@@ -8,7 +8,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, type LabReservation, type LabReservationBlock, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
@@ -79,6 +79,8 @@ export function AgendaView() {
   const [recurrenceFrequency, setRecurrenceFrequency] = useState<'none' | 'weekly' | 'biweekly'>('none')
   const [recurrenceUntil, setRecurrenceUntil] = useState('')
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
+  const [waitlistEntries, setWaitlistEntries] = useState<LabReservationWaitlistEntry[]>([])
+  const [waitlistPayload, setWaitlistPayload] = useState<LabReservationInput | null>(null)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
   const [maintenanceSaving, setMaintenanceSaving] = useState(false)
   const [draggingReservationId, setDraggingReservationId] = useState<string | null>(null)
@@ -221,6 +223,62 @@ export function AgendaView() {
       void db.removeChannel(channel)
     }
   }, [workspace?.id, week])
+
+  useEffect(() => {
+    if (!workspace?.id) {
+      setWaitlistEntries([])
+      return
+    }
+    let active = true
+    let loaded = false
+    let hasSubscribed = false
+    const buffered = new Map<string, LabReservationWaitlistEntry | null>()
+    const apply = (row: LabReservationWaitlistEntry | null, id: string) => {
+      setWaitlistEntries((current) => {
+        const withoutChanged = current.filter((item) => item.id !== id)
+        return row ? [row, ...withoutChanged] : withoutChanged
+      })
+    }
+    const sync = async () => {
+      try {
+        const rows = await fetchLabWaitlistEntries(workspace.id)
+        if (!active) return
+        setWaitlistEntries(rows)
+        loaded = true
+        buffered.forEach((row, id) => apply(row, id))
+        buffered.clear()
+      } catch (error) {
+        console.error('Erro ao carregar lista de espera:', error)
+      }
+    }
+    const db = defaultDb
+    const channel = db
+      ? db.channel(`lab-waitlist:${workspace.id}`)
+          .on('postgres_changes', {
+            event: '*', schema: 'public', table: 'lab_reservation_waitlist',
+            filter: `workspace_id=eq.${workspace.id}`,
+          }, (payload) => {
+            if (!active) return
+            const next = payload.new as LabReservationWaitlistEntry | undefined
+            const previous = payload.old as Partial<LabReservationWaitlistEntry> | undefined
+            const id = String(next?.id || previous?.id || '')
+            if (!id) return
+            if (!loaded) buffered.set(id, next || null)
+            else apply(next || null, id)
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              if (hasSubscribed && loaded) void sync()
+              hasSubscribed = true
+            }
+          })
+      : null
+    void sync()
+    return () => {
+      active = false
+      if (channel && db) void db.removeChannel(channel)
+    }
+  }, [workspace?.id])
 
   useEffect(() => {
     if (!workspace?.id) {
@@ -586,6 +644,39 @@ export function AgendaView() {
     }))
   }
 
+  const joinWaitlist = async () => {
+    if (!workspace?.id || !waitlistPayload) return
+    setSaving(true)
+    try {
+      const entry = await createLabWaitlistEntry(workspace.id, {
+        data: waitlistPayload.data,
+        horario_inicio: waitlistPayload.horario_inicio,
+        horario_fim: waitlistPayload.horario_fim,
+        labs: waitlistPayload.labs,
+      })
+      setWaitlistEntries((current) => [entry, ...current.filter((item) => item.id !== entry.id)])
+      setWaitlistPayload(null)
+      setFeedback('Você entrou na lista de espera. Avisaremos quando o intervalo estiver realmente livre.')
+    } catch {
+      setFeedback('Não foi possível entrar na lista de espera. Verifique sua permissão e os dados.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const leaveWaitlist = async (id: string) => {
+    if (!workspace?.id || saving) return
+    setSaving(true)
+    try {
+      const cancelled = await cancelLabWaitlistEntry(workspace.id, id)
+      if (cancelled) setWaitlistEntries((current) => current.map((item) => item.id === id ? { ...item, status: 'cancelada' } : item))
+    } catch {
+      setFeedback('Não foi possível cancelar sua entrada na lista de espera.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const submitMaintenanceBlock = async () => {
     if (!workspace?.id || !canManage || !maintenanceForm.reason.trim() || maintenanceForm.labs.length === 0) return
     const repeating = maintenanceForm.repeat_days.length > 0
@@ -729,6 +820,21 @@ export function AgendaView() {
                 </div>
               </article>
             ))}
+          </div>
+        </section>
+      )}
+
+      {waitlistEntries.length > 0 && (
+        <section aria-label="Lista de espera" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
+          <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Lista de espera</h2>
+          <div style={{ display: 'grid', gap: 7 }}>
+            {waitlistEntries.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', borderBottom: '1px solid var(--border)', padding: '7px 0' }}>
+              <div>
+                <p style={{ fontSize: 11, fontWeight: 750 }}>{entry.data} · {entry.horario_inicio.slice(0, 5)}–{entry.horario_fim.slice(0, 5)} · {entry.labs.join(' + ')}</p>
+                <p style={{ fontSize: 10, color: 'var(--text-muted)' }}>{entry.status === 'aguardando' ? 'Aguardando liberação' : entry.status === 'notificada' ? 'Horário liberado · notificação enviada' : 'Entrada cancelada'}</p>
+              </div>
+              {entry.created_by === user?.id && entry.status === 'aguardando' && <button type="button" disabled={saving} onClick={() => void leaveWaitlist(entry.id)} style={{ ...smallButton, color: '#dc2626' }}>Sair da lista</button>}
+            </div>)}
           </div>
         </section>
       )}
@@ -952,6 +1058,7 @@ export function AgendaView() {
               </div>
             </div>
             {feedback && <p role="status" style={{ borderRadius: 9, padding: 10, background: 'var(--accent-soft)', color: 'var(--text-primary)', fontSize: 12 }}>{feedback}</p>}
+            {waitlistPayload && <button type="button" disabled={saving} onClick={() => void joinWaitlist()} style={{ ...smallButton, width: '100%', minHeight: 40, color: 'var(--accent)' }}>Entrar na lista de espera para este horário</button>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, paddingTop: 4 }}>
               {editingId && canManage && <button type="button" disabled={saving} onClick={() => void cancelReservation()} style={{ ...smallButton, flex: 1, minHeight: 42, color: '#dc2626' }}>Cancelar reserva</button>}
               <button type="button" disabled={saving} onClick={() => setFormOpen(false)} style={{ ...smallButton, flex: 1, minHeight: 42 }}>Fechar</button>
