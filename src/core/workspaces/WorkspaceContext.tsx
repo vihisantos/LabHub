@@ -145,7 +145,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [user]))
+  }, [user])
 
   useEffect(() => {
     load()
