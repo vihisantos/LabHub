@@ -25,9 +25,17 @@ BACKEND_ONLY_PREFIXES = ("api/",)
 WEB_ONLY_FILES = frozenset({"src/pages/Changelog.tsx"})
 CI_ONLY_FILES = frozenset({
     ".github/workflows/ci-api.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/cloudflare-preview-deploy.yml",
     "scripts/ci/desktop_scope.py",
     "scripts/tests/test_desktop_scope.py",
+    ".gitignore",
+    "cloudflare.config.ts",
+    "public/_headers",
+    "tsconfig.node.json",
+    "vite.config.ts",
 })
+INFRA_ONLY_PREFIXES = ("cloudflare-api/", "src/cloudflare/")
 DOC_FILES = frozenset({"CHANGELOG.md", "README.md"})
 NPM_METADATA = frozenset({"package.json", "package-lock.json"})
 
@@ -121,7 +129,8 @@ def desktop_impact(root: Path, base: str, head: str) -> tuple[bool, list[str]]:
         elif (path in WEB_ONLY_FILES or path in CI_ONLY_FILES or path in DOC_FILES
               or path.startswith(WEB_ONLY_PREFIXES)
               or path.startswith(SUPABASE_PREFIXES)
-              or path.startswith(BACKEND_ONLY_PREFIXES)):
+              or path.startswith(BACKEND_ONLY_PREFIXES)
+              or path.startswith(INFRA_ONLY_PREFIXES)):
             continue
         elif path.startswith(DOC_PREFIXES) and path.lower().endswith(".md"):
             continue
