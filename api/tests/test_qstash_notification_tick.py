@@ -835,6 +835,7 @@ def test_periodic_bell_authorization_is_batched_and_deny_wins(api_module, monkey
     roles.json.return_value = [
         {"role_id": "r1", "action": "stock.item.edit", "scope": "workspace"},
         {"role_id": "r1", "action": "reservelab.tablet.reserve", "scope": "workspace"},
+        {"role_id": "r1", "action": "reservelab.lab.reserve", "scope": "workspace"},
     ]
     overrides = Mock(ok=True)
     overrides.json.return_value = [
@@ -847,6 +848,14 @@ def test_periodic_bell_authorization_is_batched_and_deny_wins(api_module, monkey
     assert allowed({"id": "periodic:reservalab:tablet:y", "module": "reservalab", "workspace_id": "ws-a"})
     assert not allowed({"id": "periodic:reservalab:tablet:y", "module": "reservalab", "workspace_id": "ws-b"})
     assert not allowed({"id": "periodic:reservalab:unknown:y", "module": "reservalab", "workspace_id": "ws-a"})
+    assert allowed({
+        "id": "periodic:reservalab:lab-reserva:z", "module": "reservelab",
+        "workspace_id": "ws-a", "audience": "user", "target_user_id": "u1",
+    })
+    assert not allowed({
+        "id": "periodic:reservalab:lab-reserva:z", "module": "reservelab",
+        "workspace_id": "ws-a", "audience": "user", "target_user_id": "other-user",
+    })
     assert get.call_count == 3
 
 
