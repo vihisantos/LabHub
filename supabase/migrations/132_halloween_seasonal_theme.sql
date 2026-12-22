@@ -26,4 +26,5 @@ ON CONFLICT (id) DO UPDATE SET
   end_day = EXCLUDED.end_day,
   enabled = EXCLUDED.enabled,
   lock_message = EXCLUDED.lock_message,
-  updated_at = NOW();
+  updated_at = NOW()
+WHERE seasonal_theme_events.id = 'halloween';
