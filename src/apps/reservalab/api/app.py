@@ -1659,6 +1659,87 @@ def _internal_push_check(*, strict_scope=False):
         elif strict_scope:
             errors += 1
 
+        # Lembretes de laboratório são direcionados ao solicitante, não ao campus inteiro.
+        # O worker revalida status, horário e versão antes de entregar cada evento.
+        if strict_scope and supabase_url and supabase_key:
+            try:
+                from_date = window_start.date().isoformat()
+                to_date = window_end.date().isoformat()
+                lab_resp = requests.get(
+                    f"{supabase_url}/rest/v1/lab_reservations",
+                    params={
+                        'select': 'id,workspace_id,created_by,professor,assunto,data,horario_inicio,labs,status,updated_at',
+                        'status': 'eq.ativa',
+                        'data': f'gte.{from_date}',
+                        'data': f'lte.{to_date}',
+                        'order': 'data.asc,horario_inicio.asc',
+                        'limit': 1000,
+                    },
+                    headers={
+                        'apikey': supabase_key,
+                        'Authorization': f'Bearer {supabase_key}',
+                    },
+                    timeout=8,
+                )
+                if lab_resp.ok:
+                    lab_rows = lab_resp.json()
+                    if not isinstance(lab_rows, list):
+                        errors += 1
+                    else:
+                        if len(lab_rows) >= 1000:
+                            errors += 1
+                        for row in lab_rows:
+                            try:
+                                date_value = date.fromisoformat(str(row.get('data') or '')[:10])
+                                time_value = datetime.strptime(str(row.get('horario_inicio') or '')[:8], '%H:%M:%S').time()
+                                dt_sp = datetime.combine(date_value, time_value).replace(tzinfo=ZoneInfo('America/Sao_Paulo'))
+                            except (TypeError, ValueError):
+                                errors += 1
+                                continue
+                            if not (window_start < dt_sp <= window_end):
+                                continue
+                            workspace_id = row.get('workspace_id')
+                            requester_id = row.get('created_by')
+                            reservation_id = row.get('id')
+                            if not workspace_id or not requester_id or not reservation_id:
+                                errors += 1
+                                continue
+                            updated_at = row.get('updated_at')
+                            key = f"lab|{reservation_id}|{dt_sp.isoformat()}|{updated_at or ''}"
+                            notify_id = hashlib.md5(key.encode()).hexdigest()
+                            labs = row.get('labs') if isinstance(row.get('labs'), list) else []
+                            title = 'Reserva de laboratório em breve'
+                            body = (
+                                f"{row.get('professor') or 'Professor'} — {row.get('assunto') or 'Aula'}"
+                                f" — {', '.join(str(lab) for lab in labs)}"
+                                f" — {dt_sp.strftime('%H:%M')}"
+                            )
+                            queue_status = _queue_push_event(
+                                notify_id, title, body,
+                                module='reservalab',
+                                workspace_id=workspace_id,
+                                user_id=str(requester_id),
+                                min_level='lab',
+                                ttl=_push_dedup_seconds(),
+                                context='lab-reserva',
+                                expires_at=dt_sp.isoformat(),
+                                reservation_id=reservation_id,
+                                reservation_status='ativa',
+                                updated_at=updated_at,
+                                persist_inapp=True,
+                            )
+                            if queue_status == 'queued':
+                                queued += 1
+                            elif queue_status is None:
+                                errors += 1
+                else:
+                    errors += 1
+            except Exception as e:
+                errors += 1
+                logger.error('Lab reservation push check error: %s', e)
+        elif strict_scope:
+            errors += 1
+
         result = {'checked': True, 'queued': queued, 'sent': sent}
         if strict_scope and errors:
             result.update(error='reservation checks incomplete', failures=errors)
