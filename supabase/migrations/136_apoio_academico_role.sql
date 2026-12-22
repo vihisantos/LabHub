@@ -11,9 +11,12 @@ VALUES (
   true,
   false
 )
-ON CONFLICT (slug) DO UPDATE SET
-  name = EXCLUDED.name,
-  description = EXCLUDED.description;
+ON CONFLICT (slug) DO NOTHING;
+
+UPDATE public.roles
+SET name = 'Apoio Acadêmico',
+    description = 'NSA: abre e acompanha chamados, consulta e administra reservas de laboratório'
+WHERE slug = 'apoio_academico' AND workspace_id IS NULL;
 
 DO $$
 DECLARE
