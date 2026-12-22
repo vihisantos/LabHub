@@ -45,7 +45,8 @@ from notification_tick import (
     periodic_producers_enabled,
     periodic_heartbeat_age,
     PERIODIC_HEARTBEAT_MAX_AGE_SECONDS,
-)
+)from spreadsheet_policies import safe_url_for_log as _safe_url_for_log
+
 
 # Detecta caminho correto quando rodando de exe
 if getattr(sys, 'frozen', False):
