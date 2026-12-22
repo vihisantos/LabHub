@@ -46,7 +46,7 @@ BEGIN
      OR cardinality(NEW.labs) < 1
      OR cardinality(NEW.labs) > v_lab_count
      OR cardinality(NEW.labs) <> (
-       SELECT count(DISTINCT item) FROM unnest(NEW.labs) AS item
+       SELECT count(DISTINCT lab_id) FROM unnest(NEW.labs) AS items(lab_id)
      ) THEN
     RAISE EXCEPTION 'lab_reservation_invalid_labs_for_workspace'
       USING ERRCODE = '23514';
@@ -94,10 +94,10 @@ BEGIN
   IF NEW.lab_count < OLD.lab_count AND EXISTS (
     SELECT 1
     FROM public.lab_reservations r
-    CROSS JOIN LATERAL unnest(r.labs) AS reserved_lab
+    CROSS JOIN LATERAL unnest(r.labs) AS reserved_labs(lab_id)
     WHERE r.workspace_id = OLD.id
       AND r.status = 'ativa'
-      AND substring(reserved_lab FROM 4)::integer > NEW.lab_count
+      AND substring(reserved_labs.lab_id FROM 4)::integer > NEW.lab_count
   ) THEN
     RAISE EXCEPTION 'lab_reservation_count_below_active_reservations'
       USING ERRCODE = '23514',
