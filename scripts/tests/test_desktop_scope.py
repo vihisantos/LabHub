@@ -88,6 +88,25 @@ class DesktopScopeTests(unittest.TestCase):
         self.check(False)
 
 
+
+    def test_cloudflare_infrastructure_does_not_require_desktop(self):
+        for path in (
+            ".github/workflows/ci.yml",
+            ".github/workflows/cloudflare-preview-deploy.yml",
+            ".gitignore",
+            "cloudflare-api/src/worker.py",
+            "cloudflare-api/pyproject.toml",
+            "cloudflare-api/wrangler.jsonc",
+            "cloudflare.config.ts",
+            "public/_headers",
+            "src/cloudflare/worker.ts",
+            "src/cloudflare/worker.test.ts",
+            "tsconfig.node.json",
+            "vite.config.ts",
+        ):
+            self.write(path, "Cloudflare-only infrastructure change")
+        self.check(False)
+
     def test_cloudflare_tooling_only_does_not_require_desktop(self):
         manifest = {
             "name": "labhub", "version": "2.5.0",
