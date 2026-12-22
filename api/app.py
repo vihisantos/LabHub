@@ -4812,7 +4812,9 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
             return True
 
     # Lab operations are delivered only to users with full ReservaLab access.
-    if module == 'reservalab' and context in ('lab-reserva', 'tablet', 'lab-created', 'lab-updated'):
+    if module == 'reservalab' and context in ('lab-reserva', 'lab-created', 'lab-updated'):
+        min_level = 'lab'
+    elif module == 'reservalab' and context == 'tablet':
         min_level = 'full'
 
     if module == 'auth' and context == 'pending-user':
