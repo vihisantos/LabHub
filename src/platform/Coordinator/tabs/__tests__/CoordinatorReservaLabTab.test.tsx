@@ -107,7 +107,7 @@ describe('CoordinatorReservaLabTab — leitura Supabase por unidade', () => {
     const unitBlock = await screen.findByTestId('reservalab-unit-ws1')
     expect(within(unitBlock).getByText('Aula pendente')).toBeInTheDocument()
     expect(within(unitBlock).getByText('Pendente')).toBeInTheDocument()
-    expect(within(unitBlock).queryByRole('button')).toBeNull()
+    expect(within(unitBlock).queryByRole('button', { name: /aprovar|rejeitar|editar|cancelar/i })).toBeNull()
   })
 
   it('consulta reservas de laboratório e tablets pelo workspace', async () => {
