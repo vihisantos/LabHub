@@ -106,6 +106,8 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
   // sem bolinhas.
   useEffect(() => {
     let cancelled = false
+    // Never render another account's team while the new scope is loading.
+    setManagedPeople(new Map())
     if (!user || user.membershipsLoaded !== true) {
       setManagedPeople(new Map())
       return
