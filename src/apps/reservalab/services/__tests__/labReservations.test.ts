@@ -14,6 +14,7 @@ import {
   createLabReservation,
   fetchLabReservations,
   fetchLabReservationAudit,
+  fetchLabReservationBlockAudit,
   fetchLabWaitlistEntries,
   updateLabReservation,
   type LabReservationInput,
@@ -69,6 +70,17 @@ describe('labReservations service', () => {
       ['order', 'id', { ascending: true }],
       ['range', 0, 99],
     ])
+  })
+
+  it('consulta auditoria de manutenção por workspace, da mais recente para a mais antiga', async () => {
+    const rows = [{ id: 'a1', workspace_id: 'ws-1', block_id: 'b1', action: 'created' }]
+    const q = builder({ data: rows, error: null })
+    mockFrom.mockReturnValue(q.query)
+    await expect(fetchLabReservationBlockAudit('ws-1')).resolves.toEqual(rows)
+    expect(mockFrom).toHaveBeenCalledWith('lab_reservation_block_audit')
+    expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
+    expect(q.calls).toContainEqual(['order', 'created_at', { ascending: false }])
+    expect(q.calls).toContainEqual(['limit', 100])
   })
 
   it('consulta lista de espera por workspace com limite explícito', async () => {
