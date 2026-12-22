@@ -570,7 +570,7 @@ def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbo
     assert kwargs["reservation_id"] == "lab-reservation-1"
     assert kwargs["reservation_status"] == "ativa"
     assert kwargs["updated_at"] == "2026-11-24T09:00:00+00:00"
-    assert kwargs["url"] == "/reservelab?reservationId=lab-reservation-1&date=2026-11-24"
+    assert kwargs["url"] == "/reservalab?reservationId=lab-reservation-1&date=2026-11-24"
     assert kwargs["persist_inapp"] is True
     assert kwargs["expires_at"] == "2026-11-24T10:20:00-03:00"
     assert post.call_args.kwargs["json"] == {"p_from": "2026-11-24T10:00:00-03:00", "p_to": "2026-11-24T10:30:00-03:00"}
