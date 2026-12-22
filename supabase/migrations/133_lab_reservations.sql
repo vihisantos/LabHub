@@ -85,7 +85,7 @@ REVOKE ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, 
 GRANT ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO authenticated;
 GRANT ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO service_role;
 
--- NSA/Técnico: cria e administra reservas. ADM de workspace: administra.
+-- NSA/Técnico: cria e gerencia somente as próprias reservas. ADM: gerencia todas.
 DO $$
 DECLARE
   v_tec uuid;
@@ -99,16 +99,12 @@ BEGIN
 
   INSERT INTO public.role_permissions (role_id, action, scope) VALUES
     (v_tec, 'reservelab.lab.reserve', 'workspace'),
-    (v_tec, 'reservelab.lab.manage', 'workspace'),
     (v_adm, 'reservelab.lab.manage', 'workspace')
   ON CONFLICT (role_id, action, scope) DO NOTHING;
 
   IF NOT EXISTS (
     SELECT 1 FROM public.role_permissions
     WHERE role_id = v_tec AND action = 'reservelab.lab.reserve' AND scope = 'workspace'
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.role_permissions
-    WHERE role_id = v_tec AND action = 'reservelab.lab.manage' AND scope = 'workspace'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.role_permissions
     WHERE role_id = v_adm AND action = 'reservelab.lab.manage' AND scope = 'workspace'
@@ -145,10 +141,18 @@ CREATE POLICY "lab_reservations_update"
   USING (
     public.is_super_admin()
     OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    OR (
+      created_by = auth.uid()
+      AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+    )
   )
   WITH CHECK (
     public.is_super_admin()
     OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    OR (
+      created_by = auth.uid()
+      AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+    )
   );
 
 -- Sem DELETE físico: cancelamento é soft update de status='cancelada'.
