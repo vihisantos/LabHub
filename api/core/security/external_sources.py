@@ -50,10 +50,9 @@ def _is_safe_url(url):
 #      configuração do workspace, então um servidor apontado por ela podia
 #      alocar o processo.
 #
-# As helpers abaixo são o padrão endurecido, e é o MESMO código que a TV já usa
-# (`api/app.py` delega para cá — o módulo legado é importado por aquele, então a
-# dependência fica na direção que já existe e não nasce circular). Cada chamador
-# passa seus próprios limites.
+# As helpers abaixo são o padrão endurecido compartilhado pelo backend. A TV
+# importa este módulo do Core; nenhum módulo de produto é dependência do outro.
+# Cada chamador passa seus próprios limites.
 #
 # Por que genérico e não uma cópia local: duas implementações de proteção SSRF
 # divergem, e a que diverge é a que esquece de um hop de redirect. Uma só implementação significa que a mesma proteção vale para todos os
@@ -138,21 +137,21 @@ def _ext_fetch_source_bytes(url, max_bytes=EXT_SOURCE_MAX_BYTES,
         vem construído com `host = <IP pinado>`;
       · logo, via `requests` daria verificação de certificado CORRETA
         (`assert_hostname`) com **SNI errado** (o IP, não o hostname), e um CDN ou
-        SharePoint rejeita ou roteia para o vhost errado;
+        o servidor pode rejeitar ou rotear para o vhost errado;
       · pinning correto exige construir a `HTTPSConnection` com
         `server_hostname` — ou seja, usar `urllib3` direto e reimplementar
         aqui o streaming com teto, os timeouts por fase e o manual de redirect.
 
-    Isso reescreveria o transporte de um helper compartilhado com a TV, cujos 42
-    testes montam o `requests` falso. Fazer isso só para marcar a caixa seria
+    Isso reescreveria o transporte compartilhado, cujos testes de contrato montam
+    o `requests` falso. Fazer isso só para marcar a caixa seria
     trocar um risco estreito e bem compreendido por um risco largo de regressão,
     sem fechar o problema.
 
     **Por que o risco residual é aceitável NESTE modelo de ameaça:**
 
-    1. A URL é resolvida da configuração do workspace (ou do env global), não de
-       entrada do request. Chegar a este ponto exige já controlar a
-       configuração — ou controlar o DNS do host legitimamente configurado.
+    1. A URL é resolvida da configuração confiável do recurso, não de entrada do
+       request. Chegar a este ponto exige já controlar a configuração — ou
+       controlar o DNS do host legitimamente configurado.
     2. Quem controla o DNS desse host já controla os BYTES que o servidor vai
        receber e parsear. O pinning não muda isso: não acrescenta capacidade
        nenhuma a quem já escolhe o conteúdo.
@@ -162,10 +161,8 @@ def _ext_fetch_source_bytes(url, max_bytes=EXT_SOURCE_MAX_BYTES,
        os bytes recebidos.
 
     O item 3 é a premissa que sustenta tudo, e a que mais facilmente se corrói
-    sem ninguém perceber. Se um dia algum caminho devolver ou
-    ecoar o corpo baixado, o SSRF vira primitiva de leitura e ESTA avaliação
-    deixa de valer. `test_sem_primitiva_de_leitura_na_planilha` fixa essa
-    invariável para que a premissa não se perca em silêncio.
+    sem ninguém perceber. Se um dia algum caminho devolver ou ecoar o corpo baixado diretamente ao
+    cliente, o SSRF vira primitiva de leitura e ESTA avaliação deixa de valer.
     """
     session = requests.Session()
     current = url
