@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { useUpcomingReservations } from '../useUpcomingReservations'
 
 const mocks = vi.hoisted(() => ({
   fetchLabReservations: vi.fn(),
