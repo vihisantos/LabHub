@@ -13,7 +13,6 @@ from app import (
     _MODULE_PUSH_ACTIONS,
     _queue_push_event,
     _internal_push_check,
-    _parse_spreadsheet,
     _check_pending_users,
     push_notify,
     _push_outcome,
@@ -28,7 +27,6 @@ from app import (
     # existia (api → reservalab); o inverso criaria import circular.
     _ext_validate_source_url,
     _ext_fetch_source_bytes,
-    _cache_path,
     _REJECTABLE_STATUS,
     _REJECTED_STATUS,
     _REJECT_BAN_DURATION,
@@ -4633,39 +4631,56 @@ def _periodic_bell_authorizer(user_id):
 
 
 def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None):
-    """Fresh per-campus source read; never substitute the global spreadsheet.
-    Reuse a successful snapshot for at most 30s within this worker batch only.
-    An unavailable/invalid source is a retry, not a confirmed cancellation.
+    """Revalida o lembrete diretamente na tabela Supabase, sem fallback de planilha.
+
+    Snapshots duram no máximo 30s dentro do lote. Além da existência, compara
+    data/horário para descartar lembretes obsoletos após reagendamento.
+    Falha de leitura é retry, nunca cancelamento confirmado.
     """
     if not workspace_id or not reservation_id:
         raise ValueError('lab reminder missing identity or scope')
     cached = snapshots.get(workspace_id) if snapshots is not None else None
     if cached is not None and time.monotonic() - cached[0] <= 30:
-        rows = cached[1]
+        rows_by_id = cached[1]
     else:
         if not _require_supabase():
             raise RuntimeError('lab revalidation unavailable')
         response = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces',
-            params={'id': f'eq.{workspace_id}', 'select': 'id,spreadsheet_url,lab_count'},
+            f'{_SUPABASE_URL}/rest/v1/lab_reservations',
+            params={
+                'workspace_id': f'eq.{workspace_id}',
+                'status': 'eq.ativa',
+                'select': 'id,data,horario_inicio',
+            },
             headers=_supabase_headers(), timeout=8,
         )
         if not response.ok:
-            raise RuntimeError('lab workspace revalidation failed')
-        workspaces = response.json()
-        if not isinstance(workspaces, list):
-            raise RuntimeError('invalid lab workspace response')
-        if not workspaces or not workspaces[0].get('spreadsheet_url'):
-            return False
-        workspace = workspaces[0]
-        today, upcoming = _parse_spreadsheet(
-            workspace['spreadsheet_url'], lab_count=int(workspace.get('lab_count') or 2), strict=True,
-        )
-        rows = [*today, *upcoming]
+            raise RuntimeError('lab reservation revalidation failed')
+        rows = response.json()
+        if not isinstance(rows, list):
+            raise RuntimeError('invalid lab reservation response')
+        rows_by_id = {str(row.get('id')): row for row in rows if row.get('id')}
         if snapshots is not None:
-            snapshots[workspace_id] = (time.monotonic(), rows)
-    # reservation_id covers date, time, lab(s), professor and booker.
-    return any(str(row.get('reservation_id') or '') == str(reservation_id) for row in rows)
+            snapshots[workspace_id] = (time.monotonic(), rows_by_id)
+
+    row = rows_by_id.get(str(reservation_id))
+    if not row:
+        return False
+    if not expires_at:
+        return True
+    try:
+        expected = datetime.fromisoformat(str(expires_at).replace('Z', '+00:00'))
+        campus_tz = ZoneInfo('America/Sao_Paulo')
+        if expected.tzinfo is None:
+            expected = expected.replace(tzinfo=campus_tz)
+        else:
+            expected = expected.astimezone(campus_tz)
+        actual = datetime.fromisoformat(
+            str(row['data'])[:10] + 'T' + str(row['horario_inicio'])[:8]
+        ).replace(tzinfo=campus_tz)
+        return abs((actual - expected).total_seconds()) <= 60
+    except (KeyError, TypeError, ValueError):
+        raise RuntimeError('invalid lab reservation reminder identity')
 
 
 def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
