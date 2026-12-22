@@ -469,7 +469,7 @@ BEGIN
         'type', 'system',
         'severity', 'info',
         'module', 'reservalab',
-        'audience', 'workspace',
+        'audience', 'user',
         'target_user_id', v_waitlist.created_by,
         'target_super_admin', false,
         'action_url', '/reservalab'
@@ -481,6 +481,8 @@ BEGIN
         'context', 'lab-waitlist-available',
         'workspace_id', OLD.workspace_id,
         'target_user_id', v_waitlist.created_by,
+        'min_level', 'lab',
+        'waitlist_id', v_waitlist.id,
         'action_url', '/reservalab'
       )
     );
@@ -558,7 +560,7 @@ BEGIN
         'type', 'system',
         'severity', 'info',
         'module', 'reservalab',
-        'audience', 'workspace',
+        'audience', 'user',
         'target_user_id', v_waitlist.created_by,
         'target_super_admin', false,
         'action_url', '/reservalab'
@@ -570,6 +572,8 @@ BEGIN
         'context', 'lab-waitlist-available',
         'workspace_id', NEW.workspace_id,
         'target_user_id', v_waitlist.created_by,
+        'min_level', 'lab',
+        'waitlist_id', v_waitlist.id,
         'action_url', '/reservalab'
       )
     );
