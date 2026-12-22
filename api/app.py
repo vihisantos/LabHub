@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs, quote, unquote
 
 _RESERVALAB_API_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')
+    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservelab', 'api')
 )
 sys.path.insert(0, _RESERVALAB_API_DIR)
 
@@ -4550,8 +4550,8 @@ def _created_push_still_actionable(action_url, workspace_id):
 
 # Only these explicitly opted-in operational events can populate the bell.
 _PERIODIC_BELL_LEVELS = {
-    ('reservalab', 'tablet'): 'full',
-    ('reservalab', 'lab-reserva'): 'full',
+    ('reservelab', 'tablet'): 'full',
+    ('reservelab', 'lab-reserva'): 'lab',
     ('stock', 'overdue'): None,
     ('stock', 'stock-expiry'): None,
     ('pc-care', 'pcare-part'): None,
@@ -4820,7 +4820,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if datetime.now(timezone.utc) >= expires_at:
             return True  # obsolete reservation: do not deliver after its start
 
-    if module == 'reservalab' and context == 'tablet' and payload.get('reservation_id'):
+    if module == 'reservelab' and context == 'tablet' and payload.get('reservation_id'):
         # A queued tablet reminder must not outlive a cancellation, reschedule
         # or campus transfer. A failed read leaves the event available for retry.
         try:
@@ -4850,14 +4850,14 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if current_start != expires_at:
             return True
 
-    if module == 'reservalab' and context == 'lab-waitlist-available':
+    if module == 'reservelab' and context == 'lab-waitlist-available':
         if not payload.get('waitlist_id'):
             raise ValueError('waitlist notification missing identity')
         if not _lab_waitlist_event_current(workspace_id, payload['waitlist_id']):
             logger.info('[notifications] aviso de lista de espera obsoleto descartado: %s', event_id)
             return True
 
-    if module == 'reservalab' and context == 'lab-reserva' and payload.get('reservation_id'):
+    if module == 'reservelab' and context == 'lab-reserva' and payload.get('reservation_id'):
         if not payload.get('expires_at'):
             raise ValueError('lab reminder missing start time')
         if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots, expected_updated_at=payload.get('updated_at')):
@@ -4866,7 +4866,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if datetime.now(timezone.utc) >= expires_at:
             return True
 
-    if module == 'reservalab' and context in ('lab-created', 'lab-updated'):
+    if module == 'reservelab' and context in ('lab-created', 'lab-updated'):
         if not _lab_reservation_event_current(
             workspace_id,
             payload.get('reservation_id'),
@@ -4876,9 +4876,9 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
             return True
 
     # Lab operations are delivered only to users with full ReservaLab access.
-    if module == 'reservalab' and context in ('lab-reserva', 'lab-created', 'lab-updated'):
+    if module == 'reservelab' and context in ('lab-reserva', 'lab-created', 'lab-updated'):
         min_level = 'lab'
-    elif module == 'reservalab' and context == 'tablet':
+    elif module == 'reservelab' and context == 'tablet':
         min_level = 'full'
 
     if module == 'auth' and context == 'pending-user':
@@ -4916,7 +4916,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         eligible_admins = None
 
     targeting_module = module
-    known_push_modules = {'chamados', 'reservalab', 'stock', 'pc-care', 'tv'}
+    known_push_modules = {'chamados', 'reservelab', 'stock', 'pc-care', 'tv'}
     if module and module not in known_push_modules:
         # Eventos de autenticação/aprovação são direcionados ao usuário e não
         # dependem de Action de um módulo de produto. Outros módulos sem regra
@@ -5151,10 +5151,10 @@ def notifications_qstash_tick():
                 results[inventory_kind] = {'error': 'check failed'}
         try:
             outcome = _internal_push_check(strict_scope=True)
-            results['reservalab'] = outcome if isinstance(outcome, dict) else {'error': 'invalid result'}
+            results['reservelab'] = outcome if isinstance(outcome, dict) else {'error': 'invalid result'}
         except Exception as exc:
             logger.warning('[notifications] reservation periodic failed: %s', type(exc).__name__)
-            results['reservalab'] = {'error': 'check failed'}
+            results['reservelab'] = {'error': 'check failed'}
         queued = sum(int(result.get('queued') or 0) for result in results.values())
         delivery, code = ({'status': 'not_needed'}, 200)
         if queued:
