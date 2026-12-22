@@ -222,7 +222,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   v_context text;
   v_title text;
@@ -284,7 +284,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_lab_reservation_notification_outbox ON public.lab_reservations;
 CREATE TRIGGER trg_lab_reservation_notification_outbox
