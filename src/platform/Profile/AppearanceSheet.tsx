@@ -59,7 +59,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
   const lockMessage = activeEvent?.id === 'grinchhub'
     ? 'CONFISCADO PELO GRINCH'
     : activeEvent?.lock_message?.trim() || 'BLOQUEADO POR EVENTO'
-  const appearanceLocked = seasonalActive && activeEvent?.id !== 'anono'
+  const appearanceLocked = seasonalActive
   const accent = accentColor(currentUser.accent)
   const seasonalChoices = seasonalState.events.filter((event) => event.enabled)
 
