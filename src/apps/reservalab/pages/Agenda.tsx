@@ -8,7 +8,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, type LabReservation, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, type LabReservation, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
@@ -76,6 +76,8 @@ export function AgendaView() {
   const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['LAB01'])
   const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([])
   const [suggestingSlots, setSuggestingSlots] = useState(false)
+  const [recurrenceFrequency, setRecurrenceFrequency] = useState<'none' | 'weekly' | 'biweekly'>('none')
+  const [recurrenceUntil, setRecurrenceUntil] = useState('')
   const [mobileDayIndex, setMobileDayIndex] = useState(() => (new Date().getDay() + 6) % 7)
   const isMobile = useIsMobile()
 
@@ -236,6 +238,8 @@ export function AgendaView() {
     setForm({ professor: '', subject: '', description: '', ...getDefaultAgendaSlot(), students: '', observations: '' })
     setSelectedLabs([availableLabs[0]])
     setSuggestedSlots([])
+    setRecurrenceFrequency('none')
+    setRecurrenceUntil('')
     setFeedback('')
     setFormOpen(true)
   }
@@ -255,6 +259,8 @@ export function AgendaView() {
     })
     setSelectedLabs([...r.labs])
     setSuggestedSlots([])
+    setRecurrenceFrequency('none')
+    setRecurrenceUntil('')
     setFeedback('')
     setFormOpen(true)
   }
@@ -295,10 +301,28 @@ export function AgendaView() {
       if (editingId) {
         await updateLabReservation(workspace.id, editingId, payload)
         setAuditByReservation((current) => { const next = { ...current }; delete next[editingId]; return next })
+      } else if (recurrenceFrequency !== 'none') {
+        if (!recurrenceUntil || recurrenceUntil <= form.date) {
+          throw new Error('Escolha uma data final posterior à primeira ocorrência.')
+        }
+        const [year, month, day] = form.date.split('-').map(Number)
+        const firstDate = new Date(year, month - 1, day)
+        const intervalDays = recurrenceFrequency === 'weekly' ? 7 : 14
+        const occurrenceDates = [form.date]
+        for (let cursor = addDays(firstDate, intervalDays); dateInputValue(cursor) <= recurrenceUntil; cursor = addDays(cursor, intervalDays)) {
+          occurrenceDates.push(dateInputValue(cursor))
+          if (occurrenceDates.length > 52) throw new Error('A recorrência excede o limite de 52 ocorrências.')
+        }
+        if (occurrenceDates.length < 2) throw new Error('O período escolhido não contém uma segunda ocorrência.')
+        await createLabReservationSeries(
+          workspace.id,
+          occurrenceDates.map((date) => ({ ...payload, data: date })),
+          { frequency: 'weekly', interval: recurrenceFrequency === 'weekly' ? 1 : 2, until: recurrenceUntil },
+        )
       } else await createLabReservation(workspace.id, payload, canManage ? 'ativa' : 'pendente')
       setFormOpen(false)
       setEditingId(null)
-        setFeedback(editingId ? 'Reserva atualizada com sucesso.' : canManage ? 'Reserva criada e confirmada.' : 'Solicitação enviada para aprovação do Apoio Acadêmico/NSA.')
+        setFeedback(editingId ? 'Reserva atualizada com sucesso.' : recurrenceFrequency !== 'none' ? 'Série de reservas criada em uma única operação.' : canManage ? 'Reserva criada e confirmada.' : 'Solicitação enviada para aprovação do Apoio Acadêmico/NSA.')
       try {
         await reloadReservations()
       } catch {
@@ -645,6 +669,30 @@ export function AgendaView() {
               <div><label style={labelStyle} htmlFor="agenda-start">Horário inicial *</label><input id="agenda-start" type="time" min="07:00" max="19:59" required value={form.start} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, start: event.target.value })) }} style={fieldStyle} /></div>
               <div><label style={labelStyle} htmlFor="agenda-end">Horário final *</label><input id="agenda-end" type="time" min={form.start || "07:00"} max="20:00" required value={form.end} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, end: event.target.value })) }} style={fieldStyle} /></div>
             </div>
+            {!editingId && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: 12, border: '1px solid var(--border)', borderRadius: 10 }}>
+                <div>
+                  <label style={labelStyle} htmlFor="agenda-recurrence">Repetição</label>
+                  <select id="agenda-recurrence" value={recurrenceFrequency} onChange={(event) => {
+                    const value = event.target.value as 'none' | 'weekly' | 'biweekly'
+                    setRecurrenceFrequency(value)
+                    if (value !== 'none' && !recurrenceUntil) {
+                      const [year, month, day] = form.date.split('-').map(Number)
+                      setRecurrenceUntil(dateInputValue(addDays(new Date(year, month - 1, day), 28)))
+                    }
+                  }} style={fieldStyle}>
+                    <option value="none">Não repetir</option>
+                    <option value="weekly">Toda semana</option>
+                    <option value="biweekly">A cada 2 semanas</option>
+                  </select>
+                </div>
+                {recurrenceFrequency !== 'none' && <div>
+                  <label style={labelStyle} htmlFor="agenda-recurrence-until">Repetir até</label>
+                  <input id="agenda-recurrence-until" type="date" min={form.date} max={(() => { const [y, m, d] = form.date.split('-').map(Number); return dateInputValue(addDays(new Date(y, m - 1, d), 183)) })()} value={recurrenceUntil} onChange={(event) => setRecurrenceUntil(event.target.value)} style={fieldStyle} />
+                </div>}
+                {recurrenceFrequency !== 'none' && <p style={{ gridColumn: '1 / -1', color: 'var(--text-muted)', fontSize: 10 }}>Todas as ocorrências são validadas e criadas juntas. Se uma delas conflitar, nenhuma será salva. Limite de 6 meses.</p>}
+              </div>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" disabled={suggestingSlots} onClick={() => void suggestSlots()} style={smallButton}>{suggestingSlots ? 'Consultando…' : 'Sugerir horários livres'}</button>
               {suggestedSlots.map((slot) => <button key={slot.start} type="button" onClick={() => { setForm((current) => ({ ...current, start: slot.start, end: slot.end })); setSuggestedSlots([]) }} style={{ ...smallButton, color: 'var(--accent)' }}>{slot.start}–{slot.end}</button>)}
