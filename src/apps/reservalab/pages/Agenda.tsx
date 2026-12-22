@@ -453,6 +453,7 @@ export function AgendaView() {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      if (message.includes('lab_reservation_conflict') || message.includes('lab_reservation_maintenance_block')) setWaitlistPayload(payload)
       setFeedback(message.includes('lab_reservation_conflict')
         ? 'Conflito de horário: um dos laboratórios selecionados já está reservado nesse período.'
         : message.includes('lab_reservation_date_in_past')
