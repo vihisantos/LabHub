@@ -51,6 +51,13 @@ CREATE TRIGGER a_lab_reservations_creator_snapshot
   BEFORE INSERT OR UPDATE ON public.lab_reservations
   FOR EACH ROW EXECUTE FUNCTION public.set_lab_reservation_creator_snapshot();
 
+-- Campos de decisão são pré-requisitos da auditoria e da RPC abaixo.
+-- A migration 145 mantém ADD COLUMN IF NOT EXISTS como defesa idempotente.
+ALTER TABLE public.lab_reservations
+  ADD COLUMN IF NOT EXISTS rejection_reason text,
+  ADD COLUMN IF NOT EXISTS decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS public.lab_reservation_audit (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE RESTRICT,
