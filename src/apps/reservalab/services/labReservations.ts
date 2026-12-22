@@ -167,6 +167,21 @@ export async function cancelLabReservationBlock(workspaceId: string | undefined,
   if (error) throw error
 }
 
+export async function fetchLabWaitlistEntries(
+  workspaceId: string | undefined,
+): Promise<LabReservationWaitlistEntry[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_waitlist')
+    .select('id,workspace_id,created_by,data,horario_inicio,horario_fim,labs,status,notified_at,created_at')
+    .eq('workspace_id', wsId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as LabReservationWaitlistEntry[]
+}
+
 export async function createLabWaitlistEntry(
   workspaceId: string | undefined,
   values: LabReservationWaitlistInput,
