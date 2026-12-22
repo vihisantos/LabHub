@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs, quote, unquote
 
 _RESERVALAB_API_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservelab', 'api')
+    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')
 )
 sys.path.insert(0, _RESERVALAB_API_DIR)
 
