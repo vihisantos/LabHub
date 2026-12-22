@@ -373,10 +373,10 @@ class TestPublicEndpoints:
         resp = reservalab_client.get("/api/health")
         assert resp.status_code == 200
 
-    def test_reservas_reports_temporary_migration_pause(self, reservalab_client):
+    def test_reservas_legacy_endpoint_is_retired(self, reservalab_client):
         resp = reservalab_client.get("/api/reservas")
-        assert resp.status_code == 503
-        assert resp.get_json()["error"] == "lab_reservations_temporarily_unavailable"
+        assert resp.status_code == 410
+        assert resp.get_json()["error"] == "legacy_reservas_endpoint_retired"
 
     def test_chamados_create_is_public(self, root_client, fake_requests):
         fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{"id": "ws-a", "name": "Test", "slug": "test"}]))
@@ -987,10 +987,10 @@ class TestCodeQLHardening:
     def test_paused_reservas_endpoint_does_not_expose_internal_details(self, reservalab_client):
         """A rota desativada retorna resposta estável, sem detalhes internos."""
         resp = reservalab_client.get("/api/reservas?workspace=invalid")
-        assert resp.status_code == 503
+        assert resp.status_code == 410
         data = resp.get_json()
         assert "secret" not in str(data).lower()
-        assert data.get("error") == "lab_reservations_temporarily_unavailable"
+        assert data.get("error") == "legacy_reservas_endpoint_retired"
 
 
 # ── Tests: JWKS real cryptographic verification ──────────────────────────────
