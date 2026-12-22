@@ -132,8 +132,7 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
       const leaderMemberships = (user.memberships ?? []).filter(
         (membership) =>
           membership.status === 'active' &&
-          workspaceRoles.get(membership.role_id)?.slug === 'lider' &&
-          !byWorkspace.has(membership.workspace_id),
+          workspaceRoles.get(membership.role_id)?.slug === 'lider',
       )
       await Promise.all(
         leaderMemberships.map(async (membership) => {
