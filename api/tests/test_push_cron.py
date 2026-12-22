@@ -404,7 +404,7 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
 
 def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     """Push de laboratório exige reserve/manage de laboratório, não Action de tablets."""
-    tech = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservalab': True}, 'notify_settings': {}}
     adm = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
     tablet_only = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
 
@@ -415,16 +415,16 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     })
     monkeypatch.setattr(push_module, 'redis', fake)
     _mock_rbac(push_module, monkeypatch, {
-        'u-tech': {'a': 'role-tec'},
-        'u-adm': {'a': 'role-adm'},
-        'u-tablet': {'a': 'role-tablet'},
+        '11111111-1111-4111-8111-111111111111': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tec'},
+        '22222222-2222-4222-8222-222222222222': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-adm'},
+        '33333333-3333-4333-8333-333333333333': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tablet'},
     }, {
         'role-tec': {'reservalab.lab.reserve'},
         'role-adm': {'reservalab.lab.manage'},
         'role-tablet': {'reservalab.tablet.reserve'},
     })
 
-    out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='lab')
+    out = push_module._target_subs(module='reservalab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
     ids = sorted(s['user']['id'] for s in out)
     assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
 
