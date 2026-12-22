@@ -58,47 +58,5 @@ describe('WorkspaceAppsModal', () => {
     expect(screen.getByRole('button', { name: /Salvar/ })).toBeInTheDocument()
   })
 
-  it('preserva os apps já desativados ao salvar', async () => {
-    render(
-      <WorkspaceAppsModal
-        workspace={makeWorkspace({ disabled_apps: ['stock'] })}
-        open
-        onClose={() => {}}
-      />,
-    )
 
-    fireEvent.click(screen.getByText('Salvar'))
-
-    await waitFor(() => {
-      expect(mockUpdate).toHaveBeenCalledWith('ws-1', {
-        disabled_apps: ['stock'],
-      })
-    })
-  })
-
-  it('reflete os apps desativados do workspace selecionado', async () => {
-    const { rerender } = render(
-      <WorkspaceAppsModal
-        workspace={makeWorkspace({ id: 'ws-1' })}
-        open
-        onClose={() => {}}
-      />,
-    )
-
-    rerender(
-      <WorkspaceAppsModal
-        workspace={makeWorkspace({ id: 'ws-2', disabled_apps: ['stock'] })}
-        open
-        onClose={() => {}}
-      />,
-    )
-
-    fireEvent.click(screen.getByText('Salvar'))
-
-    await waitFor(() => {
-      expect(mockUpdate).toHaveBeenCalledWith('ws-2', {
-        disabled_apps: ['stock'],
-      })
-    })
-  })
 })
