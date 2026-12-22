@@ -2,7 +2,8 @@
 
 Identidade sazonal da virada do ano em dourado, com banners dos personagens
 de taça na mão e fagulhas douradas subindo quando os efeitos estão ligados.
-O fundo permanece sólido e respeita a aparência escolhida pelo usuário.
+O fundo e a identidade dourada ficam fixos durante o evento; a aparência
+pessoal é preservada e restaurada ao fim da temporada.
 
 ## Ativação
 
@@ -18,17 +19,16 @@ O fundo permanece sólido e respeita a aparência escolhida pelo usuário.
 
 ## Preferências durante o evento
 
-- Todos os usuários podem alternar entre Escuro, Sutil e Claro normalmente.
+- A aparência fica bloqueada durante o evento para todos os usuários; o visual dourado aprovado no preview permanece fixo.
 - A cor de destaque permanente fica bloqueada; o dourado #f5c451 é aplicado sem sobrescrever a preferência salva.
 - Os banners de Ano Novo (principal, secundário e variante do Coordenador) permanecem ativos para todos, independentemente da aparência escolhida.
-- O fundo usa a cor sólida da aparência selecionada. O wallpaper de céu não é aplicado.
+- O fundo permanece sólido, sem wallpaper de céu.
 - Em 11 de janeiro, os banners voltam a acompanhar a aparência escolhida e o destaque original é restaurado.
 
 ## Visual
 
 - Paleta dourada `#f5c451` para o destaque sazonal.
-- Não há wallpaper de Ano Novo: o fundo permanece sólido e usa a paleta
-  da aparência permanente selecionada (Escuro, Sutil ou Claro).
+- Não há wallpaper de Ano Novo: o fundo permanece sólido e mantém a identidade dourada do evento.
 - Banners da Home em `public/banners/anono/` (`principal.svg`,
   `secundario.svg` e a variante `coordenador.svg` com o botão
   "Hub do Coordenador", visível só para o Coordenador Multiunidade).
