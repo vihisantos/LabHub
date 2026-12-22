@@ -90,7 +90,18 @@ export async function fetchLabReservations(
     if (page.length < pageSize) return rows
   }
 
-  throw new Error('A consulta da agenda excedeu 2.000 reservas no período. Reduza o intervalo para carregar os dados com segurança.')
+  const { data: overflow, error: overflowError } = await db
+    .from('lab_reservations')
+    .select('id')
+    .eq('workspace_id', wsId)
+    .gte('data', fromDate)
+    .lte('data', toDate)
+    .range(maxRows, maxRows)
+  if (overflowError) throw overflowError
+  if ((overflow ?? []).length > 0) {
+    throw new Error('A consulta da agenda excedeu 2.000 reservas no período. Reduza o intervalo para carregar os dados com segurança.')
+  }
+  return rows
 }
 
 /** Criação: created_by é preenchido pelo DEFAULT auth.uid() no banco. */
