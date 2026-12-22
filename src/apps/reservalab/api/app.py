@@ -1118,44 +1118,41 @@ def _resolve_batch_overrides(membership_ids, *, strict=False):
 
 
 def _module_action_ok(u, module, min_level, rbac_members, role_actions, overrides, workspace_id=None):
-    """Tem Action do módulo numa membership ativa (resolução no servidor)?
-
-    - super admin ⇒ True (bypass preservado);
-    - módulo ou nível sem critério cadastrado ⇒ False (fail-closed);
-    - com workspace_id, a Action é exigida NAQUELE workspace; sem workspace_id,
-      qualquer membership ativa do usuário conta.
-    """
-    # Alertas de chamado sem responsável são destinados a quem tem a Action
-    # ticket.claim no campus, não a administradores só pelo bypass global.
-    # O bypass do super admin permanece intacto nos outros canais/módulos.
+    """Tem Action do módulo numa membership ativa no workspace solicitado."""
     if u.get('is_super_admin') and not (module == 'chamados' and min_level == 'claim'):
         return True
+
     module_key = str(module or '').strip().lower()
     criteria = _MODULE_PUSH_ACTIONS.get(module_key)
-    actions = (criteria or {}).get(min_level) if criteria else None
+    actions = set((criteria or {}).get(min_level) or ())
     if not actions:
         return False
+
     uid = str(u.get('id') or '')
     user_ws = rbac_members.get(uid) or {}
     if workspace_id:
-        membership = next((value for key, value in user_ws.items() if str(key) == str(workspace_id)), None)
-        memberships = {str(workspace_id): membership} if membership else {}
+        membership = next(
+            (value for key, value in user_ws.items() if str(key) == str(workspace_id)),
+            None,
+        )
+        memberships = [membership] if membership else []
     else:
-        memberships = user_ws
-    for mem in memberships.values():
-        if not mem:
+        memberships = list(user_ws.values())
+
+    for mem in memberships:
+        if not isinstance(mem, dict):
             continue
         role_id = str(mem.get('role_id') or '')
-        base = role_actions.get(role_id, set()) if role_id else set()
+        base_actions = set(role_actions.get(role_id) or ()) if role_id else set()
         membership_id = str(mem.get('membership_id') or '')
         override_map = overrides.get(membership_id, {})
+        if not isinstance(override_map, dict):
+            continue
         for action in actions:
             effect = override_map.get(action)
             if effect == 'deny':
                 continue
-            if effect == 'allow':
-                return True
-            if action in base:
+            if effect == 'allow' or action in base_actions:
                 return True
     return False
 
