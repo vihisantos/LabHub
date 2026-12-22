@@ -133,7 +133,10 @@ BEGIN
     'horario_inicio', NEW.horario_inicio,
     'horario_fim', NEW.horario_fim,
     'labs', NEW.labs,
-    'status', NEW.status
+    'status', NEW.status,
+    'rejection_reason', NEW.rejection_reason,
+    'decided_by', NEW.decided_by,
+    'decided_at', NEW.decided_at
   );
 
   IF TG_OP = 'INSERT' THEN
@@ -149,7 +152,10 @@ BEGIN
       'horario_inicio', OLD.horario_inicio,
       'horario_fim', OLD.horario_fim,
       'labs', OLD.labs,
-      'status', OLD.status
+      'status', OLD.status,
+      'rejection_reason', OLD.rejection_reason,
+      'decided_by', OLD.decided_by,
+      'decided_at', OLD.decided_at
     );
     v_action := CASE
       WHEN OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'cancelada' THEN 'cancelled'
@@ -183,5 +189,65 @@ COMMENT ON COLUMN public.lab_reservations.created_by_name IS
   'Snapshot imutável do nome de quem criou a reserva.';
 COMMENT ON COLUMN public.lab_reservations.created_by_avatar IS
   'Snapshot imutável do avatar de quem criou a reserva.';
+
+-- Decisão atômica do NSA: só solicitações pendentes podem ser aprovadas/rejeitadas.
+CREATE OR REPLACE FUNCTION public.decide_lab_reservation(
+  p_reservation_id uuid,
+  p_approve boolean,
+  p_rejection_reason text DEFAULT NULL
+)
+RETURNS public.lab_reservations
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_reservation public.lab_reservations;
+  v_actor uuid := auth.uid();
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'lab_reservation_auth_required' USING ERRCODE = '42501';
+  END IF;
+  IF p_approve IS NULL THEN
+    RAISE EXCEPTION 'lab_reservation_decision_required' USING ERRCODE = '22023';
+  END IF;
+  IF NOT p_approve AND length(btrim(COALESCE(p_rejection_reason, ''))) < 3 THEN
+    RAISE EXCEPTION 'lab_reservation_rejection_reason_required' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_reservation
+  FROM public.lab_reservations
+  WHERE id = p_reservation_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'lab_reservation_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF NOT (
+    public.is_super_admin()
+    OR public.user_can_manage_lab_reservations(v_reservation.workspace_id, 'reservelab.lab.manage')
+  ) THEN
+    RAISE EXCEPTION 'lab_reservation_manage_forbidden' USING ERRCODE = '42501';
+  END IF;
+  IF v_reservation.status <> 'pendente' THEN
+    RAISE EXCEPTION 'lab_reservation_not_pending' USING ERRCODE = '55000';
+  END IF;
+
+  UPDATE public.lab_reservations
+  SET status = CASE WHEN p_approve THEN 'ativa' ELSE 'rejeitada' END,
+      rejection_reason = CASE WHEN p_approve THEN NULL ELSE left(btrim(p_rejection_reason), 1000) END,
+      decided_by = v_actor,
+      decided_at = clock_timestamp()
+  WHERE id = p_reservation_id
+  RETURNING * INTO v_reservation;
+
+  RETURN v_reservation;
+END;
+$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.decide_lab_reservation(uuid, boolean, text) FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.decide_lab_reservation(uuid, boolean, text) FROM anon;
+GRANT ALL PRIVILEGES ON FUNCTION public.decide_lab_reservation(uuid, boolean, text) TO authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.decide_lab_reservation(uuid, boolean, text) TO service_role;
 
 COMMIT;
