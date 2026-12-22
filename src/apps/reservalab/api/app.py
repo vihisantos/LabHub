@@ -1554,8 +1554,8 @@ def _internal_push_check(*, strict_scope=False):
         window_start = get_now_sp()
         window_end = window_start + timedelta(minutes=_push_advance_minutes())
 
-        # Reservas de laboratório usam Supabase/RLS na Agenda; este worker
-        # legado mantém somente os lembretes de tablets.
+        # A agenda sincroniza por Realtime; este worker consulta somente a
+        # janela próxima para gerar lembretes pontuais de tablets e laboratórios.
         errors = 0
         sent = 0
         queued = 0
