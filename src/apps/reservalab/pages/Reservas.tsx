@@ -7,7 +7,8 @@ import { TabletModal } from '../components/TabletModal'
 import { WeeklyCalendar } from '../components/WeeklyCalendar'
 import { UpcomingReservationBanner } from '../components/UpcomingReservationBanner'
 import { fetchTabletReservas } from '../services/supabase'
-import { fetchLabReservations } from '../services/labReservations'
+import { fetchLabReservations, type LabReservation } from '../services/labReservations'
+import { defaultDb } from '../../../lib/supabase'
 import type { LabReservationLike } from '../utils/upcomingReservation'
 import { diasSemana } from '../utils/timeUtils'
 import { buildWeeklyData } from '../utils/weeklyData'
@@ -29,18 +30,7 @@ export function ReservasView() {
       daqui30.setDate(daqui30.getDate() + 30)
 
       const todayKey = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0')
-      const [rows, labs] = await Promise.all([
-        fetchTabletReservas(hoje, daqui30, workspace?.id),
-        fetchLabReservations(workspace?.id, todayKey, todayKey).catch((error) => {
-          console.error('Erro ao buscar reservas de laboratório:', error)
-          return []
-        }),
-      ])
-      setLabReservas(labs.filter((row) => row.status === 'ativa').map((row) => ({
-        label: row.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + '),
-        horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
-        responsavel: row.professor,
-      })))
+      const rows = await fetchTabletReservas(hoje, daqui30, workspace?.id)
 
       const ativas = rows
       const amanha = new Date(hoje)
@@ -90,9 +80,99 @@ export function ReservasView() {
 
   useEffect(() => {
     void buscarTablets()
-    const timer = setInterval(() => void buscarTablets(), 60000)
-    return () => clearInterval(timer)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void buscarTablets()
+    }, 60000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void buscarTablets()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [buscarTablets])
+
+  useEffect(() => {
+    if (!workspace?.id) {
+      setLabReservas([])
+      return
+    }
+    let active = true
+    let loaded = false
+    let inFlight = false
+    let requestedAgain = false
+    const buffered = new Map<string, LabReservation | null>()
+    const todayKey = (() => {
+      const now = new Date()
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+    })()
+    const toUpcoming = (rows: LabReservation[]) => rows
+      .filter((row) => row.status === 'ativa' && row.data.slice(0, 10) === todayKey)
+      .map((row) => ({
+        label: row.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + '),
+        horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
+        responsavel: row.professor,
+      }))
+    const apply = (row: LabReservation | null, id: string) => {
+      if (!row || row.status !== 'ativa' || row.data.slice(0, 10) !== todayKey) {
+        setLabReservas((current) => current.filter((item) => item.label !== id))
+        return
+      }
+      setLabReservas((current) => {
+        const next = current.filter((item) => item.label !== id)
+        return [...next, ...toUpcoming([row])]
+      })
+    }
+    const sync = async () => {
+      if (inFlight) {
+        requestedAgain = true
+        return
+      }
+      inFlight = true
+      try {
+        do {
+          requestedAgain = false
+          loaded = false
+          const rows = await fetchLabReservations(workspace.id, todayKey, todayKey)
+          if (!active) return
+          setLabReservas(toUpcoming(rows))
+          loaded = true
+          buffered.forEach((row, id) => apply(row, id))
+          buffered.clear()
+        } while (requestedAgain && active)
+      } catch (error) {
+        console.error('Erro ao sincronizar reservas de laboratório:', error)
+      } finally {
+        inFlight = false
+        if (requestedAgain && active) void sync()
+      }
+    }
+    const db = defaultDb
+    const channel = db
+      ? db.channel(`lab-reservas-lista:${workspace.id}`)
+          .on('postgres_changes', {
+            event: '*', schema: 'public', table: 'lab_reservations',
+            filter: `workspace_id=eq.${workspace.id}`,
+          }, (payload) => {
+            if (!active) return
+            const next = payload.new as LabReservation | undefined
+            const previous = payload.old as Partial<LabReservation> | undefined
+            const id = String(next?.id || previous?.id || '')
+            if (!id) return
+            if (!loaded) buffered.set(id, next || null)
+            else apply(next || null, id)
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED' && loaded) void sync()
+          })
+      : null
+    void sync()
+    return () => {
+      active = false
+      if (channel && db) void db.removeChannel(channel)
+    }
+  }, [workspace?.id])
 
   return (
     <motion.div
