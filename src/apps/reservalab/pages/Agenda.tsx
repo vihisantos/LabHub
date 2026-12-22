@@ -747,8 +747,15 @@ export function AgendaView() {
       setWaitlistEntries((current) => [entry, ...current.filter((item) => item.id !== entry.id)])
       setWaitlistPayload(null)
       setFeedback('Você entrou na lista de espera. Avisaremos quando o intervalo estiver realmente livre.')
-    } catch {
-      setFeedback('Não foi possível entrar na lista de espera. Verifique sua permissão e os dados.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message.includes('lab_waitlist_slot_is_available')) {
+        setWaitlistPayload(null)
+        await reloadReservations()
+        setFeedback('Esse horário já está livre. Atualizamos a agenda; você pode solicitar a reserva normalmente.')
+      } else {
+        setFeedback('Não foi possível entrar na lista de espera. Verifique sua permissão e os dados.')
+      }
     } finally {
       setSaving(false)
     }
