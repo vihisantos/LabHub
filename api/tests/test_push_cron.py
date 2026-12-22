@@ -424,6 +424,32 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
         'role-tablet': {'reservalab.tablet.reserve'},
     })
 
+    subs = push_module._get_subs()
+    assert len(subs) == 3
+    rbac = push_module._resolve_batch_rbac(subs)
+    assert set(rbac) == {
+        '11111111-1111-4111-8111-111111111111',
+        '22222222-2222-4222-8222-222222222222',
+        '33333333-3333-4333-8333-333333333333',
+    }
+    role_ids = {m['role_id'] for memberships_by_workspace in rbac.values() for m in memberships_by_workspace.values()}
+    role_actions = push_module._resolve_batch_role_permissions(role_ids)
+    membership_ids = {m['membership_id'] for memberships_by_workspace in rbac.values() for m in memberships_by_workspace.values()}
+    overrides = push_module._resolve_batch_overrides(membership_ids)
+    by_id = {sub['user']['id']: sub['user'] for sub in subs}
+    assert push_module._module_action_ok(
+        by_id['11111111-1111-4111-8111-111111111111'], 'reservalab', 'lab', rbac, role_actions, overrides,
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    )
+    assert push_module._module_action_ok(
+        by_id['22222222-2222-4222-8222-222222222222'], 'reservalab', 'lab', rbac, role_actions, overrides,
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    )
+    assert not push_module._module_action_ok(
+        by_id['33333333-3333-4333-8333-333333333333'], 'reservalab', 'lab', rbac, role_actions, overrides,
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    )
+
     out = push_module._target_subs(module='reservalab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
     ids = sorted(s['user']['id'] for s in out)
     assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
