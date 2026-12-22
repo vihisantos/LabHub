@@ -95,7 +95,10 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
     if not all(part in constraint_defs["lab_reservations_valid_labs"] for part in (
         "cardinality", "LAB[0-9]{2}",
     )):
-        raise ValueError("Staging 133 reconciliation failed: lab array constraint differs")
+        raise ValueError(
+            "Staging 133 reconciliation failed: lab array constraint differs: "
+            + repr(constraint_defs["lab_reservations_valid_labs"])
+        )
 
     policies = api.query(
         "SELECT policyname, cmd, qual, with_check FROM pg_policies "
