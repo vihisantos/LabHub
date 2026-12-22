@@ -506,8 +506,10 @@ def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(pu
     ]
     lab_response = Mock(ok=True)
     lab_response.json.return_value = []
-    get = Mock(side_effect=[tablet_response, lab_response])
+    get = Mock(return_value=tablet_response)
+    post = Mock(return_value=lab_response)
     monkeypatch.setattr(push_module.requests, "get", get)
+    monkeypatch.setattr(push_module.requests, "post", post)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
 
@@ -518,8 +520,8 @@ def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(pu
     assert queue.call_args.kwargs["reservation_id"] == "tablet-1"
     assert queue.call_args.kwargs["workspace_id"] == "ws-a"
     assert queue.call_args.kwargs["context"] == "tablet"
-    assert get.call_count == 2
-    assert get.call_args_list[1].kwargs["headers"]["Range"] == "0-99"
+    assert get.call_count == 1
+    assert post.call_count == 1
 
 def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbox(push_module, monkeypatch):
     from datetime import date, datetime
@@ -548,8 +550,10 @@ def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbo
         "status": "ativa",
         "updated_at": "2026-11-24T09:00:00+00:00",
     }]
-    get = Mock(side_effect=[tablet_response, lab_response])
+    get = Mock(return_value=tablet_response)
+    post = Mock(return_value=lab_response)
     monkeypatch.setattr(push_module.requests, "get", get)
+    monkeypatch.setattr(push_module.requests, "post", post)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
 
@@ -570,6 +574,7 @@ def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbo
     assert get.call_args_list[1].kwargs["headers"]["Range"] == "0-99"
     assert kwargs["persist_inapp"] is True
     assert kwargs["expires_at"] == "2026-11-24T10:20:00-03:00"
+    assert post.call_args.kwargs["json"] == {"p_from": "2026-11-24T10:00:00-03:00", "p_to": "2026-11-24T10:30:00-03:00"}
 
 
 def test_periodic_approval_persists_bell_and_push_atomically(push_module, monkeypatch):
@@ -621,8 +626,10 @@ def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_modu
     ]
     lab_response = Mock(ok=True)
     lab_response.json.return_value = []
-    get = Mock(side_effect=[tablet_response, lab_response])
+    get = Mock(return_value=tablet_response)
+    post = Mock(return_value=lab_response)
     monkeypatch.setattr(push_module.requests, "get", get)
+    monkeypatch.setattr(push_module.requests, "post", post)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
 
@@ -632,7 +639,7 @@ def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_modu
     assert queue.call_count == 1
     assert queue.call_args.kwargs["reservation_id"] == "tablet-next-day"
     assert queue.call_args.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00"
-    assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args_list[0].args[0]
+    assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args.args[0]
     assert "horario_inicio=lte.2026-11-25T00%3A20" in get.call_args.args[0]
 
 def test_push_override_failure_never_falls_back_to_role(push_module, monkeypatch):
