@@ -159,19 +159,6 @@ BEGIN
   VALUES ('CI Lab Reservations', 'ci-lab-reservations-' || gen_random_uuid()::text)
   RETURNING id INTO v_ws;
 
-  UPDATE public.workspaces
-  SET disabled_apps = ARRAY['reservalab']::text[]
-  WHERE id = v_ws;
-  IF public.reservalab_workspace_enabled(v_ws) THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
-  END IF;
-  UPDATE public.workspaces
-  SET disabled_apps = ARRAY[]::text[]
-  WHERE id = v_ws;
-  IF NOT public.reservalab_workspace_enabled(v_ws) THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
-  END IF;
-
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at,
                           raw_app_meta_data, raw_user_meta_data, is_sso_user,
                           is_anonymous, created_at, updated_at)
@@ -203,6 +190,21 @@ BEGIN
   FROM public.memberships WHERE profile_id = v_uid AND workspace_id = v_ws;
   SELECT id INTO v_vis_membership
   FROM public.memberships WHERE profile_id = v_uid_vis AND workspace_id = v_ws;
+
+  PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
+  UPDATE public.workspaces
+  SET disabled_apps = ARRAY['reservalab']::text[]
+  WHERE id = v_ws;
+  IF public.reservalab_workspace_enabled(v_ws) THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
+  END IF;
+  UPDATE public.workspaces
+  SET disabled_apps = ARRAY[]::text[]
+  WHERE id = v_ws;
+  IF NOT public.reservalab_workspace_enabled(v_ws) THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
+  END IF;
+
 
   -- 3. RBAC: NSA/Técnico cria e edita somente as próprias reservas; ADM gerencia todas.
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
