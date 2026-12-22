@@ -151,13 +151,13 @@ def _is_verified_reservalab_approval_constraint_replacement(sql: str, path: str)
         "'lab16'", "'lab17'", "'lab18'", "'lab19'", "'lab20'",
     )
     status_check = re.search(
-        r"add constraint lab_reservations_status_check\\s+check\\s*"
-        r"\\(\\s*status in \\('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'\\)\\s*\\)",
+        r"add constraint lab_reservations_status_check\s+check\s*"
+        r"\(\s*status in \('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'\)\s*\)",
         normalized,
     )
     labs_check = re.search(
-        r"add constraint lab_reservations_valid_labs\\s+check\\s*"
-        r"\\(\\s*cardinality\\(labs\\) between 1 and 20",
+        r"add constraint lab_reservations_valid_labs\s+check\s*"
+        r"\(\s*cardinality\(labs\) between 1 and 20",
         normalized,
     )
     return (
