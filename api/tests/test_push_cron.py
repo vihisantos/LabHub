@@ -415,9 +415,9 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     })
     monkeypatch.setattr(push_module, 'redis', fake)
     _mock_rbac(push_module, monkeypatch, {
-        '11111111-1111-4111-8111-111111111111': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tec'},
-        '22222222-2222-4222-8222-222222222222': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-adm'},
-        '33333333-3333-4333-8333-333333333333': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tablet'},
+        '11111111-1111-4111-8111-111111111111': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': {'membership_id': 'mem-tech-a', 'role_id': 'role-tec'}},
+        '22222222-2222-4222-8222-222222222222': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': {'membership_id': 'mem-adm-a', 'role_id': 'role-adm'}},
+        '33333333-3333-4333-8333-333333333333': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': {'membership_id': 'mem-tablet-a', 'role_id': 'role-tablet'}},
     }, {
         'role-tec': {'reservalab.lab.reserve'},
         'role-adm': {'reservalab.lab.manage'},
