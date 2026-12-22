@@ -150,3 +150,23 @@ def test_append_to_same_verified_candidate_does_not_require_main_delivery():
     assert has_verified_applied_candidate(candidates, current, APPLIED, VERIFIED)
     assert not has_verified_applied_candidate(candidates, current, APPLIED_BASE, VERIFIED)
     assert not has_verified_applied_candidate({"123": extra}, current, APPLIED, VERIFIED)
+
+
+def test_manual_134_can_be_adopted_only_when_applied_and_exact_blob():
+    name = "134_lab_reservations_past_time_guard.sql"
+    digest = "f" * 64
+    blob = PREVERIFIED[name]
+    candidates = {"134": (name, digest, blob)}
+    current = {"134": (name, digest)}
+    applied = [{"version": "134", "filename": name}]
+    assert plan(candidates, current, applied, [], "pull_request") == [
+        ("134", name, digest)
+    ]
+    with pytest.raises(ValueError, match="no verified fingerprint"):
+        plan(
+            {"134": (name, digest, "0" * 40)},
+            current,
+            applied,
+            [],
+            "pull_request",
+        )
