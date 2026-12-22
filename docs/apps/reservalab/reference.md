@@ -1,107 +1,83 @@
 # ReservaLab — Referência
 
-> Tipos, contratos de resposta, variáveis de ambiente e testes.
+> Contrato atual da Agenda, persistência, permissões, notificações e testes.
 
-## Tipos
+## Modelo de reservas de laboratório
 
-```typescript
-interface LaboratorioReserva {
-  horario: string
-  responsavel: string
-  observacao: string
-  reserva_feita_por: string
-  alunos: number
-  labs: string[]       // ['LAB01', 'LAB02']
-  lab: string
-  data: string
-  horario_inicio?: string
-  horario_fim?: string
-}
+A fonte de verdade é `public.lab_reservations` no Supabase. Cada registro pertence a um `workspace_id` e contém:
 
-interface TabletReserva {
-  id: string   // uuid (Supabase)
-  sala: string
-  quantidade_tablets: number
-  professor: string
-  horario_inicio: string
-  horario_fim: string
-  finalidade: string
-  reservado_por: string
-  status: string
-  workspace_id?: string
-}
+- `professor`, `assunto`, `finalidade`, `observacoes`, `alunos`
+- `data`, `horario_inicio`, `horario_fim`
+- `labs`: `LAB01`, `LAB02` ou ambos
+- `status`: `ativa`, `cancelada` ou `concluida`
+- `created_by`, `created_at`, `updated_at`
 
-interface ReservasAPIResponse {
-  lab1_reservas: LaboratorioReserva[]
-  lab2_reservas: LaboratorioReserva[]
-  reservas_semana: LaboratorioReserva[]
-  /** Timestamp (epoch em segundos) do último cache da planilha no servidor */
-  cache_info?: { timestamp?: number }
-}
+A tabela é independente de `tablet_reservations`. Não reutilize a tabela de tablets para reservas de laboratório.
 
-interface TransformedReservation {
-  /** Chave estável derivada do conteúdo (laboratório + horário + responsável), usada como key do React */
-  id: string
-  time: string
-  period: string
-  subject: string
-  professor: string
-  reservaFeitaPor: string
-  isLive: boolean
-  isEmBreve: boolean
-  isEnded: boolean
-  combined: boolean
-  alunos: number
-  data?: string
-  horario_inicio?: number | null
-  horario_fim?: number | null
-}
-```
+## Operações e segurança
 
-## Endpoint legado `GET /api/reservas`
+| Operação | Action / regra |
+|----------|----------------|
+| Consultar agenda | Membership ativa no workspace + RLS |
+| Criar reserva | `reservelab.lab.reserve` (NSA/Técnico) ou `reservelab.lab.manage` (ADM) |
+| Editar reserva | `reservelab.lab.manage` |
+| Cancelar reserva | `reservelab.lab.manage` — atualização de status, sem DELETE físico |
+
+O banco revalida permissões por RLS. Overrides `allow/deny` prevalecem sobre as permissões da role. O super admin mantém o bypass de plataforma já existente.
+
+O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e impede intervalos sobrepostos para qualquer laboratório em comum. Uma reserva conjunta de Lab 1 e Lab 2 bloqueia os dois; reservar Lab 1 não bloqueia Lab 2 quando os intervalos são independentes.
+
+## Agenda e serviços
+
+- `pages/Agenda.tsx` — calendário semanal, dias, régua horária, filtros por laboratório e formulário de reserva.
+- `services/labReservations.ts` — consulta, criação, edição e cancelamento no Supabase.
+- `pages/Dashboard.tsx` — indicadores derivados das reservas reais da semana.
+- `CoordinatorReservaLabTab.tsx` — leitura por unidade na Central de coordenação.
+- `useUpcomingReservations.ts` — avisos do dia; lembretes persistidos são revalidados contra `lab_reservations`.
+
+## Endpoint legado
+
+### `GET /api/reservas`
+
+Retorna `410 Gone` com `legacy_reservas_endpoint_retired`. A leitura Excel/SharePoint, o parser, o cache de planilha e o fallback global foram removidos. O frontend não chama mais esta rota.
+
+### `GET /api/health`
+
+Retorna o estado do servidor e identifica a fonte atual:
 
 ```json
 {
-  "lab1_reservas": [],
-  "lab2_reservas": [],
-  "reservas_semana": [],
-  "data": "01 de Julho de 2026",
-  "cache_info": { "timestamp": 1688169600 }
+  "status": "ok",
+  "reservas_lab_source": "supabase",
+  "reservas_lab_table": "lab_reservations"
 }
 ```
 
-- **Fonte atual:** tabela `public.lab_reservations` no Supabase, com `workspace_id` obrigatório.
-- **Cache:** 60 segundos, por workspace
-- **`cache_info.timestamp`** alimenta o selo "Atualizado às HH:mm" na interface
-
-A Agenda consulta a semana selecionada; Dashboard e Central consultam seus próprios intervalos. Falhas de leitura são exibidas como erro, nunca como agenda vazia silenciosa.
-
 ## Variáveis de ambiente
 
-| Variável | Obrigatória | Descrição |
-|----------|-------------|-----------|
-| `SHAREPOINT_URL` | Não utilizado | A leitura Excel/SharePoint foi removida do ReservaLab. |
-| `SPREADSHEET_URL_<SLUG>` | Não utilizado | Configuração antiga removida do fluxo ativo. |
-| `UPSTASH_REDIS_REST_URL` | Não | Legado/opcional: apenas cache e rate-limit. Push usa PostgreSQL. |
-| `UPSTASH_REDIS_REST_TOKEN` | Não | Legado/opcional: token do Redis para cache/rate-limit. |
-| `SUPABASE_URL` | Sim (push de ação) | URL do Supabase (tablets e aprovação) |
-| `SUPABASE_SERVICE_KEY` | Sim (push de ação) | Chave de serviço do Supabase |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Obrigatórias (push) | Chaves de Web Push; sem elas o push é desabilitado com aviso, sem derrubar a aplicação |
-| `CRON_SECRET` | Sim (crons) | Protege os endpoints `/api/push/check*` |
-| `PUSH_ADVANCE_MINUTES` | Não | Janela de aviso antes da reserva (padrão 30) |
-| `PUSH_DEDUP_SECONDS` | Não | Janela de deduplicação de push (padrão 7200) |
+ReservaLab não utiliza `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>` nem links `workspaces.spreadsheet_url`. O campo antigo no schema é legado e não deve ser lido nem atualizado.
 
-Detalhamento completo em [Referência: configuração](../../reference/configuration.md).
+As variáveis de backend ainda usadas por notificações e infraestrutura geral incluem:
+
+| Variável | Uso |
+|----------|-----|
+| `SUPABASE_URL` | Projeto Supabase |
+| `SUPABASE_SERVICE_KEY` | Operações internas do backend |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push |
+| `CRON_SECRET` | Endpoints de cron |
+| `PUSH_ADVANCE_MINUTES` | Janela de aviso (padrão 30) |
+| `PUSH_DEDUP_SECONDS` | Deduplicação de notificações |
 
 ## Testes
 
-- **Backend:** `supabase/migrations/tests/133_lab_reservations_checks.sql` (RLS, RBAC e conflitos), `api/tests/test_qstash_notification_tick.py` (revalidação de lembretes no Supabase)
-- **Frontend:** `src/apps/reservalab/pages/__tests__/` e `src/apps/reservalab/components/__tests__/`
+- `supabase/migrations/tests/133_lab_reservations_checks.sql` — RLS, Actions, overrides, conflitos, cancelamento e auditoria.
+- `api/tests/test_qstash_notification_tick.py` — revalidação de lembretes no Supabase.
+- `src/apps/reservalab/pages/__tests__/` e `src/platform/Coordinator/tabs/__tests__/` — frontend e Central.
 
 ```bash
 cd api && python -m pytest tests/ -q
-npm run test:run            # vitest
-npx tsc -b --noEmit         # typecheck
+npm run test:run
+npx tsc -b --noEmit
 ```
 
 ## Relacionados
