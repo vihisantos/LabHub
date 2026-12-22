@@ -61,6 +61,19 @@ def test_other_candidate_cannot_reuse_version(change):
         plan(CANDIDATES, CURRENT, APPLIED_BASE, [other], "pull_request")
 
 
+def test_fingerprint_collision_reports_both_identities_without_bypassing_guard():
+    reserved = [{"version": "133", "filename": "133_lab_reservations.sql",
+                 "sha256": "1" * 64}]
+    current = {"133": ("133_lab_reservations.sql", "2" * 64)}
+    with pytest.raises(ValueError) as exc:
+        plan({}, current, [], reserved, "pull_request")
+    message = str(exc.value)
+    assert "version 133" in message
+    assert "sha256=" + "1" * 64 in message
+    assert "sha256=" + "2" * 64 in message
+    assert "reconcile the exact SQL previously applied" in message
+
+
 def test_applied_other_pr_is_blocked():
     with pytest.raises(ValueError, match="outside this commit"):
         plan({}, {"121": CURRENT["121"]}, APPLIED, [], "pull_request")
