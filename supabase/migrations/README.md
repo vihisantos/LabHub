@@ -284,4 +284,3 @@ com `NOTICE OK`. Rodar em staging antes de produção. O
    + índice único; agora faz parte do baseline do runner (confirmar o valor de
      `BASELINE_VERSION` contra o banco antes de aplicar).
 7. Verificar se há outras policies permissivas fora do inventário (query da 029).
-
