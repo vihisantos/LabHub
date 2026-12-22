@@ -43,14 +43,14 @@ def _uid(n):
 
 
 SUPER = {'id': _uid(1), 'name': 'Super', 'role': 'coordinator', 'is_super_admin': True, 'workspace_ids': [], 'apps': {}, 'notify_settings': {}}
-TEC_A = {'id': _uid(2), 'name': 'Tec A', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservalab': True}, 'notify_settings': {}}
-VIS_A = {'id': _uid(3), 'name': 'Vis A', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservalab': True}, 'notify_settings': {}}
-TEC_B = {'id': _uid(4), 'name': 'Tec B', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_B], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
+TEC_A = {'id': _uid(2), 'name': 'Tec A', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservelab': True}, 'notify_settings': {}}
+VIS_A = {'id': _uid(3), 'name': 'Vis A', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservelab': True}, 'notify_settings': {}}
+TEC_B = {'id': _uid(4), 'name': 'Tec B', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_B], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
 MULTI = {'id': _uid(5), 'name': 'Multi', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A, WS_B], 'apps': {}, 'notify_settings': {}}
-NO_WS = {'id': _uid(6), 'name': 'Sem ws', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
-MUTED = {'id': _uid(7), 'name': 'Mudo', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservalab': True}, 'notify_settings': {'muted': True}}
-CH_OFF = {'id': _uid(8), 'name': 'Canal off', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservalab': True}, 'notify_settings': {'apps': {'reservalab': {'push': False}}}}
-FAKE_FULL = {'id': _uid(9), 'name': 'Fake full', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
+NO_WS = {'id': _uid(6), 'name': 'Sem ws', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
+MUTED = {'id': _uid(7), 'name': 'Mudo', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservelab': True}, 'notify_settings': {'muted': True}}
+CH_OFF = {'id': _uid(8), 'name': 'Canal off', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservelab': True}, 'notify_settings': {'apps': {'reservelab': {'push': False}}}}
+FAKE_FULL = {'id': _uid(9), 'name': 'Fake full', 'role': 'technician', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
 LEGACY_ADMIN = {'id': _uid(10), 'name': 'Legacy adm', 'role': 'admin', 'is_super_admin': False, 'workspace_ids': [WS_A], 'apps': {'chamados': True}, 'notify_settings': {}}
 
 # Memberships: {uid: {ws: role}} — mem_id derivado é determinístico.
