@@ -17,18 +17,10 @@ ALTER TABLE public.lab_reservations
   ADD CONSTRAINT lab_reservations_status_check
     CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'));
 
--- A migration 135 valida os IDs conforme workspaces.lab_count. Este CHECK
--- garante apenas o formato/catálogo máximo, sem limitar campus a LAB01/LAB02.
+-- Reforça a remoção da restrição estática criada em 133. A validação de
+-- identificadores e quantidade é dinâmica e pertence ao trigger da migration 135.
 ALTER TABLE public.lab_reservations
-  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs,
-  ADD CONSTRAINT lab_reservations_valid_labs
-    CHECK (
-      cardinality(labs) BETWEEN 1 AND 20
-      AND labs <@ ARRAY[
-        'LAB01','LAB02','LAB03','LAB04','LAB05','LAB06','LAB07','LAB08','LAB09','LAB10',
-        'LAB11','LAB12','LAB13','LAB14','LAB15','LAB16','LAB17','LAB18','LAB19','LAB20'
-      ]::text[]
-    );
+  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
 
 DROP INDEX IF EXISTS public.idx_lab_reservations_workspace_date;
 CREATE INDEX idx_lab_reservations_workspace_date
