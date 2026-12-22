@@ -20,8 +20,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      VITE_SUPABASE_URL: ${{ secrets.E2E_DEMO_VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ secrets.E2E_DEMO_VITE_SUPABASE_ANON_KEY }}
+      # Supabase publishable key (safe for browser bundles); staging only.
+      VITE_SUPABASE_URL: https://pgmetdqsdjotdcifjivu.supabase.co
+      VITE_SUPABASE_ANON_KEY: sb_publishable_2tigk6flSn28pYYDCoAxmg_UFRIsXgH
     steps:
       - name: Checkout preview branch based on PR 687
         uses: actions/checkout@v4
@@ -39,11 +40,13 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
-          test -n "$VITE_SUPABASE_URL" || { echo "::error::Missing E2E_DEMO_VITE_SUPABASE_URL"; exit 1; }
-          test -n "$VITE_SUPABASE_ANON_KEY" || { echo "::error::Missing E2E_DEMO_VITE_SUPABASE_ANON_KEY"; exit 1; }
           case "$VITE_SUPABASE_URL" in
             https://pgmetdqsdjotdcifjivu.supabase.co) ;;
             *) echo "::error::The visual preview must use the staging Supabase project"; exit 1 ;;
+          esac
+          case "$VITE_SUPABASE_ANON_KEY" in
+            sb_publishable_*) ;;
+            *) echo "::error::The preview requires a Supabase publishable key"; exit 1 ;;
           esac
 
       - name: Install repository dependencies
