@@ -133,6 +133,7 @@ BEGIN
   END LOOP;
 
   v_end_date := COALESCE(NEW.repeat_until, NEW.ends_on);
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
   IF NEW.status = 'ativa' AND EXISTS (
     SELECT 1
     FROM public.lab_reservations r
