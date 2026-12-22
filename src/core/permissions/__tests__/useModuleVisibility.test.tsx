@@ -46,6 +46,7 @@ describe('useModuleLevel membership loading recovery', () => {
     expect(result.current.visible).toBe(false)
     expect(result.current.error).toBe(true)
 
+    vi.useRealTimers()
     mockUseAuth.mockReturnValue({
       user: { id: 'u-1', is_super_admin: false, membershipsLoaded: true },
       loading: false,
