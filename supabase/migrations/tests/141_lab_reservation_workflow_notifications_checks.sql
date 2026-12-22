@@ -6,7 +6,7 @@ BEGIN
   SELECT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgrelid = 'public.lab_reservations'::regclass
-      AND tgname = 'trg_notify_lab_reservation_workflow'
+      AND tgname = 'trg_lab_reservation_notification_outbox'
       AND NOT tgisinternal
   ) INTO v_trigger;
   IF NOT v_trigger THEN
