@@ -115,6 +115,7 @@ export function AgendaView() {
       fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
         .then((rows) => {
           if (!active) return
+          setLoadError(null)
           setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
             const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
             const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
