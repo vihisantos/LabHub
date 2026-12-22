@@ -1287,8 +1287,8 @@ describe('authService — bloqueio de aparência e cor em eventos sazonais (Amer
 
     vi.setSystemTime(new Date('2026-10-25T03:00:00Z'))
     await authService.refreshProfile()
-    expect(themeStore.getState().theme).toBe('dim')
-    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
+    expect(themeStore.getState().theme).toBe('halloween')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
   })
 
