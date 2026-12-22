@@ -65,6 +65,26 @@ CREATE TABLE IF NOT EXISTS public.lab_reservation_audit (
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_audit_reservation_created
   ON public.lab_reservation_audit (workspace_id, reservation_id, created_at DESC);
 
+-- Técnico pode solicitar, mas não altera nem cancela reservas já registradas.
+DROP POLICY IF EXISTS lab_reservations_update ON public.lab_reservations;
+CREATE POLICY lab_reservations_update
+  ON public.lab_reservations
+  FOR UPDATE TO authenticated
+  USING (
+    public.reservalab_workspace_enabled(workspace_id)
+    AND (
+      public.is_super_admin()
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    )
+  )
+  WITH CHECK (
+    public.reservalab_workspace_enabled(workspace_id)
+    AND (
+      public.is_super_admin()
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    )
+  );
+
 ALTER TABLE public.lab_reservation_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lab_reservation_audit FORCE ROW LEVEL SECURITY;
 
