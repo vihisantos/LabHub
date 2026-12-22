@@ -27,12 +27,11 @@ describe('workspaceService.create (toSnake)', () => {
     mockFrom.mockReturnValue(makeChain())
   })
 
-  it('aplica defaults para color, disabled_apps e spreadsheet_url', async () => {
-    const created = await workspaceService.create({ name: 'Escola A', slug: 'escola-a', location: '', spreadsheet_url: '' })
+  it('aplica defaults para color e disabled_apps', async () => {
+    const created = await workspaceService.create({ name: 'Escola A', slug: 'escola-a', location: '' })
 
     expect(created.color).toBe('')
     expect(created.disabled_apps).toEqual([])
-    expect(created.spreadsheet_url).toBe('')
     expect(created.location).toBe('')
     expect(workspaceService.getById(created.id)?.name).toBe('Escola A')
   })
@@ -43,13 +42,11 @@ describe('workspaceService.create (toSnake)', () => {
       slug: 'escola-b',
       color: '#f59e0b',
       disabled_apps: ['pc-care', 'stock'],
-      spreadsheet_url: 'https://docs.google.com/spreadsheets/x',
       location: 'São Paulo, SP',
     })
 
     expect(created.color).toBe('#f59e0b')
     expect(created.disabled_apps).toEqual(['pc-care', 'stock'])
-    expect(created.spreadsheet_url).toBe('https://docs.google.com/spreadsheets/x')
     expect(created.location).toBe('São Paulo, SP')
   })
 })
@@ -110,7 +107,6 @@ describe('workspaceService.syncFromSupabase', () => {
       name: 'Anhembi São José dos Campos',
       slug: 'anhembi-sao-jose-dos-campos',
       location: 'São José dos Campos - SP',
-      spreadsheet_url: '',
       color: '',
       disabled_apps: [],
       created_at: '2026-01-01T00:00:00.000Z',
