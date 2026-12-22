@@ -25,6 +25,7 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
     location: 'São Paulo',
     color: '',
     disabled_apps: [],
+    lab_count: 2,
     created_at: '',
     updated_at: '',
     ...overrides,
@@ -58,6 +59,7 @@ describe('WorkspaceSettingsModal', () => {
 
     expect(screen.getByPlaceholderText('Ex: Anhembi Piracicaba')).toHaveValue('Campus B')
     expect(screen.getByPlaceholderText('Ex: Piracicaba, SP')).toHaveValue('Santana')
+    expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(2)
   })
 
   it('preenche os dados do workspace ao abrir depois de montado (modal sempre montado no WorkspaceGate)', async () => {
@@ -80,8 +82,16 @@ describe('WorkspaceSettingsModal', () => {
         name: 'Campus A',
         location: 'Piracicaba',
         color: '',
+        lab_count: 2,
       })
     })
+  })
+
+  it('salva a quantidade de laboratórios junto das configurações do workspace', async () => {
+    render(<WorkspaceSettingsModal workspace={makeWorkspace({ lab_count: 4 })} open onClose={() => {}} />)
+    expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(4)
+    fireEvent.click(screen.getByText('Salvar'))
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('ws-1', expect.objectContaining({ lab_count: 4 })))
   })
 
   it('reflete os dados de outro workspace ao trocar de seleção', () => {
