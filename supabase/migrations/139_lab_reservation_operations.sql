@@ -408,6 +408,95 @@ CREATE TRIGGER trg_notify_lab_waitlist_on_release
   AFTER UPDATE OF status ON public.lab_reservations
   FOR EACH ROW EXECUTE FUNCTION public.notify_lab_waitlist_on_release();
 
+CREATE OR REPLACE FUNCTION public.notify_lab_waitlist_on_block_release()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_waitlist public.lab_reservation_waitlist;
+  v_notification_id text;
+BEGIN
+  IF OLD.status <> 'ativa' OR NEW.status <> 'cancelada' THEN
+    RETURN NEW;
+  END IF;
+
+  FOR v_waitlist IN
+    SELECT *
+    FROM public.lab_reservation_waitlist w
+    WHERE w.workspace_id = NEW.workspace_id
+      AND w.status = 'aguardando'
+      AND w.data BETWEEN NEW.starts_on AND COALESCE(NEW.repeat_until, NEW.ends_on)
+      AND (cardinality(NEW.repeat_days) = 0
+        OR extract(dow FROM w.data)::smallint = ANY(NEW.repeat_days))
+      AND w.labs && NEW.labs
+      AND w.horario_inicio < NEW.horario_fim
+      AND w.horario_fim > NEW.horario_inicio
+      AND NOT EXISTS (
+        SELECT 1 FROM public.lab_reservations r
+        WHERE r.workspace_id = w.workspace_id
+          AND r.data = w.data
+          AND r.status IN ('ativa', 'pendente')
+          AND r.labs && w.labs
+          AND r.horario_inicio < w.horario_fim
+          AND r.horario_fim > w.horario_inicio
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM public.lab_reservation_blocks b
+        WHERE b.workspace_id = w.workspace_id
+          AND b.id <> NEW.id
+          AND b.status = 'ativa'
+          AND w.data BETWEEN b.starts_on AND COALESCE(b.repeat_until, b.ends_on)
+          AND (cardinality(b.repeat_days) = 0
+            OR extract(dow FROM w.data)::smallint = ANY(b.repeat_days))
+          AND b.labs && w.labs
+          AND b.horario_inicio < w.horario_fim
+          AND b.horario_fim > w.horario_inicio
+      )
+    FOR UPDATE
+  LOOP
+    v_notification_id := 'lab-waitlist-block:' || v_waitlist.id::text || ':' || NEW.id::text;
+    PERFORM public.notification_create_with_outbox(
+      jsonb_build_object(
+        'id', v_notification_id,
+        'workspace_id', NEW.workspace_id,
+        'title', 'Horário liberado após manutenção',
+        'body', 'Um horário da sua lista de espera foi liberado após o cancelamento do bloqueio. Consulte a agenda.',
+        'type', 'system',
+        'severity', 'info',
+        'module', 'reservalab',
+        'audience', 'workspace',
+        'target_user_id', v_waitlist.created_by,
+        'target_super_admin', false,
+        'action_url', '/reservalab'
+      ),
+      jsonb_build_object(
+        'title', 'Horário liberado após manutenção',
+        'body', 'Um horário da sua lista de espera foi liberado após o cancelamento do bloqueio. Consulte a agenda.',
+        'module', 'reservalab',
+        'context', 'lab-waitlist-available',
+        'workspace_id', NEW.workspace_id,
+        'target_user_id', v_waitlist.created_by,
+        'action_url', '/reservalab'
+      )
+    );
+    UPDATE public.lab_reservation_waitlist
+    SET status = 'notificada', notified_at = clock_timestamp()
+    WHERE id = v_waitlist.id;
+  END LOOP;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.notify_lab_waitlist_on_block_release() FROM PUBLIC, anon, authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.notify_lab_waitlist_on_block_release() TO service_role;
+
+CREATE TRIGGER trg_notify_lab_waitlist_on_block_release
+  AFTER UPDATE OF status ON public.lab_reservation_blocks
+  FOR EACH ROW EXECUTE FUNCTION public.notify_lab_waitlist_on_block_release();
+
 -- RPC de série: todas as ocorrências são criadas na mesma transação.
 CREATE OR REPLACE FUNCTION public.create_lab_reservation_series(
   p_workspace_id uuid,
