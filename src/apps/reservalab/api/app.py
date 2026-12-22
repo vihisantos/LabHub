@@ -1669,8 +1669,7 @@ def _internal_push_check(*, strict_scope=False):
                 to_time = window_end.strftime('%H:%M:%S')
                 time_window = (
                     [('data', f'eq.{from_date}'),
-                     ('horario_inicio', f'gt.{from_time}'),
-                     ('horario_inicio', f'lte.{to_time}')]
+                     ('and', f'(horario_inicio.gt.{from_time},horario_inicio.lte.{to_time})')]
                     if from_date == to_date else
                     [('or', f'(and(data.eq.{from_date},horario_inicio.gt.{from_time}),and(data.eq.{to_date},horario_inicio.lte.{to_time}))')]
                 )
