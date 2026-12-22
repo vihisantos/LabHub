@@ -65,7 +65,7 @@ export function getDefaultAgendaSlot(now = new Date()) {
 }
 
 /** IDs válidos de laboratórios configurados para um workspace (1–20). */
-export function getWorkspaceLabIds(count: number | null | undefined): string[] {
+export function getWorkspaceLabIds(count: number | null | undefined): Array<`LAB${string}`> {
   const normalized = Math.max(1, Math.min(20, Math.trunc(Number(count) || 2)))
   return Array.from({ length: normalized }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}`)
 }
