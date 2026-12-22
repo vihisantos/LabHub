@@ -659,7 +659,8 @@ def test_reservation_outbox_preserves_full_module_access(api_module, monkeypatch
     assert api_module._deliver_outbox_notification("reservation-test", {
         "module": "reservalab", "context": context, "workspace_id": "ws-a",
     })
-    assert target.call_args.kwargs["min_level"] == "lab"
+    expected_level = "full" if context == "tablet" else "lab"
+    assert target.call_args.kwargs["min_level"] == expected_level
     assert target.call_args.kwargs["workspace_id"] == "ws-a"
 
 
