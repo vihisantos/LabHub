@@ -472,7 +472,7 @@ BEGIN
         'audience', 'user',
         'target_user_id', v_waitlist.created_by,
         'target_super_admin', false,
-        'action_url', '/reservalab'
+        'action_url', '/reservalab?date=' || v_waitlist.data::text
       ),
       jsonb_build_object(
         'title', 'Horário disponível no ReservaLab',
@@ -483,7 +483,7 @@ BEGIN
         'target_user_id', v_waitlist.created_by,
         'min_level', 'lab',
         'waitlist_id', v_waitlist.id,
-        'action_url', '/reservalab'
+        'action_url', '/reservalab?date=' || v_waitlist.data::text
       )
     );
     UPDATE public.lab_reservation_waitlist
@@ -563,7 +563,7 @@ BEGIN
         'audience', 'user',
         'target_user_id', v_waitlist.created_by,
         'target_super_admin', false,
-        'action_url', '/reservalab'
+        'action_url', '/reservalab?date=' || v_waitlist.data::text
       ),
       jsonb_build_object(
         'title', 'Horário liberado após manutenção',
@@ -574,7 +574,7 @@ BEGIN
         'target_user_id', v_waitlist.created_by,
         'min_level', 'lab',
         'waitlist_id', v_waitlist.id,
-        'action_url', '/reservalab'
+        'action_url', '/reservalab?date=' || v_waitlist.data::text
       )
     );
     UPDATE public.lab_reservation_waitlist
