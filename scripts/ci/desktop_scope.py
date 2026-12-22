@@ -18,6 +18,8 @@ WEB_ONLY_PREFIXES = (
     "src/apps/chamados/",
     "src/apps/chamados-publico/",
     "src/apps/reservalab/",
+    "src/platform/Dashboard/",
+    "src/platform/Coordinator/",
     "src/core/permissions/",
 )
 DOC_PREFIXES = ("docs/",)
