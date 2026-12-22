@@ -130,6 +130,7 @@ export function WorkspaceAppsModal({ workspace, open, onClose, onSaved }: Worksp
               <p className="px-1 pt-1 text-[10px] text-fg-dim">
                 Apps desativados somem do launcher e bloqueiam o acesso neste workspace. Admin e Dashboard ficam sempre ligados.
               </p>
+            </div>
 
             {error && <p className="mt-3 text-xs text-red-500">{error}</p>}
 
