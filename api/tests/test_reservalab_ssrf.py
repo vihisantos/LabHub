@@ -29,11 +29,11 @@ import requests as requests_lib
 from openpyxl import Workbook
 
 ROOT_API = Path(__file__).resolve().parents[1] / "app.py"
-RESERVALAB_API = (
-    Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
-)
+API_DIR = ROOT_API.parent
+if str(API_DIR) not in sys.path:
+    sys.path.insert(0, str(API_DIR))
 
-VALID_URL = "https://planilhas.exemplo.com/reservas.xlsx"
+VALID_URL = "https://fontes.exemplo.com/recurso"
 
 ERR_SSRF = "URL inválida ou não permitida (proteção SSRF)"
 
