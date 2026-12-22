@@ -1138,17 +1138,17 @@ def _module_action_ok(u, module, min_level, rbac_members, role_actions, override
     uid = str(u.get('id') or '')
     user_ws = rbac_members.get(uid) or {}
     if workspace_id:
-        memberships = {}
-        if workspace_id in user_ws:
-            memberships[workspace_id] = user_ws[workspace_id]
+        membership = next((value for key, value in user_ws.items() if str(key) == str(workspace_id)), None)
+        memberships = {str(workspace_id): membership} if membership else {}
     else:
         memberships = user_ws
     for mem in memberships.values():
         if not mem:
             continue
-        role_id = mem.get('role_id')
+        role_id = str(mem.get('role_id') or '')
         base = role_actions.get(role_id, set()) if role_id else set()
-        override_map = overrides.get(mem.get('membership_id') or '', {})
+        membership_id = str(mem.get('membership_id') or '')
+        override_map = overrides.get(membership_id, {})
         for action in actions:
             effect = override_map.get(action)
             if effect == 'deny':
