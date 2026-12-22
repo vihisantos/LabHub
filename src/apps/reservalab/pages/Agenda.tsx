@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useIsMobile } from '../hooks/useIsMobile'
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check,
@@ -47,6 +48,8 @@ const fieldStyle = {
 
 
 export function AgendaView() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const { workspace } = useWorkspace()
   const { user } = useAuth()
   const [reservations, setReservations] = useState<AgendaEvent[]>([])
@@ -367,6 +370,12 @@ export function AgendaView() {
     setFeedback('')
     setFormOpen(true)
   }
+
+  useEffect(() => {
+    if (!location.state?.openReservationForm) return
+    if (canReserve || canManage) openForm()
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.key, location.pathname, location.state, canReserve, canManage, navigate])
 
   // Técnicos apenas solicitam; somente Apoio Acadêmico/NSA e ADM administram reservas.
   const canEditReservation = (_item: AgendaEvent) => canManage
