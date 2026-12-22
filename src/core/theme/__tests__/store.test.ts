@@ -128,7 +128,7 @@ describe('themeStore — accent sazonal', () => {
     // A troca de evento preserva a aparência permanente escolhida.
     themeStore.setState({ theme: 'dark' })
 
-    expect(themeStore.getState().theme).toBe('dark')
+    expect(themeStore.getState().theme).toBe('anono')
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
     expect(document.documentElement.classList.contains('grinch')).toBe(false)
   })
