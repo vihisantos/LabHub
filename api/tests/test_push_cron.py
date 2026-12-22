@@ -400,6 +400,35 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
     assert ids == ['44444444-4444-4444-8444-444444444444']
 
 
+
+
+def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
+    """Push de laboratório exige reserve/manage de laboratório, não Action de tablets."""
+    tech = {'id': 'u-tech', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    adm = {'id': 'u-adm', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tablet_only = {'id': 'u-tablet', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+
+    fake = FakeRedis({
+        json.dumps(_push_sub(tech), ensure_ascii=False),
+        json.dumps(_push_sub(adm), ensure_ascii=False),
+        json.dumps(_push_sub(tablet_only), ensure_ascii=False),
+    })
+    monkeypatch.setattr(push_module, 'redis', fake)
+    _mock_rbac(push_module, monkeypatch, {
+        'u-tech': {'a': 'role-tec'},
+        'u-adm': {'a': 'role-adm'},
+        'u-tablet': {'a': 'role-tablet'},
+    }, {
+        'role-tec': {'reservalab.lab.reserve'},
+        'role-adm': {'reservalab.lab.manage'},
+        'role-tablet': {'reservalab.tablet.reserve'},
+    })
+
+    out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='lab')
+    ids = sorted(s['user']['id'] for s in out)
+    assert ids == ['u-adm', 'u-tech']
+
+
 def test_target_subs_super_admin_sempre_recebe(push_module, monkeypatch):
     """Super admin recebe o push de reservas mesmo sem membership/Action resolvida."""
     admin = {'id': 'u-admin', 'role': 'coordinator', 'is_super_admin': True, 'workspace_ids': [], 'apps': {}, 'notify_settings': {}}
