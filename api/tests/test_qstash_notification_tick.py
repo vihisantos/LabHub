@@ -1152,3 +1152,71 @@ def test_photo_purge_releases_only_own_lease(api_module, photo_qstash_env, monke
     assert store.set.call_args.kwargs == {"ex": 900, "nx": True}
     assert store.eval.call_args.args[1:] == ([key], [owner])
     assert "GET" in store.eval.call_args.args[0]
+
+@pytest.mark.parametrize("row,expected", [
+    ({"id": "00000000-0000-0000-0000-000000000001", "status": "ativa", "updated_at": "2099-01-01T10:00:00+00:00"}, True),
+    ({"id": "00000000-0000-0000-0000-000000000001", "status": "cancelada", "updated_at": "2099-01-01T10:00:00+00:00"}, False),
+    ({"id": "00000000-0000-0000-0000-000000000001", "status": "ativa", "updated_at": "2099-01-01T10:02:00+00:00"}, False),
+])
+def test_lab_reservation_event_revalidation_rejects_stale_rows(api_module, monkeypatch, row, expected):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=True)
+    response.json.return_value = [row]
+    get = Mock(return_value=response)
+    monkeypatch.setattr(api_module.requests, "get", get)
+
+    result = api_module._lab_reservation_event_current(
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000001",
+        "ativa",
+        "2099-01-01T10:00:00+00:00",
+    )
+
+    assert result is expected
+    assert get.call_args.kwargs["params"] == {
+        "id": "eq.00000000-0000-0000-0000-000000000001",
+        "workspace_id": "eq.00000000-0000-0000-0000-000000000002",
+        "select": "id,status,updated_at",
+    }
+
+
+def test_lab_reservation_event_revalidation_failure_retries(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=False)
+    monkeypatch.setattr(api_module.requests, "get", Mock(return_value=response))
+
+    with pytest.raises(RuntimeError, match="lab reservation event revalidation failed"):
+        api_module._lab_reservation_event_current(
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000001",
+            "ativa",
+            "2099-01-01T10:00:00+00:00",
+        )
+
+
+def test_lab_created_push_is_revalidated_and_restricted_to_full_access(api_module, monkeypatch):
+    revalidate = Mock(return_value=True)
+    target = Mock(return_value=[])
+    monkeypatch.setattr(api_module, "_lab_reservation_event_current", revalidate)
+    monkeypatch.setattr(api_module, "_target_subs", target)
+
+    payload = {
+        "module": "reservalab",
+        "context": "lab-created",
+        "workspace_id": "00000000-0000-0000-0000-000000000002",
+        "reservation_id": "00000000-0000-0000-0000-000000000001",
+        "reservation_status": "ativa",
+        "updated_at": "2099-01-01T10:00:00+00:00",
+        "title": "Nova reserva de laboratório",
+        "body": "Prof. Ana · Redes · 01/01/2099 · 10:00–11:00",
+        "action_url": "/reservalab",
+    }
+
+    assert api_module._deliver_outbox_notification("lab-created-event", payload) is True
+    revalidate.assert_called_once_with(
+        payload["workspace_id"], payload["reservation_id"],
+        payload["reservation_status"], payload["updated_at"],
+    )
+    assert target.call_args.kwargs["module"] == "reservalab"
+    assert target.call_args.kwargs["min_level"] == "full"
+
