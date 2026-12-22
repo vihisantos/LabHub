@@ -26,8 +26,6 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
   const { update } = useWorkspaces()
   const [name, setName] = useState(workspace?.name ?? '')
   const [location, setLocation] = useState(workspace?.location ?? '')
-  const [spreadsheetUrl, setSpreadsheetUrl] = useState(workspace?.spreadsheet_url ?? '')
-  const [labCount, setLabCount] = useState(workspace?.lab_count ?? 2)
   const [color, setColor] = useState(workspace?.color ?? '')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -36,8 +34,6 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
     if (open && workspace) {
       setName(workspace.name ?? '')
       setLocation(workspace.location ?? '')
-      setSpreadsheetUrl(workspace.spreadsheet_url ?? '')
-      setLabCount(workspace.lab_count ?? 2)
       setColor(workspace.color ?? '')
     }
   }, [open, workspace])
@@ -89,8 +85,6 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
                   await update(workspace.id, {
                     name: name.trim(),
                     location: location.trim(),
-                    spreadsheet_url: spreadsheetUrl.trim(),
-                    lab_count: labCount,
                     color,
                   })
                   onClose()
