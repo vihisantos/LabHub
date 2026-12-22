@@ -63,11 +63,21 @@ def test_later_main_push_cannot_bypass_failed_premerge():
     assert plan({}, CURRENT, APPLIED, VERIFIED, "push") == []
 
 
-def test_cannot_append_to_unmerged_candidate():
+def test_can_append_after_previous_candidate_was_verified_and_applied():
     extra = ("123_extra.sql", "b" * 64, "d" * 40)
+    candidates = {**CANDIDATES, "123": extra}
+    current = {**CURRENT, "123": extra[:2]}
+    assert plan(candidates, current, APPLIED, VERIFIED, "pull_request") == [
+        ("123", extra[0], extra[1])
+    ]
+
+
+def test_cannot_append_to_unverified_candidate():
+    extra = ("123_extra.sql", "b" * 64, "d" * 40)
+    candidates = {**CANDIDATES, "123": extra}
+    current = {**CURRENT, "123": extra[:2]}
     with pytest.raises(ValueError, match="unmerged candidate"):
-        plan({**CANDIDATES, "123": extra}, {**CURRENT, "123": extra[:2]},
-             APPLIED, VERIFIED, "pull_request")
+        plan(candidates, current, APPLIED, RESERVED, "pull_request")
 
 
 @pytest.mark.parametrize("state,conclusion,job_result,should_pass", [
