@@ -66,6 +66,25 @@ export function DashboardView() {
       }
     }
     void fetchAll()
+    // A atualização periódica abaixo é exclusiva das reservas de TABLETS.
+    // ReservaLab recebe mudanças pela assinatura Realtime e nunca é repollada aqui.
+    const refreshTabletData = async () => {
+      const now = new Date()
+      const today = new Date(now); today.setHours(0, 0, 0, 0)
+      const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1)
+      try {
+        const rows = await fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id)
+        if (!mounted) return
+        setTabletReservas(rows.filter((r) => {
+          const date = new Date(r.horario_inicio)
+          return date >= today && date < tomorrow
+        }))
+        setTabletSemana(rows)
+      } catch (error) {
+        console.error('Erro ao atualizar reservas de tablets:', error)
+      }
+    }
+    const tabletInterval = window.setInterval(() => { void refreshTabletData() }, 60000)
     const db = defaultDb
     const channel = db && workspace?.id
       ? db.channel(`lab-dashboard:${workspace.id}`)
@@ -92,6 +111,7 @@ export function DashboardView() {
       : null
     return () => {
       mounted = false
+      window.clearInterval(tabletInterval)
       if (channel && db) void db.removeChannel(channel)
     }
     // Recarrega a consulta limitada ao workspace somente quando ele muda; alterações de reserva chegam pelo Realtime.
