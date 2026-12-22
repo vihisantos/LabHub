@@ -176,8 +176,8 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────
   stage-migrations:
     name: Stage migrations (dry-run, apply, integration, health)
-    needs: validate
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [scope, validate]
+    if: needs.scope.outputs.required == 'true' && needs.validate.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
