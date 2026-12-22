@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
 
-API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservelab' / 'api' / 'app.py'
+API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
 
 
 @pytest.fixture(scope='session')
