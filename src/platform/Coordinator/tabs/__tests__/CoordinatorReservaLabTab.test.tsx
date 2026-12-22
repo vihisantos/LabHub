@@ -96,14 +96,15 @@ describe('CoordinatorReservaLabTab — leitura Supabase por unidade', () => {
   })
 
   it('resume ocupação diária por unidade considerando duração, laboratórios e pendências', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
     mockFetchLabReservations.mockResolvedValueOnce([
       { id: 'lab-active', workspace_id: 'ws1', created_by: 'u1', professor: 'Prof. Ana',
         assunto: 'Aula de redes', finalidade: 'Prática', observacoes: '', alunos: 25,
-        data: '2026-12-22', horario_inicio: '09:00:00', horario_fim: '11:00:00',
+        data: today, horario_inicio: '09:00:00', horario_fim: '11:00:00',
         labs: ['LAB01', 'LAB02'], status: 'ativa', created_at: '', updated_at: '' },
       { id: 'lab-pending', workspace_id: 'ws1', created_by: 'u2', professor: 'Prof. Bia',
         assunto: 'Aula pendente', finalidade: 'Prática', observacoes: '', alunos: 20,
-        data: '2026-12-22', horario_inicio: '13:00:00', horario_fim: '14:00:00',
+        data: today, horario_inicio: '13:00:00', horario_fim: '14:00:00',
         labs: ['LAB01'], status: 'pendente', created_at: '', updated_at: '' },
     ])
     renderTab([unit('ws1', 'Campus A')], [{ ...workspace('ws1', 'campus-a'), lab_count: 2 }])
