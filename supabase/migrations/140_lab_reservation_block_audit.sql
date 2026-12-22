@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS public.lab_reservation_block_audit (
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_block_audit_workspace_created
   ON public.lab_reservation_block_audit (workspace_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_block_audit_actor_id
+  ON public.lab_reservation_block_audit (actor_id);
 
 ALTER TABLE public.lab_reservation_block_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lab_reservation_block_audit FORCE ROW LEVEL SECURITY;
