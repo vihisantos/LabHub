@@ -12,8 +12,8 @@ interface NavbarProps {
 
 const tabs = [
   { id: 'dashboard', label: 'Dashboard', icon: icons.nav.dashboard },
-  { id: 'reservas', label: 'Reservas', icon: icons.ui.clock },
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
+  { id: 'reservas', label: 'Reservas', icon: icons.ui.clock },
   { id: 'tablets', label: 'Tablets', icon: icons.nav.pcs },
 ]
 
