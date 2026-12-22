@@ -72,7 +72,7 @@ BEGIN
   SELECT count(*) INTO v_count
   FROM pg_policies
   WHERE schemaname = 'public' AND tablename = 'lab_reservations'
-    AND coalesce(qual, '') || coalesce(with_check, '') LIKE '%reservalab_workspace_enabled%';
+    AND (coalesce(qual, '') || coalesce(with_check, '')) LIKE '%reservalab_workspace_enabled%';
   IF v_count <> 3 THEN
     RAISE EXCEPTION 'FAIL: as três policies devem respeitar o módulo desabilitado no workspace';
   END IF;
