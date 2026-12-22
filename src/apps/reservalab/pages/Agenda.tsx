@@ -97,7 +97,11 @@ export function AgendaView() {
     }
     setLoading(true)
     setLoadError('')
+    let requestInFlight = false
+    let lastLoadedAt = 0
     const load = () => {
+      if (requestInFlight) return
+      requestInFlight = true
       fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
         .then((rows) => {
           if (!active) return
@@ -123,17 +127,25 @@ export function AgendaView() {
             setReservations([])
           }
         })
-        .finally(() => { if (active) setLoading(false) })
+        .finally(() => {
+          requestInFlight = false
+          lastLoadedAt = Date.now()
+          if (active) setLoading(false)
+        })
+    }
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt > 30_000) load()
     }
     load()
+    // Agenda não precisa consultar o banco a cada minuto; foco da janela mantém a atualização responsiva.
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') load()
-    }, 60_000)
-    window.addEventListener('focus', load)
+    }, 5 * 60_000)
+    window.addEventListener('focus', refreshOnFocus)
     return () => {
       active = false
       window.clearInterval(interval)
-      window.removeEventListener('focus', load)
+      window.removeEventListener('focus', refreshOnFocus)
     }
   }, [workspace?.id, week])
 
@@ -380,7 +392,7 @@ export function AgendaView() {
                           <span>{creatorName}</span>
                         </div>
                       </button>
-                      {hoveredReservationId === item.id && <div role="tooltip" style={{ position: 'absolute', top: Math.max(height + 6, 8), left: 0, width: 300, maxWidth: 'calc(100vw - 64px)', maxHeight: 260, overflowY: 'auto', padding: 12, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', boxShadow: '0 12px 34px rgba(0,0,0,.22)', color: 'var(--text-primary)', pointerEvents: 'none', zIndex: 60 }}>
+                      {hoveredReservationId === item.id && <div role="tooltip" style={{ position: 'absolute', top: top > 350 ? 'auto' : height + 6, bottom: top > 350 ? height + 6 : 'auto', left: 0, width: 300, maxWidth: 'calc(100vw - 64px)', maxHeight: 260, overflowY: 'auto', padding: 12, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', boxShadow: '0 12px 34px rgba(0,0,0,.22)', color: 'var(--text-primary)', pointerEvents: 'none', zIndex: 60 }}>
                         <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 7 }}>{item.title}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
                           <div><strong>Professor:</strong> {item.professor}</div>
