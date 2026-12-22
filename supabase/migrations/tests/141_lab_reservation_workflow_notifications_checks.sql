@@ -17,8 +17,7 @@ BEGIN
     INTO v_definition;
   IF v_definition NOT LIKE '%reservelab.lab.manage%'
      OR v_definition NOT LIKE '%notification_create_with_outbox%'
-     OR v_definition NOT LIKE '%lab-created%'
-     OR v_definition NOT LIKE '%lab-updated%'
+     OR v_definition NOT LIKE '%lab-reserva%'
      OR v_definition NOT LIKE '%membership_overrides%'
      OR v_definition NOT LIKE '%reservationId=%'
      OR v_definition NOT LIKE '%date=%' THEN
