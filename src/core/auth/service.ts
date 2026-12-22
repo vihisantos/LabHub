@@ -360,11 +360,8 @@ export const authService = {
       delete userPatch.accent
     }
 
-    if (
-      seasonalLock &&
-      data.seasonal_theme_preference !== undefined &&
-      false
-    ) {
+    if (seasonalLock && data.seasonal_theme_preference !== undefined) {
+      // A preferência sazonal pessoal do admin também não muda no meio de outro evento.
       delete dbPatch.seasonal_theme_preference_v2
       delete userPatch.seasonal_theme_preference
     }
