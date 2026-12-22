@@ -164,6 +164,8 @@ const MUTACOES = new Set([
   'pcare.checklist.delete',
   'reservelab.tablet.reserve',
   'reservelab.tablet.cancel',
+  'reservelab.lab.reserve',
+  'reservelab.lab.manage',
   'reservelab.push.manage',
   'tv.manage',
   'tv.content.manage',
@@ -186,6 +188,7 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
   // 078: +reservelab.tablet.cancel
   // 082: +pcare.checklist.{create,edit,delete} +chamados.settings.manage
   // 086: +tv.manage (produto: `full` na TV implica autoridade de escrita)
+  // 133: +reservelab.lab.reserve + reservelab.lab.manage
   tec: new Set([
     'ticket.create',
     'ticket.view',
@@ -221,6 +224,8 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
     'pcare.checklist.delete',
     'reservelab.tablet.reserve',
     'reservelab.tablet.cancel',
+    'reservelab.lab.reserve',
+    'reservelab.lab.manage',
     'tv.content.manage',
     'tv.urgentAnnouncement',
     'tv.manage',
@@ -232,6 +237,7 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
   // 040: 9 ticket.* + stock.export + pcare.export; 082: +chamados.settings.manage.
   // Preservadas: a matriz desceu `chamados` para `read`, mas a capacidade
   // operacional do coordenador multiunidade é decisão de produto separada.
+  adm: new Set(['reservelab.lab.manage']),
   coordinator: new Set([
     'ticket.view',
     'ticket.edit',
@@ -268,7 +274,7 @@ const MODULE_IDS_ALL: readonly string[] = [
 const ESCRITA_POR_MODULO: Record<string, readonly string[]> = {
   'pc-care': ['pcare.asset.create', 'pcare.asset.edit', 'pcare.checklist.edit', 'pcare.import'],
   stock: ['stock.item.create', 'stock.item.edit', 'stock.movement.create', 'stock.inventory.run'],
-  reservalab: ['reservelab.tablet.reserve', 'reservelab.tablet.cancel'],
+  reservalab: ['reservelab.tablet.reserve', 'reservelab.tablet.cancel', 'reservelab.lab.reserve', 'reservelab.lab.manage'],
   chamados: [
     'ticket.create',
     'ticket.status',
@@ -302,6 +308,19 @@ describe('técnico: full nos cinco módulos é operacional, não decorativo', ()
           `tec tem ${appId}: 'full' mas não tem ${acao} — 'full' sem Action é tela inerte`,
         ).toBe(true)
       }
+    }
+  })
+
+  it('NSA/Técnico recebe as Actions de reserva de laboratório da migration 133', () => {
+    expect(GRANTS.tec.has('reservelab.lab.reserve')).toBe(true)
+    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(true)
+  })
+
+  it('ADM recebe somente a Action de gestão de reservas de laboratório', () => {
+    expect(moduleLevelForSlug('adm', 'reservalab')).toBe('full')
+    expect([...GRANTS.adm]).toEqual(['reservelab.lab.manage'])
+    for (const appId of ['pc-care', 'stock', 'chamados', 'admin', 'dashboard']) {
+      expect(moduleLevelForSlug('adm', appId)).toBe('none')
     }
   })
 
