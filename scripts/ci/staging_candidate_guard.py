@@ -219,12 +219,44 @@ def main():
         additions = plan(candidates, current, applied, fingerprints, args.event)
         if args.mark_verified:
             applied_map = {row["version"]: row["filename"] for row in applied}
-            if additions or any(applied_map.get(version) != filename for version, (filename, _, _) in candidates.items()):
-                raise ValueError("cannot mark unapplied or unreserved candidate as verified")
+            # An exact PREVERIFIED blob may already be applied in staging but
+            # predate the fingerprint ledger. Adopt it atomically at verification
+            # time; never turn an arbitrary applied migration into a reservation.
+            for version, filename, blob in (
+                (version, filename, blob)
+                for version, (filename, _digest, blob) in candidates.items()
+            ):
+                if applied_map.get(version) != filename:
+                    raise ValueError("cannot verify candidate that is not applied in staging: " + filename)
+                if version in {row["version"] for row in fingerprints}:
+                    continue
+                if PREVERIFIED.get(filename) != blob:
+                    raise ValueError("cannot verify candidate without an existing reservation: " + filename)
             if candidates:
                 versions = ", ".join(sql_string_literal(version) for version in candidates)
-                api.query("UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified) + " WHERE version IN (" + versions + ")")
-            print(f"[staging-candidate] PASS verified={len(candidates)}")
+                if additions:
+                    values = ", ".join(
+                        "(" + ", ".join((
+                            sql_string_literal(version),
+                            sql_string_literal(filename),
+                            sql_string_literal(digest),
+                            sql_string_literal(args.mark_verified),
+                        )) + ")"
+                        for version, filename, digest in additions
+                    )
+                    api.query(
+                        "BEGIN; SELECT pg_advisory_xact_lock(958823001); "
+                        "INSERT INTO " + TABLE + " (version,filename,sha256,verified_commit) VALUES "
+                        + values + "; "
+                        "UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified)
+                        + " WHERE version IN (" + versions + "); COMMIT;"
+                    )
+                else:
+                    api.query(
+                        "UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified)
+                        + " WHERE version IN (" + versions + ")"
+                    )
+            print(f"[staging-candidate] PASS verified={len(candidates)} adopted={len(additions)}")
             return 0
         if additions and not has_verified_applied_candidate(candidates, current, applied, fingerprints):
             require_main_settled(
