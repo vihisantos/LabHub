@@ -106,16 +106,17 @@ describe('onboarding — bloqueio sazonal das cores', () => {
     expect(screen.getByRole('status')).toHaveTextContent(GRINCH_ACCENT_BLOCKED_MESSAGE)
   })
 
-  it('no Ano Novo permite trocar aparência, mas mantém as cores bloqueadas', () => {
+  it('no Ano Novo bloqueia aparência e cores até o fim do evento', () => {
     vi.setSystemTime(new Date('2027-01-05T15:00:00Z'))
     mockSeasonalTheme.current = 'anono'
     auth.value.user = user('active')
     render(<Tree />)
 
     const dark = screen.getByRole('button', { name: /Dark/ })
-    expect(dark).toHaveAttribute('aria-disabled', 'false')
+    expect(dark).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(dark)
-    expect(themeActions.setTheme).toHaveBeenCalledWith('dark')
+    expect(themeActions.setTheme).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent(SEASONAL_THEME_BLOCKED_MESSAGE)
 
     const purple = screen.getByRole('button', { name: 'Roxo' })
     expect(purple).toHaveAttribute('aria-disabled', 'true')
