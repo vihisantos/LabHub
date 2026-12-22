@@ -1621,7 +1621,7 @@ def _internal_push_check(*, strict_scope=False):
 
                             # Alerta do campus → só quem tem acesso àquele workspace
                             # (super admin vê todos; reserva sem workspace vai para todos).
-                            # Só nível 'full' do reservalab recebe push de reserva.
+                            # Somente usuários com permissão de reserva/gestão recebem Push de laboratório.
                             ws_id = t.get('workspace_id')
                             if strict_scope and not ws_id:
                                 errors += 1
