@@ -433,6 +433,17 @@ export function AgendaView() {
   }
 
   useEffect(() => {
+    const nextDate = parseAgendaDate(searchParams.get('date'))
+    if (nextDate) {
+      setWeek((current) => dateInputValue(startOfWeek(current)) === dateInputValue(startOfWeek(nextDate))
+        ? current
+        : startOfWeek(nextDate))
+      setMobileDayIndex((nextDate.getDay() + 6) % 7)
+    }
+    setHighlightedReservationId(searchParams.get('reservationId'))
+  }, [searchParams])
+
+  useEffect(() => {
     if (!highlightedReservationId) return
     const target = document.getElementById(`lab-reservation-${highlightedReservationId}`)
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
