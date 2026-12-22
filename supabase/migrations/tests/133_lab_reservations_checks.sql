@@ -205,6 +205,19 @@ BEGIN
   DELETE FROM public.membership_overrides
   WHERE membership_id = v_vis_membership AND action = 'reservelab.lab.reserve';
 
+  -- Horários fora da janela operacional 07h–20h são inválidos no próprio banco.
+  BEGIN
+    INSERT INTO public.lab_reservations
+      (workspace_id, created_by, professor, assunto, finalidade, data,
+       horario_inicio, horario_fim, labs)
+    VALUES
+      (v_ws, v_uid, 'Prof. Fora', 'Fora do expediente', 'Teste de horário',
+       current_date + 2, time '06:30', time '07:30', ARRAY['LAB01']);
+    RAISE EXCEPTION 'FAIL: reserva fora da janela operacional foi aceita';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
   -- 4. Conflito real: Lab 1 e Lab 2 podem ser usados ao mesmo tempo separadamente;
   -- selecionar ambos deve colidir com qualquer uma das reservas existentes.
   PERFORM set_config('request.jwt.claim.sub', '', true);
