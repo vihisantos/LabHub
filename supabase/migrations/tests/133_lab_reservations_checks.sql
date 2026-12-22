@@ -16,6 +16,7 @@ DECLARE
   v_tec_membership uuid;
   v_vis_membership uuid;
   v_conflict boolean := false;
+  v_pending_conflict boolean := false;
   v_immutable boolean := false;
   v_count integer;
   v_def text;
@@ -352,6 +353,28 @@ BEGIN
     RAISE EXCEPTION 'FAIL: cada nova reserva deve criar notificação in-app e outbox (encontradas %)', v_count;
   END IF;
 
+
+  -- Solicitações pendentes também reservam o intervalo e impedem sobreposição.
+  INSERT INTO public.lab_reservations
+    (workspace_id, created_by, professor, assunto, finalidade, data,
+     horario_inicio, horario_fim, labs, status)
+  VALUES
+    (v_ws, v_uid, 'Prof. Pendente', 'Solicitação pendente', 'Deve bloquear o horário',
+     current_date + 1, time '10:00', time '11:00', ARRAY['LAB01'], 'pendente');
+
+  BEGIN
+    INSERT INTO public.lab_reservations
+      (workspace_id, created_by, professor, assunto, finalidade, data,
+       horario_inicio, horario_fim, labs)
+    VALUES
+      (v_ws, v_uid, 'Prof. D', 'Conflito com pendente', 'Deve ser rejeitada',
+       current_date + 1, time '10:30', time '11:30', ARRAY['LAB01']);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    v_pending_conflict := (SQLERRM = 'lab_reservation_conflict');
+  END;
+  IF NOT v_pending_conflict THEN
+    RAISE EXCEPTION 'FAIL: solicitação pendente deve bloquear o intervalo';
+  END IF;
 
   BEGIN
     INSERT INTO public.lab_reservations
