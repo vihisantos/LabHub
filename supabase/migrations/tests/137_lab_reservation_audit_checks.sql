@@ -21,6 +21,32 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='lab_reservations'
+      AND column_name='rejection_reason'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='lab_reservations'
+      AND column_name='decided_by'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='lab_reservations'
+      AND column_name='decided_at'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: metadados de decisão da solicitação ausentes';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.lab_reservations'::regclass
+      AND conname='lab_reservations_status_check'
+      AND pg_get_constraintdef(oid) LIKE '%pendente%'
+      AND pg_get_constraintdef(oid) LIKE '%rejeitada%'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: constraint não aceita estados de solicitação';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='lab_reservations'
       AND column_name='created_by_name'
   ) OR NOT EXISTS (
     SELECT 1 FROM information_schema.columns
