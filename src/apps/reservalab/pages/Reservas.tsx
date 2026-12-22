@@ -29,7 +29,6 @@ export function ReservasView() {
       const daqui30 = new Date(hoje)
       daqui30.setDate(daqui30.getDate() + 30)
 
-      const todayKey = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0')
       const rows = await fetchTabletReservas(hoje, daqui30, workspace?.id)
 
       const ativas = rows
