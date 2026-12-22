@@ -296,12 +296,17 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_lab_count integer;
   v_lab text;
   v_lab_number integer;
+  v_owner uuid := auth.uid();
 BEGIN
+  IF v_owner IS NULL OR NEW.created_by IS DISTINCT FROM v_owner THEN
+    RAISE EXCEPTION 'lab_waitlist_auth_required' USING ERRCODE = '42501';
+  END IF;
+
   SELECT w.lab_count INTO v_lab_count
   FROM public.workspaces w
   WHERE w.id = NEW.workspace_id
@@ -309,14 +314,64 @@ BEGIN
   IF v_lab_count IS NULL THEN
     RAISE EXCEPTION 'lab_reservation_workspace_not_found' USING ERRCODE = '23503';
   END IF;
+
   IF NEW.labs IS NULL OR cardinality(NEW.labs) < 1
      OR cardinality(NEW.labs) <> (
        SELECT count(DISTINCT lab_id) FROM unnest(NEW.labs) AS lab_id
      ) THEN
     RAISE EXCEPTION 'lab_waitlist_invalid_labs' USING ERRCODE = '23514';
   END IF;
+
   FOREACH v_lab IN ARRAY NEW.labs LOOP
-    IF v_lab IS NULL OR v_lab !~ '^LAB[0-9]{2}(p_waitlist_id uuid)
+    IF v_lab IS NULL OR v_lab !~ '^LAB[0-9]{2}$' THEN
+      RAISE EXCEPTION 'lab_waitlist_invalid_lab_id' USING ERRCODE = '23514';
+    END IF;
+    v_lab_number := substring(v_lab FROM 4)::integer;
+    IF v_lab_number < 1 OR v_lab_number > v_lab_count THEN
+      RAISE EXCEPTION 'lab_waitlist_lab_not_configured' USING ERRCODE = '23514';
+    END IF;
+  END LOOP;
+
+  IF NEW.data < (timezone('America/Sao_Paulo', now()))::date
+     OR (NEW.data = (timezone('America/Sao_Paulo', now()))::date
+       AND NEW.horario_inicio <= (timezone('America/Sao_Paulo', now()))::time) THEN
+    RAISE EXCEPTION 'lab_waitlist_time_in_past' USING ERRCODE = '23514';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.lab_reservations r
+    WHERE r.workspace_id = NEW.workspace_id
+      AND r.data = NEW.data
+      AND r.status IN ('ativa', 'pendente')
+      AND r.labs && NEW.labs
+      AND r.horario_inicio < NEW.horario_fim
+      AND r.horario_fim > NEW.horario_inicio
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.lab_reservation_blocks b
+    WHERE b.workspace_id = NEW.workspace_id
+      AND b.status = 'ativa'
+      AND NEW.data BETWEEN b.starts_on AND COALESCE(b.repeat_until, b.ends_on)
+      AND (cardinality(b.repeat_days) = 0
+        OR extract(dow FROM NEW.data)::smallint = ANY(b.repeat_days))
+      AND b.labs && NEW.labs
+      AND b.horario_inicio < NEW.horario_fim
+      AND b.horario_fim > NEW.horario_inicio
+  ) THEN
+    RAISE EXCEPTION 'lab_waitlist_slot_is_available' USING ERRCODE = '22023';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_waitlist() FROM PUBLIC, anon, authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_waitlist() TO service_role;
+
+CREATE TRIGGER trg_guard_lab_reservation_waitlist
+  BEFORE INSERT ON public.lab_reservation_waitlist
+  FOR EACH ROW EXECUTE FUNCTION public.guard_lab_reservation_waitlist();
+
+CREATE OR REPLACE FUNCTION public.cancel_lab_waitlist_entry(p_waitlist_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -329,11 +384,13 @@ BEGIN
   IF v_owner IS NULL THEN
     RAISE EXCEPTION 'lab_waitlist_auth_required' USING ERRCODE = '42501';
   END IF;
+
   UPDATE public.lab_reservation_waitlist
   SET status = 'cancelada'
   WHERE id = p_waitlist_id
     AND created_by = v_owner
     AND status = 'aguardando';
+
   GET DIAGNOSTICS v_updated = ROW_COUNT;
   RETURN v_updated = 1;
 END;
