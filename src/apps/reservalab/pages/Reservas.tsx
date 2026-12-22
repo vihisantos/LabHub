@@ -125,12 +125,7 @@ export function ReservasView() {
             <span style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', background: 'var(--text-primary)' }} />
           </span>
           Sistema de reservas atualizado ao vivo
-          {atualizadoEm && (
-            <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
-              · Atualizado às{' '}
-              {atualizadoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
+
         </div>
 
         <h2 className="hero-title" style={{ fontSize: 'clamp(1.5rem, 6vw, 3rem)', fontWeight: 900, letterSpacing: '-0.025em', lineHeight: 1.2, color: 'var(--text-primary)' }}>
