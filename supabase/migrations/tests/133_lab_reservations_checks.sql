@@ -266,7 +266,7 @@ BEGIN
        horario_inicio, horario_fim, labs)
     VALUES
       (v_ws, v_uid, 'Prof. Passado', 'Data passada', 'Teste de data',
-       current_date - 1, time '11:00', time '12:00', ARRAY['LAB01']);
+       (timezone('America/Sao_Paulo', now()))::date - 1, time '11:00', time '12:00', ARRAY['LAB01']);
     RAISE EXCEPTION 'FAIL: reserva com data passada foi aceita';
   EXCEPTION WHEN check_violation THEN
     NULL;
