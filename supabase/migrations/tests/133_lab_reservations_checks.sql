@@ -18,6 +18,7 @@ DECLARE
   v_immutable boolean := false;
   v_count integer;
   v_def text;
+  v_update_policy text;
 BEGIN
   -- 1. Estrutura, RLS, grants e trigger.
   IF to_regclass('public.lab_reservations') IS NULL THEN
@@ -44,6 +45,17 @@ BEGIN
     AND policyname IN ('lab_reservations_select', 'lab_reservations_insert', 'lab_reservations_update');
   IF v_count <> 3 THEN
     RAISE EXCEPTION 'FAIL: esperadas 3 policies de lab_reservations (encontradas %)', v_count;
+  END IF;
+
+  SELECT coalesce(qual, '') || ' ' || coalesce(with_check, '')
+  INTO v_update_policy
+  FROM pg_policies
+  WHERE schemaname = 'public' AND tablename = 'lab_reservations'
+    AND policyname = 'lab_reservations_update';
+  IF v_update_policy NOT LIKE '%created_by%'
+     OR v_update_policy NOT LIKE '%reservelab.lab.reserve%'
+     OR v_update_policy NOT LIKE '%reservelab.lab.manage%' THEN
+    RAISE EXCEPTION 'FAIL: UPDATE precisa permitir dono com reserve e ADM com manage';
   END IF;
 
   IF NOT EXISTS (
