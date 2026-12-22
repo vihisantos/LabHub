@@ -4,6 +4,7 @@ DO $$
 DECLARE
   v_ws uuid;
   v_profile uuid;
+  v_user_email text := 'ci-lab-count-' || gen_random_uuid()::text || '@labhub.test';
   v_reservation uuid;
   v_count integer;
 BEGIN
@@ -24,10 +25,13 @@ BEGIN
     RAISE EXCEPTION 'FAIL: trigger de validação de laboratórios por workspace ausente';
   END IF;
 
-  SELECT id INTO v_profile FROM public.profiles LIMIT 1;
-  IF v_profile IS NULL THEN
-    RAISE EXCEPTION 'FAIL: perfil de fixture necessário para validar reservas não encontrado';
-  END IF;
+  v_profile := gen_random_uuid();
+  INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at,
+                          raw_app_meta_data, raw_user_meta_data, is_sso_user,
+                          is_anonymous, created_at, updated_at)
+  VALUES (v_profile, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+          v_user_email, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+          '{"name":"CI Lab Count"}'::jsonb, false, false, now(), now());
 
   INSERT INTO public.workspaces (name, slug, lab_count)
   VALUES ('CI Workspace Four Labs', 'ci-workspace-four-labs-' || gen_random_uuid()::text, 4)
@@ -84,6 +88,7 @@ BEGIN
 
   DELETE FROM public.app_audit_logs WHERE workspace_id = v_ws;
   DELETE FROM public.workspaces WHERE id = v_ws;
+  DELETE FROM auth.users WHERE id = v_profile;
 
   RAISE NOTICE 'OK: 135 workspace lab_count supports campus-specific laboratory inventory';
 END $$;
