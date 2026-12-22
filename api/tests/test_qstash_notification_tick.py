@@ -895,7 +895,7 @@ def test_lab_reservation_source_failure_retries_without_notification(api_module,
     monkeypatch.setattr(api_module, "_persist_periodic_bell", persist)
     with pytest.raises(RuntimeError, match="lab reservation revalidation failed"):
         api_module._deliver_outbox_notification("lab-event", {
-            "module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a",
+            "module": "reservalab", "context": "lab-reserva", "workspace_id": "ws-a",
             "expires_at": "2099-01-01T10:00:00-03:00", "reservation_id": "lab-original",
             "persist_inapp": True,
         })
