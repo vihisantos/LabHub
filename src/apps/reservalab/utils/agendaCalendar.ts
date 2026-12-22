@@ -75,6 +75,17 @@ export interface AgendaSlotReservation {
   status?: string
 }
 
+export interface AgendaSlotBlock {
+  starts_on: string
+  ends_on: string
+  repeat_until?: string | null
+  repeat_days?: number[] | null
+  horario_inicio: string
+  horario_fim: string
+  labs: string[]
+  status?: string
+}
+
 /** Sugere até N janelas futuras livres, considerando reservas ativas e pendentes. */
 export function suggestAvailableSlots(
   date: string,
@@ -83,6 +94,7 @@ export function suggestAvailableSlots(
   reservations: AgendaSlotReservation[],
   now = new Date(),
   limit = 3,
+  blocks: AgendaSlotBlock[] = [],
 ): Array<{ start: string; end: string }> {
   if (!date || !selectedLabs.length || !Number.isFinite(durationMinutes) || durationMinutes <= 0) return []
   const dayStart = date === dateInputValue(now) ? now.getHours() * 60 + now.getMinutes() : 0
@@ -94,7 +106,7 @@ export function suggestAvailableSlots(
   for (let start = opening; start + durationMinutes <= closing; start += 30) {
     if (date === dateInputValue(now) && start <= dayStart) continue
     const end = start + durationMinutes
-    const conflict = reservations.some((reservation) => {
+    const reservationConflict = reservations.some((reservation) => {
       if (reservation.data.slice(0, 10) !== date) return false
       if (reservation.status && !['ativa', 'pendente'].includes(reservation.status)) return false
       if (!reservation.labs.some((lab) => selectedLabs.includes(lab))) return false
@@ -104,6 +116,21 @@ export function suggestAvailableSlots(
         + Number(reservation.horario_fim.slice(3, 5))
       return existingStart < end && existingEnd > start
     })
+    const [year, month, day] = date.split('-').map(Number)
+    const weekday = new Date(year, month - 1, day).getDay()
+    const blockConflict = blocks.some((block) => {
+      if (block.status !== 'ativa') return false
+      const blockEndDate = block.repeat_until || block.ends_on
+      if (date < block.starts_on || date > blockEndDate) return false
+      if (block.repeat_days?.length && !block.repeat_days.includes(weekday)) return false
+      if (!block.labs.some((lab) => selectedLabs.includes(lab))) return false
+      const blockStart = Number(block.horario_inicio.slice(0, 2)) * 60
+        + Number(block.horario_inicio.slice(3, 5))
+      const blockEnd = Number(block.horario_fim.slice(0, 2)) * 60
+        + Number(block.horario_fim.slice(3, 5))
+      return blockStart < end && blockEnd > start
+    })
+    const conflict = reservationConflict || blockConflict
     if (!conflict) {
       results.push({ start: formatHour(start / 60), end: formatHour(end / 60) })
       if (results.length >= limit) break
