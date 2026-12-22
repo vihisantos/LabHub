@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS public.lab_reservation_blocks (
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_blocks_workspace_dates
   ON public.lab_reservation_blocks (workspace_id, starts_on, ends_on)
   WHERE status = 'ativa';
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_blocks_workspace_fk
+  ON public.lab_reservation_blocks (workspace_id);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_blocks_created_by
+  ON public.lab_reservation_blocks (created_by);
 
 ALTER TABLE public.lab_reservation_blocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lab_reservation_blocks FORCE ROW LEVEL SECURITY;
@@ -264,6 +268,10 @@ CREATE TABLE IF NOT EXISTS public.lab_reservation_waitlist (
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_waitlist_match
   ON public.lab_reservation_waitlist (workspace_id, data, status)
   WHERE status = 'aguardando';
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_waitlist_workspace_fk
+  ON public.lab_reservation_waitlist (workspace_id);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_waitlist_created_by
+  ON public.lab_reservation_waitlist (created_by);
 
 ALTER TABLE public.lab_reservation_waitlist ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lab_reservation_waitlist FORCE ROW LEVEL SECURITY;
