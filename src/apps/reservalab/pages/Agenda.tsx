@@ -9,7 +9,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
@@ -83,7 +83,7 @@ export function AgendaView() {
   const [recurrenceUntil, setRecurrenceUntil] = useState('')
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
   const [waitlistEntries, setWaitlistEntries] = useState<LabReservationWaitlistEntry[]>([])
-  const [waitlistPayload, setWaitlistPayload] = useState<LabReservationInput | null>(null)
+  const [waitlistPayload, setWaitlistPayload] = useState<LabReservationWaitlistInput | null>(null)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
   const [maintenanceSaving, setMaintenanceSaving] = useState(false)
   const [draggingReservationId, setDraggingReservationId] = useState<string | null>(null)
