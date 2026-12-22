@@ -617,6 +617,25 @@ $$;
 REVOKE ALL PRIVILEGES ON FUNCTION public.create_lab_reservation_series(uuid, jsonb, jsonb) FROM PUBLIC, anon;
 GRANT ALL PRIVILEGES ON FUNCTION public.create_lab_reservation_series(uuid, jsonb, jsonb) TO authenticated, service_role;
 
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
+      AND tablename = 'lab_reservation_blocks'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.lab_reservation_blocks;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
+      AND tablename = 'lab_reservation_waitlist'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.lab_reservation_waitlist;
+  END IF;
+END
+$$;
+
 COMMENT ON TABLE public.lab_reservation_blocks IS
   'Bloqueios de manutenção por laboratório, intervalo, dias recorrentes e workspace.';
 COMMENT ON TABLE public.lab_reservation_waitlist IS
