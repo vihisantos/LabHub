@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import OnboardingTour from '../OnboardingTour'
 import { OnboardingPromptProvider, useSuppressStartupPrompts } from '../../platform/Onboarding/onboardingState'
-import { GRINCH_ACCENT_BLOCKED_MESSAGE } from '../../core/theme/seasonal'
+import { GRINCH_ACCENT_BLOCKED_MESSAGE, SEASONAL_THEME_BLOCKED_MESSAGE } from '../../core/theme/seasonal'
 
 const auth = vi.hoisted(() => ({
   value: { user: null as null | { id: string; status: string; is_super_admin: boolean }, loading: false },
@@ -124,8 +124,8 @@ describe('onboarding — bloqueio sazonal das cores', () => {
     expect(themeActions.setAccent).not.toHaveBeenCalled()
   })
 
-  it('libera a seleção de cores em janeiro', () => {
-    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+  it('libera a seleção de cores após o fim do evento sazonal', () => {
+    vi.setSystemTime(new Date('2027-01-11T15:00:00Z'))
     auth.value.user = user('active')
     render(<Tree />)
 
