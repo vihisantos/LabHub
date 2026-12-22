@@ -115,6 +115,32 @@ def plan(candidates, current, applied, fingerprints, event):
     return additions
 
 
+
+def has_verified_applied_candidate(candidates, current, applied, fingerprints):
+    """True when this PR already owns an applied and verified staging candidate.
+
+    Appending a migration to the same PR candidate must not wait for main's
+    delivery: main's dry-run can be expected to fail while that candidate is
+    intentionally present in shared staging. A different/new candidate still
+    requires main to be settled before its first reservation.
+    """
+    applied_map = {
+        row["version"]: row["filename"]
+        for row in applied
+        if row["filename"] != "__baseline__"
+    }
+    for row in fingerprints:
+        version = row["version"]
+        if (
+            version in candidates
+            and current.get(version) == (row["filename"], row["sha256"])
+            and applied_map.get(version) == row["filename"]
+            and re.fullmatch(r"[0-9a-f]{40}", row.get("verified_commit") or "")
+        ):
+            return True
+    return False
+
+
 def require_main_settled(base_sha: str, *, api_url: str, repo: str, token: str) -> None:
     """New staging reservations must not race a previous main deployment."""
     if not token or not repo:
@@ -194,7 +220,7 @@ def main():
                 api.query("UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified) + " WHERE version IN (" + versions + ")")
             print(f"[staging-candidate] PASS verified={len(candidates)}")
             return 0
-        if additions:
+        if additions and not has_verified_applied_candidate(candidates, current, applied, fingerprints):
             require_main_settled(
                 args.base_sha, api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
                 repo=os.environ.get("GITHUB_REPOSITORY", ""), token=os.environ.get("GITHUB_TOKEN", ""),
