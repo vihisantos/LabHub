@@ -2,6 +2,7 @@ import { parseHorario } from './timeUtils'
 import type { TabletReserva } from '../types'
 
 export interface LabReservationLike {
+  id?: string
   label: string
   horario: string
   responsavel?: string
@@ -36,7 +37,7 @@ export function pickUpcomingReservation(
       const inicio = parseHorario(r.horario).inicio
       if (inicio === null) return []
       return [{
-        key: `lab|${r.label}|${r.horario}|${r.responsavel || ''}`,
+        key: `lab|${r.id || r.label}|${r.horario}|${r.responsavel || ''}`,
         kind: 'lab' as const,
         label: r.label,
         timeLabel: r.horario,
