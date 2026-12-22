@@ -13,6 +13,7 @@ vi.mock('../../services/labReservations', () => ({
 vi.mock('../../services/supabase', () => ({
   fetchTabletReservas: mocks.fetchTabletReservas,
 }))
+vi.mock('../../../../lib/supabase', () => ({ defaultDb: null }))
 
 async function flushPromises() {
   await act(async () => {
