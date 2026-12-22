@@ -53,6 +53,7 @@ describe('useUpcomingReservations', () => {
 
     expect(result.current.labReservas).toHaveLength(1)
     expect(result.current.labReservas[0]).toEqual({
+      id: 'lab-1',
       label: 'Lab 1', horario: time(start).slice(0, 5) + ' - ' + time(end).slice(0, 5), responsavel: 'Prof. A',
     })
     expect(fetchLabReservations).toHaveBeenCalledWith('ws-1', expect.any(String), expect.any(String))
