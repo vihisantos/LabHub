@@ -814,7 +814,7 @@ export function AgendaView() {
         </div>
         {canManage && <button type="button" onClick={() => setMaintenanceOpen(true)} style={{ ...smallButton, minHeight: 42 }}>Bloquear manutenção</button>}
         <button type="button" onClick={exportAgenda} style={{ ...smallButton, minHeight: 42 }}>Exportar CSV</button>
-        {canReserve && <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
+        {(canReserve || canManage) && <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
           <Plus size={17} /> Adicionar reserva
         </button>}
       </div>
@@ -922,7 +922,7 @@ export function AgendaView() {
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
                     const hour = HOUR_START + index
                     const isPastSlot = isPastAgendaSlot(date, hour, now)
-                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot || draggingReservationId) return; setWaitlistPayload(null); openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} onDragOver={(event) => { if (canManage && draggingReservationId && !isPastSlot) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); if (draggingReservationId) void moveReservation(draggingReservationId, dayKey, hour) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
+                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if ((!canReserve && !canManage) || isPastSlot || draggingReservationId) return; setWaitlistPayload(null); openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} onDragOver={(event) => { if (canManage && draggingReservationId && !isPastSlot) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); if (draggingReservationId) void moveReservation(draggingReservationId, dayKey, hour) }} disabled={(!canReserve && !canManage) || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: (canReserve || canManage) && !isPastSlot ? 'pointer' : 'default' }} />
                   })}
                   {dayBlocks.map((block) => {
                     const [startHour, startMinute] = block.horario_inicio.slice(0, 5).split(':').map(Number)
