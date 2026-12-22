@@ -17,7 +17,7 @@ Cada workspace possui:
 - **`name`** e **`slug`** (por exemplo, "Anhembi Morumbi" → `anhembimorumbi`)
 - **`disabled_apps`** — lista de identificadores de aplicações desativadas naquele campus
 - **`spreadsheet_url`** — campo legado/depreciado; ReservaLab agora usa `public.lab_reservations` no Supabase.
-- **`lab_count`** — coluna legada/depreciada; a Agenda atual usa Lab 1 e Lab 2 fixos e não lê nem grava este campo.
+- **`lab_count`** — quantidade ativa de laboratórios do campus (1–20, padrão 2), configurada no menu de três pontos do workspace e aplicada à Agenda e ao Dashboard.
 
 Os usuários pertencem a workspaces por meio de `memberships` (modelo RBAC 2.0) e, no modelo legado, por meio de `profiles.workspace_ids`.
 
