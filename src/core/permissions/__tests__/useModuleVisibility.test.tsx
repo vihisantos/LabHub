@@ -65,4 +65,23 @@ describe('useModuleLevel membership loading recovery', () => {
       'ws-1',
     )
   })
+
+  it('converte falha na consulta do workspace em erro recuperável', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: 'u-2', is_super_admin: false, membershipsLoaded: true },
+      loading: false,
+    })
+    mockResolveActiveSlug.mockRejectedValueOnce(new Error('network unavailable'))
+
+    const { result } = renderHook(() => useModuleLevel('reservalab'))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.visible).toBe(false)
+    expect(result.current.error).toBe(true)
+  })
+
 })
