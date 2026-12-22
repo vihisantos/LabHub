@@ -209,17 +209,17 @@ describe('WorkspaceContext — usuários e seus workspaces (fonte: memberships)'
     expect(screen.getByTestId('probe').dataset.workspace).toBe('ws-mooca')
   })
 
-  it('memberships ainda não carregadas ⇒ gate em loading, nada decidido', async () => {
+  it('falha ao carregar memberships encerra loading sem decidir acesso nem abrir gate', async () => {
     mockUseAuth.mockReturnValue({
       user: makeUser({ memberships: undefined, membershipsLoaded: false, workspace_ids: ['ws-sjc'] }),
     })
 
     renderProvider()
 
-    // Loading NÃO resolve (permanece true) — e mesmo a coluna legada
-    // preenchida não abre gate, workspace ou lista.
-    await waitFor(() => expect(screen.getByTestId('probe').dataset.assigned).toBe(''))
-    expect(screen.getByTestId('probe').dataset.loading).toBe('true')
+    // A falha não pode prender a aplicação em loading; memberships continuam
+    // sendo a única fonte de autorização e a coluna legada não abre acesso.
+    await waitFor(() => expect(screen.getByTestId('probe').dataset.loading).toBe('false'))
+    expect(screen.getByTestId('probe').dataset.assigned).toBe('')
     expect(mockGateProps.current).toBeNull()
     expect(screen.getByTestId('probe').dataset.workspace).toBe('')
     expect(screen.getByTestId('probe').dataset.pending).toBe('false')
