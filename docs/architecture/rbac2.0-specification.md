@@ -205,7 +205,7 @@ A **granularidade de linha** continua sendo responsabilidade do RLS (workspace `
 | **Admin de Workspace**| `workspace.*`, `membership.*`, `appSettings.*`, `backup.*`, `purge.*`         | workspace |
 | **Super Admin (global)**| `*.*` (todas via capabilidade `is_super_admin`)                              | all |
 
-> `ticket.createPublic`, `ticket.track`, `reservelab.lab.view` são **PUBLIC** (catálogo) → concedidas a membros e não-membros via endpoint público token/anon; **não** passam pela matriz de workspace normal.
+> `ticket.createPublic` e `ticket.track` permanecem **PUBLIC**. `reservelab.lab.view` passou a ser leitura por membership ativa e workspace via RLS; criação/gestão exigem `reservelab.lab.reserve` ou `reservelab.lab.manage`.
 > Quick Actions (`ticket.create`, `music.request`, `reservelab.tablet.reserve` — catálogo) são **derivadas** das Actions (conceito fechado) e aparecem na UI **apenas** se a Action raiz for permitida.
 
 **Regra de maior-privilégio:** a concessão efetiva é a **união** de todas as memberships do usuário no workspace (o prompt fecha "uma role por membership"; um usuário pode ter múltiplas memberships em workspaces distintos, mas **uma por (profile, workspace)** — `UNIQUE(profile_id, workspace_id)` garante).
@@ -247,7 +247,7 @@ A **granularidade de linha** continua sendo responsabilidade do RLS (workspace `
 
 **Rotas existentes (catalogadas):**
 - `api/app.py`: `/api/tv/*` (activation, devices/provision, cloudinary/delete, source/fetch), `/api/chamados` (POST/GET), `/api/chamados/<id>` (GET/PATCH/DELETE), `/api/chamados/*/events`, `/api/chamados/reports`, `/api/chamados/reports/weekly-email`, `/api/chamados/photos/purge`, `/api/public/chamados/<tracking_token>[...]`, `/api/chamados/workspaces`, `/api/admin/wipe`, `/api/admin/app-data/{describe,purge}`, `/api/admin/backups[...]`, `/api/admin/audit-logs`, `/api/admin/workspaces/<id>/delete`, `/api/chamados/push/test`.
-- `reservalab/app.py`: `/api/reservas` (GET, **sem decorator de auth** — lê dados de planilha/cache públicos), `/api/health`, `/api/push/*` (subscribe/test/send/action/check/notify-loan/notify-return/check-overdue/check-pcare/check-all; alguns `@require_auth`, alguns `@require_cron`, `/push/*` de stock com `@require_module_auth('stock')`).
+- `reservalab/app.py`: `/api/reservas` (GET, `410 Gone` — endpoint legado de planilha aposentado), `/api/health`, `/api/push/*` (subscribe/test/send/action/check/notify-loan/notify-return/check-overdue/check-pcare/check-all; alguns `@require_auth`, alguns `@require_cron`, `/push/*` de stock com `@require_module_auth('stock')`).
 
 ### 7.2 Proposta de contrato (decorator)
 ```python
@@ -275,7 +275,7 @@ def require_action(action: str, scope: str = 'workspace'):
 ### 7.4 Endpoints públicos / TV
 - `/api/public/chamados/<tracking_token>*`: público por design (token), **não** passa por `@require_action` — o token é a autorização (scope = aquele chamado). Manter.
 - `/api/tv/*` e `/api/push/*`: devem receber `@require_action` adequado por rota (ex.: `tv.device.provision`, `stock.notify`) além do `@require_module_auth` atual.
-- `/api/reservas` (GET público, sem auth): permanece público (dados de exibição) — `NÃO DETERMINADO PELO CÓDIGO` se deve ser fechado; hoje é intencionalmente aberto (`app.py:406`).
+- `/api/reservas` responde `410 Gone`; leitura atual ocorre por Supabase/RLS em `lab_reservations`.
 
 ---
 
