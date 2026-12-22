@@ -869,11 +869,13 @@ class TestLogSemSegredo:
         ('https:///x', '<sem host>'),
     ])
     def test_representacao_segura(self, legacy_module, url, esperado):
+        from external_source_policies import safe_url_for_log
         assert safe_url_for_log(url) == esperado
 
     def test_representacao_segura_nao_estoura_tamanho(self, legacy_module):
+        from external_source_policies import safe_url_for_log
         url = 'https://' + ('a' * 5000) + '.exemplo.com/x?sig=' + TOKEN
-        saida = legacy_module._safe_url_for_log(url)
+        saida = safe_url_for_log(url)
         assert len(saida) < 200
         assert TOKEN not in saida
 
