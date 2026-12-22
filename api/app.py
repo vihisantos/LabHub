@@ -1,34 +1,37 @@
-import sys, os, re, secrets, hashlib, json, ipaddress, time, functools, math, hmac, base64, uuid
+import sys, os, re, secrets, hashlib, json, ipaddress, time, functools, math, hmac, base64, uuid, importlib.util
 from datetime import datetime, timedelta, timezone, date
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs, quote, unquote
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')))
-from app import (
-    app,
-    _SUPABASE_URL,
-    _SUPABASE_SERVICE_KEY,
-    _supabase_headers,
-    _target_subs,
-    _push_notify_subs_dedup,
-    _MODULE_PUSH_ACTIONS,
-    _queue_push_event,
-    _internal_push_check,
-    _check_pending_users,
-    push_notify,
-    _push_outcome,
-    PUSH_ACCEPTED,
-    PUSH_REJECTED,
-    PUSH_UNKNOWN,
-    redis,
-    logger,
-    _REJECTABLE_STATUS,
-    _REJECTED_STATUS,
-    _REJECT_BAN_DURATION,
-    _auth_admin_ban,
-    _profiles_patch,
-    _log_rejection_audit,
+_RESERVALAB_API_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')
 )
+sys.path.insert(0, _RESERVALAB_API_DIR)
+
+# Não usar "from app import": outros módulos também possuem app.py e podem
+# ocupar sys.modules['app'] conforme a ordem de import dos testes/workers.
+_RESERVALAB_API_NAME = 'labhub_reservalab_api'
+_reservalab_api = sys.modules.get(_RESERVALAB_API_NAME)
+if _reservalab_api is None:
+    _reservalab_spec = importlib.util.spec_from_file_location(
+        _RESERVALAB_API_NAME, os.path.join(_RESERVALAB_API_DIR, 'app.py')
+    )
+    if _reservalab_spec is None or _reservalab_spec.loader is None:
+        raise ImportError('Não foi possível carregar a API do ReservaLab')
+    _reservalab_api = importlib.util.module_from_spec(_reservalab_spec)
+    sys.modules[_RESERVALAB_API_NAME] = _reservalab_api
+    _reservalab_spec.loader.exec_module(_reservalab_api)
+
+for _reservalab_export in (
+    'app', '_SUPABASE_URL', '_SUPABASE_SERVICE_KEY', '_supabase_headers',
+    '_target_subs', '_push_notify_subs_dedup', '_MODULE_PUSH_ACTIONS',
+    '_queue_push_event', '_internal_push_check', '_check_pending_users',
+    'push_notify', '_push_outcome', 'PUSH_ACCEPTED', 'PUSH_REJECTED',
+    'PUSH_UNKNOWN', 'redis', 'logger', '_REJECTABLE_STATUS',
+    '_REJECTED_STATUS', '_REJECT_BAN_DURATION', '_auth_admin_ban',
+    '_profiles_patch', '_log_rejection_audit',
+):
+    globals()[_reservalab_export] = getattr(_reservalab_api, _reservalab_export)
 from core.security.external_sources import (
     _is_safe_url,
     _ext_validate_source_url,
