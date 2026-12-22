@@ -90,7 +90,7 @@ export function ReservasView() {
 
   useEffect(() => {
     void buscarTablets()
-    const timer = setInterval(() => void buscarTablets(), 15000)
+    const timer = setInterval(() => void buscarTablets(), 60000)
     return () => clearInterval(timer)
   }, [buscarTablets])
 
