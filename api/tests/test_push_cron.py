@@ -448,7 +448,12 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     assert push_module._module_action_ok(
         tech, 'reservalab', 'lab', role_members, resolved_actions, resolved_overrides,
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    )
+    ), {
+        'memberships': role_members.get(tech['id']),
+        'actions': resolved_actions,
+        'overrides': resolved_overrides,
+        'policy': push_module._MODULE_PUSH_ACTIONS.get('reservalab'),
+    }
     out = push_module._target_subs(module='reservalab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
     ids = sorted(s['user']['id'] for s in out)
     assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
