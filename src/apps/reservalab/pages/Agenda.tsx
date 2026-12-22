@@ -75,6 +75,7 @@ export function AgendaView() {
   })
   const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['LAB01'])
   const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([])
+  const [suggestingSlots, setSuggestingSlots] = useState(false)
   const [mobileDayIndex, setMobileDayIndex] = useState(() => (new Date().getDay() + 6) % 7)
   const isMobile = useIsMobile()
 
@@ -383,20 +384,27 @@ export function AgendaView() {
       : [...current, lab])
   }
 
-  const suggestSlots = () => {
+  const suggestSlots = async () => {
+    if (!workspace?.id) return
     const toMinutes = (value: string) => {
       const [hours, minutes] = value.split(':').map(Number)
       return hours * 60 + minutes
     }
     const duration = Math.max(30, toMinutes(form.end) - toMinutes(form.start))
-    const slots = suggestAvailableSlots(
-      form.date,
-      duration,
-      selectedLabs,
-      reservations.map((item) => item.reservation),
-    )
-    setSuggestedSlots(slots)
-    setFeedback(slots.length ? '' : 'Não encontramos horários livres com essa duração e seleção de laboratórios.')
+    setSuggestingSlots(true)
+    setFeedback('')
+    try {
+      // Consulta somente a data escolhida, sob demanda, para não sugerir sobre uma agenda desatualizada.
+      const dayReservations = await fetchLabReservations(workspace.id, form.date, form.date)
+      const slots = suggestAvailableSlots(form.date, duration, selectedLabs, dayReservations)
+      setSuggestedSlots(slots)
+      setFeedback(slots.length ? '' : 'Não encontramos horários livres com essa duração e seleção de laboratórios.')
+    } catch {
+      setSuggestedSlots([])
+      setFeedback('Não foi possível consultar a disponibilidade desta data.')
+    } finally {
+      setSuggestingSlots(false)
+    }
   }
 
   const moveMobileDay = (delta: number) => {
@@ -638,7 +646,7 @@ export function AgendaView() {
               <div><label style={labelStyle} htmlFor="agenda-end">Horário final *</label><input id="agenda-end" type="time" min={form.start || "07:00"} max="20:00" required value={form.end} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, end: event.target.value })) }} style={fieldStyle} /></div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" onClick={suggestSlots} style={smallButton}>Sugerir horários livres</button>
+              <button type="button" disabled={suggestingSlots} onClick={() => void suggestSlots()} style={smallButton}>{suggestingSlots ? 'Consultando…' : 'Sugerir horários livres'}</button>
               {suggestedSlots.map((slot) => <button key={slot.start} type="button" onClick={() => { setForm((current) => ({ ...current, start: slot.start, end: slot.end })); setSuggestedSlots([]) }} style={{ ...smallButton, color: 'var(--accent)' }}>{slot.start}–{slot.end}</button>)}
             </div>
             <div><label style={labelStyle} htmlFor="agenda-observations">Observações adicionais</label><textarea id="agenda-observations" rows={2} value={form.observations} onChange={(event) => setForm((current) => ({ ...current, observations: event.target.value }))} placeholder="Equipamentos, necessidades ou orientações..." style={{ ...fieldStyle, resize: 'vertical' }} /></div>
