@@ -206,7 +206,7 @@ Classificação: `ACTION` (capacidade controlável) · `RULE` (regra de negócio
 | Action | Descrição | Evidência | Entidade | Scope | Side Effect | Classificação |
 |---|---|---|---|---|---|---|
 | `reservelab.lab.view` | Ver reservas de laboratório (Supabase) | `Agenda.tsx`; `services/labReservations.ts`; RLS `lab_reservations_select` (migration 133) | lab_reservations | workspace (membership ativa) | leitura isolada por workspace | leitura (App Access + RLS) |
-| `reservelab.lab.reserve` | Criar reserva de laboratório | `Agenda.tsx`; `createLabReservation`; RLS `lab_reservations_insert` (migration 133) | lab_reservations | workspace | cria reserva; trigger bloqueia conflitos | `ACTION` — NSA/Técnico (`tec`) |
+| `reservelab.lab.reserve` | Criar e alterar/cancelar reserva própria | `Agenda.tsx`; `createLabReservation` / owner-scoped update; RLS `lab_reservations_insert/update` (migration 133) | lab_reservations | workspace | cria e gerencia somente reservas com `created_by = auth.uid()`; trigger bloqueia conflitos | `ACTION` — NSA/Técnico (`tec`) |
 | `reservelab.lab.manage` | Gerenciar qualquer reserva de laboratório | `Agenda.tsx`; `updateLabReservation` / `cancelLabReservation`; RLS `lab_reservations_update` (migration 133) | lab_reservations | workspace | atualiza/cancela reservas de qualquer autor (soft update) | `ACTION` — Admin de Workspace (`adm`) |
 | `reservelab.tablet.view` | Ver reservas de tablets | `services/supabase.ts:16-38`; RLS `028:214-221` | tablet_reservations | workspace | leitura | leitura (implícita pelo App Access) |
 | `reservelab.tablet.reserve` | Reservar tablet | `Tablets.tsx:126-135`; `services/supabase.ts:40-45`; UI gate `getLevel==='full'` `Tablets.tsx:51`; RLS insert membro `028:223-230` | tablet_reservations | workspace | cria reserva | `ACTION` |
@@ -291,7 +291,7 @@ Regra: **não transformar cada GET em Action.** A leitura ficará implícita pel
 | `ticket.view` | Sim, se houver escopo (ex.: técnico só vê *assigned*) | `own` / `assigned` / `workspace` |
 | `stock.view` | **Não** — leitura implícita pelo App Access | workspace |
 | `pcare.view` | **Não** — implícita | workspace |
-| `reservelab.lab.view` | **Não como Action privada** — é pública (planilha) | público |
+| `reservelab.lab.view` | Leitura por membership ativa no workspace (Supabase/RLS) | privada por workspace |
 | `reservelab.tablet.view` | Não — implícita | workspace |
 | `music.request.view` (ver próprio pedido) | Não formalmente hoje | próprio |
 
@@ -357,7 +357,7 @@ Separar claramente **evidência atual** vs **proposta futura**.
 | `tv.purge` | workspace | `workspace` |
 | `stock.*` | workspace | `workspace` |
 | `pcare.*` | workspace | `workspace` |
-| `reservelab.lab.view` | público (slug) | público |
+| `reservelab.lab.view` | membership ativa + RLS em `lab_reservations` | privada por workspace |
 | `reservelab.tablet.reserve/cancel` | workspace | `workspace` |
 | `admin.*` | global | `global` (super admin) / `workspace` (purga de app) |
 
@@ -512,7 +512,7 @@ Procurar operações onde duas pessoas agem sobre a mesma entidade.
 | PC Care | `pcare.export` | ACTION/leitura | Não | read | workspace | Sim |
 | PC Care | `pcare.import` | ACTION | Não | full | workspace | Sim |
 | PC Care | `pcare.data.clear` | INTERNAL | Não | full (device) | dispositivo | Não |
-| ReservaLab | `reservelab.lab.view` | PUBLIC | Não | — | público | — |
+| ReservaLab | `reservelab.lab.view` | membership ativa | Sim | RLS `lab_reservations_select` | workspace | — |
 | ReservaLab | `reservelab.tablet.view` | leitura | Não | read | workspace | — |
 | ReservaLab | `reservelab.tablet.reserve` | ACTION | Sim | full (A DEFINIR) | workspace | Sim |
 | ReservaLab | `reservelab.tablet.cancel` | ACTION | Não | full (UI) — Action `078` | workspace | Sim |
@@ -548,7 +548,7 @@ Procurar operações onde duas pessoas agem sobre a mesma entidade.
 | `stock.view` / `pcare.view` (genérico) | Leitura implícita pelo App Access (§6). |
 | `tv.playback.control` | Controle de playback é RULE/estado de player sem escrita em banco (§4.2). |
 | `pcare.action_log.log` | Log interno; hoje morto e sem guard; auditoria é infraestrutura, não permissão. |
-| `reservelab.lab.view` (como privada) | É **public by design** (planilha externa); não deve virar capability protegida. |
+| `reservelab.lab.view` | **Privada por workspace** desde a migration 133; a fonte Excel/SharePoint foi aposentada. |
 | `admin.backup.prune` (separado) | Podem ser derivados de `admin.backup.*` ou efeito automático (TTL); não multiplicar. |
 
 ---
