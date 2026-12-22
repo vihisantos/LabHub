@@ -25,9 +25,17 @@ BACKEND_ONLY_PREFIXES = ("api/",)
 WEB_ONLY_FILES = frozenset({"src/pages/Changelog.tsx"})
 CI_ONLY_FILES = frozenset({
     ".github/workflows/ci-api.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/cloudflare-preview-deploy.yml",
     "scripts/ci/desktop_scope.py",
     "scripts/tests/test_desktop_scope.py",
+    ".gitignore",
+    "cloudflare.config.ts",
+    "public/_headers",
+    "tsconfig.node.json",
+    "vite.config.ts",
 })
+INFRA_ONLY_PREFIXES = ("cloudflare-api/", "src/cloudflare/")
 DOC_FILES = frozenset({"CHANGELOG.md", "README.md"})
 NPM_METADATA = frozenset({"package.json", "package-lock.json"})
 
@@ -54,6 +62,50 @@ def git(root: Path, *args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=root)
 
 
+def cloudflare_tooling_only(root: Path, base: str, head: str) -> bool:
+    """Allow Cloudflare-only dev tooling updates without running Windows/Tauri CI."""
+    allowed = {"@cloudflare/vite-plugin", "cf"}
+    try:
+        before_manifest = json.loads(git(root, "show", f"{base}:package.json"))
+        after_manifest = json.loads(git(root, "show", f"{head}:package.json"))
+        if before_manifest.get("dependencies", {}) != after_manifest.get("dependencies", {}):
+            return False
+        before_dev = before_manifest.get("devDependencies", {})
+        after_dev = after_manifest.get("devDependencies", {})
+        if any(k not in allowed or after_dev.get(k) != v for k, v in before_dev.items() if k not in after_dev or after_dev[k] != v):
+            return False
+        added_dev = {k: v for k, v in after_dev.items() if before_dev.get(k) != v}
+        if not added_dev or not set(added_dev).issubset(allowed):
+            return False
+
+        before_lock = json.loads(git(root, "show", f"{base}:package-lock.json"))
+        after_lock = json.loads(git(root, "show", f"{head}:package-lock.json"))
+        before_root = before_lock["packages"][""]
+        after_root = after_lock["packages"][""]
+        if before_root.get("dependencies", {}) != after_root.get("dependencies", {}):
+            return False
+        if before_root.get("devDependencies", {}) != before_dev:
+            return False
+        if before_root.get("dependencies", {}) != before_manifest.get("dependencies", {}):
+            return False
+        if after_root.get("dependencies", {}) != after_manifest.get("dependencies", {}):
+            return False
+        if after_root.get("devDependencies", {}) != after_dev:
+            return False
+
+        old_packages = before_lock.get("packages", {})
+        new_packages = after_lock.get("packages", {})
+        changed = set(old_packages) | set(new_packages)
+        changed = {key for key in changed if old_packages.get(key) != new_packages.get(key)}
+        for key in changed:
+            entry = new_packages.get(key) or old_packages.get(key)
+            if key and not entry.get("dev", False):
+                return False
+        return True
+    except (OSError, subprocess.CalledProcessError, UnicodeError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def metadata_only(root: Path, path: str, base: str, head: str) -> bool:
     try:
         before = git(root, "show", f"{base}:{path}").decode("utf-8")
@@ -72,12 +124,13 @@ def desktop_impact(root: Path, base: str, head: str) -> tuple[bool, list[str]]:
     reasons = []
     for path in paths:
         if path in NPM_METADATA:
-            if not metadata_only(root, path, ancestor, head):
+            if not metadata_only(root, path, ancestor, head) and not cloudflare_tooling_only(root, ancestor, head):
                 reasons.append(path)
         elif (path in WEB_ONLY_FILES or path in CI_ONLY_FILES or path in DOC_FILES
               or path.startswith(WEB_ONLY_PREFIXES)
               or path.startswith(SUPABASE_PREFIXES)
-              or path.startswith(BACKEND_ONLY_PREFIXES)):
+              or path.startswith(BACKEND_ONLY_PREFIXES)
+              or path.startswith(INFRA_ONLY_PREFIXES)):
             continue
         elif path.startswith(DOC_PREFIXES) and path.lower().endswith(".md"):
             continue

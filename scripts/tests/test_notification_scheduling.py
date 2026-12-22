@@ -44,7 +44,7 @@ def test_migrations_continua_automatico_sem_aprovacao_manual() -> None:
     assert "python scripts/migrate.py --target production --dry-run" in MIGRATIONS
     assert "python scripts/migrate.py --target production" in MIGRATIONS
     # A promoção depende do gate automático de staging para o MESMO commit/run.
-    assert "needs: validate" in MIGRATIONS
+    assert "needs: scope" in MIGRATIONS
     assert "needs: [validate, stage-migrations]" in MIGRATIONS
     assert "needs: release-gate" in MIGRATIONS
     assert "stage-migrations:" in MIGRATIONS
