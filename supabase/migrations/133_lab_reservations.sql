@@ -37,6 +37,9 @@ CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
   ON public.lab_reservations (workspace_id, data, horario_inicio)
   WHERE status = 'ativa';
 
+CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_id
+  ON public.lab_reservations (workspace_id);
+
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_created_by
   ON public.lab_reservations (created_by);
 
