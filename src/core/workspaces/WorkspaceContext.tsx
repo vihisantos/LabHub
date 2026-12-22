@@ -72,83 +72,80 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async () => {
     setLoading(true)
-    await workspaceService.syncFromSupabase()
-    const all = workspaceService.getAll()
-    setWorkspaces(all)
+    try {
+      await workspaceService.syncFromSupabase()
+      const all = workspaceService.getAll()
+      setWorkspaces(all)
 
-    const assigned = selectAssignedWorkspaces(all, user)
+      const assigned = selectAssignedWorkspaces(all, user)
 
-    if (user && user.status !== 'active') {
-      // Firewall Etapa 7: usuário ainda aguardando aprovação NUNCA chega ao
-      // gate de seleção de workspace (a tela de espera é renderizada pelo
-      // AuthGuard no App). workspace_ids vazio + filtro estrito já dariam o
-      // estado seguro; aqui garantimos explicitamente, independente de dados.
-      setWorkspaceState(null)
-      setPendingSelection(false)
-      setLoading(false)
-      return
-    }
-
-    if (user && user.membershipsLoaded !== true) {
-      // Memberships ainda não carregadas (ou falha): o gate permanece em
-      // `loading` e nenhuma visibilidade é decidida (§3.2). A re-tentativa vem
-      // pelo ciclo de auth (refreshProfile republica ao carregar).
-      setWorkspaceState(null)
-      setPendingSelection(false)
-      setLoading(false)
-      return
-    }
-
-    if (user) {
-      // Nova sessão (primeiro load ou troca de usuário) → volta a exigir seleção
-      if (selectionRef.current.userId !== user.id) {
-        selectionRef.current = { userId: user.id, done: false }
-      }
-
-      let prefId: string | null = null
-      try {
-        prefId = localStorage.getItem(getPreferenceKey(user.id))
-      } catch {
-        /* localStorage unavailable — no persisted preference */
-      }
-      const pref = prefId ? assigned.find((w) => w.id === prefId) : undefined
-      if (pref) {
-        selectionRef.current.done = true
-        setWorkspaceState(pref)
+      if (user && user.status !== 'active') {
+        // Usuário aguardando aprovação nunca chega ao gate de workspace.
+        setWorkspaceState(null)
         setPendingSelection(false)
-      } else if (user.is_super_admin) {
-        // Super admin sempre escolhe (e pode criar) o workspace ao entrar,
-        // mesmo com apenas um ambiente — cada workspace é uma escola.
-        // Só na primeira vez da sessão: se já escolheu, mantém — o gate não
-        // reabre por re-renders de identidade do auth.
-        if (!selectionRef.current.done) {
+        return
+      }
+
+      if (user && user.membershipsLoaded !== true) {
+        // Não decide acesso com memberships pendentes. O provider encerra o
+        // próprio loading; AppGuard mantém o gate fechado e oferece retry após
+        // o timeout de verificação do Auth.
+        setWorkspaceState(null)
+        setPendingSelection(false)
+        return
+      }
+
+      if (user) {
+        if (selectionRef.current.userId !== user.id) {
+          selectionRef.current = { userId: user.id, done: false }
+        }
+
+        let prefId: string | null = null
+        try {
+          prefId = localStorage.getItem(getPreferenceKey(user.id))
+        } catch {
+          /* localStorage unavailable — no persisted preference */
+        }
+        const pref = prefId ? assigned.find((w) => w.id === prefId) : undefined
+        if (pref) {
+          selectionRef.current.done = true
+          setWorkspaceState(pref)
+          setPendingSelection(false)
+        } else if (user.is_super_admin) {
+          if (!selectionRef.current.done) {
+            setWorkspaceState(null)
+            setPendingSelection(true)
+          }
+        } else if (assigned.length === 1) {
+          selectionRef.current.done = true
+          setWorkspaceState(assigned[0])
+          try {
+            localStorage.setItem(STORAGE_KEY, assigned[0].slug)
+          } catch {
+            /* localStorage unavailable — auto-select works in memory */
+          }
+          setPendingSelection(false)
+        } else if (assigned.length > 1) {
           setWorkspaceState(null)
           setPendingSelection(true)
+        } else {
+          setWorkspaceState(null)
+          setPendingSelection(false)
         }
-      } else if (assigned.length === 1) {
-        selectionRef.current.done = true
-        setWorkspaceState(assigned[0])
-        try {
-          localStorage.setItem(STORAGE_KEY, assigned[0].slug)
-        } catch {
-          /* localStorage unavailable — auto-select works in memory */
-        }
-        setPendingSelection(false)
-      } else if (assigned.length > 1) {
-        // Sem preferência persistida: força o gate de seleção
-        setWorkspaceState(null)
-        setPendingSelection(true)
       } else {
         setWorkspaceState(null)
         setPendingSelection(false)
       }
-    } else {
+    } catch {
+      // Falha de rede/sincronização não pode deixar o provider em loading nem
+      // reutilizar uma unidade possivelmente obsoleta. O acesso fica fechado.
       setWorkspaceState(null)
+      setWorkspaces([])
       setPendingSelection(false)
+    } finally {
+      setLoading(false)
     }
-
-    setLoading(false)
-  }, [user])
+  }, [user]))
 
   useEffect(() => {
     load()
