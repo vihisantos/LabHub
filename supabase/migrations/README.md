@@ -224,6 +224,8 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 133 | `133_lab_reservations.sql` | Cria reservas de laboratório no Supabase com isolamento por workspace, RLS/RBAC, conflitos e outbox de notificações |
 | 134 | `134_lab_reservations_past_time_guard.sql` | Impede novas reservas e reagendamentos para datas/horários passados |
 | 135 | `135_workspace_lab_count.sql` | Ativa a quantidade configurável de laboratórios por workspace, valida IDs e protege reservas existentes ao reduzir o inventário |
+| 136 | `136_apoio_academico_role.sql` | Cria o cargo Apoio Acadêmico (NSA) e concede acesso operacional a Chamados e ReservaLab por workspace |
+| 137 | `137_lab_reservation_audit.sql` | Preserva snapshot do criador e registra cada alteração com ator/foto/dados anterior e novo; somente perfis de gestão consultam a trilha e técnicos não editam reservas |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
