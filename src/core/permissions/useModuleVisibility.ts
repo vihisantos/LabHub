@@ -148,7 +148,7 @@ export function useModuleVisibilities(
   const { slug, loading, error: membershipError } = useActiveSlug(appKey)
 
   const levelOf = (appId: string | undefined): ModuleLevel => {
-    if (authLoading || loading) return 'none'
+    if (authLoading || loading || membershipError) return 'none'
     if (!appId) return 'none'
     if (!ignoreDisabled && isAppDisabled(appId, workspace ?? null)) return 'none'
     if (user?.is_super_admin) return 'full'
