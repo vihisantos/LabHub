@@ -14,15 +14,22 @@ ALTER TABLE public.lab_reservations
 ALTER TABLE public.lab_reservations
   ALTER COLUMN status SET DEFAULT 'pendente';
 
+-- A tabela 133 já existia no staging com os CHECKs iniciais. Substituímos
+-- somente esses dois contratos: o fluxo agora tem solicitações e o catálogo
+-- de laboratórios é validado também contra workspaces.lab_count pela migration 135.
 ALTER TABLE public.lab_reservations
   DROP CONSTRAINT IF EXISTS lab_reservations_status_check,
   ADD CONSTRAINT lab_reservations_status_check
-    CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'));
-
--- A lista de laboratórios agora é validada contra workspaces.lab_count (1–20)
--- pela trigger criada na migration 135, não por uma lista fixa LAB01/LAB02.
-ALTER TABLE public.lab_reservations
-  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
+    CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida')),
+  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs,
+  ADD CONSTRAINT lab_reservations_valid_labs
+    CHECK (
+      cardinality(labs) BETWEEN 1 AND 20
+      AND labs <@ ARRAY[
+        'LAB01','LAB02','LAB03','LAB04','LAB05','LAB06','LAB07','LAB08','LAB09','LAB10',
+        'LAB11','LAB12','LAB13','LAB14','LAB15','LAB16','LAB17','LAB18','LAB19','LAB20'
+      ]::text[]
+    );
 
 DROP INDEX IF EXISTS public.idx_lab_reservations_workspace_date;
 CREATE INDEX idx_lab_reservations_workspace_date
