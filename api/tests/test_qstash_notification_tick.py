@@ -931,6 +931,28 @@ def test_lab_reminder_is_invalidated_when_reservation_version_changes(api_module
     persist.assert_not_called()
 
 
+def test_waitlist_push_is_discarded_if_slot_was_taken_again(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=True)
+    response.json.return_value = False
+    post = Mock(return_value=response)
+    monkeypatch.setattr(api_module.requests, "post", post)
+    target = Mock(side_effect=AssertionError("slot reoccupied; push must not be delivered"))
+    monkeypatch.setattr(api_module, "_target_subs", target)
+
+    assert api_module._deliver_outbox_notification("waitlist-event", {
+        "module": "reservalab", "context": "lab-waitlist-available",
+        "workspace_id": "11111111-1111-4111-8111-111111111111",
+        "waitlist_id": "22222222-2222-4222-8222-222222222222",
+        "target_user_id": "33333333-3333-4333-8333-333333333333",
+        "min_level": "lab", "action_url": "/reservalab",
+    }) is True
+
+    post.assert_called_once()
+    assert post.call_args.kwargs["json"]["p_waitlist_id"] == "22222222-2222-4222-8222-222222222222"
+    target.assert_not_called()
+
+
 def test_lab_reservation_source_failure_retries_without_notification(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
     response = Mock(ok=False)
