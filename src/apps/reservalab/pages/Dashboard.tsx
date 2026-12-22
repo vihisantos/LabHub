@@ -43,7 +43,7 @@ export function DashboardView() {
       weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
       const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
       const key = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
-      const inside = !!row && row.status === 'ativa' && row.data >= key(weekStart) && row.data <= key(weekEnd)
+      const inside = !!row && ['ativa', 'pendente'].includes(row.status) && row.data >= key(weekStart) && row.data <= key(weekEnd)
       setLabRows((current) => {
         const withoutChanged = current.filter((item) => item.id !== id)
         return inside && row ? [...withoutChanged, row] : withoutChanged
@@ -73,7 +73,7 @@ export function DashboardView() {
           const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
           const rows = await fetchLabReservations(workspace.id, dateKey(weekStart), dateKey(weekEnd))
           if (!mounted) return
-          setLabRows(rows.filter((item) => item.status === 'ativa'))
+          setLabRows(rows.filter((item) => item.status === 'ativa' || item.status === 'pendente'))
           setLabLoadError(false)
           labLoaded = true
           bufferedLabEvents.forEach((row, id) => applyLabEvent(row, id))
