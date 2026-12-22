@@ -10,8 +10,6 @@ export interface LaboratorioReserva {
   /** Minutos desde meia-noite (backend). Ausente quando o horário não é declarado. */
   horario_inicio?: number | null
   horario_fim?: number | null
-  /** Chave determinística calculada no backend (compatível com a 064). */
-  reservation_id?: string | null
 }
 
 export interface TabletReserva {
@@ -32,7 +30,7 @@ export interface TabletReserva {
   cancelled_at?: string | null
 }
 
-export interface ReservasAPIResponse {
+export interface LabReservationsDashboardData {
   lab1_reservas: LaboratorioReserva[]
   lab2_reservas: LaboratorioReserva[]
   /** Reservas do dia agrupadas por lab normalizado (LAB01, LAB02, ... LAB0N) */
@@ -42,14 +40,12 @@ export interface ReservasAPIResponse {
   /** Quantidade de labs configurada no workspace */
   lab_count?: number
   reservas_semana: LaboratorioReserva[]
-  /** Timestamp (epoch segundos) do último cache da planilha no servidor */
-  cache_info?: { timestamp?: number }
-  /** Origem da planilha: planilha própria do campus, fallback global ou nenhuma */
-  spreadsheet?: 'workspace' | 'fallback' | 'missing'
 }
 
 export interface HealthResponse {
   status: string
+  reservas_lab_source?: 'supabase'
+  reservas_lab_table?: 'lab_reservations'
 }
 
 export interface TransformedReservation {
@@ -73,8 +69,6 @@ export interface TransformedReservation {
   horario_inicio?: number | null
   /** Parsed end time in minutes from midnight */
   horario_fim?: number | null
-  /** Chave determinística da reserva vinda do backend (/api/reservas). */
-  reservation_id?: string | null
 }
 
 export interface WeekDayData {
@@ -88,13 +82,11 @@ export interface WeekDayData {
     professor: string
     reservaFeitaPor: string
     observacao: string
-    /** Date da reserva (DD/MM/YYYY), quando a origem é a planilha. */
+    /** Data da reserva no formato DD/MM/YYYY para exibição. */
     data?: string
     /** Horário da reserva em minutos (backend), quando declarado. */
     horario_inicio?: number | null
     horario_fim?: number | null
-    /** Chave determinística da reserva (backend); tablets não têm. */
-    reservation_id?: string | null
   }>
 }
 
