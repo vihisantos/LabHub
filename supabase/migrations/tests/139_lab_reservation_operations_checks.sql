@@ -7,6 +7,7 @@ DECLARE
   v_cancel_rpc boolean;
   v_block_guard boolean;
   v_release_trigger boolean;
+  v_block_release_trigger boolean;
   v_conflict_def text;
 BEGIN
   IF NOT EXISTS (
@@ -48,7 +49,12 @@ BEGIN
     WHERE tgrelid='public.lab_reservations'::regclass
       AND tgname='trg_notify_lab_waitlist_on_release' AND NOT tgisinternal
   ) INTO v_release_trigger;
-  IF NOT v_block_guard OR NOT v_release_trigger THEN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.lab_reservation_blocks'::regclass
+      AND tgname='trg_notify_lab_waitlist_on_block_release' AND NOT tgisinternal
+  ) INTO v_block_release_trigger;
+  IF NOT v_block_guard OR NOT v_release_trigger OR NOT v_block_release_trigger THEN
     RAISE EXCEPTION 'FAIL: triggers de conflito de manutenção/liberação de espera ausentes';
   END IF;
 
