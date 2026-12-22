@@ -38,7 +38,6 @@ export interface LabReservationsDashboardData {
   /** Labs normalizados em ordem numérica */
   labs?: string[]
   /** Quantidade de labs configurada no workspace */
-  lab_count?: number
   reservas_semana: LaboratorioReserva[]
 }
 
