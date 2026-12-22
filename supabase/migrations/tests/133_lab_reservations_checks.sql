@@ -193,13 +193,13 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
   UPDATE public.workspaces
-  SET disabled_apps = ARRAY['reservalab']::text[]
+  SET disabled_apps = '["reservalab"]'::jsonb
   WHERE id = v_ws;
   IF public.reservalab_workspace_enabled(v_ws) THEN
     RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
   END IF;
   UPDATE public.workspaces
-  SET disabled_apps = ARRAY[]::text[]
+  SET disabled_apps = '[]'::jsonb
   WHERE id = v_ws;
   IF NOT public.reservalab_workspace_enabled(v_ws) THEN
     RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
