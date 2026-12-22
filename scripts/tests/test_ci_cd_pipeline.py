@@ -154,7 +154,10 @@ def test_m03_pr_never_touches_production_and_staging_is_internal_only() -> None:
 
 def test_m04_mandatory_delivery_order_is_explicit() -> None:
     """m04: ordem commit→efêmero→staging→gate→produção, com estágios internos."""
-    assert _job("stage-migrations").get("needs") == "validate"
+    assert set(_job("stage-migrations").get("needs", [])) == {"scope", "validate"}
+    stage_if = str(_job("stage-migrations").get("if", ""))
+    assert "needs.scope.outputs.required == 'true'" in stage_if
+    assert "needs.validate.result == 'success'" in stage_if
     assert set(_job("release-gate")["needs"]) == {"validate", "stage-migrations"}
     assert _job("production").get("needs") == "release-gate"
 
