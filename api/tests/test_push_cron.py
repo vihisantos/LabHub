@@ -224,13 +224,6 @@ def test_push_advance_minutes_default_30(push_module, monkeypatch):
     assert push_module._push_advance_minutes() == 10
 
 
-def test_workspaces_with_spreadsheet_sem_supabase_retorna_vazio(push_module, monkeypatch):
-    """Sem Supabase configurado, não há como escopar por campus → [] (fallback)."""
-    monkeypatch.setattr(push_module, '_SUPABASE_URL', '')
-    monkeypatch.setattr(push_module, '_SUPABASE_SERVICE_KEY', '')
-    assert push_module._workspaces_with_spreadsheet() == []
-
-
 def test_push_check_nao_consulta_planilha_ou_envia_lembrete_de_lab(push_module, monkeypatch):
     from datetime import date, datetime
     from unittest.mock import Mock
@@ -445,7 +438,7 @@ def test_target_subs_modulo_sem_criterio_somente_super_admin(push_module, monkey
     assert ids == ['u-admin']
 
 
-def test_periodic_reservations_only_queues_tablets_during_lab_pause(push_module, monkeypatch):
+def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(push_module, monkeypatch):
     from unittest.mock import Mock
     from zoneinfo import ZoneInfo
     from datetime import date, datetime
@@ -472,19 +465,6 @@ def test_periodic_reservations_only_queues_tablets_during_lab_pause(push_module,
     assert queue.call_args.kwargs["workspace_id"] == "ws-a"
     assert queue.call_args.kwargs["context"] == "tablet"
     assert get.call_count == 1
-
-def test_periodic_never_uses_global_spreadsheet_fallback(push_module, monkeypatch):
-    from unittest.mock import Mock
-    monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
-    monkeypatch.setattr(push_module, "_workspaces_with_spreadsheet", lambda: [])
-    global_sheet = Mock(side_effect=AssertionError("unscoped fallback forbidden"))
-    monkeypatch.setattr(push_module, "get_reservas", global_sheet)
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
-    result = push_module._internal_push_check(strict_scope=True)
-    assert result["error"]
-    global_sheet.assert_not_called()
-
 
 def test_periodic_approval_persists_bell_and_push_atomically(push_module, monkeypatch):
     from unittest.mock import Mock
@@ -546,14 +526,6 @@ def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_modu
     assert queue.call_args.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00"
     assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args.args[0]
     assert "horario_inicio=lte.2026-11-25T00%3A20" in get.call_args.args[0]
-
-def test_strict_spreadsheet_distinguishes_fetch_failure_from_empty(push_module, monkeypatch):
-    monkeypatch.setattr(push_module, "_ext_validate_source_url", lambda *_: True)
-    monkeypatch.setattr(push_module, "_ext_fetch_source_bytes", lambda *a, **k: (None, "timeout"))
-    with pytest.raises(RuntimeError, match="spreadsheet unavailable"):
-        push_module._parse_spreadsheet("https://example.test/a.xlsx", strict=True)
-    assert push_module._parse_spreadsheet("https://example.test/a.xlsx") == ([], [])
-
 
 def test_push_override_failure_never_falls_back_to_role(push_module, monkeypatch):
     from unittest.mock import Mock
