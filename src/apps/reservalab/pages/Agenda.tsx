@@ -203,6 +203,7 @@ export function AgendaView() {
   const reloadReservations = async () => {
     if (!workspace?.id) return
     const rows = await fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
+    setLoadError('')
     setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
       const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
       const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
