@@ -861,6 +861,8 @@ def test_periodic_bell_authorization_is_batched_and_deny_wins(api_module, monkey
 
 def test_periodic_lab_bell_is_private_to_reservation_creator(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
     post = Mock(return_value=Mock(ok=True))
     monkeypatch.setattr(api_module.requests, "post", post)
     api_module._persist_periodic_bell(
@@ -914,6 +916,8 @@ def test_lab_reminder_revalidates_supabase_reservation_before_bell_and_push(api_
 
 def test_lab_reminder_is_invalidated_when_reservation_version_changes(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
     response = Mock(ok=True)
     response.json.return_value = [{
         "id": "lab-original", "data": "2099-01-01", "horario_inicio": "10:00:00",
@@ -933,6 +937,8 @@ def test_lab_reminder_is_invalidated_when_reservation_version_changes(api_module
 
 def test_waitlist_push_is_discarded_if_slot_was_taken_again(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
     response = Mock(ok=True)
     response.json.return_value = False
     post = Mock(return_value=response)
