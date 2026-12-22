@@ -95,6 +95,21 @@ describe('CoordinatorReservaLabTab — leitura Supabase por unidade', () => {
     expect(within(unitBlock).getByTestId('reservalab-tablet-card')).toBeInTheDocument()
   })
 
+  it('exibe solicitações pendentes em leitura sem oferecer ações de gestão', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    mockFetchLabReservations.mockResolvedValueOnce([
+      { id: 'lab-pending', workspace_id: 'ws1', created_by: 'u-tech', professor: 'Prof. Bia',
+        assunto: 'Aula pendente', finalidade: 'Prática', observacoes: '', alunos: 20,
+        data: today, horario_inicio: '14:00:00', horario_fim: '16:00:00',
+        labs: ['LAB01'], status: 'pendente', created_at: '', updated_at: '' },
+    ])
+    renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
+    const unitBlock = await screen.findByTestId('reservalab-unit-ws1')
+    expect(within(unitBlock).getByText('Aula pendente')).toBeInTheDocument()
+    expect(within(unitBlock).getByText('Pendente')).toBeInTheDocument()
+    expect(within(unitBlock).queryByRole('button')).toBeNull()
+  })
+
   it('consulta reservas de laboratório e tablets pelo workspace', async () => {
     renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
     await screen.findByTestId('reservalab-unit-ws1')
