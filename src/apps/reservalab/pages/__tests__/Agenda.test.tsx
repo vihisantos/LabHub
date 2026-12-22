@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const mockCan = vi.hoisted(() => vi.fn())
+const mockUser = { id: 'user-tech', is_super_admin: false, membershipsLoaded: true }
 const mockFetch = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../core/auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'user-tech', is_super_admin: false, membershipsLoaded: true } }),
+  useAuth: () => ({ user: mockUser }),
 }))
 
 vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
