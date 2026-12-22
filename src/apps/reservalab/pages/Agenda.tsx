@@ -257,7 +257,9 @@ export function AgendaView() {
         ? 'Conflito de horário: um dos laboratórios selecionados já está reservado nesse período.'
         : message.includes('lab_reservation_date_in_past')
           ? 'Não é possível criar ou reagendar reservas para datas passadas.'
-          : 'Não foi possível salvar. Verifique os dados e suas permissões.')
+          : message.includes('lab_reservation_start_in_past')
+            ? 'Escolha um horário futuro para a reserva.'
+            : 'Não foi possível salvar. Verifique os dados e suas permissões.')
     } finally { setSaving(false) }
   }
 
