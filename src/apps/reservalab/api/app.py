@@ -1130,7 +1130,8 @@ def _module_action_ok(u, module, min_level, rbac_members, role_actions, override
     # O bypass do super admin permanece intacto nos outros canais/módulos.
     if u.get('is_super_admin') and not (module == 'chamados' and min_level == 'claim'):
         return True
-    criteria = _MODULE_PUSH_ACTIONS.get(module)
+    module_key = str(module or '').strip().lower()
+    criteria = _MODULE_PUSH_ACTIONS.get(module_key)
     actions = (criteria or {}).get(min_level) if criteria else None
     if not actions:
         return False
@@ -1172,6 +1173,7 @@ def _target_subs(module=None, workspace_id=None, user_id=None, role=None, *, min
     - user_id/role: filtros operacionais preservados (destinatário direto).
     - notify_settings: mudo global e canal `push` por app são respeitados.
     """
+    module = str(module or '').strip().lower() or None
     # Alertas operacionais de chamados (abertura, cobrança, assunção e
     # atribuição) nunca atravessam campi, inclusive para super admins.
     # Avisos pessoais ao professor continuam fora desta regra.
