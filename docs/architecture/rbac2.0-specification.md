@@ -197,7 +197,7 @@ A **granularidade de linha** continua sendo responsabilidade do RLS (workspace `
 
 | Papel (workspace)     | Famílias de Actions concedidas (seed)                                          | scope |
 |-----------------------|-------------------------------------------------------------------------------|-------|
-| **Técnico**           | `ticket.*`, `stock.*`, `pcCare.*`, `reservelab.*`, `tv.*` (conteúdo), `dashboard.*` | workspace |
+| **Técnico**           | `ticket.*`, `stock.*`, `pcCare.*`, `reservelab.tablet.reserve/cancel`, `reservelab.lab.reserve` (somente próprias), `tv.*` (conteúdo), `dashboard.*` | workspace |
 | **Visualizador**      | `*.read` / `*.view` / `dashboard.*`                                           | workspace |
 | **Gestor de Estoque** | `stock.*` (full) + `reports.*` + `export.*`                                   | workspace |
 | **Operador TV**       | `tv.content.*`, `music.*` (moderar fila)                                      | workspace |
@@ -205,7 +205,7 @@ A **granularidade de linha** continua sendo responsabilidade do RLS (workspace `
 | **Admin de Workspace**| `workspace.*`, `membership.*`, `appSettings.*`, `backup.*`, `purge.*`         | workspace |
 | **Super Admin (global)**| `*.*` (todas via capabilidade `is_super_admin`)                              | all |
 
-> `ticket.createPublic` e `ticket.track` permanecem **PUBLIC**. `reservelab.lab.view` passou a ser leitura por membership ativa e workspace via RLS; criação/gestão exigem `reservelab.lab.reserve` ou `reservelab.lab.manage`.
+> `ticket.createPublic` e `ticket.track` permanecem **PUBLIC**. `reservelab.lab.view` passou a ser leitura por membership ativa e workspace via RLS; criação/gestão exigem `reservelab.lab.reserve` (NSA/Técnico cria e altera/cancela apenas as próprias) ou `reservelab.lab.manage` (ADM gerencia todas).
 > Quick Actions (`ticket.create`, `music.request`, `reservelab.tablet.reserve` — catálogo) são **derivadas** das Actions (conceito fechado) e aparecem na UI **apenas** se a Action raiz for permitida.
 
 **Regra de maior-privilégio:** a concessão efetiva é a **união** de todas as memberships do usuário no workspace (o prompt fecha "uma role por membership"; um usuário pode ter múltiplas memberships em workspaces distintos, mas **uma por (profile, workspace)** — `UNIQUE(profile_id, workspace_id)` garante).
