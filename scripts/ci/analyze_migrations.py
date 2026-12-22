@@ -34,7 +34,7 @@ _COMMENT_RE = re.compile(r"^\s*--")
 # EXECUTEs estáticos (literal ou dollar-quote) podem ser inspecionados pelo
 # próprio scan; EXECUTE de expressão/variável não pode ser verificado -> block.
 _DYNAMIC_SQL_RE = re.compile(
-    r"\bEXECUTE\s+(?!PROCEDURE\b|FUNC(?:TION)?\b|\$|'|\")|\bEXECUTE\s*\(",
+    r"\bEXECUTE\s+(?!PROCEDURE\b|FUNC(?:TION)?\b|ON\s+FUNCTION\b|\$|'|\")|\bEXECUTE\s*\(",
     re.IGNORECASE,
 )
 _BLOCK_PATTERNS = (
