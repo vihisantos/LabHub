@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mockFrom = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../../lib/supabase', () => ({
+  defaultDb: { from: (...args: unknown[]) => mockFrom(...args) },
+}))
+
+import {
+  cancelLabReservation,
+  createLabReservation,
+  fetchLabReservations,
+  updateLabReservation,
+  type LabReservationInput,
+} from '../labReservations'
+
+const input: LabReservationInput = {
+  professor: 'Prof. Ana',
+  assunto: 'Aula de redes',
+  finalidade: 'Prática de infraestrutura',
+  observacoes: '',
+  alunos: 24,
+  data: '2026-12-23',
+  horario_inicio: '09:00',
+  horario_fim: '11:00',
+  labs: ['LAB01', 'LAB02'],
+}
+
+function builder(result: { data?: unknown; error?: unknown } = { data: [], error: null }) {
+  const calls: Array<[string, ...unknown[]]> = []
+  const query: Record<string, any> = {}
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'insert', 'update']) {
+    query[method] = vi.fn((...args: unknown[]) => {
+      calls.push([method, ...args])
+      return query
+    })
+  }
+  query.single = vi.fn(() => Promise.resolve(result))
+  query.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+    Promise.resolve(result).then(resolve, reject)
+  return { query, calls }
+}
+
+describe('labReservations service', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('consulta somente a semana e o workspace selecionados, ordenando dia e hora', async () => {
+    const q = builder({ data: [{ id: 'r1' }], error: null })
+    mockFrom.mockReturnValue(q.query)
+
+    await expect(fetchLabReservations('ws-1', '2026-12-21', '2026-12-27')).resolves.toEqual([{ id: 'r1' }])
+
+    expect(mockFrom).toHaveBeenCalledWith('lab_reservations')
+    expect(q.calls).toEqual([
+      ['select', '*'],
+      ['eq', 'workspace_id', 'ws-1'],
+      ['gte', 'data', '2026-12-21'],
+      ['lte', 'data', '2026-12-27'],
+      ['order', 'data', { ascending: true }],
+      ['order', 'horario_inicio', { ascending: true }],
+    ])
+  })
+
+  it('cria com workspace explícito e deixa created_by para auth.uid() no banco', async () => {
+    const created = { id: 'r1', workspace_id: 'ws-1', ...input }
+    const q = builder({ data: created, error: null })
+    mockFrom.mockReturnValue(q.query)
+
+    await expect(createLabReservation('ws-1', input)).resolves.toEqual(created)
+
+    const inserted = q.calls.find(([method]) => method === 'insert')?.[1] as Record<string, unknown>
+    expect(inserted).toMatchObject({ ...input, workspace_id: 'ws-1' })
+    expect(inserted).not.toHaveProperty('created_by')
+  })
+
+  it('edita usando simultaneamente id e workspace', async () => {
+    const updated = { id: 'r1', workspace_id: 'ws-1', ...input }
+    const q = builder({ data: updated, error: null })
+    mockFrom.mockReturnValue(q.query)
+
+    await expect(updateLabReservation('ws-1', 'r1', input)).resolves.toEqual(updated)
+    expect(q.calls).toContainEqual(['eq', 'id', 'r1'])
+    expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
+    expect(q.calls).toContainEqual(['update', input])
+  })
+
+  it('cancela por soft update, sem DELETE físico', async () => {
+    const q = builder({ data: null, error: null })
+    mockFrom.mockReturnValue(q.query)
+
+    await expect(cancelLabReservation('ws-1', 'r1')).resolves.toBeUndefined()
+    expect(q.calls).toContainEqual(['update', { status: 'cancelada' }])
+    expect(q.calls).toContainEqual(['eq', 'id', 'r1'])
+    expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
+    expect(q.calls.some(([method]) => method === 'delete')).toBe(false)
+  })
+
+  it('falha fechado quando não há workspace selecionado', async () => {
+    await expect(fetchLabReservations(undefined, '2026-12-21', '2026-12-27')).rejects.toThrow(/Selecione uma unidade/)
+    expect(mockFrom).not.toHaveBeenCalled()
+  })
+
+  it('propaga conflito ou erro retornado pelo Supabase', async () => {
+    const q = builder({ data: null, error: { message: 'lab_reservation_conflict' } })
+    mockFrom.mockReturnValue(q.query)
+    await expect(createLabReservation('ws-1', input)).rejects.toMatchObject({ message: 'lab_reservation_conflict' })
+  })
+})
