@@ -97,12 +97,13 @@ export async function fetchLabReservations(
 export async function createLabReservation(
   workspaceId: string | undefined,
   values: LabReservationInput,
+  initialStatus: 'pendente' | 'ativa' = 'pendente',
 ): Promise<LabReservation> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
   const { data, error } = await db
     .from('lab_reservations')
-    .insert({ ...values, workspace_id: wsId })
+    .insert({ ...values, workspace_id: wsId, status: initialStatus })
     .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
     .single()
   if (error) throw error
