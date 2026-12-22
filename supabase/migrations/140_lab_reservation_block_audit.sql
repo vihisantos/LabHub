@@ -6,7 +6,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.lab_reservation_block_audit (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE RESTRICT,
-  block_id uuid NOT NULL,
+  block_id uuid NOT NULL REFERENCES public.lab_reservation_blocks(id) ON DELETE RESTRICT,
   actor_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   actor_name text NOT NULL,
   actor_avatar text,
@@ -20,6 +20,8 @@ CREATE INDEX IF NOT EXISTS idx_lab_reservation_block_audit_workspace_created
   ON public.lab_reservation_block_audit (workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_block_audit_actor_id
   ON public.lab_reservation_block_audit (actor_id);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_block_audit_block_id
+  ON public.lab_reservation_block_audit (block_id);
 
 ALTER TABLE public.lab_reservation_block_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lab_reservation_block_audit FORCE ROW LEVEL SECURITY;
