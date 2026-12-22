@@ -48,7 +48,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setSeasonalTheme(next.activeTheme)
       const currentUser = authService.getCurrentUser()
       if (currentUser) {
-        const eventLocksAppearance = next.activeTheme !== null && next.activeTheme !== 'anono'
+        const eventLocksAppearance = next.activeTheme !== null
         themeStore.setState({
           theme: eventLocksAppearance
             ? next.activeTheme ?? currentUser.theme_variant
@@ -125,10 +125,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const shouldClearPersonalSeasonal = Boolean(user?.is_super_admin && user.seasonal_theme_preference)
 
   const setTheme = useCallback(async (theme: ThemePreference) => {
-    // GrinchHub e demais eventos travam a aparência. No Ano Novo, a escolha
-    // permanente continua livre; o evento sazonal nunca é salvo no perfil.
+    // Todos os eventos sazonais travam a aparência; a preferência salva
+    // permanece intacta e volta a valer quando o calendário terminar.
     const activeTheme = seasonalThemeService.getState().activeTheme
-    if (activeTheme && activeTheme !== 'anono') return
+    if (activeTheme) return
     themeStore.apply(theme, themeState.accent)
     try {
       await authService.updateProfile({
