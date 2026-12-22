@@ -13,7 +13,7 @@ import { normalizeLabName } from '../utils/labUtils'
 import { parseHorario } from '../utils/timeUtils'
 import { fetchTabletReservas } from '../services/supabase'
 import { fetchLabReservations, type LabReservation } from '../services/labReservations'
-import type { LaboratorioReserva, ReservasAPIResponse, TabletReserva } from '../types'
+import type { LaboratorioReserva, TabletReserva } from '../types'
 
 export function DashboardView() {
   const isMobile = useIsMobile()
