@@ -106,7 +106,7 @@ export function DashboardView() {
 
   const lab1Today = data?.lab1_reservas?.length || 0
   const lab2Today = data?.lab2_reservas?.length || 0
-  const reservasToday = lab1Today + lab2Today
+  const reservasToday = todayReservations.length
   const totalWeek = data?.reservas_semana?.length || 0
 
   // Laboratórios suportados pela agenda atual.
@@ -133,7 +133,7 @@ export function DashboardView() {
       }, 0)
     return {
       lab,
-      label: `Lab ${lab.replace(/^LAB/, '')}`,
+      label: `Lab ${String(Number(lab.replace(/^LAB/, '')))}`,
       horas: Math.round(horas * 10) / 10,
       pct: Math.min(100, Math.round((horas / HORAS_SEMANA) * 100)),
     }
@@ -216,14 +216,14 @@ export function DashboardView() {
     {
       title: 'Reservas Hoje',
       value: reservasToday,
-      subtitle: labsDisponiveis.map((lab) => `${lab.replace(/^LAB/, 'Lab ')}: ${reservasHojePorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletHoje}` : ''),
+      subtitle: labsDisponiveis.map((lab) => `Lab ${String(Number(lab.replace(/^LAB/, '')))}: ${reservasHojePorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletHoje}` : ''),
       icon: <Users size={20} color="var(--accent)" />,
       color: 'var(--accent)',
     },
     {
       title: 'Total da Semana',
       value: totalWeek,
-      subtitle: labsDisponiveis.map((lab) => `${lab.replace(/^LAB/, 'Lab ')}: ${reservasSemanaPorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletSemana.length}` : ''),
+      subtitle: labsDisponiveis.map((lab) => `Lab ${String(Number(lab.replace(/^LAB/, '')))}: ${reservasSemanaPorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletSemana.length}` : ''),
       icon: <BookOpen size={20} color="#0ea5e9" />,
       color: '#0ea5e9',
     },
