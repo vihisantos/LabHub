@@ -33,7 +33,6 @@ export function useUpcomingReservations(workspaceId?: string) {
     let mounted = true
     let labLoaded = false
     let labSyncInFlight = false
-    let labSyncAgain = false
     let tabletInFlight = false
     const buffered = new Map<string, LabReservation | null>()
 
@@ -52,28 +51,21 @@ export function useUpcomingReservations(workspaceId?: string) {
         labLoaded = true
         return
       }
-      if (labSyncInFlight) {
-        labSyncAgain = true
-        return
-      }
+      if (labSyncInFlight) return
       labSyncInFlight = true
       try {
-        do {
-          labSyncAgain = false
-          labLoaded = false
+        labLoaded = false
           const today = dateKey(new Date())
           const rows = await fetchLabReservations(workspaceId, today, today)
           if (!mounted) return
           setLabRows(rows.filter((row) => row.status === 'ativa'))
           labLoaded = true
-          buffered.forEach((row, id) => applyLabRow(row, id))
-          buffered.clear()
-        } while (labSyncAgain && mounted)
+        buffered.forEach((row, id) => applyLabRow(row, id))
+        buffered.clear()
       } catch (error) {
         console.error('Erro ao sincronizar próximas reservas de laboratório:', error)
       } finally {
         labSyncInFlight = false
-        if (labSyncAgain && mounted) void syncLabs()
       }
     }
 
@@ -127,7 +119,9 @@ export function useUpcomingReservations(workspaceId?: string) {
     // A assinatura é aberta antes da leitura para não perder alterações concorrentes.
     void syncLabs()
     void syncTablets()
-    const tabletInterval = window.setInterval(() => { void syncTablets() }, 60000)
+    const tabletInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void syncTablets()
+    }, 60000)
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void syncLabs()
