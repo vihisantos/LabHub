@@ -55,9 +55,9 @@ BEGIN
     SELECT 1 FROM pg_policies
     WHERE schemaname = 'public' AND tablename = 'lab_reservations'
       AND policyname = 'lab_reservations_insert'
-      AND with_check LIKE '%status = ''ativa''%'
+      AND with_check LIKE '%status = ''pendente''%'
   ) THEN
-    RAISE EXCEPTION 'FAIL: INSERT deve iniciar reserva com status ativa';
+    RAISE EXCEPTION 'FAIL: INSERT deve criar solicitação pendente';
   END IF;
 
   IF NOT EXISTS (
@@ -82,10 +82,10 @@ BEGIN
   FROM pg_policies
   WHERE schemaname = 'public' AND tablename = 'lab_reservations'
     AND policyname = 'lab_reservations_update';
-  IF v_update_policy NOT LIKE '%created_by%'
-     OR v_update_policy NOT LIKE '%reservelab.lab.reserve%'
-     OR v_update_policy NOT LIKE '%reservelab.lab.manage%' THEN
-    RAISE EXCEPTION 'FAIL: UPDATE precisa permitir dono com reserve e ADM com manage';
+  IF v_update_policy NOT LIKE '%reservelab.lab.manage%'
+     OR v_update_policy LIKE '%created_by%'
+     OR v_update_policy LIKE '%reservelab.lab.reserve%' THEN
+    RAISE EXCEPTION 'FAIL: UPDATE deve ser restrito a Apoio Acadêmico/ADM com manage';
   END IF;
 
   IF NOT EXISTS (
