@@ -1,6 +1,6 @@
 import { defaultDb } from '../../../lib/supabase'
 
-export type LabId = 'LAB01' | 'LAB02'
+export type LabId = `LAB${string}`
 
 export interface LabReservation {
   id: string
