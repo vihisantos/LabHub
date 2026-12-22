@@ -91,7 +91,7 @@ describe('QuickActions — as cores dos ícones continuam distintas', () => {
     renderQuick()
     const cores = tiles().map((t) => t.style.color)
     expect(cores).toHaveLength(4)
-    expect(new Set(cores).size, `cores repetidas: ${cores.join(' ')}`).toBe(3)
+    expect(new Set(cores).size, `cores repetidas: ${cores.join(' ')}`).toBe(4)
     // O navegador normaliza hex para rgb(); por isso rgb() e não #rrggbb.
     for (const cor of cores) expect(cor).toMatch(/^rgb\(\d+, \d+, \d+\)$/)
   })
