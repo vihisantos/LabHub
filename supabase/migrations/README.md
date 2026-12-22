@@ -226,6 +226,8 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 135 | `135_workspace_lab_count.sql` | Ativa a quantidade configurável de laboratórios por workspace, valida IDs e protege reservas existentes ao reduzir o inventário |
 | 136 | `136_apoio_academico_role.sql` | Cria o cargo Apoio Acadêmico (NSA) e concede acesso operacional a Chamados e ReservaLab por workspace |
 | 137 | `137_lab_reservation_audit.sql` | Preserva snapshot do criador e registra cada alteração com ator/foto/dados anterior e novo; somente perfis de gestão consultam a trilha e técnicos não editam reservas |
+| 138 | `138_lab_reservations_realtime.sql` | Habilita eventos Postgres Changes para `lab_reservations`, permitindo sincronização pontual sem polling da agenda |
+| 139 | `139_lab_reservation_operations.sql` | Adiciona recorrência transacional, bloqueios de manutenção por laboratório/dias e lista de espera com notificação direcionada quando o intervalo é liberado |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
