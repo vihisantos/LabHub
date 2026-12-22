@@ -7,7 +7,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { fetchLabReservations, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationInput, type LabId } from '../services/labReservations'
-import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
+import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
   id: string
@@ -147,7 +147,7 @@ export function AgendaView() {
   const openForm = () => {
     setEditingId(null)
     setEditingOwnReservation(false)
-    setForm({ professor: '', subject: '', description: '', date: dateInputValue(new Date()), start: '08:00', end: '10:00', students: '', observations: '' })
+    setForm({ professor: '', subject: '', description: '', ...getDefaultAgendaSlot(), students: '', observations: '' })
     setSelectedLabs(['LAB01'])
     setFeedback('')
     setFormOpen(true)
