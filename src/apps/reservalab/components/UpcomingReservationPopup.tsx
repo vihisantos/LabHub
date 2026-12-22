@@ -1,5 +1,5 @@
 import { useSuppressStartupPrompts } from '../../../platform/Onboarding/onboardingState'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Bell, Monitor, X } from 'lucide-react'
@@ -30,11 +30,40 @@ export function UpcomingReservationPopup() {
   )
 
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([])
+  const [dismissalsLoaded, setDismissalsLoaded] = useState(false)
+  const dismissalStorageKey = workspace?.id ? `labhub:reservelab:upcoming-dismissed:${workspace.id}` : null
+
+  useEffect(() => {
+    setDismissalsLoaded(false)
+    if (!dismissalStorageKey) {
+      setDismissedKeys([])
+      setDismissalsLoaded(true)
+      return
+    }
+    try {
+      const stored = localStorage.getItem(dismissalStorageKey)
+      const parsed: unknown = stored ? JSON.parse(stored) : []
+      setDismissedKeys(Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string').slice(-100) : [])
+    } catch {
+      setDismissedKeys([])
+    } finally {
+      setDismissalsLoaded(true)
+    }
+  }, [dismissalStorageKey])
   const next = canSee ? pickUpcomingReservation(labReservas, tabletReservas, 30) : null
-  const open = !suppressStartupPrompts && !!next && !dismissedKeys.includes(next!.key)
+  const open = dismissalsLoaded && !suppressStartupPrompts && !!next && !dismissedKeys.includes(next!.key)
 
   const dismiss = () => {
-    if (next) setDismissedKeys((prev) => (prev.includes(next.key) ? prev : [...prev, next.key]))
+    if (!next) return
+    setDismissedKeys((prev) => {
+      const updated = prev.includes(next.key) ? prev : [...prev, next.key].slice(-100)
+      try {
+        if (dismissalStorageKey) localStorage.setItem(dismissalStorageKey, JSON.stringify(updated))
+      } catch {
+        // A dispensa continua válida na sessão mesmo se o armazenamento local estiver indisponível.
+      }
+      return updated
+    })
   }
 
   const goToReservas = () => {
