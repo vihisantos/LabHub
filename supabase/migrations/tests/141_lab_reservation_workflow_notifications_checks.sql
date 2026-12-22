@@ -1,0 +1,29 @@
+DO $$
+DECLARE
+  v_trigger boolean;
+  v_definition text;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.lab_reservations'::regclass
+      AND tgname = 'trg_notify_lab_reservation_workflow'
+      AND NOT tgisinternal
+  ) INTO v_trigger;
+  IF NOT v_trigger THEN
+    RAISE EXCEPTION 'FAIL: trigger de notificações do fluxo de reserva ausente';
+  END IF;
+
+  SELECT pg_get_functiondef('public.notify_lab_reservation_workflow()'::regprocedure)
+    INTO v_definition;
+  IF v_definition NOT LIKE '%reservelab.lab.manage%'
+     OR v_definition NOT LIKE '%notification_create_with_outbox%'
+     OR v_definition NOT LIKE '%lab-created%'
+     OR v_definition NOT LIKE '%lab-updated%'
+     OR v_definition NOT LIKE '%membership_overrides%' THEN
+    RAISE EXCEPTION 'FAIL: notificações não cobrem NSA, decisões e overrides de permissão';
+  END IF;
+
+  IF has_function_privilege('authenticated', 'public.notify_lab_reservation_workflow()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: authenticated recebeu execução direta do trigger function';
+  END IF;
+END $$;
