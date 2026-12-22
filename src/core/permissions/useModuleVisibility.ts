@@ -46,7 +46,7 @@ function useActiveSlug(appKey: string): { slug: string | null; loading: boolean;
 
   const resolve = useCallback(async () => {
     const key = `${user?.id ?? ''}|${workspaceId ?? ''}|${appKey}`
-    if (!user || user.is_super_admin || !workspaceId) {
+    if (!user || user.is_super_admin) {
       setSettled({ key, slug: null, error: false })
       return
     }
@@ -54,6 +54,10 @@ function useActiveSlug(appKey: string): { slug: string | null; loading: boolean;
       // A falha de carregamento não é ausência de permissão. Encerra o spinner
       // e sinaliza ao guard para oferecer nova tentativa sem abrir o módulo.
       setSettled({ key, slug: null, error: true })
+      return
+    }
+    if (!workspaceId) {
+      setSettled({ key, slug: null, error: false })
       return
     }
     const slug = await resolveActiveSlug(user, workspaceId)
@@ -81,7 +85,7 @@ export type ModuleLevelOptions = { ignoreDisabledApps?: boolean }
 export function useModuleLevel(
   appId: string,
   options?: ModuleLevelOptions,
-): { level: ModuleLevel; visible: boolean; loading: boolean } {
+): { level: ModuleLevel; visible: boolean; loading: boolean; error: boolean } {
   const { user, loading: authLoading } = useAuth()
   const { workspace } = useWorkspace()
   const ignoreDisabled = options?.ignoreDisabledApps === true
