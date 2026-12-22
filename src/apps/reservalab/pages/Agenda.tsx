@@ -580,7 +580,7 @@ export function AgendaView() {
         finalidade: item.reservation.finalidade,
         observacoes: item.reservation.observacoes || '',
         alunos: item.reservation.alunos,
-        data,
+        data: date,
         horario_inicio: formatHour(startHour),
         horario_fim: formatHour(endHour),
         labs: item.reservation.labs,
@@ -652,7 +652,7 @@ export function AgendaView() {
   const decideReservation = async (reservationId: string, approve: boolean) => {
     if (!workspace?.id || !canManage || saving) return
     const reason = approve ? undefined : window.prompt('Informe o motivo da rejeição:')
-    if (!approve && (reason === null || reason.trim().length < 3)) {
+    if (!approve && (reason == null || reason.trim().length < 3)) {
       setFeedback('A rejeição exige um motivo com pelo menos 3 caracteres.')
       return
     }
