@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { WorkspaceProvider, useWorkspace } from '../WorkspaceContext'
 import type { User } from '../../auth/types'
@@ -209,16 +209,19 @@ describe('WorkspaceContext — usuários e seus workspaces (fonte: memberships)'
     expect(screen.getByTestId('probe').dataset.workspace).toBe('ws-mooca')
   })
 
-  it('falha na sincronização Supabase libera loading e descarta workspace antigo', async () => {
+  it('falha na sincronização Supabase bloqueia a unidade e oferece retry', async () => {
     mockUseAuth.mockReturnValue({ user: memberUser(['ws-sjc']) })
     mockSync.mockRejectedValueOnce(new Error('network unavailable'))
 
     renderProvider()
 
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as unidades')
+    expect(screen.queryByTestId('probe')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
     await waitFor(() => expect(screen.getByTestId('probe').dataset.loading).toBe('false'))
-    expect(screen.getByTestId('probe').dataset.workspace).toBe('')
-    expect(screen.getByTestId('probe').dataset.assigned).toBe('')
-    expect(screen.getByTestId('probe').dataset.pending).toBe('false')
+    expect(screen.getByTestId('probe').dataset.workspace).toBe('ws-sjc')
+    expect(screen.getByTestId('probe').dataset.assigned).toBe('ws-sjc')
     expect(mockGateProps.current).toBeNull()
   })
 
