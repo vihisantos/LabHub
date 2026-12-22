@@ -1250,7 +1250,7 @@ describe('authService — bloqueio de aparência e cor em eventos sazonais (Amer
     vi.setSystemTime(new Date('2026-12-27T03:00:00Z'))
     await authService.refreshProfile()
 
-    expect(themeStore.getState().theme).toBe('dim')
+    expect(themeStore.getState().theme).toBe('anono')
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
 
     // Fim das janelas sazonais: a preferência original volta sozinha.
