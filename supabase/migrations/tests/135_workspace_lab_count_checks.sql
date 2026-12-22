@@ -69,16 +69,19 @@ BEGIN
     END IF;
   END;
 
+  DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
+  DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
+  DELETE FROM public.lab_reservations WHERE id = v_reservation;
+
   BEGIN
     UPDATE public.workspaces SET lab_count = 0 WHERE id = v_ws;
     RAISE EXCEPTION 'FAIL: lab_count zero foi aceito';
   EXCEPTION WHEN check_violation THEN
-    NULL;
+    IF SQLERRM NOT LIKE '%workspaces_lab_count_range%' THEN
+      RAISE;
+    END IF;
   END;
 
-  DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
-  DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
-  DELETE FROM public.lab_reservations WHERE id = v_reservation;
   DELETE FROM public.app_audit_logs WHERE workspace_id = v_ws;
   DELETE FROM public.workspaces WHERE id = v_ws;
 
