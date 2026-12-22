@@ -18,6 +18,7 @@ WEB_ONLY_PREFIXES = (
     "src/apps/chamados/",
     "src/apps/chamados-publico/",
     "src/apps/reservalab/",
+    "src/core/permissions/",
 )
 DOC_PREFIXES = ("docs/",)
 SUPABASE_PREFIXES = ("supabase/",)
