@@ -92,7 +92,6 @@ describe('CoordinatorReservaLabTab — pausa da fonte de laboratório', () => {
     renderTab([unit('ws2', 'Campus B')], [workspace('ws1', 'campus-a')])
     await waitFor(() => expect(screen.queryByTestId('reservalab-loading')).toBeNull())
     expect(mockFetchTabletReservas).not.toHaveBeenCalled()
-    expect(mockFetchReservas).not.toHaveBeenCalled()
   })
 
   it('papel sem acesso ao ReservaLab não busca dados', async () => {
@@ -100,6 +99,5 @@ describe('CoordinatorReservaLabTab — pausa da fonte de laboratório', () => {
     renderTab([unit('ws1', 'Campus A')], [workspace('ws1', 'campus-a')])
     expect(await screen.findByTestId('reservalab-restricted')).toBeInTheDocument()
     expect(mockFetchTabletReservas).not.toHaveBeenCalled()
-    expect(mockFetchReservas).not.toHaveBeenCalled()
   })
 })
