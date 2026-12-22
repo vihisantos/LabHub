@@ -14,6 +14,7 @@ import { getWorkspaceLabIds } from '../utils/agendaCalendar'
 import { parseHorario } from '../utils/timeUtils'
 import { fetchTabletReservas } from '../services/supabase'
 import { fetchLabReservations, type LabReservation } from '../services/labReservations'
+import { defaultDb } from '../../../lib/supabase'
 import type { LaboratorioReserva, LabReservationsDashboardData, TabletReserva } from '../types'
 
 export function DashboardView() {
@@ -65,17 +66,35 @@ export function DashboardView() {
       }
     }
     void fetchAll()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void fetchAll()
-    }
-    const interval = setInterval(onVisible, 60000)
-    document.addEventListener('visibilitychange', onVisible)
+    const db = defaultDb
+    const channel = db && workspace?.id
+      ? db.channel(`lab-dashboard:${workspace.id}`)
+          .on('postgres_changes', {
+            event: '*', schema: 'public', table: 'lab_reservations',
+            filter: `workspace_id=eq.${workspace.id}`,
+          }, (payload) => {
+            if (!mounted) return
+            const next = payload.new as LabReservation | undefined
+            const previous = payload.old as Partial<LabReservation> | undefined
+            const changedId = String(next?.id || previous?.id || '')
+            if (!changedId) return
+            const today = new Date(); today.setHours(0, 0, 0, 0)
+            const weekStart = new Date(today)
+            weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+            const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
+            const key = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+            const inside = !!next && next.status === 'ativa' && next.data >= key(weekStart) && next.data <= key(weekEnd)
+            setLabRows((current) => {
+              const withoutChanged = current.filter((item) => item.id !== changedId)
+              return inside ? [...withoutChanged, next] : withoutChanged
+            })
+          }).subscribe()
+      : null
     return () => {
       mounted = false
-      clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVisible)
+      if (channel && db) void db.removeChannel(channel)
     }
-    // Re-busca quando o workspace (campus) muda — antes a closure ficava com o valor antigo
+    // Recarrega a consulta limitada ao workspace somente quando ele muda; alterações de reserva chegam pelo Realtime.
   }, [workspace?.id])
 
   const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
