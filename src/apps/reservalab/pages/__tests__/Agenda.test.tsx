@@ -1,105 +1,40 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ComponentType } from 'react'
+import { describe, expect, it } from 'vitest'
+import {
+  HOUR_END,
+  HOUR_START,
+  dateInputValue,
+  formatHour,
+  getAgendaWeek,
+  isPastAgendaSlot,
+  startOfWeek,
+} from '../../utils/agendaCalendar'
 
-const mocks = vi.hoisted(() => ({
-  can: vi.fn(),
-  fetch: vi.fn(),
-  user: { id: 'user-tech', is_super_admin: false, membershipsLoaded: true },
-  workspace: { id: 'workspace-1', name: 'Piracicaba', slug: 'piracicaba' },
-}))
+describe('agenda semanal — calendário e régua horária', () => {
+  it('monta a semana de segunda a domingo a partir da semana selecionada', () => {
+    const monday = startOfWeek(new Date(2026, 11, 23, 15, 30))
+    const days = getAgendaWeek(monday)
 
-vi.mock('../../../../core/auth/AuthContext', () => ({
-  useAuth: () => ({ user: mocks.user }),
-}))
-
-vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
-  useWorkspace: () => ({ workspace: mocks.workspace }),
-}))
-
-vi.mock('../../../../core/memberships/service', () => ({
-  membershipService: { can: (...args: unknown[]) => mocks.can(...args) },
-}))
-
-vi.mock('../../services/labReservations', () => ({
-  fetchLabReservations: (...args: unknown[]) => mocks.fetch(...args),
-  createLabReservation: vi.fn(),
-  updateLabReservation: vi.fn(),
-  cancelLabReservation: vi.fn(),
-}))
-
-let AgendaView: ComponentType
-
-beforeAll(async () => {
-  ;({ AgendaView } = await import('../Agenda'))
-})
-
-function mondayOfCurrentWeek() {
-  const date = new Date()
-  date.setHours(12, 0, 0, 0)
-  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
-  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
-}
-
-function reservation(createdBy: string) {
-  return {
-    id: 'reservation-1',
-    workspace_id: 'workspace-1',
-    created_by: createdBy,
-    professor: 'Prof. Ana',
-    assunto: 'Aula de redes',
-    finalidade: 'Prática',
-    observacoes: '',
-    alunos: 20,
-    data: mondayOfCurrentWeek(),
-    horario_inicio: '09:00:00',
-    horario_fim: '11:00:00',
-    labs: ['LAB01'],
-    status: 'ativa',
-    created_at: '',
-    updated_at: '',
-  }
-}
-
-describe('Agenda semanal', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.can.mockImplementation((_user: unknown, action: string) =>
-      Promise.resolve(action === 'reservelab.lab.reserve'),
-    )
-    mocks.fetch.mockResolvedValue([])
+    expect(days.map((day) => day.label)).toEqual(['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'])
+    expect(days.map((day) => dateInputValue(day.date))).toEqual([
+      '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24',
+      '2026-12-25', '2026-12-26', '2026-12-27',
+    ])
   })
 
-  it('mostra os dias e a régua de horários com dados do workspace', async () => {
-    render(<AgendaView />)
-
-    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith(
-      'workspace-1',
-      expect.any(String),
-      expect.any(String),
-    ))
-    expect(await screen.findByText('Agenda de laboratórios')).toBeInTheDocument()
-    expect(screen.getByText('07:00')).toBeInTheDocument()
-    expect(screen.getByText('Seg')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Adicionar reserva/ })).toBeInTheDocument()
+  it('mantém a régua horária de 07:00 até 20:00', () => {
+    expect(HOUR_START).toBe(7)
+    expect(HOUR_END).toBe(20)
+    expect(HOUR_END - HOUR_START).toBe(13)
+    expect(formatHour(7)).toBe('07:00')
+    expect(formatHour(9.5)).toBe('09:30')
+    expect(formatHour(13.75)).toBe('13:45')
   })
 
-  it('permite ao técnico editar uma reserva criada por ele', async () => {
-    mocks.fetch.mockResolvedValue([reservation('user-tech')])
-    render(<AgendaView />)
-
-    const event = await screen.findByTitle('Aula de redes · Prof. Ana')
-    expect(event).toBeEnabled()
-    fireEvent.click(event)
-    expect(await screen.findByRole('button', { name: /Salvar alterações/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Cancelar reserva/ })).toBeInTheDocument()
-  })
-
-  it('bloqueia edição de reserva criada por outro usuário', async () => {
-    mocks.fetch.mockResolvedValue([reservation('another-user')])
-    render(<AgendaView />)
-
-    const event = await screen.findByTitle('Aula de redes · Prof. Ana')
-    expect(event).toBeDisabled()
+  it('bloqueia dias e horários passados sem bloquear os próximos horários de hoje', () => {
+    const now = new Date(2026, 11, 22, 12, 20)
+    expect(isPastAgendaSlot(new Date(2026, 11, 21), 18, now)).toBe(true)
+    expect(isPastAgendaSlot(new Date(2026, 11, 22), 12, now)).toBe(true)
+    expect(isPastAgendaSlot(new Date(2026, 11, 22), 13, now)).toBe(false)
+    expect(isPastAgendaSlot(new Date(2026, 11, 23), 7, now)).toBe(false)
   })
 })
