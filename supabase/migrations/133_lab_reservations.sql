@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
   CONSTRAINT lab_reservations_valid_labs CHECK (
     cardinality(labs) BETWEEN 1 AND 2
     AND labs <@ ARRAY['LAB01', 'LAB02']::text[]
+    AND cardinality(labs) =
+      (CASE WHEN 'LAB01' = ANY(labs) THEN 1 ELSE 0 END
+       + CASE WHEN 'LAB02' = ANY(labs) THEN 1 ELSE 0 END)
   )
 );
 
