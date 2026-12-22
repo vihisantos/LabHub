@@ -87,6 +87,53 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "backend or CI-only change")
         self.check(False)
 
+
+    def test_cloudflare_tooling_only_does_not_require_desktop(self):
+        manifest = {
+            "name": "labhub", "version": "2.5.0",
+            "dependencies": {"react": "1.0.0"},
+            "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+        }
+        lock = {
+            "name": "labhub", "version": "2.5.0", "lockfileVersion": 3,
+            "packages": {
+                "": {
+                    "name": "labhub", "version": "2.5.0",
+                    "dependencies": {"react": "1.0.0"},
+                    "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+                },
+                "node_modules/react": {"version": "1.0.0"},
+                "node_modules/@cloudflare/vite-plugin": {"version": "2.0.0", "dev": True},
+                "node_modules/cf": {"version": "1.1.0", "dev": True},
+            },
+        }
+        self.write("package.json", json.dumps(manifest))
+        self.write("package-lock.json", json.dumps(lock))
+        self.check(False)
+
+    def test_cloudflare_tooling_does_not_hide_runtime_dependency_change(self):
+        manifest = {
+            "name": "labhub", "version": "2.5.0",
+            "dependencies": {"react": "2.0.0"},
+            "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+        }
+        lock = {
+            "name": "labhub", "version": "2.5.0", "lockfileVersion": 3,
+            "packages": {
+                "": {
+                    "name": "labhub", "version": "2.5.0",
+                    "dependencies": {"react": "2.0.0"},
+                    "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+                },
+                "node_modules/react": {"version": "2.0.0"},
+                "node_modules/@cloudflare/vite-plugin": {"version": "2.0.0", "dev": True},
+                "node_modules/cf": {"version": "1.1.0", "dev": True},
+            },
+        }
+        self.write("package.json", json.dumps(manifest))
+        self.write("package-lock.json", json.dumps(lock))
+        self.check(True, "package.json")
+
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
         self.check(True, "package.json")
