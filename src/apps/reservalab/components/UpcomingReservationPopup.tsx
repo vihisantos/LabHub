@@ -39,7 +39,13 @@ export function UpcomingReservationPopup() {
 
   const goToReservas = () => {
     dismiss()
-    navigate('/reservalab')
+    if (next?.kind === 'lab' && next.id) {
+      const now = new Date()
+      const date = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+      navigate(`/reservalab?reservationId=${encodeURIComponent(next.id)}&date=${date}`)
+      return
+    }
+    navigate('/reservalab/tablets')
   }
 
   return (
