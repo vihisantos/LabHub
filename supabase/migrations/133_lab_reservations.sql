@@ -1,0 +1,203 @@
+-- 133: ReservaLab — reservas de laboratório no Supabase
+-- Isolamento por workspace, autorização RBAC 2.0 e proteção concorrente de horários.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.lab_reservations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  created_by uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  professor text NOT NULL CHECK (length(btrim(professor)) BETWEEN 2 AND 160),
+  assunto text NOT NULL CHECK (length(btrim(assunto)) BETWEEN 2 AND 180),
+  finalidade text NOT NULL CHECK (length(btrim(finalidade)) BETWEEN 2 AND 2000),
+  observacoes text NOT NULL DEFAULT '' CHECK (length(observacoes) <= 2000),
+  alunos integer CHECK (alunos IS NULL OR alunos BETWEEN 0 AND 500),
+  data date NOT NULL,
+  horario_inicio time NOT NULL,
+  horario_fim time NOT NULL,
+  labs text[] NOT NULL,
+  status text NOT NULL DEFAULT 'ativa'
+    CHECK (status IN ('ativa', 'cancelada', 'concluida')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT lab_reservations_valid_interval CHECK (
+    horario_inicio >= time '07:00'
+    AND horario_fim <= time '20:00'
+    AND horario_fim > horario_inicio
+  ),
+  CONSTRAINT lab_reservations_valid_labs CHECK (
+    cardinality(labs) BETWEEN 1 AND 2
+    AND labs <@ ARRAY['LAB01', 'LAB02']::text[]
+  )
+);
+
+CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
+  ON public.lab_reservations (workspace_id, data, horario_inicio)
+  WHERE status = 'ativa';
+
+CREATE INDEX IF NOT EXISTS idx_lab_reservations_created_by
+  ON public.lab_reservations (created_by);
+
+COMMENT ON TABLE public.lab_reservations IS
+  'Reservas de laboratório do ReservaLab. Separada de tablet_reservations; labs aceita LAB01, LAB02 ou ambos. Horários são locais do campus (America/Sao_Paulo).';
+
+-- A Action é verificada no servidor/RLS. Override explícito (allow/deny)
+-- prevalece sobre role_permissions, seguindo o RBAC 2.0.
+CREATE OR REPLACE FUNCTION public.user_can_manage_lab_reservations(
+  ws_id uuid,
+  wanted_action text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE
+    WHEN ws_id IS NULL OR auth.uid() IS NULL
+      OR wanted_action NOT IN ('reservelab.lab.reserve', 'reservelab.lab.manage')
+      THEN false
+    ELSE EXISTS (
+      SELECT 1
+      FROM public.memberships m
+      LEFT JOIN public.membership_overrides mo
+        ON mo.membership_id = m.id
+       AND mo.action = wanted_action
+      WHERE m.profile_id = auth.uid()
+        AND m.workspace_id = ws_id
+        AND m.status = 'active'
+        AND CASE
+          WHEN mo.effect = 'deny' THEN false
+          WHEN mo.effect = 'allow' THEN true
+          ELSE EXISTS (
+            SELECT 1
+            FROM public.role_permissions rp
+            WHERE rp.role_id = m.role_id
+              AND rp.action = wanted_action
+              AND rp.scope = 'workspace'
+          )
+        END
+    )
+  END
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO service_role;
+
+-- NSA/Técnico: cria e administra reservas. ADM de workspace: administra.
+DO $$
+DECLARE
+  v_tec uuid;
+  v_adm uuid;
+BEGIN
+  SELECT id INTO v_tec FROM public.roles WHERE slug = 'tec' AND workspace_id IS NULL;
+  SELECT id INTO v_adm FROM public.roles WHERE slug = 'adm' AND workspace_id IS NULL;
+  IF v_tec IS NULL OR v_adm IS NULL THEN
+    RAISE EXCEPTION 'FAIL: roles globais tec/adm ausentes; migration 036 precisa estar aplicada';
+  END IF;
+
+  INSERT INTO public.role_permissions (role_id, action, scope) VALUES
+    (v_tec, 'reservelab.lab.reserve', 'workspace'),
+    (v_tec, 'reservelab.lab.manage', 'workspace'),
+    (v_adm, 'reservelab.lab.manage', 'workspace')
+  ON CONFLICT (role_id, action, scope) DO NOTHING;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.role_permissions
+    WHERE role_id = v_tec AND action = 'reservelab.lab.reserve' AND scope = 'workspace'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.role_permissions
+    WHERE role_id = v_tec AND action = 'reservelab.lab.manage' AND scope = 'workspace'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.role_permissions
+    WHERE role_id = v_adm AND action = 'reservelab.lab.manage' AND scope = 'workspace'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: grants RBAC 2.0 de ReservaLab incompletos';
+  END IF;
+END $$;
+
+ALTER TABLE public.lab_reservations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "lab_reservations_select" ON public.lab_reservations;
+CREATE POLICY "lab_reservations_select"
+  ON public.lab_reservations FOR SELECT TO authenticated
+  USING (
+    public.is_super_admin()
+    OR public.user_belongs_to_workspace(workspace_id)
+  );
+
+DROP POLICY IF EXISTS "lab_reservations_insert" ON public.lab_reservations;
+CREATE POLICY "lab_reservations_insert"
+  ON public.lab_reservations FOR INSERT TO authenticated
+  WITH CHECK (
+    created_by = auth.uid()
+    AND (
+      public.is_super_admin()
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+    )
+  );
+
+DROP POLICY IF EXISTS "lab_reservations_update" ON public.lab_reservations;
+CREATE POLICY "lab_reservations_update"
+  ON public.lab_reservations FOR UPDATE TO authenticated
+  USING (
+    public.is_super_admin()
+    OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+  )
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+  );
+
+-- Sem DELETE físico: cancelamento é soft update de status='cancelada'.
+REVOKE ALL ON public.lab_reservations FROM anon;
+REVOKE DELETE ON public.lab_reservations FROM authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.lab_reservations TO authenticated;
+GRANT ALL ON public.lab_reservations TO service_role;
+
+-- Serializa gravações por workspace antes de validar overlap, impedindo
+-- duas requisições concorrentes de ocuparem o mesmo laboratório no intervalo.
+CREATE OR REPLACE FUNCTION public.guard_lab_reservation_conflict()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
+
+  IF NEW.status = 'ativa' AND EXISTS (
+    SELECT 1
+    FROM public.lab_reservations existing
+    WHERE existing.workspace_id = NEW.workspace_id
+      AND existing.data = NEW.data
+      AND existing.status = 'ativa'
+      AND existing.id <> NEW.id
+      AND existing.labs && NEW.labs
+      AND existing.horario_inicio < NEW.horario_fim
+      AND existing.horario_fim > NEW.horario_inicio
+  ) THEN
+    RAISE EXCEPTION 'lab_reservation_conflict'
+      USING ERRCODE = 'P0001',
+            DETAIL = 'Um dos laboratórios selecionados já possui reserva ativa nesse intervalo.';
+  END IF;
+
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_lab_reservation_conflict ON public.lab_reservations;
+CREATE TRIGGER trg_guard_lab_reservation_conflict
+  BEFORE INSERT OR UPDATE OF workspace_id, data, horario_inicio, horario_fim, labs, status
+  ON public.lab_reservations
+  FOR EACH ROW EXECUTE FUNCTION public.guard_lab_reservation_conflict();
+
+REVOKE EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() TO service_role;
+
+COMMIT;
