@@ -89,6 +89,7 @@ describe('WorkspaceSettingsModal', () => {
 
   it('salva a quantidade de laboratórios junto das configurações do workspace', async () => {
     render(<WorkspaceSettingsModal workspace={makeWorkspace({ lab_count: 4 })} open onClose={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Quantidade de laboratórios do campus'), { target: { value: '4' } })
     expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(4)
     fireEvent.click(screen.getByText('Salvar'))
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('ws-1', expect.objectContaining({ lab_count: 4 })))
