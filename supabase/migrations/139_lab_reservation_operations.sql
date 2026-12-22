@@ -564,6 +564,29 @@ BEGIN
       AND w.labs && NEW.labs
       AND w.horario_inicio < NEW.horario_fim
       AND w.horario_fim > NEW.horario_inicio
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.lab_reservations other_reservation
+        WHERE other_reservation.workspace_id = w.workspace_id
+          AND other_reservation.data = w.data
+          AND other_reservation.status IN ('ativa', 'pendente')
+          AND other_reservation.id <> NEW.id
+          AND other_reservation.labs && w.labs
+          AND other_reservation.horario_inicio < w.horario_fim
+          AND other_reservation.horario_fim > w.horario_inicio
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.lab_reservation_blocks block
+        WHERE block.workspace_id = w.workspace_id
+          AND block.status = 'ativa'
+          AND w.data BETWEEN block.starts_on AND COALESCE(block.repeat_until, block.ends_on)
+          AND (cardinality(block.repeat_days) = 0
+            OR extract(dow FROM w.data)::smallint = ANY(block.repeat_days))
+          AND block.labs && w.labs
+          AND block.horario_inicio < w.horario_fim
+          AND block.horario_fim > w.horario_inicio
+      )
     FOR UPDATE
   LOOP
     v_notification_id := 'lab-waitlist:' || v_waitlist.id::text || ':' || NEW.id::text;
