@@ -80,7 +80,7 @@ function renderReservas() {
   )
 }
 
-describe('ReservasView — pausa da fonte de laboratório', () => {
+describe('ReservasView — tablets preservados', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
@@ -92,11 +92,7 @@ describe('ReservasView — pausa da fonte de laboratório', () => {
     vi.setSystemTime(new Date('2026-06-25T12:00:00Z'))
   })
 
-  it('informa que as reservas de laboratório estão temporariamente pausadas', async () => {
-    renderReservas()
-    expect(await screen.findByTestId('lab-reservations-maintenance')).toBeInTheDocument()
-    expect(screen.getByText(/preparando a migração das reservas para o Supabase/i)).toBeInTheDocument()
-  })
+
 
   it('mantém a consulta e a exibição de reservas de tablets', async () => {
     renderReservas()
@@ -106,7 +102,7 @@ describe('ReservasView — pausa da fonte de laboratório', () => {
 
   it('não consulta mais a API legada da planilha', async () => {
     renderReservas()
-    await screen.findByTestId('lab-reservations-maintenance')
+    await screen.findByTestId('tablet-card')
     expect(fetchReservas).not.toHaveBeenCalled()
   })
 
