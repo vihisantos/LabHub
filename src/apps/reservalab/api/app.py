@@ -1714,7 +1714,7 @@ def _internal_push_check(*, strict_scope=False):
                                 module='reservalab',
                                 workspace_id=workspace_id,
                                 user_id=str(requester_id),
-                                url='/reservalab',
+                                url=f"/reservalab?reservationId={reservation_id}&date={row.get('data')}",
                                 min_level='lab',
                                 ttl=_push_dedup_seconds(),
                                 context='lab-reserva',
