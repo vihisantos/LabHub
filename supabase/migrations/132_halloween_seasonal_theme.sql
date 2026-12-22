@@ -17,13 +17,4 @@ INSERT INTO public.seasonal_theme_events
   (id, label, theme_key, start_month, start_day, end_month, end_day, enabled, lock_message)
 VALUES
   ('halloween', 'Halloween', 'halloween', 10, 25, 10, 31, TRUE, 'DOCES OU TRAVESSURAS')
-ON CONFLICT (id) DO UPDATE
-SET label = EXCLUDED.label,
-    theme_key = EXCLUDED.theme_key,
-    start_month = EXCLUDED.start_month,
-    start_day = EXCLUDED.start_day,
-    end_month = EXCLUDED.end_month,
-    end_day = EXCLUDED.end_day,
-    enabled = EXCLUDED.enabled,
-    lock_message = EXCLUDED.lock_message,
-    updated_at = NOW();
+ON CONFLICT (id) DO NOTHING;
