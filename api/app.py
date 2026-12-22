@@ -8,13 +8,18 @@ _RESERVALAB_API_DIR = os.path.abspath(
 )
 sys.path.insert(0, _RESERVALAB_API_DIR)
 
-# Não usar "from app import": outros módulos também possuem app.py e podem
-# ocupar sys.modules['app'] conforme a ordem de import dos testes/workers.
-_RESERVALAB_API_NAME = 'labhub_reservalab_api'
+# O nome legado `app` é parte do contrato: root API e ReservaLab compartilham
+# a mesma instância Flask. Carregamos o arquivo correto explicitamente para não
+# reutilizar por engano outro app.py que já esteja em sys.modules.
+_RESERVALAB_API_NAME = 'app'
+_RESERVALAB_API_FILE = os.path.join(_RESERVALAB_API_DIR, 'app.py')
 _reservalab_api = sys.modules.get(_RESERVALAB_API_NAME)
-if _reservalab_api is None:
+if (
+    _reservalab_api is None
+    or os.path.abspath(getattr(_reservalab_api, '__file__', '')) != os.path.abspath(_RESERVALAB_API_FILE)
+):
     _reservalab_spec = importlib.util.spec_from_file_location(
-        _RESERVALAB_API_NAME, os.path.join(_RESERVALAB_API_DIR, 'app.py')
+        _RESERVALAB_API_NAME, _RESERVALAB_API_FILE
     )
     if _reservalab_spec is None or _reservalab_spec.loader is None:
         raise ImportError('Não foi possível carregar a API do ReservaLab')
