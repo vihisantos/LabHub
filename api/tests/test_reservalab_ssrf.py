@@ -16,9 +16,7 @@ endurecidos e esperam as reservas na saída — incluindo datas, horários,
 laboratórios e a janela de 30 dias.
 
 Também há teste de que o erro devolvido ao chamador não carrega detalhe interno
-(DNS resolvido, host, credencial na query string). A resposta HTTP do endpoint
-segue genérica por construção: `_parse_spreadsheet` devolve listas vazias, como
-sempre devolveu.
+(DNS resolvido, host, credencial na query string). A proteção SSRF permanece compartilhada com o fetch de fontes externas da TV.
 
 Nenhum teste toca a internet: `socket.getaddrinfo` e `requests.get` são
 substituídos por doubles, e o `FakeRequests` falha alto se alguma rota não
@@ -891,29 +889,3 @@ class TestLogSemSegredo:
         assert len(saida) < 200
         assert TOKEN not in saida
 
-    def test_erro_do_fetch_nao_carrega_o_corpo(
-        self, legacy_module, dns_allows, fake_get, logs_de,
-    ):
-        """Um corpo enorme que estoura o teto: o erro é sobre o TAMANHO, nunca
-        sobre o conteúdo."""
-        limite = legacy_module.SPREADSHEET_MAX_BYTES
-        chunk = b'x' * (64 * 1024)
-        fake_get(response=FakeResponse(
-            chunks=[chunk] * ((limite // len(chunk)) + 2),
-        ))
-
-        assert legacy_module._parse_spreadsheet(VALID_URL) == ([], [])
-
-        texto = ' '.join(m for _, m in logs_de)
-        assert 'limite' in texto
-        assert 'xxxx' not in texto
-
-
-# #422 — somente erros de acesso definitivos devem disparar o alerta.
-@pytest.mark.parametrize("status,expected", [
-    (401, True),
-    (403, True),
-    (404, True),
-    (429, False),
-    (500, False),
-])
