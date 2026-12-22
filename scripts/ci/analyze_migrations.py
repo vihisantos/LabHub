@@ -116,16 +116,16 @@ def _is_verified_seasonal_check_replacement(sql: str) -> bool:
     """
     normalized = sql.lower()
     drop = re.search(
-        r"alter table public\\.profiles drop constraint if exists "
-        r"profiles_seasonal_theme_preference_v2_valid\\b",
+        r"alter table public\.profiles drop constraint if exists "
+        r"profiles_seasonal_theme_preference_v2_valid\b",
         normalized,
     )
     add = re.search(
-        r"alter table public\\.profiles add constraint "
+        r"alter table public\.profiles add constraint "
         r"profiles_seasonal_theme_preference_v2_valid check "
-        r"\\( seasonal_theme_preference_v2 is null or "
+        r"\( seasonal_theme_preference_v2 is null or "
         r"seasonal_theme_preference_v2 in "
-        r"\\( 'grinch' , 'anono' , 'halloween' \\) \\)",
+        r"\( 'grinch' , 'anono' , 'halloween' \) \)",
         normalized,
     )
     return bool(drop and add and normalized.count("drop constraint") == 1
