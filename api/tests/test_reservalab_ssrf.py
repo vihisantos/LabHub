@@ -325,7 +325,7 @@ class TestUrlValidation:
         assert legacy_module._ext_validate_source_url(['https://x']) is False
 
     def test_url_acima_do_limite_bloqueada(self, legacy_module, dns_allows):
-        longa = 'https://exemplo.com/' + ('a' * legacy_module.SPREADSHEET_MAX_URL_LEN)
+        longa = 'https://exemplo.com/' + ('a' * legacy_module.EXT_SOURCE_MAX_URL_LEN)
         assert legacy_module._ext_validate_source_url(longa) is False
         ok = 'https://exemplo.com/' + ('a' * 1000)
         assert legacy_module._ext_validate_source_url(ok) is True
@@ -489,7 +489,7 @@ class TestRedirects:
         assert ERR_SSRF in err
 
     def test_limite_de_redirects(self, legacy_module, dns_allows, fake_get):
-        max_red = legacy_module.SPREADSHEET_MAX_REDIRECTS
+        max_red = legacy_module.EXT_SOURCE_MAX_REDIRECTS
         # Uma resposta a mais que o limite: deve ser recusado por excesso.
         fake_get(response=[
             FakeResponse(status_code=302, headers={'Location': f'https://exemplo.com/h{i}'})
@@ -589,7 +589,7 @@ class TestPayload:
         Um corpo de 20 MB em memória seria o vetor; ler em chunks de 64 KB e
         abortar no primeiro excesso nunca materializa o arquivo inteiro.
         """
-        limite = legacy_module.SPREADSHEET_MAX_BYTES
+        limite = legacy_module.EXT_SOURCE_MAX_BYTES
         chunk = b'x' * (64 * 1024)
         total_chunks = (limite // len(chunk)) + 2
 
@@ -609,7 +609,7 @@ class TestPayload:
     ):
         """Sem `Content-Length` (ou com ele mentindo), o teto durante a leitura é
         o que segura."""
-        limite = legacy_module.SPREADSHEET_MAX_BYTES
+        limite = legacy_module.EXT_SOURCE_MAX_BYTES
         chunk = b'y' * (64 * 1024)
         excesso = [chunk] * ((limite // len(chunk)) + 2)
 
@@ -626,7 +626,7 @@ class TestPayload:
         assert 'limite' in err
 
     def test_exatamente_no_limite_e_aceito(self, legacy_module, dns_allows, fake_get):
-        limite = legacy_module.SPREADSHEET_MAX_BYTES
+        limite = legacy_module.EXT_SOURCE_MAX_BYTES
         chunk = b'z' * (64 * 1024)
         n = limite // len(chunk)
         resto = limite - n * len(chunk)
@@ -684,14 +684,14 @@ class TestTimeout:
     def test_timeout_e_separado_por_fase(self, legacy_module, dns_allows, fake_get):
         """(conexão, leitura) — um único número não distingue connect travado de
         body lento, e os dois merecem limites diferentes."""
-        assert isinstance(legacy_module.SPREADSHEET_TIMEOUT, tuple)
-        connect, read = legacy_module.SPREADSHEET_TIMEOUT
+        assert isinstance(legacy_module.EXT_SOURCE_TIMEOUT, tuple)
+        connect, read = legacy_module.EXT_SOURCE_TIMEOUT
         assert connect > 0 and read >= connect
 
         fake_get(response=FakeResponse(content=b'ok'))
         legacy_module._ext_fetch_source_bytes(VALID_URL)
 
-        assert fake_get().calls[0]['timeout'] == legacy_module.SPREADSHEET_TIMEOUT
+        assert fake_get().calls[0]['timeout'] == legacy_module.EXT_SOURCE_TIMEOUT
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -835,10 +835,10 @@ def test_tv_delega_para_o_helper_generico(
                 legacy_module._ext_validate_source_url(url), url
 
     def test_tv_e_reservalab_compartilham_os_limites(self, legacy_module, root_api):
-        assert root_api.TV_SOURCE_MAX_REDIRECTS == legacy_module.SPREADSHEET_MAX_REDIRECTS
-        assert root_api.TV_SOURCE_MAX_BYTES == legacy_module.SPREADSHEET_MAX_BYTES
-        assert root_api.TV_SOURCE_MAX_URL_LEN == legacy_module.SPREADSHEET_MAX_URL_LEN
-        assert root_api.TV_SOURCE_TIMEOUT == legacy_module.SPREADSHEET_TIMEOUT
+        assert root_api.TV_SOURCE_MAX_REDIRECTS == legacy_module.EXT_SOURCE_MAX_REDIRECTS
+        assert root_api.TV_SOURCE_MAX_BYTES == legacy_module.EXT_SOURCE_MAX_BYTES
+        assert root_api.TV_SOURCE_MAX_URL_LEN == legacy_module.EXT_SOURCE_MAX_URL_LEN
+        assert root_api.TV_SOURCE_TIMEOUT == legacy_module.EXT_SOURCE_TIMEOUT
 
     def test_validador_generico_aceita_limite_customizado(self, legacy_module, dns_allows):
         """Os limites são parâmetro, não constante global — foi o que permitiu
