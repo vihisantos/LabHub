@@ -25,6 +25,54 @@ export interface LabReservation {
   created_by_avatar: string | null
 }
 
+export interface LabReservationBlock {
+  id: string
+  workspace_id: string
+  created_by: string
+  starts_on: string
+  ends_on: string
+  repeat_until: string | null
+  repeat_days: number[]
+  horario_inicio: string
+  horario_fim: string
+  labs: LabId[]
+  reason: string
+  status: 'ativa' | 'cancelada'
+  created_at: string
+  updated_at: string
+}
+
+export interface LabReservationBlockInput {
+  starts_on: string
+  ends_on: string
+  repeat_until?: string | null
+  repeat_days?: number[]
+  horario_inicio: string
+  horario_fim: string
+  labs: LabId[]
+  reason: string
+}
+
+export interface LabReservationWaitlistInput {
+  data: string
+  horario_inicio: string
+  horario_fim: string
+  labs: LabId[]
+}
+
+export interface LabReservationWaitlistEntry {
+  id: string
+  workspace_id: string
+  created_by: string
+  data: string
+  horario_inicio: string
+  horario_fim: string
+  labs: LabId[]
+  status: 'aguardando' | 'notificada' | 'cancelada'
+  notified_at: string | null
+  created_at: string
+}
+
 export interface LabReservationAudit {
   id: string
   workspace_id: string
@@ -48,6 +96,95 @@ export interface LabReservationInput {
   horario_inicio: string
   horario_fim: string
   labs: LabId[]
+}
+
+/** Cria uma série inteira em uma transação; qualquer conflito cancela todas as ocorrências. */
+export async function createLabReservationSeries(
+  workspaceId: string | undefined,
+  items: LabReservationInput[],
+  recurrenceRule: { frequency: 'weekly'; interval: 1 | 2; until: string },
+): Promise<LabReservation[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  if (!items.length || items.length > 52) throw new Error('A recorrência deve conter de 1 a 52 ocorrências.')
+  const { data, error } = await db.rpc('create_lab_reservation_series', {
+    p_workspace_id: wsId,
+    p_items: items,
+    p_recurrence_rule: recurrenceRule,
+  })
+  if (error) throw error
+  return (data ?? []) as LabReservation[]
+}
+
+/** Consulta somente bloqueios ativos que cruzam o intervalo visível. */
+export async function fetchLabReservationBlocks(
+  workspaceId: string | undefined,
+  fromDate: string,
+  toDate: string,
+): Promise<LabReservationBlock[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_blocks')
+    .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,created_at,updated_at')
+    .eq('workspace_id', wsId)
+    .eq('status', 'ativa')
+    .lte('starts_on', toDate)
+    .or(`repeat_until.gte.${fromDate},ends_on.gte.${fromDate}`)
+    .order('starts_on', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as LabReservationBlock[]
+}
+
+export async function createLabReservationBlock(
+  workspaceId: string | undefined,
+  values: LabReservationBlockInput,
+): Promise<LabReservationBlock> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_blocks')
+    .insert({ ...values, workspace_id: wsId })
+    .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,created_at,updated_at')
+    .single()
+  if (error) throw error
+  return data as LabReservationBlock
+}
+
+export async function cancelLabReservationBlock(workspaceId: string | undefined, id: string): Promise<void> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { error } = await db
+    .from('lab_reservation_blocks')
+    .update({ status: 'cancelada' })
+    .eq('id', id)
+    .eq('workspace_id', wsId)
+    .select('id')
+    .single()
+  if (error) throw error
+}
+
+export async function createLabWaitlistEntry(
+  workspaceId: string | undefined,
+  values: LabReservationWaitlistInput,
+): Promise<LabReservationWaitlistEntry> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_waitlist')
+    .insert({ ...values, workspace_id: wsId })
+    .select('id,workspace_id,created_by,data,horario_inicio,horario_fim,labs,status,notified_at,created_at')
+    .single()
+  if (error) throw error
+  return data as LabReservationWaitlistEntry
+}
+
+export async function cancelLabWaitlistEntry(workspaceId: string | undefined, id: string): Promise<boolean> {
+  const db = requireDb()
+  requireWorkspace(workspaceId)
+  const { data, error } = await db.rpc('cancel_lab_waitlist_entry', { p_waitlist_id: id })
+  if (error) throw error
+  return Boolean(data)
 }
 
 function requireDb() {
