@@ -4471,7 +4471,7 @@ def chamados_reminders_check():
 def _safe_push_action_url(value) -> bool:
     """Aceita rotas internas do PWA sem afrouxar proteção de URLs externas.
 
-    `_is_safe_url` do ReservaLab foi feito para fetch externo e exige
+    `_is_safe_url` do Core é usado para validar fetch externo e exige
     http(s) absoluto. Links do PWA são root-relative, como /chamados/tickets/id.
     """
     if not isinstance(value, str) or not value:
