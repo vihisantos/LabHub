@@ -1,0 +1,74 @@
+-- 135_workspace_lab_count_checks.sql
+-- Confere configuração por campus e validação dos identificadores de laboratório.
+DO $$
+DECLARE
+  v_ws uuid;
+  v_profile uuid;
+  v_reservation uuid;
+  v_count integer;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'workspaces'
+      AND column_name = 'lab_count' AND is_nullable = 'NO'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: workspaces.lab_count deve existir e ser NOT NULL';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.lab_reservations'::regclass
+      AND tgname = 'trg_validate_workspace_lab_reservation_labs'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'FAIL: trigger de validação de laboratórios por workspace ausente';
+  END IF;
+
+  SELECT id INTO v_profile FROM public.profiles LIMIT 1;
+  IF v_profile IS NULL THEN
+    RAISE EXCEPTION 'FAIL: perfil de fixture necessário para validar reservas não encontrado';
+  END IF;
+
+  INSERT INTO public.workspaces (name, slug, lab_count)
+  VALUES ('CI Workspace Four Labs', 'ci-workspace-four-labs-' || gen_random_uuid()::text, 4)
+  RETURNING id INTO v_ws;
+
+  SELECT lab_count INTO v_count FROM public.workspaces WHERE id = v_ws;
+  IF v_count <> 4 THEN
+    RAISE EXCEPTION 'FAIL: workspace deve persistir quatro laboratórios (encontrado %)', v_count;
+  END IF;
+
+  INSERT INTO public.lab_reservations
+    (workspace_id, created_by, professor, assunto, finalidade, data,
+     horario_inicio, horario_fim, labs)
+  VALUES
+    (v_ws, v_profile, 'CI Professor', 'Uso do quarto laboratório', 'Teste de configuração por campus',
+     current_date + 2, time '09:00', time '10:00', ARRAY['LAB04'])
+  RETURNING id INTO v_reservation;
+
+  BEGIN
+    INSERT INTO public.lab_reservations
+      (workspace_id, created_by, professor, assunto, finalidade, data,
+       horario_inicio, horario_fim, labs)
+    VALUES
+      (v_ws, v_profile, 'CI Professor', 'Laboratório inexistente', 'Deve ser rejeitado',
+       current_date + 2, time '10:00', time '11:00', ARRAY['LAB05']);
+    RAISE EXCEPTION 'FAIL: LAB05 foi aceito em campus configurado com quatro laboratórios';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM <> 'lab_reservation_lab_not_configured' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.workspaces SET lab_count = 0 WHERE id = v_ws;
+    RAISE EXCEPTION 'FAIL: lab_count zero foi aceito';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  DELETE FROM public.lab_reservations WHERE id = v_reservation;
+  DELETE FROM public.workspaces WHERE id = v_ws;
+
+  RAISE NOTICE 'OK: 135 workspace lab_count supports campus-specific laboratory inventory';
+END $$;
