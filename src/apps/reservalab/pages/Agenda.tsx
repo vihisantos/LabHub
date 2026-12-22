@@ -111,32 +111,43 @@ export function AgendaView() {
     }
     setLoading(true)
     setLoadError('')
-    fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
-      .then((rows) => {
-        if (!active) return
-        setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
-          const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
-          const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
-          const [eh, em] = row.horario_fim.slice(0, 5).split(':').map(Number)
-          const startHour = sh + sm / 60
-          const endHour = eh + em / 60
-          return {
-            id: row.id, date: new Date(year, month - 1, day), start: startHour,
-            duration: endHour - startHour, title: row.assunto, professor: row.professor,
-            labs: row.labs, students: row.alunos, finalidade: row.finalidade,
-            observations: row.observacoes, reservation: row,
+    const load = () => {
+      fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
+        .then((rows) => {
+          if (!active) return
+          setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
+            const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
+            const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
+            const [eh, em] = row.horario_fim.slice(0, 5).split(':').map(Number)
+            const startHour = sh + sm / 60
+            const endHour = eh + em / 60
+            return {
+              id: row.id, date: new Date(year, month - 1, day), start: startHour,
+              duration: endHour - startHour, title: row.assunto, professor: row.professor,
+              labs: row.labs, students: row.alunos, finalidade: row.finalidade,
+              observations: row.observacoes, reservation: row,
+            }
+          }))
+        })
+        .catch((error) => {
+          console.error('Erro ao carregar agenda de laboratórios:', error)
+          if (active) {
+            setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
+            setReservations([])
           }
-        }))
-      })
-      .catch((error) => {
-        console.error('Erro ao carregar agenda de laboratórios:', error)
-        if (active) {
-          setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
-          setReservations([])
-        }
-      })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+        })
+        .finally(() => { if (active) setLoading(false) })
+    }
+    load()
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load()
+    }, 60_000)
+    window.addEventListener('focus', load)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('focus', load)
+    }
   }, [workspace?.id, week])
 
   useEffect(() => {
