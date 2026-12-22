@@ -158,7 +158,8 @@ export function AgendaView() {
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
-          // A carga inicial só começa após a assinatura estar ativa; eventos concorrentes ficam em buffer.
+          // Também ressincroniza após reconexões, sem polling; eventos durante a consulta ficam em buffer.
+          initialLoaded = false
           fetchLabReservations(workspaceId, fromDate, toDate)
             .then((rows) => {
               if (!active) return
