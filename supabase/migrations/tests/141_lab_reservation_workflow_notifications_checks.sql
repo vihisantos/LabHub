@@ -2,6 +2,7 @@ DO $$
 DECLARE
   v_trigger boolean;
   v_definition text;
+  v_trigger_definition text;
 BEGIN
   SELECT EXISTS (
     SELECT 1 FROM pg_trigger
@@ -11,6 +12,15 @@ BEGIN
   ) INTO v_trigger;
   IF NOT v_trigger THEN
     RAISE EXCEPTION 'FAIL: trigger de notificações do fluxo de reserva ausente';
+  END IF;
+
+  SELECT pg_get_triggerdef(oid) INTO v_trigger_definition
+  FROM pg_trigger
+  WHERE tgrelid = 'public.lab_reservations'::regclass
+    AND tgname = 'trg_lab_reservation_notification_outbox'
+    AND NOT tgisinternal;
+  IF v_trigger_definition NOT LIKE '%enqueue_lab_reservation_notification%' THEN
+    RAISE EXCEPTION 'FAIL: trigger legado não aponta para o fluxo de notificações atualizado';
   END IF;
 
   SELECT pg_get_functiondef('public.enqueue_lab_reservation_notification()'::regprocedure)
