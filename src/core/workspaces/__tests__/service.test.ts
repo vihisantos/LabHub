@@ -32,6 +32,7 @@ describe('workspaceService.create (toSnake)', () => {
 
     expect(created.color).toBe('')
     expect(created.disabled_apps).toEqual([])
+    expect(created.lab_count).toBe(2)
     expect(created.location).toBe('')
     expect(workspaceService.getById(created.id)?.name).toBe('Escola A')
   })
@@ -48,6 +49,7 @@ describe('workspaceService.create (toSnake)', () => {
     expect(created.color).toBe('#f59e0b')
     expect(created.disabled_apps).toEqual(['pc-care', 'stock'])
     expect(created.location).toBe('São Paulo, SP')
+    expect(created.lab_count).toBe(2)
   })
 })
 
@@ -63,10 +65,12 @@ describe('workspaceService.update', () => {
     const updated = await workspaceService.update(created.id, {
       color: '#22c55e',
       disabled_apps: ['chamados'],
+      lab_count: 4,
     })
 
     expect(updated?.color).toBe('#22c55e')
     expect(updated?.disabled_apps).toEqual(['chamados'])
+    expect(updated?.lab_count).toBe(4)
     expect(updated?.name).toBe('Escola C')
 
     const stored = workspaceService.getById(created.id)
