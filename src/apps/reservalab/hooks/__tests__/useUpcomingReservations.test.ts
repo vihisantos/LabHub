@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 
 vi.mock('../../services/labReservations', () => ({ fetchLabReservations: vi.fn() }))
 vi.mock('../../services/supabase', () => ({ fetchTabletReservas: vi.fn() }))
+vi.mock('../../../../lib/supabase', () => ({ defaultDb: null }))
 
 import { useUpcomingReservations } from '../useUpcomingReservations'
 import { fetchLabReservations } from '../../services/labReservations'
