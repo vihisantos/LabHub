@@ -234,11 +234,15 @@ export function AgendaView() {
     try {
       if (editingId) await updateLabReservation(workspace.id, editingId, payload)
       else await createLabReservation(workspace.id, payload)
-      await reloadReservations()
       setFormOpen(false)
       setEditingId(null)
       setEditingOwnReservation(false)
       setFeedback('Reserva salva com sucesso.')
+      try {
+        await reloadReservations()
+      } catch {
+        setLoadError('Reserva salva, mas a agenda não atualizou. Recarregue esta semana.')
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       setFeedback(message.includes('lab_reservation_conflict')
@@ -252,11 +256,15 @@ export function AgendaView() {
     setSaving(true)
     try {
       await cancelLabReservation(workspace.id, editingId)
-      await reloadReservations()
       setFormOpen(false)
       setEditingId(null)
       setEditingOwnReservation(false)
       setFeedback('Reserva cancelada.')
+      try {
+        await reloadReservations()
+      } catch {
+        setLoadError('Cancelamento salvo, mas a agenda não atualizou. Recarregue esta semana.')
+      }
     } catch {
       setFeedback('Não foi possível cancelar a reserva. Verifique sua permissão.')
     } finally { setSaving(false) }
@@ -297,7 +305,7 @@ export function AgendaView() {
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', marginBottom: 18 }}>
         <Info size={16} color="var(--accent)" style={{ flexShrink: 0, marginTop: 1 }} />
         <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
-          {loading ? 'Carregando reservas do Supabase…' : loadError || (reservations.length === 0 ? 'Nenhuma reserva ativa nesta semana. Clique em um horário livre para iniciar uma solicitação.' : reservations.length + ' reserva(s) ativa(s) nesta semana.')}
+          {loading ? 'Carregando reservas do Supabase…' : loadError || feedback || (reservations.length === 0 ? 'Nenhuma reserva ativa nesta semana. Clique em um horário livre para iniciar uma solicitação.' : reservations.length + ' reserva(s) ativa(s) nesta semana.')}
         </p>
       </div>
 
