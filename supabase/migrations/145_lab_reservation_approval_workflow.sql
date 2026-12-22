@@ -11,17 +11,6 @@ ALTER TABLE public.lab_reservations
 ALTER TABLE public.lab_reservations
   ALTER COLUMN status SET DEFAULT 'pendente';
 
--- Preserva os estados legados e acrescenta os estados do fluxo de aprovação.
-ALTER TABLE public.lab_reservations
-  DROP CONSTRAINT IF EXISTS lab_reservations_status_check,
-  ADD CONSTRAINT lab_reservations_status_check
-    CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'));
-
--- Reforça a remoção da restrição estática criada em 133. A validação de
--- identificadores e quantidade é dinâmica e pertence ao trigger da migration 135.
-ALTER TABLE public.lab_reservations
-  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
-
 DROP INDEX IF EXISTS public.idx_lab_reservations_workspace_date;
 CREATE INDEX idx_lab_reservations_workspace_date
   ON public.lab_reservations (workspace_id, data, horario_inicio)
