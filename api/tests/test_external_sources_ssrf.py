@@ -808,4 +808,3 @@ class TestLogSemSegredo:
         saida = external_sources.safe_url_for_log(url)
         assert len(saida) < 200
         assert TOKEN not in saida
-
