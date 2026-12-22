@@ -107,5 +107,7 @@ export async function cancelLabReservation(workspaceId: string | undefined, id: 
     .update({ status: 'cancelada' })
     .eq('id', id)
     .eq('workspace_id', wsId)
+    .select('id')
+    .single()
   if (error) throw error
 }
