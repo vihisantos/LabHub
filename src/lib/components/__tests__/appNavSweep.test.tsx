@@ -194,7 +194,7 @@ describe('varredura de rotas — aba ativa', () => {
 
     mockUseIsMobile.mockReturnValue(false)
     runSweep(<ReservaLabNavbar />, [
-      ['/reservalab', 'Reservas'],
+      ['/reservalab', 'Agenda'],
       ['/reservalab/dashboard', 'Dashboard'],
       ['/reservalab/tablets', 'Tablets'],
     ], activeReservaLabTabTexts)
