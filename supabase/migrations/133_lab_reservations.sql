@@ -15,23 +15,27 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
   horario_inicio time NOT NULL,
   horario_fim time NOT NULL,
   labs text[] NOT NULL,
-  status text NOT NULL DEFAULT 'pendente'
-    CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida')),
-  rejection_reason text,
-  decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-  decided_at timestamptz,
+  status text NOT NULL DEFAULT 'ativa'
+    CHECK (status IN ('ativa', 'cancelada', 'concluida')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT lab_reservations_valid_interval CHECK (
     horario_inicio >= time '07:00'
     AND horario_fim <= time '20:00'
     AND horario_fim > horario_inicio
+  ),
+  CONSTRAINT lab_reservations_valid_labs CHECK (
+    cardinality(labs) BETWEEN 1 AND 2
+    AND labs <@ ARRAY['LAB01', 'LAB02']::text[]
+    AND cardinality(labs) =
+      (CASE WHEN 'LAB01' = ANY(labs) THEN 1 ELSE 0 END
+       + CASE WHEN 'LAB02' = ANY(labs) THEN 1 ELSE 0 END)
   )
 );
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
   ON public.lab_reservations (workspace_id, data, horario_inicio)
-  WHERE status IN ('ativa', 'pendente');
+  WHERE status = 'ativa';
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_id
   ON public.lab_reservations (workspace_id);
@@ -40,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_lab_reservations_created_by
   ON public.lab_reservations (created_by);
 
 COMMENT ON TABLE public.lab_reservations IS
-  'Reservas de laboratório do ReservaLab. Separada de tablet_reservations; labs aceita os IDs configurados no workspace (LAB01–LAB20). Horários são locais do campus (America/Sao_Paulo).';
+  'Reservas de laboratório do ReservaLab. Separada de tablet_reservations; labs aceita LAB01, LAB02 ou ambos. Horários são locais do campus (America/Sao_Paulo).';
 
 -- A Action é verificada no servidor/RLS. Override explícito (allow/deny)
 -- prevalece sobre role_permissions, seguindo o RBAC 2.0.
@@ -157,16 +161,12 @@ CREATE POLICY "lab_reservations_insert"
   ON public.lab_reservations FOR INSERT TO authenticated
   WITH CHECK (
     public.reservalab_workspace_enabled(workspace_id)
+    AND status = 'ativa'
     AND created_by = auth.uid()
     AND (
-      (status = 'pendente' AND (
-        public.is_super_admin()
-        OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
-      ))
-      OR (status = 'ativa' AND (
-        public.is_super_admin()
-        OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
-      ))
+      public.is_super_admin()
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
     )
   );
 
@@ -212,7 +212,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF TG_OP = 'INSERT' AND NEW.status NOT IN ('ativa', 'pendente') THEN
+  IF TG_OP = 'INSERT' AND NEW.status <> 'ativa' THEN
     RAISE EXCEPTION 'lab_reservation_initial_status_must_be_active'
       USING ERRCODE = '42501';
   END IF;
@@ -238,12 +238,12 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
 
-  IF NEW.status IN ('ativa', 'pendente') AND EXISTS (
+  IF NEW.status = 'ativa' AND EXISTS (
     SELECT 1
     FROM public.lab_reservations existing
     WHERE existing.workspace_id = NEW.workspace_id
       AND existing.data = NEW.data
-      AND existing.status IN ('ativa', 'pendente')
+      AND existing.status = 'ativa'
       AND existing.id <> NEW.id
       AND existing.labs && NEW.labs
       AND existing.horario_inicio < NEW.horario_fim
@@ -283,25 +283,13 @@ DECLARE
   v_title text;
   v_body text;
   v_notification_id text;
-  v_target_role text;
-  v_target_user_id text;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     v_context := 'lab-created';
-    IF NEW.status = 'pendente' THEN
-      v_title := 'Nova solicitação de laboratório';
-      v_target_role := 'apoio_academico';
-    ELSE
-      v_title := 'Nova reserva de laboratório';
-    END IF;
+    v_title := 'Nova reserva de laboratório';
   ELSE
     v_context := 'lab-updated';
-    v_target_user_id := NEW.created_by::text;
-    IF NEW.status = 'ativa' AND OLD.status = 'pendente' THEN
-      v_title := 'Sua reserva de laboratório foi aprovada';
-    ELSIF NEW.status = 'rejeitada' AND OLD.status = 'pendente' THEN
-      v_title := 'Sua solicitação de laboratório foi rejeitada';
-    ELSIF NEW.status = 'cancelada' THEN
+    IF NEW.status = 'cancelada' THEN
       v_title := 'Reserva de laboratório cancelada';
     ELSIF NEW.status = 'concluida' THEN
       v_title := 'Reserva de laboratório concluída';
@@ -332,8 +320,6 @@ BEGIN
       'severity', 'info',
       'module', 'reservalab',
       'audience', 'workspace',
-      'target_role', v_target_role,
-      'target_user_id', v_target_user_id,
       'target_super_admin', false,
       'action_url', '/reservalab'
     ),
@@ -346,8 +332,6 @@ BEGIN
       'reservation_id', NEW.id,
       'reservation_status', NEW.status,
       'updated_at', NEW.updated_at,
-      'target_role', v_target_role,
-      'target_user_id', v_target_user_id,
       'min_level', 'lab',
       'action_url', '/reservalab'
     )
