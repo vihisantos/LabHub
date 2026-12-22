@@ -68,12 +68,13 @@ export async function fetchLabReservations(
   const wsId = requireWorkspace(workspaceId)
   const { data, error } = await db
     .from('lab_reservations')
-    .select('*')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar')
     .eq('workspace_id', wsId)
     .gte('data', fromDate)
     .lte('data', toDate)
     .order('data', { ascending: true })
     .order('horario_inicio', { ascending: true })
+    .limit(100)
   if (error) throw error
   return (data ?? []) as LabReservation[]
 }
