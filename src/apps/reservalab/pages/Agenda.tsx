@@ -7,6 +7,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { fetchLabReservations, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationInput, type LabId } from '../services/labReservations'
+import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
   id: string
@@ -22,10 +23,7 @@ type AgendaEvent = {
   reservation: LabReservation
 }
 
-const HOUR_START = 7
-const HOUR_END = 20
 const HOUR_HEIGHT = 68
-const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 const fieldStyle = {
   width: '100%',
   minHeight: 42,
@@ -39,36 +37,6 @@ const fieldStyle = {
   outlineColor: 'var(--accent)',
 } as const
 
-function startOfWeek(date: Date) {
-  const value = new Date(date)
-  value.setHours(0, 0, 0, 0)
-  value.setDate(value.getDate() - ((value.getDay() + 6) % 7))
-  return value
-}
-
-function addDays(date: Date, days: number) {
-  const value = new Date(date)
-  value.setDate(value.getDate() + days)
-  return value
-}
-
-function formatDate(date: Date, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat('pt-BR', options).format(date)
-}
-
-function dateInputValue(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function formatHour(value: number) {
-  const totalMinutes = Math.round(value * 60)
-  const hours = Math.floor(totalMinutes / 60)
-  const minutes = totalMinutes % 60
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
-}
 
 export function AgendaView() {
   const { workspace } = useWorkspace()
@@ -97,10 +65,7 @@ export function AgendaView() {
   })
   const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['LAB01'])
 
-  const days = useMemo(() => WEEKDAYS.map((label, index) => ({
-    label,
-    date: addDays(week, index),
-  })), [week])
+  const days = useMemo(() => getAgendaWeek(week), [week])
 
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
 
@@ -365,7 +330,7 @@ export function AgendaView() {
                 return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dayKey === todayKey ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
                     const hour = HOUR_START + index
-                    const isPastSlot = isPast || (dayKey === todayKey && hour <= now.getHours())
+                    const isPastSlot = isPastAgendaSlot(date, hour, now)
                     return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot) return; openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
                   })}
                   {dayEvents.map((item) => {
