@@ -34,7 +34,8 @@ DECLARE
 BEGIN
   SELECT w.lab_count INTO v_lab_count
   FROM public.workspaces w
-  WHERE w.id = NEW.workspace_id;
+  WHERE w.id = NEW.workspace_id
+  FOR SHARE;
 
   IF v_lab_count IS NULL THEN
     RAISE EXCEPTION 'lab_reservation_workspace_not_found'
