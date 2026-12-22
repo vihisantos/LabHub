@@ -63,6 +63,13 @@ function dateInputValue(date: Date) {
   return `${year}-${month}-${day}`
 }
 
+function formatHour(value: number) {
+  const totalMinutes = Math.round(value * 60)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
 export function AgendaView() {
   const { workspace } = useWorkspace()
   const { user } = useAuth()
@@ -355,7 +362,7 @@ export function AgendaView() {
                     const height = item.duration * HOUR_HEIGHT - 6
                     const combined = item.labs.length > 1
                     return <button key={item.id} type="button" disabled={!canEditReservation(item)} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ position: 'absolute', top, left: 4, right: 4, height, overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canEditReservation(item) ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
-                      <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{String(Math.floor(item.start)).padStart(2, '0')}:{item.start % 1 ? '30' : '00'} – {String(Math.floor(item.start + item.duration)).padStart(2, '0')}:{(item.start + item.duration) % 1 ? '30' : '00'}</div>
+                      <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
                       <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
                       <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => lab === 'LAB01' ? 'Lab 1' : 'Lab 2').join(' + ')}</div>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{item.professor}</div>
