@@ -19,6 +19,9 @@ DECLARE
   v_count integer;
   v_def text;
   v_update_policy text;
+  v_lab1_id uuid;
+  v_lab2_id uuid;
+  v_lab3_id uuid;
 BEGIN
   -- 1. Estrutura, RLS, grants e trigger.
   IF to_regclass('public.lab_reservations') IS NULL THEN
@@ -65,6 +68,15 @@ BEGIN
       AND NOT tgisinternal
   ) THEN
     RAISE EXCEPTION 'FAIL: trigger de conflito de horário ausente';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.lab_reservations'::regclass
+      AND tgname = 'trg_lab_reservation_notification_outbox'
+      AND NOT tgisinternal
+  ) OR to_regprocedure('public.notification_create_with_outbox(jsonb,jsonb)') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: trigger de notificação transacional ausente';
   END IF;
 
   SELECT pg_get_functiondef(p.oid) INTO v_def
@@ -200,14 +212,26 @@ BEGIN
      horario_inicio, horario_fim, labs)
   VALUES
     (v_ws, v_uid, 'Prof. A', 'Reserva Lab 1', 'Teste de conflito', current_date + 1,
-     time '09:00', time '10:00', ARRAY['LAB01']);
+     time '09:00', time '10:00', ARRAY['LAB01']) RETURNING id INTO v_lab1_id;
 
   INSERT INTO public.lab_reservations
     (workspace_id, created_by, professor, assunto, finalidade, data,
      horario_inicio, horario_fim, labs)
   VALUES
     (v_ws, v_uid, 'Prof. B', 'Reserva Lab 2', 'Teste de independência', current_date + 1,
-     time '09:00', time '10:00', ARRAY['LAB02']);
+     time '09:00', time '10:00', ARRAY['LAB02']) RETURNING id INTO v_lab2_id;
+
+  SELECT count(*) INTO v_count
+  FROM public.notification_outbox o
+  JOIN public.app_notifications n ON n.id = o.notification_id
+  WHERE n.workspace_id = v_ws
+    AND n.module = 'reservalab'
+    AND o.payload->>'context' = 'lab-created'
+    AND o.payload->>'reservation_id' IN (v_lab1_id::text, v_lab2_id::text);
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'FAIL: cada nova reserva deve criar notificação in-app e outbox (encontradas %)', v_count;
+  END IF;
+
 
   BEGIN
     INSERT INTO public.lab_reservations
@@ -227,12 +251,23 @@ BEGIN
   SET status = 'cancelada'
   WHERE workspace_id = v_ws AND assunto = 'Reserva Lab 1';
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.notification_outbox o
+    JOIN public.app_notifications n ON n.id = o.notification_id
+    WHERE n.workspace_id = v_ws
+      AND o.payload->>'context' = 'lab-updated'
+      AND o.payload->>'reservation_id' = v_lab1_id::text
+      AND o.payload->>'reservation_status' = 'cancelada'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: cancelamento deve gerar evento de notificação transacional';
+  END IF;
+
   INSERT INTO public.lab_reservations
     (workspace_id, created_by, professor, assunto, finalidade, data,
      horario_inicio, horario_fim, labs)
   VALUES
     (v_ws, v_uid, 'Prof. C', 'Reserva após cancelamento', 'Deve ser aceita', current_date + 1,
-     time '09:00', time '10:00', ARRAY['LAB01']);
+     time '09:00', time '10:00', ARRAY['LAB01']) RETURNING id INTO v_lab3_id;
 
   BEGIN
     UPDATE public.lab_reservations
@@ -245,7 +280,9 @@ BEGIN
     RAISE EXCEPTION 'FAIL: created_by precisa ser imutável após criação';
   END IF;
 
-  -- Cleanup de fixtures.
+  -- Cleanup de fixtures e notificações criadas pelos triggers.
+  DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
+  DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
   DELETE FROM public.workspaces WHERE id = v_ws;
   DELETE FROM auth.users WHERE id IN (v_uid, v_uid_adm, v_uid_vis);
 
