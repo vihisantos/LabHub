@@ -1,24 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const mockCan = vi.hoisted(() => vi.fn())
-const mockUser = { id: 'user-tech', is_super_admin: false, membershipsLoaded: true }
-const mockFetch = vi.hoisted(() => vi.fn())
+const mocks = vi.hoisted(() => ({
+  can: vi.fn(),
+  fetch: vi.fn(),
+  user: { id: 'user-tech', is_super_admin: false, membershipsLoaded: true },
+  workspace: { id: 'workspace-1', name: 'Piracicaba', slug: 'piracicaba' },
+}))
 
 vi.mock('../../../../core/auth/AuthContext', () => ({
-  useAuth: () => ({ user: mockUser }),
+  useAuth: () => ({ user: mocks.user }),
 }))
 
 vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
-  useWorkspace: () => ({ workspace: { id: 'workspace-1', name: 'Piracicaba', slug: 'piracicaba' } }),
+  useWorkspace: () => ({ workspace: mocks.workspace }),
 }))
 
 vi.mock('../../../../core/memberships/service', () => ({
-  membershipService: { can: (...args: unknown[]) => mockCan(...args) },
+  membershipService: { can: (...args: unknown[]) => mocks.can(...args) },
 }))
 
 vi.mock('../../services/labReservations', () => ({
-  fetchLabReservations: (...args: unknown[]) => mockFetch(...args),
+  fetchLabReservations: (...args: unknown[]) => mocks.fetch(...args),
   createLabReservation: vi.fn(),
   updateLabReservation: vi.fn(),
   cancelLabReservation: vi.fn(),
@@ -56,16 +59,16 @@ function reservation(createdBy: string) {
 describe('Agenda semanal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockCan.mockImplementation((_user: unknown, action: string) =>
-      Promise.resolve(action === 'reservelab.lab.reserve'),
+    mocks.can.mockImplementation((_user: unknown, action: string) =>
+      Promise.resolve(action === 'reservalab.lab.reserve'),
     )
-    mockFetch.mockResolvedValue([])
+    mocks.fetch.mockResolvedValue([])
   })
 
   it('mostra os dias e a régua de horários com dados do workspace', async () => {
     render(<AgendaView />)
 
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith(
       'workspace-1',
       expect.any(String),
       expect.any(String),
@@ -77,7 +80,7 @@ describe('Agenda semanal', () => {
   })
 
   it('permite ao técnico editar uma reserva criada por ele', async () => {
-    mockFetch.mockResolvedValue([reservation('user-tech')])
+    mocks.fetch.mockResolvedValue([reservation('user-tech')])
     render(<AgendaView />)
 
     const event = await screen.findByTitle('Aula de redes · Prof. Ana')
@@ -88,7 +91,7 @@ describe('Agenda semanal', () => {
   })
 
   it('bloqueia edição de reserva criada por outro usuário', async () => {
-    mockFetch.mockResolvedValue([reservation('another-user')])
+    mocks.fetch.mockResolvedValue([reservation('another-user')])
     render(<AgendaView />)
 
     const event = await screen.findByTitle('Aula de redes · Prof. Ana')
