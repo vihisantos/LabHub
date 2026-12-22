@@ -170,9 +170,9 @@ CREATE POLICY "lab_reservations_update"
     AND (
       public.is_super_admin()
       OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
-    OR (
-      created_by = auth.uid()
-      AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      OR (
+        created_by = auth.uid()
+        AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
       )
     )
   )
@@ -181,9 +181,9 @@ CREATE POLICY "lab_reservations_update"
     AND (
       public.is_super_admin()
       OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
-    OR (
-      created_by = auth.uid()
-      AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      OR (
+        created_by = auth.uid()
+        AND public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
       )
     )
   );
