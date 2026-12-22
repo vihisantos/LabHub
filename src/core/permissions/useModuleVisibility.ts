@@ -97,7 +97,7 @@ export function useModuleLevel(
 
   // Eixo por unidade: um módulo desligado não aparece (nem para super admin).
   if (!ignoreDisabled && isAppDisabled(appId, workspace ?? null)) {
-    return { level: 'none', visible: false, loading: false }
+    return { level: 'none', visible: false, loading: false, error: false }
   }
 
   const level = moduleLevelForMembership({ user, workspaceId, appId, slug })
