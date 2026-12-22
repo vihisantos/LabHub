@@ -1139,6 +1139,10 @@ describe('authService.signIn — auto-heal de profile ausente (F1-B)', () => {
 })
 
 describe('authService — bloqueio de aparência e cor em eventos sazonais (America/Sao_Paulo)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
   type AuthService = typeof import('../service').authService
 
   function mockSeasonProfile(theme: 'dark' | 'dim' | 'light' = 'dim') {
