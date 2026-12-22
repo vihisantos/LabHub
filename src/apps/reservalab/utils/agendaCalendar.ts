@@ -134,6 +134,8 @@ export function suggestAvailableSlots(
     if (!conflict) {
       results.push({ start: formatHour(start / 60), end: formatHour(end / 60) })
       if (results.length >= limit) break
+      // A próxima sugestão começa depois desta janela, evitando opções que se sobrepõem.
+      start = Math.max(start, Math.ceil(end / 30) * 30 - 30)
     }
   }
   return results
