@@ -81,6 +81,8 @@ export function AgendaView() {
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
   const [maintenanceSaving, setMaintenanceSaving] = useState(false)
+  const [draggingReservationId, setDraggingReservationId] = useState<string | null>(null)
+  const [resizeState, setResizeState] = useState<{ id: string; startY: number; previewDuration: number } | null>(null)
   const [maintenanceForm, setMaintenanceForm] = useState({
     starts_on: dateInputValue(new Date()), ends_on: dateInputValue(new Date()), repeat_until: '',
     repeat_days: [] as number[], horario_inicio: '07:00', horario_fim: '20:00',
@@ -403,6 +405,67 @@ export function AgendaView() {
     } finally { setSaving(false) }
   }
 
+  const moveReservation = async (reservationId: string, date: string, startHour: number) => {
+    const item = reservations.find((entry) => entry.id === reservationId)
+    if (!workspace?.id || !canManage || !item) return
+    const endHour = startHour + item.duration
+    if (startHour < HOUR_START || endHour > HOUR_END || isPastAgendaSlot(new Date(date + 'T12:00:00'), startHour)) {
+      setFeedback('A reserva precisa permanecer dentro do expediente e em um horário futuro.')
+      return
+    }
+    setSaving(true)
+    try {
+      await updateLabReservation(workspace.id, reservationId, {
+        professor: item.reservation.professor,
+        assunto: item.reservation.assunto,
+        finalidade: item.reservation.finalidade,
+        observacoes: item.reservation.observacoes || '',
+        alunos: item.reservation.alunos,
+        data,
+        horario_inicio: formatHour(startHour),
+        horario_fim: formatHour(endHour),
+        labs: item.reservation.labs,
+      })
+      await reloadReservations()
+      setFeedback('Reserva movida. O banco revalidou conflitos e bloqueios.')
+    } catch {
+      setFeedback('Não foi possível mover: o horário pode estar ocupado ou bloqueado.')
+    } finally {
+      setSaving(false)
+      setDraggingReservationId(null)
+    }
+  }
+
+  const resizeReservation = async (item: AgendaEvent, duration: number) => {
+    if (!workspace?.id || !canManage) return
+    const endHour = item.start + duration
+    if (duration < 0.5 || endHour > HOUR_END) {
+      setFeedback('A duração precisa respeitar o expediente até 20:00.')
+      return
+    }
+    setSaving(true)
+    try {
+      await updateLabReservation(workspace.id, item.id, {
+        professor: item.reservation.professor,
+        assunto: item.reservation.assunto,
+        finalidade: item.reservation.finalidade,
+        observacoes: item.reservation.observacoes || '',
+        alunos: item.reservation.alunos,
+        data: item.reservation.data,
+        horario_inicio: item.reservation.horario_inicio,
+        horario_fim: formatHour(endHour),
+        labs: item.reservation.labs,
+      })
+      await reloadReservations()
+      setFeedback('Duração atualizada. O banco revalidou conflitos e bloqueios.')
+    } catch {
+      setFeedback('Não foi possível redimensionar: o novo intervalo pode estar ocupado ou bloqueado.')
+    } finally {
+      setSaving(false)
+      setResizeState(null)
+    }
+  }
+
   const cancelReservation = async () => {
     if (!workspace?.id || !editingId || !canManage) return
     setSaving(true)
@@ -723,7 +786,7 @@ export function AgendaView() {
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
                     const hour = HOUR_START + index
                     const isPastSlot = isPastAgendaSlot(date, hour, now)
-                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot) return; openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
+                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot || draggingReservationId) return; openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} onDragOver={(event) => { if (canManage && draggingReservationId && !isPastSlot) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); if (draggingReservationId) void moveReservation(draggingReservationId, dayKey, hour) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
                   })}
                   {dayBlocks.map((block) => {
                     const [startHour, startMinute] = block.horario_inicio.slice(0, 5).split(':').map(Number)
@@ -746,7 +809,7 @@ export function AgendaView() {
                     const combined = item.labs.length > 1
                     const creatorName = item.reservation.created_by_name || 'Usuário não identificado'
                     const history = auditByReservation[item.id] || []
-                    return <div key={item.id} onMouseEnter={() => void showReservationDetails(item)} onMouseLeave={() => setHoveredReservationId((current) => current === item.id ? null : current)} style={{ position: 'absolute', top, left: 4, right: 4, height, zIndex: hoveredReservationId === item.id ? 30 : 1 }}>
+                    return <div key={item.id} draggable={canManage} onDragStart={(event) => { if (!canManage) return; setDraggingReservationId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id) }} onDragEnd={() => setDraggingReservationId(null)} onMouseEnter={() => void showReservationDetails(item)} onMouseLeave={() => setHoveredReservationId((current) => current === item.id ? null : current)} style={{ position: 'absolute', top, left: 4, right: 4, height: resizeState?.id === item.id ? resizeState.previewDuration * HOUR_HEIGHT - 6 : height, zIndex: hoveredReservationId === item.id ? 30 : 1, opacity: draggingReservationId === item.id ? .55 : 1 }}>
                       <button type="button" disabled={!canEditReservation(item)} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ width: '100%', height: '100%', overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canEditReservation(item) ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
                         <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
                         <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
@@ -760,6 +823,27 @@ export function AgendaView() {
                           <span>{creatorName}</span>
                         </div>
                       </button>
+                      {canManage && <div
+                        role="separator"
+                        aria-label="Redimensionar reserva"
+                        title="Arraste para ajustar a duração em blocos de 30 minutos"
+                        onPointerDown={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          event.currentTarget.setPointerCapture(event.pointerId)
+                          setResizeState({ id: item.id, startY: event.clientY, previewDuration: item.duration })
+                        }}
+                        onPointerMove={(event) => {
+                          if (resizeState?.id !== item.id) return
+                          const delta = Math.round((event.clientY - resizeState.startY) / HOUR_HEIGHT * 2) / 2
+                          setResizeState((current) => current?.id === item.id ? { ...current, previewDuration: Math.max(.5, Math.min(HOUR_END - item.start, item.duration + delta)) } : current)
+                        }}
+                        onPointerUp={() => {
+                          if (resizeState?.id === item.id) void resizeReservation(item, resizeState.previewDuration)
+                        }}
+                        onPointerCancel={() => setResizeState(null)}
+                        style={{ position: 'absolute', left: 5, right: 5, bottom: 0, height: 9, cursor: 'ns-resize', touchAction: 'none', zIndex: 5 }}
+                      />}
                       {hoveredReservationId === item.id && <div role="tooltip" style={{ position: 'absolute', top: top > 350 ? 'auto' : height + 6, bottom: top > 350 ? height + 6 : 'auto', left: 0, width: 300, maxWidth: 'calc(100vw - 64px)', maxHeight: 260, overflowY: 'auto', padding: 12, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', boxShadow: '0 12px 34px rgba(0,0,0,.22)', color: 'var(--text-primary)', pointerEvents: 'none', zIndex: 60 }}>
                         <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 7 }}>{item.title}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
