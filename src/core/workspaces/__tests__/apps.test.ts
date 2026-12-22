@@ -7,7 +7,6 @@ const ws: Workspace = {
   name: 'Escola A',
   slug: 'escola-a',
   location: 'Piracicaba, SP',
-  spreadsheet_url: '',
   color: '#22c55e',
   disabled_apps: ['reservalab', 'stock'],
   created_at: '2026-08-01T00:00:00.000Z',
