@@ -441,12 +441,12 @@ SPREADSHEET_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 
 @app.route('/api/reservas', methods=['GET'])
 def api_reservas():
-    """Mantém o contrato HTTP, mas pausa reservas de laboratório até a migração Supabase."""
+    """Retired endpoint: lab reservations are read from Supabase by workspace."""
     return jsonify({
-        'error': 'lab_reservations_temporarily_unavailable',
-        'message': 'As reservas de laboratório estão temporariamente indisponíveis durante a migração da fonte de dados.',
-        'source': 'supabase_migration',
-    }), 503
+        'error': 'legacy_reservas_endpoint_retired',
+        'message': 'Use a tabela lab_reservations do Supabase. A leitura por planilha foi removida.',
+        'source': 'supabase',
+    }), 410
 
 @app.route('/api/health')
 def health():
