@@ -259,6 +259,19 @@ BEGIN
     NULL;
   END;
 
+  -- Não permitir criar nem reagendar uma reserva para uma data passada.
+  BEGIN
+    INSERT INTO public.lab_reservations
+      (workspace_id, created_by, professor, assunto, finalidade, data,
+       horario_inicio, horario_fim, labs)
+    VALUES
+      (v_ws, v_uid, 'Prof. Passado', 'Data passada', 'Teste de data',
+       current_date - 1, time '11:00', time '12:00', ARRAY['LAB01']);
+    RAISE EXCEPTION 'FAIL: reserva com data passada foi aceita';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
   -- A lista de laboratórios aceita apenas valores únicos.
   BEGIN
     INSERT INTO public.lab_reservations
