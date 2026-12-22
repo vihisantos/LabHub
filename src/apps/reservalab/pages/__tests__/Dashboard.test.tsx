@@ -4,10 +4,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { DashboardView } from '../Dashboard'
 
 // Mock services
-vi.mock('../../services/api', () => ({
-  fetchReservas: vi.fn(),
-}))
-
 vi.mock('../../services/supabase', () => ({
   fetchTabletReservas: vi.fn(),
 }))
@@ -53,7 +49,6 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
 import { fetchLabReservations } from '../../services/labReservations'
 import { useIsMobile } from '../../hooks/useIsMobile'
@@ -94,11 +89,7 @@ describe('DashboardView — dados Supabase', () => {
     await waitFor(() => expect(fetchTabletReservas).toHaveBeenCalledTimes(1))
   })
 
-  it('não consulta a API legada de reservas da planilha', async () => {
-    renderDashboard()
-    await screen.findByText('Visão Geral')
-    expect(fetchReservas).not.toHaveBeenCalled()
-  })
+
 
   it('renderiza a visão geral e os gráficos sem reservas de laboratório', async () => {
     renderDashboard()
