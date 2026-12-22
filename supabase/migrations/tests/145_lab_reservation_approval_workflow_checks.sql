@@ -30,12 +30,21 @@ BEGIN
     RAISE EXCEPTION 'FAIL: constraint não aceita os estados do fluxo de aprovação';
   END IF;
 
-  SELECT pg_get_constraintdef(oid) INTO v_definition
-  FROM pg_constraint
-  WHERE conrelid='public.lab_reservations'::regclass
-    AND conname='lab_reservations_valid_labs';
-  IF v_definition IS NULL OR v_definition NOT LIKE '%LAB20%' THEN
-    RAISE EXCEPTION 'FAIL: catálogo de laboratórios não aceita configuração até LAB20';
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.lab_reservations'::regclass
+      AND conname='lab_reservations_valid_labs'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: constraint estática não pode substituir a validação dinâmica por workspace';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.lab_reservations'::regclass
+      AND tgname='trg_validate_workspace_lab_reservation_labs'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'FAIL: trigger de validação dinâmica por workspace ausente';
   END IF;
 
   IF NOT EXISTS (
