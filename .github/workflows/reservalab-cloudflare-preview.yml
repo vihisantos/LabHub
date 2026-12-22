@@ -22,15 +22,15 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # Supabase publishable key (safe for browser bundles); staging only.
       VITE_SUPABASE_URL: https://pgmetdqsdjotdcifjivu.supabase.co
-      VITE_SUPABASE_ANON_KEY: sb_publishable_2tigk6flSn28pYYDCoAxmg_UFRIsXgH
+      VITE_SUPABASE_ANON_KEY: ${{ vars.LABHUB_STAGING_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Checkout preview branch based on PR 687
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: preview/reservalab-pr-687
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -46,7 +46,7 @@ jobs:
           esac
           case "$VITE_SUPABASE_ANON_KEY" in
             sb_publishable_*) ;;
-            *) echo "::error::The preview requires a Supabase publishable key"; exit 1 ;;
+            *) echo "::error::The preview requires a Supabase publishable key stored as LABHUB_STAGING_SUPABASE_PUBLISHABLE_KEY"; exit 1 ;;
           esac
 
       - name: Install repository dependencies
