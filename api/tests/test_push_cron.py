@@ -442,6 +442,9 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     })
     assert resolved_actions.get('role-tec') == {'reservalab.lab.reserve'}
     assert resolved_actions.get('role-adm') == {'reservalab.lab.manage'}
+    assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['role_id'] == 'role-tec'
+    assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['membership_id']
+    assert 'lab' in push_module._MODULE_PUSH_ACTIONS['reservalab']
     assert push_module._module_action_ok(
         tech, 'reservalab', 'lab', role_members, resolved_actions, resolved_overrides,
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
