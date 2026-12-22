@@ -59,7 +59,7 @@ describe('workspaceService.update', () => {
   })
 
   it('atualiza color e disabled_apps mantendo o restante', async () => {
-    const created = await workspaceService.create({ name: 'Escola C', slug: 'escola-c', location: '', spreadsheet_url: '' })
+    const created = await workspaceService.create({ name: 'Escola C', slug: 'escola-c', location: '' })
     const updated = await workspaceService.update(created.id, {
       color: '#22c55e',
       disabled_apps: ['chamados'],
@@ -88,7 +88,7 @@ describe('workspaceService.remove', () => {
   })
 
   it('remove o workspace localmente', async () => {
-    const created = await workspaceService.create({ name: 'Escola D', slug: 'escola-d', location: '', spreadsheet_url: '' })
+    const created = await workspaceService.create({ name: 'Escola D', slug: 'escola-d', location: '' })
     const ok = await workspaceService.remove(created.id)
     expect(ok).toBe(true)
     expect(workspaceService.getById(created.id)).toBeUndefined()
@@ -122,7 +122,7 @@ describe('workspaceService.syncFromSupabase', () => {
   })
 
   it('atualiza local quando o remoto é mais recente', async () => {
-    const created = await workspaceService.create({ name: 'Campus X', slug: 'campus-x', location: '', spreadsheet_url: '' })
+    const created = await workspaceService.create({ name: 'Campus X', slug: 'campus-x', location: '' })
     const remote = [{ ...created, name: 'Campus X Atualizado', updated_at: '2026-12-31T00:00:00.000Z' }]
     mockFrom.mockReturnValue(makeChain(remote))
 
@@ -132,7 +132,7 @@ describe('workspaceService.syncFromSupabase', () => {
   })
 
   it('remove do local workspaces que não existem mais no remoto', async () => {
-    const created = await workspaceService.create({ name: 'Campus Y', slug: 'campus-y', location: '', spreadsheet_url: '' })
+    const created = await workspaceService.create({ name: 'Campus Y', slug: 'campus-y', location: '' })
     mockFrom.mockReturnValue(makeChain([]))
 
     await workspaceService.syncFromSupabase()
@@ -141,7 +141,7 @@ describe('workspaceService.syncFromSupabase', () => {
   })
 
   it('mantém o local quando o fetch remoto falha', async () => {
-    const created = await workspaceService.create({ name: 'Campus Z', slug: 'campus-z', location: '', spreadsheet_url: '' })
+    const created = await workspaceService.create({ name: 'Campus Z', slug: 'campus-z', location: '' })
     const chain = makeChain([])
     chain.order = vi.fn(async () => ({ data: null, error: { message: 'boom' } }))
     mockFrom.mockReturnValue(chain)
