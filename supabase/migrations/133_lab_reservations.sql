@@ -80,10 +80,10 @@ AS $$
   END
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) FROM anon;
-GRANT EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO service_role;
+REVOKE ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) FROM anon;
+GRANT ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.user_can_manage_lab_reservations(uuid, text) TO service_role;
 
 -- NSA/Técnico: cria e administra reservas. ADM de workspace: administra.
 DO $$
@@ -203,9 +203,9 @@ CREATE TRIGGER trg_guard_lab_reservation_conflict
   ON public.lab_reservations
   FOR EACH ROW EXECUTE FUNCTION public.guard_lab_reservation_conflict();
 
-REVOKE EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() FROM anon;
-REVOKE EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() FROM authenticated;
-GRANT EXECUTE ON FUNCTION public.guard_lab_reservation_conflict() TO service_role;
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() FROM anon;
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() FROM authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() TO service_role;
 
 COMMIT;
