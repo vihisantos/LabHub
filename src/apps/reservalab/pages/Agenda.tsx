@@ -24,6 +24,12 @@ type AgendaEvent = {
 }
 
 const HOUR_HEIGHT = 68
+const AUDIT_FIELD_LABELS: Record<string, string> = {
+  professor: 'Professor', assunto: 'Assunto', finalidade: 'Finalidade',
+  observacoes: 'Observações', alunos: 'Alunos', data: 'Data',
+  horario_inicio: 'Horário inicial', horario_fim: 'Horário final',
+  labs: 'Laboratórios', status: 'Status',
+}
 const fieldStyle = {
   width: '100%',
   minHeight: 42,
@@ -231,8 +237,10 @@ export function AgendaView() {
     setSaving(true)
     setFeedback('')
     try {
-      if (editingId) await updateLabReservation(workspace.id, editingId, payload)
-      else await createLabReservation(workspace.id, payload)
+      if (editingId) {
+        await updateLabReservation(workspace.id, editingId, payload)
+        setAuditByReservation((current) => { const next = { ...current }; delete next[editingId]; return next })
+      } else await createLabReservation(workspace.id, payload)
       setFormOpen(false)
       setEditingId(null)
       setEditingOwnReservation(false)
@@ -410,12 +418,17 @@ export function AgendaView() {
                           <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 6 }}>Histórico de alterações</div>
                           {auditLoading[item.id] ? <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Carregando histórico…</div>
                             : history.length === 0 ? <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Nenhuma alteração registrada ou histórico restrito ao Apoio Acadêmico.</div>
-                              : history.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 7 }}>
-                                {entry.actor_avatar
-                                  ? <img src={entry.actor_avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                                  : <span style={{ width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontSize: 9, fontWeight: 800, flexShrink: 0 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
-                                <div style={{ fontSize: 9, lineHeight: 1.5 }}><strong>{entry.actor_name}</strong> · {entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou'}<div style={{ color: 'var(--text-muted)' }}>{formatDate(new Date(entry.created_at), { day: '2-digit', month: 'short' })} às {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</div></div>
-                              </div>)}
+                              : history.map((entry) => {
+                                const changedFields = entry.before_data
+                                  ? Object.keys(entry.after_data).filter((key) => JSON.stringify(entry.before_data?.[key]) !== JSON.stringify(entry.after_data[key])).map((key) => AUDIT_FIELD_LABELS[key] || key)
+                                  : []
+                                return <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 7 }}>
+                                  {entry.actor_avatar
+                                    ? <img src={entry.actor_avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                                    : <span style={{ width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontSize: 9, fontWeight: 800, flexShrink: 0 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
+                                  <div style={{ fontSize: 9, lineHeight: 1.5 }}><strong>{entry.actor_name}</strong> · {entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou'}<div style={{ color: 'var(--text-muted)' }}>{formatDate(new Date(entry.created_at), { day: '2-digit', month: 'short' })} às {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</div>{changedFields.length > 0 && <div style={{ color: 'var(--text-secondary)' }}>Campos: {changedFields.join(', ')}</div>}</div>
+                                </div>
+                              })}
                         </div>
                       </div>}
                     </div>
