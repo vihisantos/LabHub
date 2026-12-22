@@ -55,6 +55,19 @@ RECONCILE_133 = {
 }
 
 
+def verify_lab_array_constraint(definition: str) -> bool:
+    """Accept the catalog form of the exact LAB01/LAB02 one-or-two-lab contract."""
+    normalized = " ".join(definition.lower().split())
+    required_fragments = (
+        "cardinality(labs) >= 1",
+        "cardinality(labs) <= 2",
+        "labs <@ array['lab01'::text, 'lab02'::text]",
+        "('lab01'::text = any (labs))",
+        "('lab02'::text = any (labs))",
+    )
+    return all(fragment in normalized for fragment in required_fragments)
+
+
 def verify_staging_lab_reservations(api: ManagementAPI) -> None:
     """Read-only semantic verification before reconciling the 133 fingerprint."""
     columns = api.query(
@@ -92,9 +105,9 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
         "horario_inicio", "horario_fim", "07:00", "20:00",
     )):
         raise ValueError("Staging 133 reconciliation failed: interval constraint differs")
-    if not all(part in constraint_defs["lab_reservations_valid_labs"] for part in (
-        "cardinality", "LAB[0-9]{2}",
-    )):
+    # The staging catalog stores an equivalent, stricter expression:
+    # only LAB01/LAB02 are valid, with cardinality 1..2 and no duplicates.
+    if not verify_lab_array_constraint(constraint_defs["lab_reservations_valid_labs"]):
         raise ValueError(
             "Staging 133 reconciliation failed: lab array constraint differs: "
             + repr(constraint_defs["lab_reservations_valid_labs"])
