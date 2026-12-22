@@ -3,8 +3,9 @@ import { themeStore } from '../store'
 
 describe('themeStore — accent sazonal', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-01T12:00:00Z'))
     document.documentElement.removeAttribute('data-accent')
-    vi.useRealTimers()
     themeStore.hydrate('dark', 'blue')
   })
 
@@ -74,25 +75,25 @@ describe('themeStore — accent sazonal', () => {
     expect(document.documentElement.getAttribute('data-accent')).toBe('emerald')
   })
 
-  it('mantém a aparência salva e aplica o dourado do Ano Novo no DOM', () => {
+  it('aplica o tema Ano Novo e preserva a preferência permanente no estado do usuário', () => {
     vi.setSystemTime(new Date('2026-12-30T15:00:00Z'))
 
     themeStore.hydrate('light', 'blue')
 
-    expect(themeStore.getState()).toEqual({ theme: 'light', accent: 'blue' })
+    expect(themeStore.getState()).toEqual({ theme: 'anono', accent: 'blue' })
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
-    expect(document.documentElement.classList.contains('anono')).toBe(false)
-    expect(document.documentElement.classList.contains('light')).toBe(true)
+    expect(document.documentElement.classList.contains('anono')).toBe(true)
+    expect(document.documentElement.classList.contains('light')).toBe(false)
     expect(document.documentElement.classList.contains('grinch')).toBe(false)
   })
 
-  it('permite trocar aparência no Ano Novo, mas mantém o dourado e bloqueia preview', () => {
+  it('bloqueia troca de aparência no Ano Novo e mantém o dourado sem preview', () => {
     vi.setSystemTime(new Date('2027-01-05T15:00:00Z'))
     themeStore.hydrate('dark', 'blue')
 
     themeStore.apply('light', 'purple')
-    expect(themeStore.getState()).toEqual({ theme: 'light', accent: 'blue' })
-    expect(document.documentElement.classList.contains('light')).toBe(true)
+    expect(themeStore.getState()).toEqual({ theme: 'anono', accent: 'blue' })
+    expect(document.documentElement.classList.contains('anono')).toBe(true)
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
 
     themeStore.previewAccent('cyan')
@@ -102,24 +103,20 @@ describe('themeStore — accent sazonal', () => {
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
   })
 
-  it('não ativa o Halloween pelo calendário enquanto a migration dele não entra', () => {
-    // Os assets do Halloween estão prontos, mas a ativação no calendário
-    // ficou para depois da migration dele (ver seasonalThemeForDate).
-    // Até lá, 31 de outubro é um dia comum: preferência salva vale,
-    // sem bloqueio de aparência nem de cor.
+  it('ativa Halloween pelo calendário e bloqueia aparência e cor permanentes', () => {
     vi.setSystemTime(new Date('2026-10-31T15:00:00Z'))
 
     themeStore.hydrate('dark', 'blue')
 
-    expect(themeStore.getState()).toEqual({ theme: 'dark', accent: 'blue' })
-    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
-    expect(document.documentElement.classList.contains('halloween')).toBe(false)
+    expect(themeStore.getState()).toEqual({ theme: 'halloween', accent: 'blue' })
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
+    expect(document.documentElement.classList.contains('halloween')).toBe(true)
     expect(document.documentElement.classList.contains('grinch')).toBe(false)
 
     themeStore.apply('dark', 'purple')
-    expect(themeStore.getState()).toEqual({ theme: 'dark', accent: 'purple' })
+    expect(themeStore.getState()).toEqual({ theme: 'halloween', accent: 'blue' })
     themeStore.previewAccent('cyan')
-    expect(document.documentElement.getAttribute('data-accent')).toBe('cyan')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
   })
 
   it('troca do verde Grinch para o dourado na virada do dia 27', () => {
