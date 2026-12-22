@@ -29,7 +29,7 @@ const ACCENTS: { value: Accent; label: string; color: string }[] = [
 
 function ThemePickerStep() {
   const { theme, accent, setTheme, setAccent, seasonalActive, seasonalTheme } = useTheme()
-  const seasonalLocked = seasonalActive && seasonalTheme !== 'anono'
+  const seasonalLocked = seasonalActive
   const accentLocked = seasonalActive
   const [feedback, setFeedback] = useState<string | null>(null)
 
@@ -100,7 +100,7 @@ function ThemePickerStep() {
       <p className="ot-theme-label" style={{ marginTop: 12 }}>Escolha a cor de destaque:</p>
       {accentLocked && (
         <p id="ot-grinch-accent-lock-desc" className="ot-accent-lock-desc">
-          O Grinch confiscou as cores de destaque. Sua preferência original volta em janeiro.
+          A cor de destaque está bloqueada durante o evento sazonal. Sua preferência original volta quando o evento terminar.
         </p>
       )}
       <div className="ot-accent-row">
