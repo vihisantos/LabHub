@@ -231,6 +231,7 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 140 | `140_lab_reservation_block_audit.sql` | Registra criação, edição e cancelamento de bloqueios de manutenção com ator, foto e snapshots anterior/novo; leitura restrita à gestão |
 | 141 | `141_lab_reservation_workflow_notifications.sql` | Persiste in-app e Push no mesmo outbox: pendências para membros com `reservelab.lab.manage` (respeita overrides) e decisões para o solicitante, com revalidação de eventos obsoletos |
 | 142 | `142_lab_waitlist_delivery_guard.sql` | Revalida por RPC, antes do Push, se o intervalo da lista de espera continua livre de reservas ativas/pendentes e de manutenção |
+| 143 | `143_lab_reservations_manage_only_updates.sql` | Restringe UPDATE/Cancelamento a Apoio Acadêmico/NSA com `reservelab.lab.manage` ou super admin; técnicos não alteram nem as próprias reservas |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
