@@ -453,10 +453,12 @@ export function AgendaView() {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      if (message.includes('lab_reservation_conflict') || message.includes('lab_reservation_maintenance_block')) setWaitlistPayload(payload)
+      if (recurrenceFrequency === 'none' && (message.includes('lab_reservation_conflict') || message.includes('lab_reservation_maintenance_block'))) setWaitlistPayload(payload)
       setFeedback(message.includes('lab_reservation_conflict')
         ? 'Conflito de horário: um dos laboratórios selecionados já está reservado nesse período.'
-        : message.includes('lab_reservation_date_in_past')
+        : message.includes('lab_reservation_maintenance_block')
+          ? 'O laboratório está bloqueado para manutenção nesse intervalo.'
+          : message.includes('lab_reservation_date_in_past')
           ? 'Não é possível criar ou reagendar reservas para datas passadas.'
           : message.includes('lab_reservation_start_in_past')
             ? 'Escolha um horário futuro para a reserva.'
