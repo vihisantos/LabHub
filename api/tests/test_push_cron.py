@@ -500,11 +500,13 @@ def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(pu
     monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")))
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
-    response = Mock(ok=True)
-    response.json.return_value = [
+    tablet_response = Mock(ok=True)
+    tablet_response.json.return_value = [
         {"id": "tablet-1", "workspace_id": "ws-a", "horario_inicio": "2026-11-24T13:30:00Z", "finalidade": ""},
     ]
-    get = Mock(return_value=response)
+    lab_response = Mock(ok=True)
+    lab_response.json.return_value = []
+    get = Mock(side_effect=[tablet_response, lab_response])
     monkeypatch.setattr(push_module.requests, "get", get)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
@@ -516,7 +518,56 @@ def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(pu
     assert queue.call_args.kwargs["reservation_id"] == "tablet-1"
     assert queue.call_args.kwargs["workspace_id"] == "ws-a"
     assert queue.call_args.kwargs["context"] == "tablet"
-    assert get.call_count == 1
+    assert get.call_count == 2
+
+def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbox(push_module, monkeypatch):
+    from datetime import date, datetime
+    from unittest.mock import Mock
+    from zoneinfo import ZoneInfo
+
+    monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
+    monkeypatch.setattr(push_module, "_push_advance_minutes", lambda: 30)
+    monkeypatch.setattr(push_module, "get_today_sp", lambda: date(2026, 11, 24))
+    monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")))
+    monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
+
+    tablet_response = Mock(ok=True)
+    tablet_response.json.return_value = []
+    lab_response = Mock(ok=True)
+    lab_response.json.return_value = [{
+        "id": "lab-reservation-1",
+        "workspace_id": "ws-a",
+        "created_by": "tech-a",
+        "professor": "Prof. Ana",
+        "assunto": "Aula de redes",
+        "data": "2026-11-24",
+        "horario_inicio": "10:20:00",
+        "labs": ["LAB01"],
+        "status": "ativa",
+        "updated_at": "2026-11-24T09:00:00+00:00",
+    }]
+    get = Mock(side_effect=[tablet_response, lab_response])
+    monkeypatch.setattr(push_module.requests, "get", get)
+    queue = Mock(return_value="queued")
+    monkeypatch.setattr(push_module, "_queue_push_event", queue)
+
+    result = push_module._internal_push_check(strict_scope=True)
+
+    assert result == {"checked": True, "queued": 1, "sent": 0}
+    queue.assert_called_once()
+    args, kwargs = queue.call_args
+    assert kwargs["module"] == "reservalab"
+    assert kwargs["workspace_id"] == "ws-a"
+    assert kwargs["user_id"] == "tech-a"
+    assert kwargs["min_level"] == "lab"
+    assert kwargs["context"] == "lab-reserva"
+    assert kwargs["reservation_id"] == "lab-reservation-1"
+    assert kwargs["reservation_status"] == "ativa"
+    assert kwargs["updated_at"] == "2026-11-24T09:00:00+00:00"
+    assert kwargs["persist_inapp"] is True
+    assert kwargs["expires_at"] == "2026-11-24T10:20:00-03:00"
+
 
 def test_periodic_approval_persists_bell_and_push_atomically(push_module, monkeypatch):
     from unittest.mock import Mock
@@ -561,11 +612,13 @@ def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_modu
     monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 23, 50, tzinfo=ZoneInfo("America/Sao_Paulo")))
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
-    response = Mock(ok=True)
-    response.json.return_value = [
+    tablet_response = Mock(ok=True)
+    tablet_response.json.return_value = [
         {"id": "tablet-next-day", "workspace_id": "ws-a", "horario_inicio": "2026-11-25T03:10:00Z"},
     ]
-    get = Mock(return_value=response)
+    lab_response = Mock(ok=True)
+    lab_response.json.return_value = []
+    get = Mock(side_effect=[tablet_response, lab_response])
     monkeypatch.setattr(push_module.requests, "get", get)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
