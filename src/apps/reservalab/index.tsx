@@ -9,10 +9,10 @@ export function ReservaLabApp() {
   return (
     <Routes>
       <Route element={<ReservaLabLayout />}>
-        <Route index element={<ReservasView />} />
+        <Route index element={<AgendaView />} />
         <Route path="dashboard" element={<DashboardView />} />
         <Route path="tablets" element={<TabletsView />} />
-        <Route path="agenda" element={<AgendaView />} />
+        <Route path="reservas" element={<ReservasView />} />
       </Route>
     </Routes>
   )
