@@ -114,6 +114,7 @@ BEGIN
 END $$;
 
 ALTER TABLE public.lab_reservations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lab_reservations FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "lab_reservations_select" ON public.lab_reservations;
 CREATE POLICY "lab_reservations_select"
@@ -156,8 +157,9 @@ CREATE POLICY "lab_reservations_update"
   );
 
 -- Sem DELETE físico: cancelamento é soft update de status='cancelada'.
-REVOKE ALL ON public.lab_reservations FROM anon;
-REVOKE DELETE ON public.lab_reservations FROM authenticated;
+REVOKE ALL PRIVILEGES ON public.lab_reservations FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON public.lab_reservations FROM anon;
+REVOKE ALL PRIVILEGES ON public.lab_reservations FROM authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.lab_reservations TO authenticated;
 GRANT ALL ON public.lab_reservations TO service_role;
 
