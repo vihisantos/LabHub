@@ -61,6 +61,7 @@ const ROLE_ID: Record<string, string> = {
   opv: 'role-id-opv',
   est: 'role-id-est',
   adm: 'role-id-adm',
+  apoio_academico: 'role-id-apoio-academico',
 }
 
 const { mockResolveRoleSlug } = vi.hoisted(() => ({ mockResolveRoleSlug: vi.fn() }))
@@ -237,6 +238,8 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
   // Preservadas: a matriz desceu `chamados` para `read`, mas a capacidade
   // operacional do coordenador multiunidade é decisão de produto separada.
   adm: new Set(['reservelab.lab.manage']),
+  // 136: Apoio Acadêmico (NSA) — cria/consulta chamados e administra ReservaLab.
+  apoio_academico: new Set(['ticket.create', 'ticket.view', 'reservelab.lab.manage']),
   coordinator: new Set([
     'ticket.view',
     'ticket.edit',
@@ -405,6 +408,28 @@ describe('visualizador: vê os módulos e não ganha escrita', () => {
   it('não ganhou dashboard nem admin — nenhum cargo ganha', () => {
     for (const appId of ['dashboard', 'admin']) {
       expect(moduleLevelForSlug('vis', appId), appId).toBe('none')
+    }
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Apoio Acadêmico (NSA) — operação de chamados e gestão de ReservaLab
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Apoio Acadêmico (NSA): Chamados + gestão de ReservaLab', () => {
+  it('vê Chamados e ReservaLab em nível operacional', () => {
+    expect(moduleLevelForSlug('apoio_academico', 'chamados')).toBe('full')
+    expect(moduleLevelForSlug('apoio_academico', 'reservalab')).toBe('full')
+    expect(moduleLevelForSlug('apoio_academico', 'stock')).toBe('none')
+    expect(moduleLevelForSlug('apoio_academico', 'pc-care')).toBe('none')
+  })
+
+  it('recebe somente abertura/consulta de chamados e gestão de reservas', () => {
+    expect([...GRANTS.apoio_academico].sort()).toEqual([
+      'reservelab.lab.manage', 'ticket.create', 'ticket.view',
+    ])
+    for (const proibida of ['ticket.delete', 'ticket.assign', 'admin.app.purge', 'reservelab.push.manage']) {
+      expect(GRANTS.apoio_academico.has(proibida), proibida).toBe(false)
     }
   })
 })
