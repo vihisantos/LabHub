@@ -123,7 +123,7 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-fg-muted" htmlFor="workspace-lab-count">Quantidade de laboratórios do campus</label>
                 <input id="workspace-lab-count" type="number" min={1} max={20} step={1} required value={labCount}
-                  onChange={(e) => setLabCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                  onChange={(e) => setLabCount(Math.max(1, Math.min(20, Math.trunc(Number(e.target.value) || 1))))}
                   className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30" />
                 <p className="mt-1 text-[11px] text-fg-muted">Controla os laboratórios exibidos na Agenda e nas reservas deste workspace (1 a 20).</p>
               </div>
