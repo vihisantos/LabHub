@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockUseAuth = vi.hoisted(() => vi.fn())
 const mockUseWorkspace = vi.hoisted(() => vi.fn())
@@ -18,6 +18,8 @@ vi.mock('../moduleVisibility', () => ({
 import { useModuleLevel } from '../useModuleVisibility'
 
 describe('useModuleLevel membership loading recovery', () => {
+  afterEach(() => vi.useRealTimers())
+
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
