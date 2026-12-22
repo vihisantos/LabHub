@@ -4759,6 +4759,29 @@ def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=No
         raise RuntimeError('invalid lab reservation reminder identity') from exc
 
 
+def _lab_waitlist_event_current(workspace_id, waitlist_id):
+    """Confirma no Postgres que o intervalo da lista de espera continua livre."""
+    try:
+        workspace_uuid = str(uuid.UUID(str(workspace_id)))
+        waitlist_uuid = str(uuid.UUID(str(waitlist_id)))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('invalid lab waitlist event identity') from exc
+    if not _require_supabase():
+        raise RuntimeError('lab waitlist revalidation unavailable')
+    response = requests.post(
+        f'{_SUPABASE_URL}/rest/v1/rpc/lab_waitlist_event_is_current',
+        headers=_supabase_headers(),
+        json={'p_workspace_id': workspace_uuid, 'p_waitlist_id': waitlist_uuid},
+        timeout=8,
+    )
+    if not response.ok:
+        raise RuntimeError('lab waitlist revalidation failed')
+    result = response.json()
+    if not isinstance(result, bool):
+        raise RuntimeError('invalid lab waitlist revalidation response')
+    return result
+
+
 def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
     """Entrega um evento persistido no outbox aos subscribers autorizados."""
     if not isinstance(payload, dict):
@@ -4825,6 +4848,13 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if current_start.tzinfo is None:
             raise ValueError('invalid tablet start time')
         if current_start != expires_at:
+            return True
+
+    if module == 'reservalab' and context == 'lab-waitlist-available':
+        if not payload.get('waitlist_id'):
+            raise ValueError('waitlist notification missing identity')
+        if not _lab_waitlist_event_current(workspace_id, payload['waitlist_id']):
+            logger.info('[notifications] aviso de lista de espera obsoleto descartado: %s', event_id)
             return True
 
     if module == 'reservalab' and context == 'lab-reserva' and payload.get('reservation_id'):
