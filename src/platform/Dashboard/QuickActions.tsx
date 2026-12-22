@@ -33,7 +33,7 @@ const actions: QuickAction[] = [
   },
   {
     label: 'Nova Reserva',
-    icon: <icons.ui.calendarPlus size={18} />,
+    icon: <icons.ui.calendar size={18} />,
     route: '/reservalab',
     color: '#0d9488',
     appId: 'reservalab',
