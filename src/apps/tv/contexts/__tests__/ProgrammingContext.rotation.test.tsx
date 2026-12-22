@@ -202,12 +202,8 @@ describe('rodízio com 5 fixos e 4 informativos noProgrammingContext', () => {
       seen.push(id)
 
       act(() => api().resetInformativoCounter(id))
-      if (round < INFORMATIVOS.length - 1) {
-        await waitFor(() => expect(rig.savedState?.completed_informativo_ids).toEqual(seen))
-      } else {
-        // Ao concluir o último informativo, o ciclo persistido inicia a próxima rodada.
-        await waitFor(() => expect(rig.savedState?.completed_informativo_ids).toEqual([]))
-      }
+      // O histórico só é limpo quando a próxima seleção abre uma nova rodada.
+      await waitFor(() => expect(rig.savedState?.completed_informativo_ids).toEqual(seen))
     }
 
     expect(seen).toHaveLength(4)
