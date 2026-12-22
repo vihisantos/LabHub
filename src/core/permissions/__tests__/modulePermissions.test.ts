@@ -273,7 +273,7 @@ const MODULE_IDS_ALL: readonly string[] = [
 const ESCRITA_POR_MODULO: Record<string, readonly string[]> = {
   'pc-care': ['pcare.asset.create', 'pcare.asset.edit', 'pcare.checklist.edit', 'pcare.import'],
   stock: ['stock.item.create', 'stock.item.edit', 'stock.movement.create', 'stock.inventory.run'],
-  reservalab: ['reservelab.tablet.reserve', 'reservelab.tablet.cancel', 'reservelab.lab.reserve', 'reservelab.lab.manage'],
+  reservalab: ['reservelab.tablet.reserve', 'reservelab.tablet.cancel', 'reservelab.lab.reserve'],
   chamados: [
     'ticket.create',
     'ticket.status',
