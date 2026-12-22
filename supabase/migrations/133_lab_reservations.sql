@@ -166,6 +166,14 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND (
+    NEW.created_by IS DISTINCT FROM OLD.created_by
+    OR NEW.created_at IS DISTINCT FROM OLD.created_at
+  ) THEN
+    RAISE EXCEPTION 'lab_reservation_audit_fields_are_immutable'
+      USING ERRCODE = '42501';
+  END IF;
+
   PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
 
   IF NEW.status = 'ativa' AND EXISTS (
@@ -191,7 +199,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_guard_lab_reservation_conflict ON public.lab_reservations;
 CREATE TRIGGER trg_guard_lab_reservation_conflict
-  BEFORE INSERT OR UPDATE OF workspace_id, data, horario_inicio, horario_fim, labs, status
+  BEFORE INSERT OR UPDATE
   ON public.lab_reservations
   FOR EACH ROW EXECUTE FUNCTION public.guard_lab_reservation_conflict();
 
