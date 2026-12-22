@@ -65,9 +65,20 @@ export function AgendaView() {
   })
   const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['LAB01'])
 
+  const labCount = Math.max(1, Math.min(20, Math.trunc(workspace?.lab_count ?? 2)))
+  const availableLabs = useMemo<LabId[]>(() => Array.from({ length: labCount }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}`), [labCount])
+  const labLabel = (lab: LabId) => `Laboratório ${Number(lab.slice(3))}`
   const days = useMemo(() => getAgendaWeek(week), [week])
 
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
+
+  useEffect(() => {
+    setVisibleLabs(availableLabs)
+    setSelectedLabs((current) => {
+      const valid = current.filter((lab) => availableLabs.includes(lab))
+      return valid.length ? valid : [availableLabs[0]]
+    })
+  }, [workspace?.id, availableLabs])
 
   const weekLabel = `${formatDate(week, { day: '2-digit', month: 'short' })} – ${formatDate(addDays(week, 6), { day: '2-digit', month: 'short', year: 'numeric' })}`
   const activeWorkspace = workspace?.name || workspace?.slug || 'Workspace ativo'
@@ -148,7 +159,7 @@ export function AgendaView() {
     setEditingId(null)
     setEditingOwnReservation(false)
     setForm({ professor: '', subject: '', description: '', ...getDefaultAgendaSlot(), students: '', observations: '' })
-    setSelectedLabs(['LAB01'])
+    setSelectedLabs([availableLabs[0]])
     setFeedback('')
     setFormOpen(true)
   }
@@ -298,9 +309,9 @@ export function AgendaView() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
             <span style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 700, marginRight: 3 }}>LABORATÓRIOS</span>
-            {(['LAB01', 'LAB02'] as LabId[]).map((lab) => {
+            {availableLabs.map((lab) => {
               const active = visibleLabs.includes(lab)
-              return <button key={lab} type="button" aria-pressed={active} onClick={() => toggleLab(lab)} style={{ ...smallButton, borderColor: active ? 'var(--accent)' : 'var(--border)', background: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--text-primary)' : 'var(--text-muted)' }}>{active ? <Check size={13} /> : null} {lab === 'LAB01' ? 'Lab 1' : 'Lab 2'}</button>
+              return <button key={lab} type="button" aria-pressed={active} onClick={() => toggleLab(lab)} style={{ ...smallButton, borderColor: active ? 'var(--accent)' : 'var(--border)', background: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--text-primary)' : 'var(--text-muted)' }}>{active ? <Check size={13} /> : null} {'Lab ' + Number(lab.slice(3))}</button>
             })}
           </div>
         </div>
@@ -339,7 +350,7 @@ export function AgendaView() {
                     return <button key={item.id} type="button" disabled={!canEditReservation(item)} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ position: 'absolute', top, left: 4, right: 4, height, overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canEditReservation(item) ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
                       <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
                       <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => lab === 'LAB01' ? 'Lab 1' : 'Lab 2').join(' + ')}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => 'Lab ' + Number(lab.slice(3))).join(' + ')}</div>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{item.professor}</div>
                     </button>
                   })}
@@ -349,9 +360,8 @@ export function AgendaView() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', padding: '12px 18px', borderTop: '1px solid var(--border)' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--accent)' }} /> Lab 1</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: '#0ea5e9' }} /> Lab 2</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: '#8b5cf6' }} /> Lab 1 + Lab 2</span>
+          {availableLabs.map((lab, index) => <span key={lab} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: index === 0 ? 'var(--accent)' : index === 1 ? '#0ea5e9' : '#8b5cf6' }} /> {'Lab ' + (index + 1)}</span>)}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: '#8b5cf6' }} /> Reserva conjunta</span>
           <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--text-muted)' }}>Clique em um espaço livre para iniciar o formulário</span>
         </div>
       </section>
@@ -371,7 +381,7 @@ export function AgendaView() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
                 {(['LAB01', 'LAB02'] as LabId[]).map((lab) => {
                   const selected = selectedLabs.includes(lab)
-                  return <button key={lab} type="button" aria-pressed={selected} onClick={() => toggleSelectedLab(lab)} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: 12, borderRadius: 10, border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`, background: selected ? 'var(--accent-soft)' : 'var(--bg-input)', color: 'var(--text-primary)', textAlign: 'left', cursor: 'pointer' }}><span style={{ width: 18, height: 18, borderRadius: 5, border: `1px solid ${selected ? 'var(--accent)' : 'var(--text-muted)'}`, background: selected ? 'var(--accent)' : 'transparent', color: '#fff', display: 'grid', placeItems: 'center' }}>{selected ? <Check size={13} /> : null}</span><span style={{ fontSize: 12, fontWeight: 700 }}>{lab === 'LAB01' ? 'Laboratório 1' : 'Laboratório 2'}</span></button>
+                  return <button key={lab} type="button" aria-pressed={selected} onClick={() => toggleSelectedLab(lab)} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: 12, borderRadius: 10, border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`, background: selected ? 'var(--accent-soft)' : 'var(--bg-input)', color: 'var(--text-primary)', textAlign: 'left', cursor: 'pointer' }}><span style={{ width: 18, height: 18, borderRadius: 5, border: `1px solid ${selected ? 'var(--accent)' : 'var(--text-muted)'}`, background: selected ? 'var(--accent)' : 'transparent', color: '#fff', display: 'grid', placeItems: 'center' }}>{selected ? <Check size={13} /> : null}</span><span style={{ fontSize: 12, fontWeight: 700 }}>{labLabel(lab)}</span></button>
                 })}
               </div>
               <p style={{ color: 'var(--text-muted)', fontSize: 10, marginTop: 6 }}>Selecione os dois para reservar os laboratórios em conjunto no mesmo período.</p>
