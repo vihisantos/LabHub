@@ -322,7 +322,7 @@ function LabsBlock({ state }: { state: UnitReservasState }) {
                 </span>
               </div>
               <p className="mt-0.5 truncate text-[10px] text-fg-muted">
-                {r.labs.map((lab) => 'Lab ' + lab.replace('LAB', '')).join(' + ')} · {r.professor}
+                {r.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + ')} · {r.professor}
                 {r.alunos != null ? ' · ' + r.alunos + ' alunos' : ''}
               </p>
               {r.finalidade && <p className="mt-0.5 line-clamp-2 text-[10px] text-fg-muted">{r.finalidade}</p>}
