@@ -75,6 +75,18 @@ describe('labReservations service', () => {
     expect(inserted).not.toHaveProperty('created_by')
   })
 
+  it('preserva IDs de laboratórios adicionais definidos pelo workspace', async () => {
+    const campusWithFourLabs = { ...input, labs: ['LAB03', 'LAB04'] }
+    const created = { id: 'r4', workspace_id: 'ws-mooca', ...campusWithFourLabs }
+    const q = builder({ data: created, error: null })
+    mockFrom.mockReturnValue(q.query)
+
+    await expect(createLabReservation('ws-mooca', campusWithFourLabs)).resolves.toEqual(created)
+    expect(q.calls.find(([method]) => method === 'insert')?.[1]).toMatchObject({
+      workspace_id: 'ws-mooca', labs: ['LAB03', 'LAB04'],
+    })
+  })
+
   it('edita usando simultaneamente id e workspace', async () => {
     const updated = { id: 'r1', workspace_id: 'ws-1', ...input }
     const q = builder({ data: updated, error: null })
