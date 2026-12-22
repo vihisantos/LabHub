@@ -67,7 +67,7 @@ export function DashboardView() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') void fetchAll()
     }
-    const interval = setInterval(onVisible, 15000)
+    const interval = setInterval(onVisible, 60000)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       mounted = false
