@@ -39,6 +39,18 @@ BEGIN
     RAISE EXCEPTION 'FAIL: RLS/FORCE RLS ausente em manutenção ou lista de espera';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname='supabase_realtime' AND schemaname='public'
+      AND tablename='lab_reservation_blocks'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname='supabase_realtime' AND schemaname='public'
+      AND tablename='lab_reservation_waitlist'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: manutenção/lista de espera fora da publicação Realtime';
+  END IF;
+
   SELECT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgrelid='public.lab_reservation_blocks'::regclass
