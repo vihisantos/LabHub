@@ -229,7 +229,6 @@ class DateEncoder(json.JSONEncoder):
 | `VAPID_PRIVATE_KEY` | Não | Chave privada de Web Push |
 | `CRON_SECRET` | Sim (crons) | Protege os endpoints de cron |
 | `YOUTUBE_API_KEY` | Sim (TV) | YouTube Data API v3 |
-| `SHAREPOINT_URL` | Não (legado) | Planilha de reservas de fallback |
 | `RESEND_API_KEY` | Não | Envio de e-mail (resumo semanal de chamados) |
 | `EMAIL_FROM` | Não | Remetente dos e-mails (padrão `LabHub <labhub@resend.dev>`) |
 
