@@ -65,6 +65,13 @@ CREATE TABLE IF NOT EXISTS public.lab_reservation_audit (
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_audit_reservation_created
   ON public.lab_reservation_audit (workspace_id, reservation_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_lab_reservations_decided_by
+  ON public.lab_reservations (decided_by);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_audit_reservation_id
+  ON public.lab_reservation_audit (reservation_id);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_audit_actor_id
+  ON public.lab_reservation_audit (actor_id);
+
 -- Técnico pode solicitar, mas não altera nem cancela reservas já registradas.
 DROP POLICY IF EXISTS lab_reservations_update ON public.lab_reservations;
 CREATE POLICY lab_reservations_update
