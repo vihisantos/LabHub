@@ -275,7 +275,7 @@ BEGIN
       'reservation_id', NEW.id,
       'reservation_status', NEW.status,
       'updated_at', NEW.updated_at,
-      'min_level', 'full',
+      'min_level', 'lab',
       'action_url', '/reservalab'
     )
   );
