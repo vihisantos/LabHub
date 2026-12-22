@@ -151,7 +151,7 @@ export function DashboardView() {
       const date = new Date(y, m - 1, d)
       return weekDaysMap[date.getDay()] === day
     }) || []
-    // Uma série por lab do workspace (dinâmico por lab_count) + Tablets
+    // Uma série por laboratório (Lab 1 e Lab 2) + Tablets
     const byLab: Record<string, number | string> = {}
     for (const lab of labsDisponiveis) {
       byLab[lab] = dayReservas.filter((r) => r.labs?.includes(lab) || normalizeLabName(r.lab) === lab).length
