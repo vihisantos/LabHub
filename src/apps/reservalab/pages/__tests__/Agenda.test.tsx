@@ -33,6 +33,15 @@ describe('agenda semanal — calendário e régua horária', () => {
     expect(formatHour(13.75)).toBe('13:45')
   })
 
+  it('permite selecionar e mover reservas em intervalos de meia hora', () => {
+    expect(formatHour(7.5)).toBe('07:30')
+    expect(formatHour(19.5)).toBe('19:30')
+    const now = new Date(2026, 11, 22, 19, 10)
+    const today = new Date(2026, 11, 22, 12)
+    expect(isPastAgendaSlot(today, 19, now)).toBe(false)
+    expect(isPastAgendaSlot(today, 19.5, now)).toBe(false)
+  })
+
   it('sugere o próximo horário futuro ao abrir uma nova reserva', () => {
     expect(getDefaultAgendaSlot(new Date(2026, 11, 22, 12, 20))).toEqual({
       date: '2026-12-22', start: '13:00', end: '14:00',
