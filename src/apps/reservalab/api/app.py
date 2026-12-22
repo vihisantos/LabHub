@@ -961,7 +961,7 @@ _MODULE_PUSH_ACTIONS = {
         # novo chamado e cobranças por falta de técnico.
         'claim': frozenset({'ticket.claim'}),
     },
-    'reservalab': {
+    'reservelab': {
         'full': frozenset({'reservelab.tablet.reserve', 'reservelab.tablet.cancel'}),
         'lab': frozenset({'reservelab.lab.reserve', 'reservelab.lab.manage'}),
     },
@@ -1627,7 +1627,7 @@ def _internal_push_check(*, strict_scope=False):
                                 errors += 1
                                 continue
                             queue_status = _queue_push_event(
-                                notify_id, title, body, module='reservalab',
+                                notify_id, title, body, module='reservelab',
                                 workspace_id=ws_id, min_level='full', ttl=_push_dedup_seconds(),
                                 context='tablet',
                                 **({'expires_at': dt_sp.isoformat(), 'reservation_id': t['id'], 'persist_inapp': True} if strict_scope else {}),
@@ -1638,8 +1638,8 @@ def _internal_push_check(*, strict_scope=False):
                                 errors += 1
                             elif queue_status is None:
                                 target = _target_subs(
-                                    module='reservalab', workspace_id=ws_id, min_level='full',
-                                ) if ws_id else _target_subs(module='reservalab', min_level='full')
+                                    module='reservelab', workspace_id=ws_id, min_level='full',
+                                ) if ws_id else _target_subs(module='reservelab', min_level='full')
                                 accepted, rejected, unknown, skipped, dedup_failed = _push_notify_subs_dedup(
                                     target, notify_id, _push_dedup_seconds(), title, body,
                                     workspace_id=ws_id, context='tablet',
@@ -1711,7 +1711,7 @@ def _internal_push_check(*, strict_scope=False):
                             )
                             queue_status = _queue_push_event(
                                 notify_id, title, body,
-                                module='reservalab',
+                                module='reservelab',
                                 workspace_id=workspace_id,
                                 user_id=str(requester_id),
                                 url=f"/reservalab?reservationId={reservation_id}&date={row.get('data')}",
