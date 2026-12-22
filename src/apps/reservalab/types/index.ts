@@ -7,6 +7,8 @@ export interface LaboratorioReserva {
   labs: string[]
   lab: string
   data: string
+  /** Identificador da reserva no Supabase (quando disponível). */
+  reservation_id?: string | null
   /** Minutos desde meia-noite (backend). Ausente quando o horário não é declarado. */
   horario_inicio?: number | null
   horario_fim?: number | null
@@ -64,6 +66,7 @@ export interface TransformedReservation {
   lab?: string
   /** Raw date from API (DD/MM/YYYY) */
   data?: string
+  reservation_id?: string | null
   /** Parsed start time in minutes from midnight */
   horario_inicio?: number | null
   /** Parsed end time in minutes from midnight */
@@ -83,6 +86,7 @@ export interface WeekDayData {
     observacao: string
     /** Data da reserva no formato DD/MM/YYYY para exibição. */
     data?: string
+    reservation_id?: string | null
     /** Horário da reserva em minutos (backend), quando declarado. */
     horario_inicio?: number | null
     horario_fim?: number | null
