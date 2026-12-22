@@ -27,6 +27,7 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
   const [name, setName] = useState(workspace?.name ?? '')
   const [location, setLocation] = useState(workspace?.location ?? '')
   const [color, setColor] = useState(workspace?.color ?? '')
+  const [labCount, setLabCount] = useState(workspace?.lab_count ?? 2)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -35,6 +36,7 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
       setName(workspace.name ?? '')
       setLocation(workspace.location ?? '')
       setColor(workspace.color ?? '')
+      setLabCount(workspace.lab_count ?? 2)
     }
   }, [open, workspace])
 
@@ -86,6 +88,7 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
                     name: name.trim(),
                     location: location.trim(),
                     color,
+                    lab_count: labCount,
                   })
                   onClose()
                   onSaved?.()
@@ -116,6 +119,13 @@ export function WorkspaceSettingsModal({ workspace, open, onClose, onSaved }: Wo
                   placeholder="Ex: Piracicaba, SP"
                   className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-fg-dim focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30"
                 />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-fg-muted" htmlFor="workspace-lab-count">Quantidade de laboratórios do campus</label>
+                <input id="workspace-lab-count" type="number" min={1} max={20} step={1} required value={labCount}
+                  onChange={(e) => setLabCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                  className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30" />
+                <p className="mt-1 text-[11px] text-fg-muted">Controla os laboratórios exibidos na Agenda e nas reservas deste workspace (1 a 20).</p>
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-fg-muted">Cor do workspace</label>
