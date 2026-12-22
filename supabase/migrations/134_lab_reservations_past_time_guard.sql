@@ -9,7 +9,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF TG_OP = 'INSERT' AND NEW.status <> 'ativa' THEN
+  IF TG_OP = 'INSERT' AND NEW.status NOT IN ('ativa', 'pendente') THEN
     RAISE EXCEPTION 'lab_reservation_initial_status_must_be_active'
       USING ERRCODE = '42501';
   END IF;
@@ -47,12 +47,12 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
 
-  IF NEW.status = 'ativa' AND EXISTS (
+  IF NEW.status IN ('ativa', 'pendente') AND EXISTS (
     SELECT 1
     FROM public.lab_reservations existing
     WHERE existing.workspace_id = NEW.workspace_id
       AND existing.data = NEW.data
-      AND existing.status = 'ativa'
+      AND existing.status IN ('ativa', 'pendente')
       AND existing.id <> NEW.id
       AND existing.labs && NEW.labs
       AND existing.horario_inicio < NEW.horario_fim
