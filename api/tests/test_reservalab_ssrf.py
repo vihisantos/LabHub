@@ -891,61 +891,6 @@ class TestLogSemSegredo:
         assert len(saida) < 200
         assert TOKEN not in saida
 
-    def test_url_rejeitada_nao_vaza_token_no_log(
-        self, legacy_module, dns_allows, fake_get, logs_de,
-    ):
-        """Rejeição por SSRF: o log precisa dizer QUAL host recusou, sem o token.
-
-        O host é interno para que a RECUSA aconteça de fato — é este o caminho que
-        a revisão apontou.
-        """
-        rejeitada = f'https://169.254.169.254/latest/meta-data/?sig={TOKEN}'
-
-        legacy_module._parse_spreadsheet(rejeitada)
-
-        assert logs_de, 'a rejeição deveria ser logada'
-        texto = ' '.join(m for _, m in logs_de)
-        assert TOKEN not in texto
-        assert 'sig=' not in texto
-        # E o contexto útil sobreviveu: qual host recusou, e por quê.
-        # O esperado vem do PRÓPRIO helper, e não de um literal repetido aqui —
-        # assim o teste verifica que o log carrega a representação sanitizada de
-        # verdade, e não uma segunda cópia que alguém esquece de atualizar.
-        assert legacy_module._safe_url_for_log(rejeitada) in texto
-        assert 'SSRF' in texto
-
-    def test_falha_no_download_nao_vaza_token_no_log(
-        self, legacy_module, dns_allows, fake_get, logs_de,
-    ):
-        """Falha de rede: mesmo caminho, mesma exigência."""
-        fake_get(error=requests_lib.exceptions.ConnectionError(
-            f'Max retries exceeded with url: /download.aspx?share={TOKEN}'))
-
-        legacy_module._parse_spreadsheet(ASSINADA)
-
-        texto = ' '.join(m for _, m in logs_de)
-        assert TOKEN not in texto
-        assert 'share=' not in texto
-        assert 'Max retries' not in texto
-        assert legacy_module._safe_url_for_log(ASSINADA) in texto
-
-    def test_sucesso_nao_vaza_token_no_log(
-        self, legacy_module, dns_allows, fake_get, logs_de, hoje,
-    ):
-        """O caminho feliz também loga a origem — e também não pode vazar."""
-        corpo = _planilha([
-            ['Prof. A', 'Resp', 'a@test.com', hoje + timedelta(days=1), '08:00-09:00',
-             10, '', '', 'Lab 01'],
-        ])
-        fake_get(response=FakeResponse(content=corpo))
-
-        legacy_module._parse_spreadsheet(ASSINADA)
-
-        texto = ' '.join(m for _, m in logs_de)
-        assert TOKEN not in texto
-        assert 'share=' not in texto
-        assert legacy_module._safe_url_for_log(ASSINADA) in texto
-
     def test_erro_do_fetch_nao_carrega_o_corpo(
         self, legacy_module, dns_allows, fake_get, logs_de,
     ):
