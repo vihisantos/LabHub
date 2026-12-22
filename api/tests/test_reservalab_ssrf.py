@@ -869,7 +869,7 @@ class TestLogSemSegredo:
         ('https:///x', '<sem host>'),
     ])
     def test_representacao_segura(self, legacy_module, url, esperado):
-        assert legacy_module._safe_url_for_log(url) == esperado
+        assert safe_url_for_log(url) == esperado
 
     def test_representacao_segura_nao_estoura_tamanho(self, legacy_module):
         url = 'https://' + ('a' * 5000) + '.exemplo.com/x?sig=' + TOKEN
