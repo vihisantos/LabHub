@@ -2,7 +2,15 @@
 -- A agenda depende de eventos pontuais; não usa polling para detectar mudanças.
 BEGIN;
 
-DO $$
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    CREATE PUBLICATION supabase_realtime;
+  END IF;
+END
+$;
+
+DO $
 BEGIN
   IF NOT EXISTS (
     SELECT 1
