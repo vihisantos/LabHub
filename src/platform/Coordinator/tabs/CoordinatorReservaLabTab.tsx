@@ -55,6 +55,7 @@ interface LabReservationView {
   assunto: string
   finalidade: string
   alunos: number | null
+  status: 'pendente' | 'ativa'
 }
 
 interface UnitReservasState {
@@ -147,7 +148,7 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
       ])
 
       const labs = labsSettled.status === 'fulfilled'
-        ? labsSettled.value.filter((row) => row.status === 'ativa').map((row) => ({
+        ? labsSettled.value.filter((row) => row.status === 'ativa' || row.status === 'pendente').map((row) => ({
             id: row.id,
             horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
             labs: row.labs,
@@ -155,6 +156,7 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
             assunto: row.assunto,
             finalidade: row.finalidade,
             alunos: row.alunos,
+            status: row.status,
           }))
         : null
 
@@ -317,9 +319,12 @@ function LabsBlock({ state }: { state: UnitReservasState }) {
             <div key={r.id} data-testid="reservalab-lab-card" className="rounded-lg border border-line bg-surface px-2.5 py-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-[11px] font-semibold text-fg">{r.assunto}</span>
-                <span className="shrink-0 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-400">
-                  {r.horario}
-                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className={r.status === 'pendente' ? 'rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400' : 'rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-400'}>
+                    {r.status === 'pendente' ? 'Pendente' : r.horario}
+                  </span>
+                  {r.status === 'pendente' && <span className="text-[10px] text-fg-muted">{r.horario}</span>}
+                </div>
               </div>
               <p className="mt-0.5 truncate text-[10px] text-fg-muted">
                 {r.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + ')} · {r.professor}
