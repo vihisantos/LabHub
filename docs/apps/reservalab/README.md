@@ -32,7 +32,7 @@ A agenda de laboratórios usa Postgres Changes para sincronização pontual. O m
 - **Exportação** — CSV da semana com neutralização de conteúdo que poderia ser interpretado como fórmula por planilhas
 - **Reservas de tablet** — CRUD completo no Supabase, com modal de cadastro e erros em linha
 - **Dashboard** — horas ocupadas e ociosas por laboratório, ocupação por faixa horária, totais, média diária e taxa de ocupação; a visão multiunidades do coordenador resume ocupação, confirmadas e pendentes por campus
-- **Notificações** — in-app e Push transacionais: solicitações pendentes para membros com `reservelab.lab.manage`, aprovação/rejeição para o solicitante e lembrete 30 minutos antes direcionado ao criador; eventos obsoletos são revalidados antes do Push
+- **Notificações** — in-app e Push transacionais: solicitações pendentes para membros com `reservelab.lab.manage`, aprovação/rejeição para o solicitante e lembrete 30 minutos antes direcionado ao criador; links abrem a data/cartão da reserva e eventos obsoletos são revalidados antes do Push
 - **Laboratórios configuráveis por campus** — a quantidade é definida nas configurações do workspace (menu de três pontos), de 1 a 20; reservas podem ocupar um ou vários laboratórios simultaneamente.
 - **Limpeza automática** — remoção de reservas de tablet canceladas há mais de 30 dias
 - **Eventos na TV corporativa** — a partir de uma reserva, crie um evento para a TV do campus, escolhendo entre as TVs ativadas; o evento é gravado em `tv_events` (`device_id` + `is_active: true`) e aparece no display no intervalo informado
