@@ -10,7 +10,7 @@ function dateKey(date: Date) {
 
 function collectTodayLabs(rows: Awaited<ReturnType<typeof fetchLabReservations>>): LabReservationLike[] {
   return rows.filter((row) => row.status === 'ativa').map((row) => ({
-    label: row.labs.map((lab) => 'Lab ' + lab.replace('LAB', '')).join(' + '),
+    label: row.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + '),
     horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
     responsavel: row.professor,
   }))
