@@ -94,7 +94,7 @@ jobs:
             # Mudanças no workflow/testes exigem validação isolada, mas não
             # devem tocar o banco compartilhado. Staging de PR só roda quando
             # migrations, runner ou lógica operacional de CI realmente mudam.
-            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci > "$RUNNER_TEMP/staging-changes.txt"
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci ':(exclude)scripts/ci/desktop_scope.py' > "$RUNNER_TEMP/staging-changes.txt"
             if [ -s "$RUNNER_TEMP/staging-changes.txt" ]; then
               echo "staging_required=true" >> "$GITHUB_OUTPUT"
             else
