@@ -13,7 +13,7 @@ import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, u
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 function parseAgendaDate(value: string | null): Date | null {
-  if (!value || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null
+  if (!value || !/^\d{4}-\\d{2}-\\d{2}$/.test(value)) return null
   const [year, month, day] = value.split('-').map(Number)
   const parsed = new Date(year, month - 1, day)
   return dateInputValue(parsed) === value ? parsed : null
