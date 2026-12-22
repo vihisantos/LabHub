@@ -364,6 +364,10 @@ BEGIN
   -- Cleanup de fixtures e notificações criadas pelos triggers.
   DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
   DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
+  -- Membership audit triggers reference the workspace; remove memberships first,
+  -- then their audit rows, before deleting the parent workspace.
+  DELETE FROM public.memberships WHERE workspace_id = v_ws;
+  DELETE FROM public.app_audit_logs WHERE workspace_id = v_ws;
   DELETE FROM public.workspaces WHERE id = v_ws;
   DELETE FROM auth.users WHERE id IN (v_uid, v_uid_adm, v_uid_vis);
 
