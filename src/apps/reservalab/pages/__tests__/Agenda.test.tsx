@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ComponentType } from 'react'
 
 const mocks = vi.hoisted(() => ({
   can: vi.fn(),
@@ -27,7 +28,11 @@ vi.mock('../../services/labReservations', () => ({
   cancelLabReservation: vi.fn(),
 }))
 
-import { AgendaView } from '../Agenda'
+let AgendaView: ComponentType
+
+beforeAll(async () => {
+  ;({ AgendaView } = await import('../Agenda'))
+})
 
 function mondayOfCurrentWeek() {
   const date = new Date()
