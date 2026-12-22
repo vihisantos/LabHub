@@ -99,8 +99,11 @@ export function DashboardView() {
   const data: LabReservationsDashboardData = {
     lab1_reservas: lab1TodayRows,
     lab2_reservas: lab2TodayRows,
-    lab_reservas: { LAB01: lab1TodayRows, LAB02: lab2TodayRows },
-    labs: ['LAB01', 'LAB02'],
+    lab_reservas: Object.fromEntries(Array.from({ length: Math.max(1, Math.min(20, workspace?.lab_count ?? 2)) }, (_, index) => {
+      const lab = `LAB${String(index + 1).padStart(2, '0')}`
+      return [lab, todayReservations.filter((row) => row.labs.includes(lab)).map(toLegacyReservation)]
+    })),
+    labs: Array.from({ length: Math.max(1, Math.min(20, workspace?.lab_count ?? 2)) }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}`),
     reservas_semana: weekReservations,
   }
 
@@ -161,10 +164,7 @@ export function DashboardView() {
     return { name: day, ...byLab }
   })
 
-  const allReservas = [
-    ...(data.lab1_reservas?.map((r) => ({ ...r, lab: 'Lab01' })) || []),
-    ...(data.lab2_reservas?.map((r) => ({ ...r, lab: 'Lab02' })) || []),
-  ]
+  const allReservas = weekReservations.map((r) => ({ ...r, lab: r.labs[0] ?? '' }))
 
   const timeDistributionData = Array.from({ length: 24 }, (_, i) => {
     const hour = i
@@ -195,8 +195,10 @@ export function DashboardView() {
     return agoraMin >= p.inicio && (p.fim === null || agoraMin < p.fim)
   }
 
-  const lab1Now = data.lab1_reservas?.filter((r) => isHoraAtiva(r.horario, new Date())).length || 0
-  const lab2Now = data.lab2_reservas?.filter((r) => isHoraAtiva(r.horario, new Date())).length || 0
+  const labNowCounts = labsDisponiveis.map((lab) => ({ lab, count: (data.lab_reservas?.[lab] as LaboratorioReserva[] | undefined)?.filter((r) => isHoraAtiva(r.horario, new Date())).length ?? 0 }))
+  const lab1Now = labNowCounts[0]?.count ?? 0
+  const lab2Now = labNowCounts[1]?.count ?? 0
+  const totalLabsNow = labNowCounts.reduce((sum, item) => sum + item.count, 0)
   const isLabHours = currentHour >= 7 && currentHour <= 20
 
   const tabletHoje = tabletReservas.length
@@ -209,8 +211,8 @@ export function DashboardView() {
   const tabletAgora = tabletAgoraList.length
   const tabletUnidadesAgora = tabletAgoraList.reduce((sum, r) => sum + (r.quantidade_tablets || 1), 0)
 
-  const totalGeralNow = lab1Now + lab2Now + tabletAgora
-  const maxNow = Math.max(lab1Now, lab2Now, 1)
+  const totalGeralNow = totalLabsNow + tabletAgora
+  const maxNow = Math.max(...labNowCounts.map((item) => item.count), 1)
 
   const statsCards = [
     {
@@ -416,37 +418,24 @@ export function DashboardView() {
           {totalGeralNow > 0 ? (
             <>
               {isLabHours && (
-                <>
-                  <div style={{ marginBottom: '1.25rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Lab 01</span>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--accent)' }}>{lab1Now}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', marginBottom: '1.25rem' }}>
+                  {labNowCounts.map(({ lab, count }, index) => (
+                    <div key={lab}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                        <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>{'Lab ' + (index + 1)}</span>
+                        <span style={{ fontSize: '0.875rem', fontWeight: 700, color: index === 0 ? 'var(--accent)' : OCC_COLORS[index % OCC_COLORS.length] }}>{count}</span>
+                      </div>
+                      <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${(count / maxNow) * 100}%` }}
+                          transition={{ duration: 0.8, delay: 0.35 + index * 0.08, ease: 'easeOut' }}
+                          style={{ height: '100%', borderRadius: '4px', background: index === 0 ? 'var(--accent)' : OCC_COLORS[index % OCC_COLORS.length] }}
+                        />
+                      </div>
                     </div>
-                    <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(lab1Now / maxNow) * 100}%` }}
-                        transition={{ duration: 0.8, delay: 0.4, ease: 'easeOut' }}
-                        style={{ height: '100%', borderRadius: '4px', background: 'linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7c3aed))' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ marginBottom: '1.25rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Lab 02</span>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#f59e0b' }}>{lab2Now}</span>
-                    </div>
-                    <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(lab2Now / maxNow) * 100}%` }}
-                        transition={{ duration: 0.8, delay: 0.5, ease: 'easeOut' }}
-                        style={{ height: '100%', borderRadius: '4px', background: 'linear-gradient(90deg, #f59e0b, #f97316)' }}
-                      />
-                    </div>
-                  </div>
-                </>
+                  ))}
+                </div>
               )}
 
               {tabletAgora > 0 && (
@@ -485,7 +474,7 @@ export function DashboardView() {
                 <div style={{ display: 'flex', gap: '16px', textAlign: 'right' }}>
                   <div>
                     <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                      {lab1Now + lab2Now}
+                      {totalLabsNow}
                     </span>
                     <span style={{ fontSize: '0.65rem', fontWeight: 500, color: 'var(--text-muted)', marginLeft: '4px' }}>labs</span>
                   </div>
