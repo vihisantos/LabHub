@@ -36,23 +36,28 @@ import {
  */
 
 /** Slug do cargo da membership ativa da unidade corrente + estado de pendência. */
-function useActiveSlug(appKey: string): { slug: string | null; loading: boolean } {
+function useActiveSlug(appKey: string): { slug: string | null; loading: boolean; error: boolean } {
   const { user, loading: authLoading } = useAuth()
   const { workspace } = useWorkspace()
   const workspaceId = workspace?.id ?? null
 
   const resolveKey = `${user?.id ?? ''}|${workspaceId ?? ''}|${appKey}`
-  const [settled, setSettled] = useState<{ key: string; slug: string | null } | null>(null)
+  const [settled, setSettled] = useState<{ key: string; slug: string | null; error?: boolean } | null>(null)
 
   const resolve = useCallback(async () => {
     const key = `${user?.id ?? ''}|${workspaceId ?? ''}|${appKey}`
-    if (!user || !workspaceId) {
-      setSettled({ key, slug: null })
+    if (!user || user.is_super_admin || !workspaceId) {
+      setSettled({ key, slug: null, error: false })
       return
     }
-    if (user.membershipsLoaded !== true) return
+    if (user.membershipsLoaded !== true) {
+      // A falha de carregamento não é ausência de permissão. Encerra o spinner
+      // e sinaliza ao guard para oferecer nova tentativa sem abrir o módulo.
+      setSettled({ key, slug: null, error: true })
+      return
+    }
     const slug = await resolveActiveSlug(user, workspaceId)
-    setSettled({ key, slug })
+    setSettled({ key, slug, error: false })
   }, [user, workspaceId, appKey])
 
   useEffect(() => {
@@ -61,7 +66,7 @@ function useActiveSlug(appKey: string): { slug: string | null; loading: boolean 
   }, [authLoading, resolve])
 
   const pending = settled?.key !== resolveKey
-  return { slug: pending ? null : settled!.slug, loading: authLoading || pending }
+  return { slug: pending ? null : settled!.slug, loading: authLoading || pending, error: !pending && settled?.error === true }
 }
 
 export type ModuleLevelOptions = { ignoreDisabledApps?: boolean }
@@ -80,10 +85,11 @@ export function useModuleLevel(
   const { user, loading: authLoading } = useAuth()
   const { workspace } = useWorkspace()
   const ignoreDisabled = options?.ignoreDisabledApps === true
-  const { slug, loading } = useActiveSlug(appId)
+  const { slug, loading, error: membershipError } = useActiveSlug(appId)
   const workspaceId = workspace?.id ?? null
 
-  if (authLoading || loading) return { level: 'none', visible: false, loading: true }
+  if (authLoading || loading) return { level: 'none', visible: false, loading: true, error: false }
+  if (membershipError) return { level: 'none', visible: false, loading: false, error: true }
 
   // Eixo por unidade: um módulo desligado não aparece (nem para super admin).
   if (!ignoreDisabled && isAppDisabled(appId, workspace ?? null)) {
@@ -91,7 +97,7 @@ export function useModuleLevel(
   }
 
   const level = moduleLevelForMembership({ user, workspaceId, appId, slug })
-  return { level, visible: level !== 'none', loading: false }
+  return { level, visible: level !== 'none', loading: false, error: false }
 }
 
 /**
@@ -119,7 +125,7 @@ export function useModuleVisibilities(
   const ignoreDisabled = options?.ignoreDisabledApps === true
   // Chave estável: evita refetch quando o chamador passa um array literal.
   const appKey = appIds.join(',')
-  const { slug, loading } = useActiveSlug(appKey)
+  const { slug, loading, error: membershipError } = useActiveSlug(appKey)
 
   const levelOf = (appId: string | undefined): ModuleLevel => {
     if (authLoading || loading) return 'none'
@@ -132,6 +138,6 @@ export function useModuleVisibilities(
   return {
     levelOf,
     isVisible: (appId) => levelOf(appId) !== 'none',
-    loading: authLoading || loading,
+    loading: authLoading || loading || membershipError,
   }
 }
