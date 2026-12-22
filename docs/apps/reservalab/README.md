@@ -24,7 +24,7 @@ O ReservaLab também hospeda o backend Flask principal do projeto, responsável 
 - **Reservas de tablet** — CRUD completo no Supabase, com modal de cadastro e erros em linha
 - **Dashboard** — gráficos de ocupação, totais, média diária e taxa de ocupação
 - **Notificações push** — lembretes configuráveis antes do início da reserva (padrão de 30 minutos; laboratório e tablet), escopados por campus
-- **Dois laboratórios por workspace** — Lab 1 e Lab 2, com reserva individual ou conjunta.
+- **Laboratórios configuráveis por campus** — a quantidade é definida nas configurações do workspace (menu de três pontos), de 1 a 20; reservas podem ocupar um ou vários laboratórios simultaneamente.
 - **Limpeza automática** — remoção de reservas de tablet canceladas há mais de 30 dias
 - **Eventos na TV corporativa** — a partir de uma reserva, crie um evento para a TV do campus, escolhendo entre as TVs ativadas; o evento é gravado em `tv_events` (`device_id` + `is_active: true`) e aparece no display no intervalo informado
 
