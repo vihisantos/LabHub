@@ -8,7 +8,7 @@
 
 ## Propósito
 
-O ReservaLab gerencia as reservas dos laboratórios de informática e o empréstimo de tablets. As reservas de laboratório vêm de uma planilha Excel no SharePoint (somente leitura); as reservas de tablet são gerenciadas no Supabase.
+O ReservaLab gerencia reservas de laboratórios e empréstimos de tablets. Reservas de laboratório são persistidas na tabela `lab_reservations` do Supabase, isoladas por workspace; tablets continuam no fluxo e na tabela próprios.
 
 O ReservaLab também hospeda o backend Flask principal do projeto, responsável por todas as rotas `/api/*`.
 
@@ -20,7 +20,7 @@ O ReservaLab também hospeda o backend Flask principal do projeto, responsável 
 
 ## Principais funcionalidades
 
-- **Reservas de laboratório** — visualização do dia e da semana, a partir da planilha no SharePoint
+- **Reservas de laboratório** — agenda semanal com régua de horários, leitura e gravação no Supabase
 - **Reservas de tablet** — CRUD completo no Supabase, com modal de cadastro e erros em linha
 - **Dashboard** — gráficos de ocupação, totais, média diária e taxa de ocupação
 - **Notificações push** — lembretes configuráveis antes do início da reserva (padrão de 30 minutos; laboratório e tablet), escopados por campus
@@ -32,7 +32,7 @@ O ReservaLab também hospeda o backend Flask principal do projeto, responsável 
 
 | Dado | Fonte | Acesso |
 |------|-------|--------|
-| Reservas de laboratório | Planilha Excel no SharePoint | API Flask (somente leitura) |
+| Reservas de laboratório | Supabase `lab_reservations` | Supabase JS + RLS por workspace |
 | Reservas de tablet | Supabase (`tablet_reservations`) | Acesso direto do cliente |
 | Cache | Upstash Redis com fallback em arquivo | API Flask |
 
@@ -67,7 +67,7 @@ Gestão de reservas de tablet.
 
 - **Backend Flask** — o ReservaLab é a única aplicação com backend próprio; todas as rotas `/api/*` do projeto vivem em `src/apps/reservalab/api/app.py`
 - **TV corporativa** — o fluxo "Criar evento na TV" (`CreateTvEventModal`) publica um evento na TV do campus, gravando em `tv_events` a TV escolhida (`device_id`)
-- **SharePoint** — planilha de reservas por campus, configurada em `workspaces.spreadsheet_url`
+- **Supabase** — `lab_reservations`, com RBAC NSA/Técnico e ADM de workspace; conflitos são protegidos no banco
 - **Upstash Redis** — cache de reservas (legado); inscrições de push ficam no Supabase PostgreSQL
 - **Supabase** — tabela `tablet_reservations`
 - **Web Push (VAPID)** — lembretes de reserva
