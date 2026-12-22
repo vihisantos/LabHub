@@ -33,10 +33,6 @@ from core.security.external_sources import (
     _is_safe_url,
     _ext_validate_source_url,
     _ext_fetch_source_bytes,
-    EXT_SOURCE_MAX_URL_LEN,
-    EXT_SOURCE_MAX_BYTES,
-    EXT_SOURCE_TIMEOUT,
-    EXT_SOURCE_MAX_REDIRECTS,
 )
 from core.security.auth import (
     require_auth,
