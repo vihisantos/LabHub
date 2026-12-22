@@ -6,6 +6,7 @@ import {
   dateInputValue,
   formatHour,
   getAgendaWeek,
+  getDefaultAgendaSlot,
   isPastAgendaSlot,
   startOfWeek,
 } from '../../utils/agendaCalendar'
@@ -55,6 +56,15 @@ describe('agenda semanal — calendário e régua horária', () => {
     expect(formatHour(7)).toBe('07:00')
     expect(formatHour(9.5)).toBe('09:30')
     expect(formatHour(13.75)).toBe('13:45')
+  })
+
+  it('sugere o próximo horário futuro ao abrir uma nova reserva', () => {
+    expect(getDefaultAgendaSlot(new Date(2026, 11, 22, 12, 20))).toEqual({
+      date: '2026-12-22', start: '13:00', end: '14:00',
+    })
+    expect(getDefaultAgendaSlot(new Date(2026, 11, 22, 19, 20))).toEqual({
+      date: '2026-12-23', start: '08:00', end: '10:00',
+    })
   })
 
   it('bloqueia dias e horários passados sem bloquear os próximos horários de hoje', () => {
