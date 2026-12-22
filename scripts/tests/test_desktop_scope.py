@@ -64,6 +64,10 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_desktop_workflow_definition_is_ci_only(self):
+        self.write(".github/workflows/ci-desktop.yml", "workflow-only change")
+        self.check(False)
+
     def test_dashboard_and_coordinator_platform_ui_are_web_only(self):
         for path in ("src/platform/Dashboard/QuickActions.tsx",
                      "src/platform/Coordinator/tabs/CoordinatorReservaLabTab.tsx",
