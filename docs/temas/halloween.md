@@ -7,9 +7,16 @@ estão ligados.
 
 ## Ativação
 
-A ativação no calendário global (25 a 31 de outubro, no fuso
-`America/Sao_Paulo`) será entregue em uma migration posterior. Até lá,
-o evento não deve ser considerado habilitado no banco de dados.
+A ativação é automática de **25 a 31 de outubro**, todos os anos, no fuso
+`America/Sao_Paulo`, pelo evento `halloween` da tabela
+`seasonal_theme_events` (migration 132). Não há botão manual para ligar ou
+desligar o evento.
+
+## Preferências durante o evento
+
+- A aparência e a cor de destaque ficam bloqueadas para todos os usuários.
+- A preferência permanente do perfil não é sobrescrita e volta a valer em 1º de novembro.
+- O visual sazonal e os banners permanecem ativos durante toda a janela.
 
 ## Visual
 
