@@ -135,7 +135,7 @@ describe('labReservations service', () => {
   })
 
   it('preserva IDs de laboratórios adicionais definidos pelo workspace', async () => {
-    const campusWithFourLabs = { ...input, labs: ['LAB03', 'LAB04'] }
+    const campusWithFourLabs = { ...input, labs: ['LAB03', 'LAB04'] as typeof input.labs }
     const created = { id: 'r4', workspace_id: 'ws-mooca', ...campusWithFourLabs }
     const q = builder({ data: created, error: null })
     mockFrom.mockReturnValue(q.query)
