@@ -1002,11 +1002,15 @@ export function AgendaView() {
                                 const changedFields = entry.before_data
                                   ? Object.keys(entry.after_data).filter((key) => JSON.stringify(entry.before_data?.[key]) !== JSON.stringify(entry.after_data[key])).map((key) => AUDIT_FIELD_LABELS[key] || key)
                                   : []
+                                const decisionLabel = entry.before_data?.status === 'pendente'
+                                  ? entry.after_data.status === 'ativa' ? 'aprovou a solicitação' : entry.after_data.status === 'rejeitada' ? 'rejeitou a solicitação' : null
+                                  : null
+                                const actionLabel = decisionLabel || (entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou')
                                 return <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 7 }}>
                                   {entry.actor_avatar
                                     ? <img src={entry.actor_avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
                                     : <span style={{ width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontSize: 9, fontWeight: 800, flexShrink: 0 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
-                                  <div style={{ fontSize: 9, lineHeight: 1.5 }}><strong>{entry.actor_name}</strong> · {entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou'}<div style={{ color: 'var(--text-muted)' }}>{formatDate(new Date(entry.created_at), { day: '2-digit', month: 'short' })} às {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</div>{changedFields.length > 0 && <div style={{ color: 'var(--text-secondary)' }}>Campos: {changedFields.join(', ')}</div>}</div>
+                                  <div style={{ fontSize: 9, lineHeight: 1.5 }}><strong>{entry.actor_name}</strong> · {actionLabel}<div style={{ color: 'var(--text-muted)' }}>{formatDate(new Date(entry.created_at), { day: '2-digit', month: 'short' })} às {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</div>{changedFields.length > 0 && <div style={{ color: 'var(--text-secondary)' }}>Campos: {changedFields.join(', ')}</div>}</div>
                                 </div>
                               })}
                         </div>
