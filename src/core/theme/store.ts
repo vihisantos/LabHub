@@ -20,10 +20,10 @@ function hasSeasonalTheme(): boolean {
   return seasonalThemeService.hasActiveTheme()
 }
 
-/** O Ano Novo preserva a aparência escolhida; GrinchHub e demais eventos a travam. */
+/** Todos os eventos sazonais travam a aparência permanente. */
 function locksAppearance(): boolean {
   const activeTheme = seasonalThemeService.getState().activeTheme
-  return activeTheme !== null && activeTheme !== 'anono'
+  return activeTheme !== null
 }
 
 function applyToDom(theme: ThemeVariant, accent: Accent) {
