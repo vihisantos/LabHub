@@ -8,7 +8,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, type LabReservation, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, type LabReservation, type LabReservationBlock, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
@@ -78,6 +78,14 @@ export function AgendaView() {
   const [suggestingSlots, setSuggestingSlots] = useState(false)
   const [recurrenceFrequency, setRecurrenceFrequency] = useState<'none' | 'weekly' | 'biweekly'>('none')
   const [recurrenceUntil, setRecurrenceUntil] = useState('')
+  const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false)
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false)
+  const [maintenanceForm, setMaintenanceForm] = useState({
+    starts_on: dateInputValue(new Date()), ends_on: dateInputValue(new Date()), repeat_until: '',
+    repeat_days: [] as number[], horario_inicio: '07:00', horario_fim: '20:00',
+    labs: ['LAB01'] as LabId[], reason: '',
+  })
   const [mobileDayIndex, setMobileDayIndex] = useState(() => (new Date().getDay() + 6) % 7)
   const isMobile = useIsMobile()
 
@@ -209,6 +217,61 @@ export function AgendaView() {
     return () => {
       active = false
       void db.removeChannel(channel)
+    }
+  }, [workspace?.id, week])
+
+  useEffect(() => {
+    if (!workspace?.id) {
+      setMaintenanceBlocks([])
+      return
+    }
+    let active = true
+    let loaded = false
+    const buffered = new Map<string, LabReservationBlock | null>()
+    const fromDate = dateInputValue(week)
+    const toDate = dateInputValue(addDays(week, 6))
+    const applyBlock = (row: LabReservationBlock | null, id: string) => {
+      setMaintenanceBlocks((current) => {
+        const withoutChanged = current.filter((item) => item.id !== id)
+        if (!row || row.status !== 'ativa') return withoutChanged
+        return [...withoutChanged, row]
+      })
+    }
+    const syncBlocks = async () => {
+      try {
+        const rows = await fetchLabReservationBlocks(workspace.id, fromDate, toDate)
+        if (!active) return
+        setMaintenanceBlocks(rows)
+        loaded = true
+        buffered.forEach((row, id) => applyBlock(row, id))
+        buffered.clear()
+      } catch (error) {
+        console.error('Erro ao carregar bloqueios de manutenção:', error)
+      }
+    }
+    const db = defaultDb
+    const channel = db
+      ? db.channel(`lab-reservation-blocks:${workspace.id}`)
+          .on('postgres_changes', {
+            event: '*', schema: 'public', table: 'lab_reservation_blocks',
+            filter: `workspace_id=eq.${workspace.id}`,
+          }, (payload) => {
+            if (!active) return
+            const next = payload.new as LabReservationBlock | undefined
+            const previous = payload.old as Partial<LabReservationBlock> | undefined
+            const id = String(next?.id || previous?.id || '')
+            if (!id) return
+            if (!loaded) buffered.set(id, next || null)
+            else applyBlock(next || null, id)
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED' && loaded) void syncBlocks()
+          })
+      : null
+    void syncBlocks()
+    return () => {
+      active = false
+      if (channel && db) void db.removeChannel(channel)
     }
   }, [workspace?.id, week])
 
@@ -441,6 +504,88 @@ export function AgendaView() {
       setMobileDayIndex(0)
     } else {
       setMobileDayIndex(next)
+    }
+  }
+
+  const isBlockOnDate = (block: LabReservationBlock, date: Date) => {
+    const key = dateInputValue(date)
+    const end = block.repeat_until || block.ends_on
+    if (key < block.starts_on || key > end) return false
+    return block.repeat_days.length === 0 || block.repeat_days.includes(date.getDay())
+  }
+
+  const toggleMaintenanceDay = (day: number) => {
+    setMaintenanceForm((current) => ({
+      ...current,
+      repeat_days: current.repeat_days.includes(day)
+        ? current.repeat_days.filter((value) => value !== day)
+        : [...current.repeat_days, day].sort((a, b) => a - b),
+    }))
+  }
+
+  const submitMaintenanceBlock = async () => {
+    if (!workspace?.id || !canManage || !maintenanceForm.reason.trim() || maintenanceForm.labs.length === 0) return
+    const repeating = maintenanceForm.repeat_days.length > 0
+    const until = repeating ? maintenanceForm.repeat_until : maintenanceForm.ends_on
+    if (repeating && (!until || until < maintenanceForm.starts_on)) {
+      setFeedback('Informe até quando o bloqueio recorrente deve se repetir.')
+      return
+    }
+    if (maintenanceForm.horario_fim <= maintenanceForm.horario_inicio) {
+      setFeedback('O horário final do bloqueio precisa ser posterior ao inicial.')
+      return
+    }
+    setMaintenanceSaving(true)
+    setFeedback('')
+    try {
+      const affected = await fetchLabReservations(workspace.id, maintenanceForm.starts_on, until)
+      const conflicts = affected.filter((row) => {
+        if (!['ativa', 'pendente'].includes(row.status)) return false
+        if (!maintenanceForm.labs.some((lab) => row.labs.includes(lab))) return false
+        if (repeating && !maintenanceForm.repeat_days.includes(new Date(row.data + 'T12:00:00').getDay())) return false
+        return row.horario_inicio < maintenanceForm.horario_fim && row.horario_fim > maintenanceForm.horario_inicio
+      })
+      if (conflicts.length) {
+        const names = conflicts.slice(0, 3).map((row) => row.assunto + ' (' + row.data + ' ' + row.horario_inicio.slice(0, 5) + ')').join('; ')
+        setFeedback('Bloqueio não criado: existem reservas/solicitações nesse intervalo. Revise: ' + names)
+        return
+      }
+      await createLabReservationBlock(workspace.id, {
+        starts_on: maintenanceForm.starts_on,
+        ends_on: repeating ? maintenanceForm.starts_on : maintenanceForm.ends_on,
+        repeat_until: repeating ? maintenanceForm.repeat_until : null,
+        repeat_days: maintenanceForm.repeat_days,
+        horario_inicio: maintenanceForm.horario_inicio,
+        horario_fim: maintenanceForm.horario_fim,
+        labs: maintenanceForm.labs,
+        reason: maintenanceForm.reason.trim(),
+      })
+      setMaintenanceOpen(false)
+      setMaintenanceForm((current) => ({ ...current, reason: '', repeat_days: [], repeat_until: '' }))
+      const rows = await fetchLabReservationBlocks(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
+      setMaintenanceBlocks(rows)
+      setFeedback('Bloqueio de manutenção criado.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setFeedback(message.includes('lab_reservation_block_conflicts_with_reservations')
+        ? 'O bloqueio conflita com uma reserva. Atualize a agenda e revise os horários.'
+        : 'Não foi possível criar o bloqueio de manutenção. Verifique os dados e as permissões.')
+    } finally {
+      setMaintenanceSaving(false)
+    }
+  }
+
+  const removeMaintenanceBlock = async (id: string) => {
+    if (!workspace?.id || !canManage || maintenanceSaving) return
+    setMaintenanceSaving(true)
+    try {
+      await cancelLabReservationBlock(workspace.id, id)
+      setMaintenanceBlocks((current) => current.filter((block) => block.id !== id))
+      setFeedback('Bloqueio de manutenção cancelado.')
+    } catch {
+      setFeedback('Não foi possível cancelar o bloqueio.')
+    } finally {
+      setMaintenanceSaving(false)
     }
   }
 
