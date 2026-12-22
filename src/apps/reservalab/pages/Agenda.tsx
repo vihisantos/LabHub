@@ -1,12 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check,
   Info, Plus, Users, X,
 } from 'lucide-react'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
+import { useAuth } from '../../../core/auth/AuthContext'
+import { membershipService } from '../../../core/memberships/service'
+import { fetchLabReservations, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationInput, type LabId } from '../services/labReservations'
 
-type LabId = 'LAB01' | 'LAB02'
-type DemoEvent = {
+type AgendaEvent = {
   id: string
   day: number
   start: number
@@ -14,21 +16,15 @@ type DemoEvent = {
   title: string
   professor: string
   labs: LabId[]
-  students: number
+  students: number | null
+  finalidade: string
+  observations: string
+  reservation: LabReservation
 }
 
 const HOUR_START = 7
 const HOUR_END = 20
 const HOUR_HEIGHT = 68
-const DEMO_EVENTS: Omit<DemoEvent, 'date'>[] = [
-  { id: 'demo-1', day: 0, start: 8, duration: 2, title: 'Aula prática de programação', professor: 'Mariana Oliveira', labs: ['LAB01'], students: 28 },
-  { id: 'demo-2', day: 0, start: 13, duration: 1.5, title: 'Avaliação de sistemas', professor: 'Rafael Costa', labs: ['LAB02'], students: 24 },
-  { id: 'demo-3', day: 1, start: 9, duration: 2, title: 'Projeto integrador', professor: 'Ana Paula Souza', labs: ['LAB01', 'LAB02'], students: 42 },
-  { id: 'demo-4', day: 2, start: 10, duration: 2, title: 'Banco de dados', professor: 'Lucas Mendes', labs: ['LAB02'], students: 30 },
-  { id: 'demo-5', day: 3, start: 14, duration: 2, title: 'Laboratório de redes', professor: 'Carolina Lima', labs: ['LAB01'], students: 26 },
-  { id: 'demo-6', day: 4, start: 8, duration: 1.5, title: 'Oficina de desenvolvimento', professor: 'Pedro Almeida', labs: ['LAB01', 'LAB02'], students: 38 },
-]
-
 const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 const fieldStyle = {
   width: '100%',
@@ -69,6 +65,14 @@ function dateInputValue(date: Date) {
 
 export function AgendaView() {
   const { workspace } = useWorkspace()
+  const { user } = useAuth()
+  const [reservations, setReservations] = useState<AgendaEvent[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [canReserve, setCanReserve] = useState(false)
+  const [canManage, setCanManage] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [week, setWeek] = useState(() => startOfWeek(new Date()))
   const [visibleLabs, setVisibleLabs] = useState<LabId[]>(['LAB01', 'LAB02'])
   const [formOpen, setFormOpen] = useState(false)
@@ -90,13 +94,152 @@ export function AgendaView() {
     date: addDays(week, index),
   })), [week])
 
-  const events = useMemo(() => DEMO_EVENTS.map((event) => ({
-    ...event,
-    date: addDays(week, event.day),
-  })).filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [week, visibleLabs])
+  const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
 
   const weekLabel = `${formatDate(week, { day: '2-digit', month: 'short' })} – ${formatDate(addDays(week, 6), { day: '2-digit', month: 'short', year: 'numeric' })}`
   const activeWorkspace = workspace?.name || workspace?.slug || 'Workspace ativo'
+
+
+  useEffect(() => {
+    let active = true
+    if (!workspace?.id) {
+      setReservations([])
+      setLoading(false)
+      setLoadError('Selecione uma unidade para consultar a agenda.')
+      return
+    }
+    setLoading(true)
+    setLoadError('')
+    fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
+      .then((rows) => {
+        if (!active) return
+        setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
+          const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
+          const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
+          const [eh, em] = row.horario_fim.slice(0, 5).split(':').map(Number)
+          const startHour = sh + sm / 60
+          const endHour = eh + em / 60
+          return {
+            id: row.id, date: new Date(year, month - 1, day), start: startHour,
+            duration: endHour - startHour, title: row.assunto, professor: row.professor,
+            labs: row.labs, students: row.alunos, finalidade: row.finalidade,
+            observations: row.observacoes, reservation: row,
+          }
+        }))
+      })
+      .catch((error) => {
+        console.error('Erro ao carregar agenda de laboratórios:', error)
+        if (active) {
+          setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
+          setReservations([])
+        }
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [workspace?.id, week])
+
+  useEffect(() => {
+    let active = true
+    if (!user || !workspace?.id) {
+      setCanReserve(false)
+      setCanManage(false)
+      return
+    }
+    Promise.all([
+      membershipService.can(user, 'reservelab.lab.reserve', workspace.id),
+      membershipService.can(user, 'reservelab.lab.manage', workspace.id),
+    ]).then(([reserve, manage]) => {
+      if (active) {
+        setCanReserve(reserve || manage)
+        setCanManage(manage)
+      }
+    }).catch(() => {
+      if (active) { setCanReserve(false); setCanManage(false) }
+    })
+    return () => { active = false }
+  }, [user, workspace?.id])
+
+  const openForm = () => {
+    setEditingId(null)
+    setForm({ professor: '', subject: '', description: '', date: dateInputValue(new Date()), start: '08:00', end: '10:00', students: '', observations: '' })
+    setSelectedLabs(['LAB01'])
+    setFeedback('')
+    setFormOpen(true)
+  }
+
+  const openEdit = (item: AgendaEvent) => {
+    if (!canManage) return
+    const r = item.reservation
+    setEditingId(r.id)
+    setForm({
+      professor: r.professor, subject: r.assunto, description: r.finalidade,
+      date: r.data.slice(0, 10), start: r.horario_inicio.slice(0, 5),
+      end: r.horario_fim.slice(0, 5), students: r.alunos == null ? '' : String(r.alunos),
+      observations: r.observacoes || '',
+    })
+    setSelectedLabs([...r.labs])
+    setFeedback('')
+    setFormOpen(true)
+  }
+
+  const reloadReservations = async () => {
+    if (!workspace?.id) return
+    const rows = await fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
+    setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
+      const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
+      const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
+      const [eh, em] = row.horario_fim.slice(0, 5).split(':').map(Number)
+      const startHour = sh + sm / 60
+      return {
+        id: row.id, date: new Date(year, month - 1, day), start: startHour,
+        duration: (eh + em / 60) - startHour, title: row.assunto, professor: row.professor,
+        labs: row.labs, students: row.alunos, finalidade: row.finalidade,
+        observations: row.observacoes, reservation: row,
+      }
+    }))
+  }
+
+  const submitReservation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!workspace?.id || !canReserve) { setFeedback('Seu perfil não tem permissão para criar reservas nesta unidade.'); return }
+    if (selectedLabs.length === 0) { setFeedback('Selecione pelo menos um laboratório.'); return }
+    if (form.end <= form.start) { setFeedback('O horário final precisa ser posterior ao inicial.'); return }
+    if (form.start < '07:00' || form.end > '20:00') { setFeedback('A agenda permite reservas entre 07:00 e 20:00.'); return }
+    const payload: LabReservationInput = {
+      professor: form.professor.trim(), assunto: form.subject.trim(), finalidade: form.description.trim(),
+      observacoes: form.observations.trim(), alunos: form.students ? Number(form.students) : null,
+      data: form.date, horario_inicio: form.start, horario_fim: form.end, labs: selectedLabs,
+    }
+    setSaving(true)
+    setFeedback('')
+    try {
+      if (editingId) await updateLabReservation(workspace.id, editingId, payload)
+      else await createLabReservation(workspace.id, payload)
+      await reloadReservations()
+      setFormOpen(false)
+      setEditingId(null)
+      setFeedback('Reserva salva com sucesso.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setFeedback(message.includes('lab_reservation_conflict')
+        ? 'Conflito de horário: um dos laboratórios selecionados já está reservado nesse período.'
+        : 'Não foi possível salvar. Verifique os dados e suas permissões.')
+    } finally { setSaving(false) }
+  }
+
+  const cancelReservation = async () => {
+    if (!workspace?.id || !editingId || !canManage) return
+    setSaving(true)
+    try {
+      await cancelLabReservation(workspace.id, editingId)
+      await reloadReservations()
+      setFormOpen(false)
+      setEditingId(null)
+      setFeedback('Reserva cancelada.')
+    } catch {
+      setFeedback('Não foi possível cancelar a reserva. Verifique sua permissão.')
+    } finally { setSaving(false) }
+  }
 
 
   useEffect(() => {
@@ -252,23 +395,7 @@ export function AgendaView() {
       : [...current, lab])
   }
 
-  const submitPreview = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (selectedLabs.length === 0) {
-      setFeedback('Selecione pelo menos um laboratório.')
-      return
-    }
-    if (form.end <= form.start) {
-      setFeedback('O horário final precisa ser posterior ao horário inicial.')
-      return
-    }
-    setFeedback('Formulário validado na prévia. A gravação no banco será conectada na próxima etapa.')
-  }
 
-  const openForm = () => {
-    setFeedback('')
-    setFormOpen(true)
-  }
 
   const labelStyle = { display: 'block', marginBottom: 6, color: 'var(--text-secondary)', fontSize: 12, fontWeight: 650 } as const
 
@@ -282,15 +409,15 @@ export function AgendaView() {
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Visualização semanal por horário · {activeWorkspace}</p>
         </div>
-        <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
+        {canReserve && <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
           <Plus size={17} /> Adicionar reserva
-        </button>
+        </button>}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', marginBottom: 18 }}>
         <Info size={16} color="var(--accent)" style={{ flexShrink: 0, marginTop: 1 }} />
         <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
-          Prévia para avaliação visual. Os eventos exibidos são demonstrativos; este protótipo ainda não consulta nem grava reservas no banco.
+          {loading ? 'Carregando reservas do Supabase…' : loadError || (reservations.length === 0 ? 'Nenhuma reserva ativa nesta semana. Clique em um horário livre para iniciar uma solicitação.' : reservations.length + ' reserva(s) ativa(s) nesta semana.')}
         </p>
       </div>
 
@@ -337,12 +464,12 @@ export function AgendaView() {
                     const top = (item.start - HOUR_START) * HOUR_HEIGHT + 3
                     const height = item.duration * HOUR_HEIGHT - 6
                     const combined = item.labs.length > 1
-                    return <div key={item.id} title={`${item.title} · ${item.professor}`} style={{ position: 'absolute', top, left: 4, right: 4, height, overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', borderLeft: `3px solid ${combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'}` }}>
+                    return <button key={item.id} type="button" disabled={!canManage} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ position: 'absolute', top, left: 4, right: 4, height, overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canManage ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
                       <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{String(Math.floor(item.start)).padStart(2, '0')}:{item.start % 1 ? '30' : '00'} – {String(Math.floor(item.start + item.duration)).padStart(2, '0')}:{(item.start + item.duration) % 1 ? '30' : '00'}</div>
                       <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
                       <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => lab === 'LAB01' ? 'Lab 1' : 'Lab 2').join(' + ')}</div>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{item.professor}</div>
-                    </div>
+                    </button>
                   })}
                 </div>
               })}
@@ -360,10 +487,10 @@ export function AgendaView() {
       {formOpen && <div role="presentation" onClick={() => setFormOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 250, background: 'rgba(8, 12, 24, .58)', display: 'flex', justifyContent: 'flex-end' }}>
         <section role="dialog" aria-modal="true" aria-labelledby="agenda-form-title" onClick={(event) => event.stopPropagation()} style={{ width: 'min(540px, 100%)', height: '100%', overflowY: 'auto', background: 'var(--bg-card)', borderLeft: '1px solid var(--border)', boxShadow: 'var(--shadow-elevated)', padding: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
-            <div><p style={{ color: 'var(--accent)', fontSize: 10, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Reservas · NSA</p><h2 id="agenda-form-title" style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>Nova reserva</h2><p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 4 }}>Preencha os dados da atividade e selecione os laboratórios.</p></div>
+            <div><p style={{ color: 'var(--accent)', fontSize: 10, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>ReservaLab · {editingId ? 'Edição' : 'Nova reserva'}</p><h2 id="agenda-form-title" style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>{editingId ? 'Editar reserva' : 'Nova reserva'}</h2><p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 4 }}>Preencha os dados da atividade e selecione os laboratórios.</p></div>
             <button type="button" aria-label="Fechar formulário" onClick={() => setFormOpen(false)} style={iconButton}><X size={17} /></button>
           </div>
-          <form onSubmit={submitPreview} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+          <form onSubmit={submitReservation} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
             <div><label style={labelStyle} htmlFor="agenda-professor">Professor / responsável pela atividade *</label><input id="agenda-professor" required value={form.professor} onChange={(event) => setForm((current) => ({ ...current, professor: event.target.value }))} placeholder="Nome de quem solicitou o laboratório" style={fieldStyle} /></div>
             <div><label style={labelStyle} htmlFor="agenda-subject">Assunto da reserva *</label><input id="agenda-subject" required value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))} placeholder="Ex.: Aula prática de programação" style={fieldStyle} /></div>
             <div><label style={labelStyle} htmlFor="agenda-description">Descrição / finalidade *</label><textarea id="agenda-description" required rows={3} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Descreva a atividade que será realizada..." style={{ ...fieldStyle, resize: 'vertical' }} /></div>
@@ -393,10 +520,11 @@ export function AgendaView() {
             </div>
             {feedback && <p role="status" style={{ borderRadius: 9, padding: 10, background: 'var(--accent-soft)', color: 'var(--text-primary)', fontSize: 12 }}>{feedback}</p>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, paddingTop: 4 }}>
-              <button type="button" onClick={() => setFormOpen(false)} style={{ ...smallButton, flex: 1, minHeight: 42 }}>Cancelar</button>
-              <button type="submit" style={{ flex: 1, minHeight: 42, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, border: 0, borderRadius: 10, background: 'var(--accent)', color: '#fff', fontWeight: 750, cursor: 'pointer' }}><Check size={15} /> Validar formulário</button>
+              {editingId && canManage && <button type="button" disabled={saving} onClick={() => void cancelReservation()} style={{ ...smallButton, flex: 1, minHeight: 42, color: '#dc2626' }}>Cancelar reserva</button>}
+              <button type="button" disabled={saving} onClick={() => setFormOpen(false)} style={{ ...smallButton, flex: 1, minHeight: 42 }}>Fechar</button>
+              <button type="submit" disabled={saving || (editingId !== null && !canManage)} style={{ flex: 1, minHeight: 42, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, border: 0, borderRadius: 10, background: 'var(--accent)', color: '#fff', fontWeight: 750, cursor: 'pointer', opacity: saving ? .6 : 1 }}><Check size={15} /> {saving ? 'Salvando…' : editingId ? 'Salvar alterações' : 'Criar reserva'}</button>
             </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: 10, lineHeight: 1.5 }}>Esta prévia valida os campos localmente. A criação real, as permissões NSA/ADM e a prevenção de conflitos serão conectadas ao backend em uma etapa própria.</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: 10, lineHeight: 1.5 }}>O Supabase valida as permissões novamente e bloqueia conflitos no banco, inclusive reservas conjuntas dos dois laboratórios.</p>
           </form>
         </section>
       </div>}
