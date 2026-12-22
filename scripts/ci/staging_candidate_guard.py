@@ -33,7 +33,13 @@ FIRST_GATED_VERSION = 122
 TABLE = "labhub_migration_ci.staging_fingerprints"
 # The exact 122 file was manually applied and transaction/RLS tested in staging
 # before this gate existed. No general adoption of unknown applied SQL.
-PREVERIFIED = {"122_chamados_queue_revisions.sql": "7b2d59bb92aa328dfae60f85a01a324736df40d2"}
+PREVERIFIED = {
+    "122_chamados_queue_revisions.sql": "7b2d59bb92aa328dfae60f85a01a324736df40d2",
+    # Migration 132 was already applied to staging before fingerprint reservation
+    # was introduced. Its exact resulting CHECK constraint and Halloween event
+    # were read-verified against this migration before allowing ledger adoption.
+    "132_halloween_seasonal_theme.sql": "5a53de7074105830118a2438eaa918bfbdcd3da1",
+}
 
 
 def git(*args: str) -> bytes:
