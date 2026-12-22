@@ -628,6 +628,7 @@ export function AgendaView() {
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Visualização semanal por horário · {activeWorkspace}</p>
         </div>
+        {canManage && <button type="button" onClick={() => setMaintenanceOpen(true)} style={{ ...smallButton, minHeight: 42 }}>Bloquear manutenção</button>}
         <button type="button" onClick={exportAgenda} style={{ ...smallButton, minHeight: 42 }}>Exportar CSV</button>
         {canReserve && <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
           <Plus size={17} /> Adicionar reserva
@@ -717,11 +718,27 @@ export function AgendaView() {
                 const dayKey = dateInputValue(date)
                 const todayKey = dateInputValue(now)
                 const dayEvents = events.filter((event) => dateInputValue(event.date) === dayKey)
+                const dayBlocks = maintenanceBlocks.filter((block) => isBlockOnDate(block, date) && block.labs.some((lab) => visibleLabs.includes(lab)))
                 return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dayKey === todayKey ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
                     const hour = HOUR_START + index
                     const isPastSlot = isPastAgendaSlot(date, hour, now)
                     return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot) return; openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
+                  })}
+                  {dayBlocks.map((block) => {
+                    const [startHour, startMinute] = block.horario_inicio.slice(0, 5).split(':').map(Number)
+                    const [endHour, endMinute] = block.horario_fim.slice(0, 5).split(':').map(Number)
+                    const start = startHour + startMinute / 60
+                    const end = endHour + endMinute / 60
+                    return <div key={block.id} title={'Manutenção: ' + block.reason} style={{
+                      position: 'absolute', top: (start - HOUR_START) * HOUR_HEIGHT + 3,
+                      left: 4, right: 4, height: (end - start) * HOUR_HEIGHT - 6,
+                      zIndex: 0, overflow: 'hidden', borderRadius: 7, border: '1px dashed var(--text-muted)',
+                      background: 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 12%, transparent), color-mix(in srgb, var(--text-muted) 12%, transparent) 6px, transparent 6px, transparent 12px)',
+                      padding: 5, boxSizing: 'border-box', pointerEvents: 'none',
+                    }}>
+                      <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--text-secondary)' }}>MANUTENÇÃO · {block.reason}</span>
+                    </div>
                   })}
                   {dayEvents.map((item) => {
                     const top = (item.start - HOUR_START) * HOUR_HEIGHT + 3
@@ -858,6 +875,57 @@ export function AgendaView() {
             </div>
             <p style={{ color: 'var(--text-muted)', fontSize: 10, lineHeight: 1.5 }}>O Supabase valida as permissões novamente e bloqueia conflitos no banco, inclusive reservas conjuntas dos dois laboratórios.</p>
           </form>
+        </section>
+      </div>}
+
+      {maintenanceOpen && <div role="presentation" onClick={() => setMaintenanceOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 260, background: 'rgba(8, 12, 24, .58)', display: 'flex', justifyContent: 'flex-end' }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="maintenance-title" onClick={(event) => event.stopPropagation()} style={{ width: 'min(520px, 100%)', height: '100%', overflowY: 'auto', background: 'var(--bg-card)', borderLeft: '1px solid var(--border)', boxShadow: 'var(--shadow-elevated)', padding: 24 }}>
+          <p style={{ color: 'var(--accent)', fontSize: 10, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>ReservaLab · Gestão</p>
+          <h2 id="maintenance-title" style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>Bloqueio de manutenção</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 5 }}>O banco impede novas solicitações nos períodos bloqueados. Reservas existentes são verificadas antes de salvar.</p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 20 }}>
+            <div><label style={labelStyle} htmlFor="maintenance-start-date">Data inicial</label><input id="maintenance-start-date" type="date" value={maintenanceForm.starts_on} onChange={(event) => setMaintenanceForm((current) => ({ ...current, starts_on: event.target.value, ends_on: event.target.value }))} style={fieldStyle} /></div>
+            <div><label style={labelStyle} htmlFor="maintenance-end-date">Data final</label><input id="maintenance-end-date" type="date" min={maintenanceForm.starts_on} value={maintenanceForm.ends_on} onChange={(event) => setMaintenanceForm((current) => ({ ...current, ends_on: event.target.value }))} style={fieldStyle} /></div>
+            <div><label style={labelStyle} htmlFor="maintenance-start-time">Horário inicial</label><input id="maintenance-start-time" type="time" min="07:00" max="19:59" value={maintenanceForm.horario_inicio} onChange={(event) => setMaintenanceForm((current) => ({ ...current, horario_inicio: event.target.value }))} style={fieldStyle} /></div>
+            <div><label style={labelStyle} htmlFor="maintenance-end-time">Horário final</label><input id="maintenance-end-time" type="time" min={maintenanceForm.horario_inicio} max="20:00" value={maintenanceForm.horario_fim} onChange={(event) => setMaintenanceForm((current) => ({ ...current, horario_fim: event.target.value }))} style={fieldStyle} /></div>
+          </div>
+
+          <div style={{ marginTop: 16 }}>
+            <p style={labelStyle}>Laboratórios afetados</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+              {availableLabs.map((lab) => <button key={lab} type="button" onClick={() => setMaintenanceForm((current) => ({ ...current, labs: current.labs.includes(lab) ? current.labs.filter((item) => item !== lab) : [...current.labs, lab] }))} style={{ ...smallButton, borderColor: maintenanceForm.labs.includes(lab) ? 'var(--accent)' : 'var(--border)', background: maintenanceForm.labs.includes(lab) ? 'var(--accent-soft)' : 'transparent' }}>{labLabel(lab)}</button>)}
+            </div>
+          </div>
+
+          <div style={{ marginTop: 16 }}>
+            <p style={labelStyle}>Repetir em dias da semana (opcional)</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((day, index) => <button key={day} type="button" onClick={() => toggleMaintenanceDay(index)} style={{ ...smallButton, borderColor: maintenanceForm.repeat_days.includes(index) ? 'var(--accent)' : 'var(--border)', background: maintenanceForm.repeat_days.includes(index) ? 'var(--accent-soft)' : 'transparent' }}>{day}</button>)}
+            </div>
+            {maintenanceForm.repeat_days.length > 0 && <div style={{ marginTop: 10 }}>
+              <label style={labelStyle} htmlFor="maintenance-repeat-until">Repetir até</label>
+              <input id="maintenance-repeat-until" type="date" min={maintenanceForm.starts_on} value={maintenanceForm.repeat_until} onChange={(event) => setMaintenanceForm((current) => ({ ...current, repeat_until: event.target.value }))} style={fieldStyle} />
+            </div>}
+          </div>
+
+          <div style={{ marginTop: 16 }}><label style={labelStyle} htmlFor="maintenance-reason">Motivo *</label><textarea id="maintenance-reason" rows={3} value={maintenanceForm.reason} onChange={(event) => setMaintenanceForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Ex.: manutenção elétrica, atualização de equipamentos..." style={{ ...fieldStyle, resize: 'vertical' }} /></div>
+
+          {maintenanceBlocks.length > 0 && <div style={{ marginTop: 20 }}>
+            <h3 style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Bloqueios ativos nesta semana</h3>
+            <div style={{ display: 'grid', gap: 7 }}>
+              {maintenanceBlocks.map((block) => <div key={block.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, border: '1px solid var(--border)', borderRadius: 9, padding: 9 }}>
+                <div><p style={{ fontSize: 11, fontWeight: 750 }}>{block.reason}</p><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>{block.starts_on} · {block.horario_inicio.slice(0, 5)}–{block.horario_fim.slice(0, 5)} · {block.labs.join(', ')}</p></div>
+                <button type="button" disabled={maintenanceSaving} onClick={() => void removeMaintenanceBlock(block.id)} style={{ ...smallButton, color: '#dc2626' }}>Cancelar</button>
+              </div>)}
+            </div>
+          </div>}
+
+          {feedback && <p role="status" style={{ marginTop: 14, borderRadius: 9, padding: 10, background: 'var(--accent-soft)', color: 'var(--text-primary)', fontSize: 12 }}>{feedback}</p>}
+          <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+            <button type="button" onClick={() => setMaintenanceOpen(false)} style={{ ...smallButton, flex: 1, minHeight: 42 }}>Fechar</button>
+            <button type="button" disabled={maintenanceSaving || maintenanceForm.labs.length === 0 || maintenanceForm.reason.trim().length < 3} onClick={() => void submitMaintenanceBlock()} style={{ ...smallButton, flex: 1, minHeight: 42, background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>{maintenanceSaving ? 'Salvando…' : 'Criar bloqueio'}</button>
+          </div>
         </section>
       </div>}
     </div>
