@@ -473,7 +473,7 @@ Estratégia de implementação sugerida (fases, ver §13):
 3. **`NÃO DETERMINADO PELO CÓDIGO`** — `manageQr` vira Action `qrcode.manage` ou permanece flag?
 4. **`NÃO DETERMINADO PELO CÓDIGO`** — Exceções intencionais de `require_module` fail-open (quais rotas permanecem abertas com módulo ausente)?
 5. **`NÃO DETERMINADO PELO CÓDIGO`** — Auditoria por-RLS (função em policy) ou apenas backend?
-6. **`NÃO DETERMINADO PELO CÓDIGO`** — `/api/reservas` GET público permanece aberto?
+6. **Decisão implementada em 22/12/2026** — `/api/reservas` retorna `410 Gone`; leitura de laboratório ocorre em `public.lab_reservations` com RLS e membership ativa.
 
 ---
 
