@@ -4870,7 +4870,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if user_id or target_super_admin is True:
             targeting_module = None
         else:
-            raise ValueError('módulo sem política RBAC de Push')
+            raise ValueError(f'módulo sem política RBAC de Push: {module!r}; disponíveis={sorted(_MODULE_PUSH_ACTIONS)}')
     strict_stock_movement = module == 'stock' and context in ('stock-loan', 'stock-return')
     if strict_stock_movement and not workspace_id:
         raise ValueError('movimento de estoque sem campus')
