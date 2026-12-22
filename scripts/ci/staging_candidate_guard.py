@@ -39,6 +39,10 @@ PREVERIFIED = {
     # was introduced. Its exact resulting CHECK constraint and Halloween event
     # were read-verified against this migration before allowing ledger adoption.
     "132_halloween_seasonal_theme.sql": "5a53de7074105830118a2438eaa918bfbdcd3da1",
+    # Migration 134 was already applied in staging before its fingerprint was
+    # reserved. The live trigger/function definition was read-verified against
+    # this exact Git blob before allowing ledger adoption.
+    "134_lab_reservations_past_time_guard.sql": "d8a5e613e78628f704086f7bd58beb157ee820f7",
 }
 
 
