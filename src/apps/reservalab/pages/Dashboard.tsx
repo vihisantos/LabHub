@@ -95,7 +95,10 @@ export function DashboardView() {
         const now = new Date()
         const today = new Date(now); today.setHours(0, 0, 0, 0)
         const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1)
-        const rows = await fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace.id)
+        const weekStart = new Date(today)
+        weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+        const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7)
+        const rows = await fetchTabletReservas(weekStart, weekEnd, workspace.id)
         if (!mounted) return
         setTabletReservas(rows.filter((r) => {
           const date = new Date(r.horario_inicio)
