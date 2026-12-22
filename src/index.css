@@ -914,6 +914,9 @@
   position: relative;
   isolation: isolate;
   overflow: visible;
+  /* Respiro vertical extra só no tema: cada seção decorada do perfil
+     ganha separação clara e a moldura de uma não encosta na da vizinha. */
+  margin-block: 16px;
 }
 .grinch .grinch-corner-card::after {
   content: '';
@@ -970,14 +973,16 @@
 .grinch .grinch-wreath-frame__ornament--bl { bottom: 0; left: 0; transform: scaleY(-1); }
 .grinch .grinch-wreath-frame__ornament--br { bottom: 0; right: 0; transform: scale(-1); }
 
-/* Ações rápidas: a guirlanda fica dentro do card, sem ultrapassar o limite
-   do botão nem ser cortada pelo contêiner rolável do painel. */
+/* Ações rápidas: guirlanda maior, abraçando a borda e saltando para fora
+   como a moldura do perfil. O avanço de 6px cabe no gap de 8px da grade
+   sem invadir o card vizinho, e o conteúdo segue acima da arte. */
 .grinch .grinch-quick-action-card {
-  overflow: hidden;
+  overflow: visible;
+  margin-block: 0;
 }
 .grinch .grinch-quick-action-card::after {
-  inset: 0;
-  background-size: clamp(32px, 22%, 48px) clamp(32px, 22%, 48px);
+  inset: -6px;
+  background-size: clamp(44px, 42%, 56px) clamp(44px, 42%, 56px);
 }
 
 
