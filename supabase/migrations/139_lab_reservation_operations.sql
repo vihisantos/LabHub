@@ -431,8 +431,14 @@ BEGIN
     RAISE EXCEPTION 'lab_reservation_auth_required' USING ERRCODE = '42501';
   END IF;
   IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array'
-     OR jsonb_array_length(p_items) < 1 OR jsonb_array_length(p_items) > 52 THEN
+     OR jsonb_array_length(p_items) < 2 OR jsonb_array_length(p_items) > 52 THEN
     RAISE EXCEPTION 'lab_reservation_series_invalid_size' USING ERRCODE = '22023';
+  END IF;
+  IF p_recurrence_rule IS NULL OR jsonb_typeof(p_recurrence_rule) <> 'object'
+     OR p_recurrence_rule->>'frequency' <> 'weekly'
+     OR COALESCE(p_recurrence_rule->>'interval', '') NOT IN ('1', '2')
+     OR NULLIF(p_recurrence_rule->>'until', '') IS NULL THEN
+    RAISE EXCEPTION 'lab_reservation_series_invalid_rule' USING ERRCODE = '22023';
   END IF;
   IF NOT public.reservalab_workspace_enabled(p_workspace_id) THEN
     RAISE EXCEPTION 'lab_reservation_workspace_forbidden' USING ERRCODE = '42501';
@@ -454,6 +460,9 @@ BEGIN
   v_until := NULLIF(p_recurrence_rule->>'until', '')::date;
 
   FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+    IF (v_item->>'data')::date > v_until THEN
+      RAISE EXCEPTION 'lab_reservation_series_occurrence_after_until' USING ERRCODE = '22023';
+    END IF;
     INSERT INTO public.lab_reservations (
       workspace_id, created_by, professor, assunto, finalidade, observacoes,
       alunos, data, horario_inicio, horario_fim, labs, status,
