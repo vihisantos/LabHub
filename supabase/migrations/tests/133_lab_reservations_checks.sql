@@ -51,6 +51,23 @@ BEGIN
     RAISE EXCEPTION 'FAIL: esperadas 3 policies de lab_reservations (encontradas %)', v_count;
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'public.reservalab_workspace_enabled(uuid)'::regprocedure
+      AND p.prosecdef
+      AND p.proconfig @> ARRAY['search_path=public']
+  ) THEN
+    RAISE EXCEPTION 'FAIL: helper de módulo habilitado precisa ser SECURITY DEFINER com search_path fixo';
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM pg_policies
+  WHERE schemaname = 'public' AND tablename = 'lab_reservations'
+    AND coalesce(qual, '') || coalesce(with_check, '') LIKE '%reservalab_workspace_enabled%';
+  IF v_count <> 3 THEN
+    RAISE EXCEPTION 'FAIL: as três policies devem respeitar o módulo desabilitado no workspace';
+  END IF;
+
   SELECT coalesce(qual, '') || ' ' || coalesce(with_check, '')
   INTO v_update_policy
   FROM pg_policies
@@ -132,6 +149,19 @@ BEGIN
   INSERT INTO public.workspaces (name, slug)
   VALUES ('CI Lab Reservations', 'ci-lab-reservations-' || gen_random_uuid()::text)
   RETURNING id INTO v_ws;
+
+  UPDATE public.workspaces
+  SET disabled_apps = ARRAY['reservalab']::text[]
+  WHERE id = v_ws;
+  IF public.reservalab_workspace_enabled(v_ws) THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
+  END IF;
+  UPDATE public.workspaces
+  SET disabled_apps = ARRAY[]::text[]
+  WHERE id = v_ws;
+  IF NOT public.reservalab_workspace_enabled(v_ws) THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
+  END IF;
 
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at,
                           raw_app_meta_data, raw_user_meta_data, is_sso_user,
