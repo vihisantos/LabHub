@@ -92,7 +92,7 @@ export type ModuleId = (typeof MODULE_IDS)[number]
  * que o módulo apareça. Regra estrutural mantida nesta matriz:
  *   · `dashboard` e `admin` não aparecem em nenhum cargo → só super admin entra
  *     (é o comportamento atual: nenhum `DEFAULT_ROLE` declara essas chaves);
- *   · `opv`, `est` e `adm` NÃO aparecem — ver `UNMAPPED_SLUGS` abaixo;
+ *   · `opv` e `est` seguem sem linha; `adm` recebe somente `reservalab: full` para gestão de reservas de laboratório;
  *   · `lider` é o único cargo fora da regra "5 módulos": escopo de unidade, sem
  *     ReservaLab. Não é alvo desta tarefa e segue inalterado.
  *
@@ -150,6 +150,9 @@ export const MODULE_VISIBILITY_BY_SLUG: Readonly<
     chamados: 'read',
     patrimonio: 'read',
   },
+  // Admin de workspace: visibilidade restrita ao ReservaLab; a escrita é
+  // limitada pela Action reservelab.lab.manage na RLS (migration 133).
+  adm: { reservalab: 'full' },
 }
 
 /**
@@ -162,16 +165,12 @@ export const MODULE_VISIBILITY_BY_SLUG: Readonly<
  *     hoje já não veem (hoje: nenhum) e a NÃO ver os módulos das próprias Actions
  *     (hoje: também nenhum, porque o AppGuard já barra). Net: sem regressão
  *     visível, mas a incoerência permanece — a correção é o F2-D-O.
- *   · `adm` — hoje um usuário com `profiles.role='admin'` vira `role-technician`
- *     no frontend (LEGACY_ROLE_TO_ID) e enxerga os módulos de técnico, embora o
- *     servidor não lhe conceda Action alguma de pcare/stock/chamados. Com a
- *     matriz resolvendo pelo slug da membership, `adm` passa a `none`. Esta é uma
- *     DIFERENÇA REAL de comportamento em relação ao legado, e é o ponto que
- *     precisa de decisão antes do F2-D-L.
- *
- * Nada foi inventado para "corrigir" isso aqui (§15 do F2-D-K).
+ *   · `adm` — Admin de Workspace não recebe acesso amplo aos módulos. Nesta
+ *     entrega, a única exceção explícita é `reservalab: full`, limitada pelas
+ *     Actions `reservelab.lab.manage` na RLS (migration 133). Nenhuma permissão
+ *     de PC Care, Estoque, Chamados ou Administração global é concedida.
  */
-export const UNMAPPED_SLUGS: readonly string[] = ['opv', 'est', 'adm']
+export const UNMAPPED_SLUGS: readonly string[] = ['opv', 'est']
 
 /** Nível de um módulo para um slug. Slug desconhecido/sem cargo ⇒ `none` (fail-closed). */
 export function moduleLevelForSlug(
