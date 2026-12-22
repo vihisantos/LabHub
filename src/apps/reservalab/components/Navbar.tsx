@@ -33,11 +33,11 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
 
   const currentPath = location.pathname
   const isRoot = currentPath === '/reservalab' || currentPath === '/reservalab/'
-  const activeTab = isRoot ? 'reservas' : (currentPath.split('/').pop() || '')
+  const activeTab = isRoot ? 'agenda' : (currentPath.split('/').pop() || '')
   const displayTab = hoveredTab ?? activeTab
 
   const handleNavigate = (tabId: string) => {
-    if (tabId === 'reservas') {
+    if (tabId === 'agenda') {
       navigate('/reservalab')
     } else {
       navigate(`/reservalab/${tabId}`)
