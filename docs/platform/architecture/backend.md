@@ -8,7 +8,7 @@ O backend do LabHub é uma aplicação Flask (Python) publicada como Vercel Serv
 
 - Gestão de chamados
 - Notificações push (Web Push via VAPID)
-- Dados do ReservaLab (integração com planilha Excel no SharePoint)
+- Dados do ReservaLab (`public.lab_reservations` no Supabase, isolados por workspace)
 - Integração com o YouTube para a TV
 - Fluxo de aprovação de usuários
 - **Autorização RBAC 2.0** (por Action, com negação por padrão)
@@ -38,7 +38,7 @@ flowchart TD
     AC -->|permitido| H["Handler"]
     H --> SB["Supabase (service_role)"]
     H --> RD["Upstash Redis (cache legado)"]
-    H --> SP["SharePoint (reservas)"]
+    H --> SP["Supabase lab_reservations (RLS)"]
     H --> YT["YouTube API (TV)"]
     H --> RESP["Resposta JSON"]
 ```
@@ -104,7 +104,7 @@ Os endpoints de ativação por código, provisionamento por login humano e lista
 
 | Método | Rota | Propósito |
 |--------|------|-----------|
-| GET | `/api/reservas` | Reservas de laboratório a partir da planilha no SharePoint |
+| GET | `/api/reservas` | `410 Gone` — endpoint legado aposentado; fonte atual é `public.lab_reservations` |
 | GET | `/api/health` | Status do servidor |
 
 ### Rotas públicas (sem autenticação)
@@ -172,7 +172,7 @@ Os dois mecanismos são *fail-closed*: qualquer erro na engine de autorização 
 flowchart LR
     FLASK["API Flask"] --> SUPABASE["Supabase"]
     FLASK --> UPSTASH["Upstash Redis (cache legado)"]
-    FLASK --> SHAREPOINT["SharePoint Excel"]
+    FLASK --> SUPABASE["Supabase lab_reservations"]
     FLASK --> CLOUDINARY["Cloudinary"]
     FLASK --> YOUTUBE["API do YouTube"]
 ```
@@ -182,7 +182,7 @@ flowchart LR
 | Supabase | Banco principal (acesso com `service_role`) |
 | Supabase PostgreSQL | Inscrições de push, dedup, estado/lock/marcas de lembretes (migration 111) |
 | Upstash Redis (opcional/legado) | Apenas cache de reservas/TV/YouTube e rate-limit distribuído; sem ele, esses caminhos usam fallback em memória/arquivo |
-| SharePoint Excel | Dados de reservas do ReservaLab (somente leitura) |
+| Supabase `lab_reservations` | Reservas de laboratório por workspace, com RLS e trigger de conflitos |
 | Cloudinary | Upload de fotos (Chamados e PC Care) |
 | API do YouTube | Metadados de vídeo para as playlists da TV |
 
