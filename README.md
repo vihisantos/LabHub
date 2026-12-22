@@ -165,7 +165,7 @@ O ReservaLab reúne a ocupação dos laboratórios e o empréstimo de tablets em
 - **Reservas de tablet** — CRUD completo, com modal de cadastro e erros em linha.
 - **Dashboard de ocupação** — totais, média diária e taxa de ocupação.
 - **Notificações push** — lembretes configuráveis antes do início da reserva (padrão de 30 minutos).
-- **Múltiplos laboratórios** — quantidade configurável por campus (`lab_count`).
+- **Agenda de laboratórios** — Lab 1 e Lab 2, com reservas individuais ou conjuntas por workspace.
 - **Limpeza automática** — remoção de reservas de tablet canceladas há mais de 30 dias.
 
 **Dados:** API Flask (leitura do SharePoint), Supabase (tablets, inscrições/dedup de Push e lembretes) e Upstash Redis opcional (apenas cache/rate-limit legados). O ReservaLab hospeda o backend Flask principal do projeto, responsável por todas as rotas `/api/*`.
