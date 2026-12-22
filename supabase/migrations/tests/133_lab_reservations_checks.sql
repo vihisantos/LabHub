@@ -1,0 +1,227 @@
+-- 133_lab_reservations_checks.sql
+-- Contrato estrutural, RBAC e concorrência das reservas de laboratório.
+DO $$
+DECLARE
+  v_tec uuid;
+  v_adm uuid;
+  v_vis uuid;
+  v_ws uuid;
+  v_uid uuid := gen_random_uuid();
+  v_uid_adm uuid := gen_random_uuid();
+  v_uid_vis uuid := gen_random_uuid();
+  v_email text := 'ci-lab-reservations-' || gen_random_uuid()::text || '@labhub.test';
+  v_email_adm text := 'ci-lab-reservations-adm-' || gen_random_uuid()::text || '@labhub.test';
+  v_email_vis text := 'ci-lab-reservations-vis-' || gen_random_uuid()::text || '@labhub.test';
+  v_tec_membership uuid;
+  v_conflict boolean := false;
+  v_immutable boolean := false;
+  v_count integer;
+  v_def text;
+BEGIN
+  -- 1. Estrutura, RLS, grants e trigger.
+  IF to_regclass('public.lab_reservations') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: public.lab_reservations ausente';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relname = 'lab_reservations' AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'FAIL: RLS precisa estar habilitada em lab_reservations';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.lab_reservations', 'SELECT')
+     OR has_table_privilege('anon', 'public.lab_reservations', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.lab_reservations', 'DELETE') THEN
+    RAISE EXCEPTION 'FAIL: acesso anon ou DELETE físico indevido em lab_reservations';
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM pg_policies
+  WHERE schemaname = 'public' AND tablename = 'lab_reservations'
+    AND policyname IN ('lab_reservations_select', 'lab_reservations_insert', 'lab_reservations_update');
+  IF v_count <> 3 THEN
+    RAISE EXCEPTION 'FAIL: esperadas 3 policies de lab_reservations (encontradas %)', v_count;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.lab_reservations'::regclass
+      AND tgname = 'trg_guard_lab_reservation_conflict'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'FAIL: trigger de conflito de horário ausente';
+  END IF;
+
+  SELECT pg_get_functiondef(p.oid) INTO v_def
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = 'user_can_manage_lab_reservations';
+  IF v_def IS NULL OR v_def NOT LIKE '%membership_overrides%'
+     OR v_def NOT LIKE '%role_permissions%' OR v_def NOT LIKE '%search_path=public%' THEN
+    RAISE EXCEPTION 'FAIL: helper RBAC precisa respeitar overrides, role_permissions e search_path fixo';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.role_routine_grants
+    WHERE specific_schema = 'public'
+      AND routine_name = 'user_can_manage_lab_reservations'
+      AND grantee IN ('PUBLIC', 'anon')
+      AND privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: helper RBAC não pode ser executável por PUBLIC/anon';
+  END IF;
+
+  SELECT id INTO v_tec FROM public.roles WHERE slug = 'tec' AND workspace_id IS NULL;
+  SELECT id INTO v_adm FROM public.roles WHERE slug = 'adm' AND workspace_id IS NULL;
+  SELECT id INTO v_vis FROM public.roles WHERE slug = 'vis' AND workspace_id IS NULL;
+  IF v_tec IS NULL OR v_adm IS NULL OR v_vis IS NULL THEN
+    RAISE EXCEPTION 'FAIL: roles globais tec/adm/vis ausentes';
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.role_permissions rp
+  JOIN public.roles r ON r.id = rp.role_id
+  WHERE rp.action IN ('reservelab.lab.reserve', 'reservelab.lab.manage')
+    AND rp.scope = 'workspace'
+    AND (
+      (r.slug = 'tec' AND rp.action IN ('reservelab.lab.reserve', 'reservelab.lab.manage'))
+      OR (r.slug = 'adm' AND rp.action = 'reservelab.lab.manage')
+    );
+  IF v_count <> 3 THEN
+    RAISE EXCEPTION 'FAIL: grants esperados tec(reserve+manage) e adm(manage) ausentes/incompletos';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.role_permissions rp
+    JOIN public.roles r ON r.id = rp.role_id
+    WHERE rp.action IN ('reservelab.lab.reserve', 'reservelab.lab.manage')
+      AND r.slug NOT IN ('tec', 'adm')
+  ) THEN
+    RAISE EXCEPTION 'FAIL: Actions de reserva de laboratório vazaram para outros cargos';
+  END IF;
+
+  -- 2. Fixtures reais: auth.users -> profiles -> memberships.
+  INSERT INTO public.workspaces (name, slug)
+  VALUES ('CI Lab Reservations', 'ci-lab-reservations-' || gen_random_uuid()::text)
+  RETURNING id INTO v_ws;
+
+  INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at,
+                          raw_app_meta_data, raw_user_meta_data, is_sso_user,
+                          is_anonymous, created_at, updated_at)
+  VALUES
+    (v_uid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+     v_email, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     '{"name":"CI Lab Tech"}'::jsonb, false, false, now(), now()),
+    (v_uid_adm, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+     v_email_adm, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     '{"name":"CI Lab Admin"}'::jsonb, false, false, now(), now()),
+    (v_uid_vis, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+     v_email_vis, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     '{"name":"CI Lab Viewer"}'::jsonb, false, false, now(), now())
+  ON CONFLICT (id) DO NOTHING;
+
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.profiles SET status = 'active'
+  WHERE id IN (v_uid, v_uid_adm, v_uid_vis);
+
+  INSERT INTO public.memberships (profile_id, workspace_id, role_id, status)
+  VALUES
+    (v_uid, v_ws, v_tec, 'active'),
+    (v_uid_adm, v_ws, v_adm, 'active'),
+    (v_uid_vis, v_ws, v_vis, 'active')
+  ON CONFLICT (profile_id, workspace_id) DO UPDATE
+    SET role_id = EXCLUDED.role_id, status = 'active', managed_by = NULL;
+
+  SELECT id INTO v_tec_membership
+  FROM public.memberships WHERE profile_id = v_uid AND workspace_id = v_ws;
+
+  -- 3. RBAC: NSA/Técnico cria e administra; ADM administra; visualizador não escreve.
+  PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
+  IF NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve')
+     OR NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
+    RAISE EXCEPTION 'FAIL: tec ativo deve poder reservar e administrar laboratório';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_uid_adm::text, true);
+  IF public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve')
+     OR NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
+    RAISE EXCEPTION 'FAIL: adm deve administrar, mas não receber a Action reserve';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_uid_vis::text, true);
+  IF public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve')
+     OR public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
+    RAISE EXCEPTION 'FAIL: vis não pode criar, editar ou cancelar reservas';
+  END IF;
+
+  -- Override deny vence grant de cargo.
+  INSERT INTO public.membership_overrides (membership_id, action, effect)
+  VALUES (v_tec_membership, 'reservelab.lab.manage', 'deny')
+  ON CONFLICT (membership_id, action) DO UPDATE SET effect = 'deny';
+  PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
+  IF public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
+    RAISE EXCEPTION 'FAIL: override deny precisa prevalecer sobre grant do tec';
+  END IF;
+  DELETE FROM public.membership_overrides
+  WHERE membership_id = v_tec_membership AND action = 'reservelab.lab.manage';
+
+  -- 4. Conflito real: Lab 1 e Lab 2 podem ser usados ao mesmo tempo separadamente;
+  -- selecionar ambos deve colidir com qualquer uma das reservas existentes.
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  INSERT INTO public.lab_reservations
+    (workspace_id, created_by, professor, assunto, finalidade, data,
+     horario_inicio, horario_fim, labs)
+  VALUES
+    (v_ws, v_uid, 'Prof. A', 'Reserva Lab 1', 'Teste de conflito', current_date + 1,
+     time '09:00', time '10:00', ARRAY['LAB01']);
+
+  INSERT INTO public.lab_reservations
+    (workspace_id, created_by, professor, assunto, finalidade, data,
+     horario_inicio, horario_fim, labs)
+  VALUES
+    (v_ws, v_uid, 'Prof. B', 'Reserva Lab 2', 'Teste de independência', current_date + 1,
+     time '09:00', time '10:00', ARRAY['LAB02']);
+
+  BEGIN
+    INSERT INTO public.lab_reservations
+      (workspace_id, created_by, professor, assunto, finalidade, data,
+       horario_inicio, horario_fim, labs)
+    VALUES
+      (v_ws, v_uid, 'Prof. C', 'Reserva conjunta', 'Deve conflitar', current_date + 1,
+       time '09:30', time '10:30', ARRAY['LAB01', 'LAB02']);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    v_conflict := (SQLERRM = 'lab_reservation_conflict');
+  END;
+  IF NOT v_conflict THEN
+    RAISE EXCEPTION 'FAIL: reserva conjunta deveria conflitar com Lab 1 e Lab 2';
+  END IF;
+
+  UPDATE public.lab_reservations
+  SET status = 'cancelada'
+  WHERE workspace_id = v_ws AND assunto = 'Reserva Lab 1';
+
+  INSERT INTO public.lab_reservations
+    (workspace_id, created_by, professor, assunto, finalidade, data,
+     horario_inicio, horario_fim, labs)
+  VALUES
+    (v_ws, v_uid, 'Prof. C', 'Reserva após cancelamento', 'Deve ser aceita', current_date + 1,
+     time '09:00', time '10:00', ARRAY['LAB01']);
+
+  BEGIN
+    UPDATE public.lab_reservations
+    SET created_by = v_uid_adm
+    WHERE workspace_id = v_ws AND assunto = 'Reserva Lab 2';
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_immutable := true;
+  END;
+  IF NOT v_immutable THEN
+    RAISE EXCEPTION 'FAIL: created_by precisa ser imutável após criação';
+  END IF;
+
+  -- Cleanup de fixtures.
+  DELETE FROM public.workspaces WHERE id = v_ws;
+  DELETE FROM auth.users WHERE id IN (v_uid, v_uid_adm, v_uid_vis);
+
+  RAISE NOTICE 'OK: 133 lab reservations RLS, RBAC, conflict and audit checks passed';
+END $$;
