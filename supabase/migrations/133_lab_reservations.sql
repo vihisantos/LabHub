@@ -123,14 +123,14 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.workspaces w
     WHERE w.id = ws_id
       AND NOT ('reservalab' = ANY(COALESCE(w.disabled_apps, ARRAY[]::text[])))
   )
-$;
+$$;
 
 REVOKE ALL PRIVILEGES ON FUNCTION public.reservalab_workspace_enabled(uuid) FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON FUNCTION public.reservalab_workspace_enabled(uuid) FROM anon;
