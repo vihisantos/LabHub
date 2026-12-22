@@ -3,9 +3,7 @@
 
 BEGIN;
 
-DROP POLICY IF EXISTS "lab_reservations_update" ON public.lab_reservations;
-CREATE POLICY "lab_reservations_update"
-  ON public.lab_reservations FOR UPDATE TO authenticated
+ALTER POLICY "lab_reservations_update" ON public.lab_reservations
   USING (
     public.reservalab_workspace_enabled(workspace_id)
     AND (
