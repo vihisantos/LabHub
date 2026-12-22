@@ -283,13 +283,25 @@ DECLARE
   v_title text;
   v_body text;
   v_notification_id text;
+  v_target_role text;
+  v_target_user_id text;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     v_context := 'lab-created';
-    v_title := 'Nova reserva de laboratório';
+    IF NEW.status = 'pendente' THEN
+      v_title := 'Nova solicitação de laboratório';
+      v_target_role := 'apoio_academico';
+    ELSE
+      v_title := 'Nova reserva de laboratório';
+    END IF;
   ELSE
     v_context := 'lab-updated';
-    IF NEW.status = 'cancelada' THEN
+    v_target_user_id := NEW.created_by::text;
+    IF NEW.status = 'ativa' AND OLD.status = 'pendente' THEN
+      v_title := 'Sua reserva de laboratório foi aprovada';
+    ELSIF NEW.status = 'rejeitada' AND OLD.status = 'pendente' THEN
+      v_title := 'Sua solicitação de laboratório foi rejeitada';
+    ELSIF NEW.status = 'cancelada' THEN
       v_title := 'Reserva de laboratório cancelada';
     ELSIF NEW.status = 'concluida' THEN
       v_title := 'Reserva de laboratório concluída';
@@ -320,6 +332,8 @@ BEGIN
       'severity', 'info',
       'module', 'reservalab',
       'audience', 'workspace',
+      'target_role', v_target_role,
+      'target_user_id', v_target_user_id,
       'target_super_admin', false,
       'action_url', '/reservalab'
     ),
@@ -332,6 +346,8 @@ BEGIN
       'reservation_id', NEW.id,
       'reservation_status', NEW.status,
       'updated_at', NEW.updated_at,
+      'target_role', v_target_role,
+      'target_user_id', v_target_user_id,
       'min_level', 'lab',
       'action_url', '/reservalab'
     )
