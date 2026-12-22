@@ -81,8 +81,17 @@ def plan(candidates, current, applied, fingerprints, event):
     for row in fingerprints:
         version = row["version"]
         identity = (row["filename"], row["sha256"])
-        if current.get(version) != identity:
-            raise ValueError("staging reserved for incompatible candidate version " + version)
+        current_identity = current.get(version)
+        if current_identity != identity:
+            current_filename, current_digest = current_identity or ("<missing>", "<missing>")
+            reserved_filename, reserved_digest = identity
+            raise ValueError(
+                "staging fingerprint collision for version " + version
+                + ": reserved=" + reserved_filename + " sha256=" + reserved_digest
+                + "; checkout=" + current_filename + " sha256=" + current_digest
+                + ". Keep the guard closed and reconcile the exact SQL previously applied "
+                "in staging before changing the fingerprint."
+            )
         reserved[version] = identity
         if re.fullmatch(r"[0-9a-f]{40}", row.get("verified_commit") or ""):
             verified.add(version)
