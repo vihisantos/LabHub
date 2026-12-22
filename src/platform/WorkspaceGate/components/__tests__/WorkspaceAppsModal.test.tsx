@@ -1,5 +1,5 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import type { Workspace } from '../../../../core/workspaces/types'
 
@@ -39,11 +39,6 @@ beforeAll(async () => {
 })
 
 describe('WorkspaceAppsModal', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockUpdate.mockResolvedValue(undefined)
-  })
-
   it('mostra a configuração de apps sem campos legados de planilha', () => {
     render(
       <WorkspaceAppsModal
@@ -57,6 +52,4 @@ describe('WorkspaceAppsModal', () => {
     expect(screen.queryByText(/planilha|sharepoint|quantidade de labs/i)).toBeNull()
     expect(screen.getByRole('button', { name: /Salvar/ })).toBeInTheDocument()
   })
-
-
 })
