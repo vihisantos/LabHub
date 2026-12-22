@@ -411,7 +411,7 @@ export function AgendaView() {
             <div style={{ border: '1px solid var(--border)', borderRadius: 11, padding: 12, background: 'var(--bg-input)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 750 }}><Users size={15} color="var(--accent)" /> Registro automático</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
-                <div><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>Criado por</p><p style={{ fontSize: 12, fontWeight: 650 }}>Conta NSA conectada</p></div>
+                <div><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>Criado por</p><p style={{ fontSize: 12, fontWeight: 650 }}>{user?.email || 'Conta autenticada'}</p></div>
                 <div><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>Workspace</p><p style={{ fontSize: 12, fontWeight: 650 }}>{activeWorkspace}</p></div>
               </div>
             </div>
