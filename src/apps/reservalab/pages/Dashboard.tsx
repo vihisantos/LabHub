@@ -40,19 +40,20 @@ export function DashboardView() {
         const fimSemana = new Date(inicioSemana)
         fimSemana.setDate(fimSemana.getDate() + 6)
         const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+        let labsFailed = false
         const [rows, labs] = await Promise.all([
           fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[]),
           fetchLabReservations(workspace?.id, dateKey(inicioSemana), dateKey(fimSemana))
             .then((items) => items.filter((item) => item.status === 'ativa'))
             .catch((error) => {
               console.error('Erro ao carregar reservas de laboratório no dashboard:', error)
-              setLabLoadError(true)
+              labsFailed = true
               return [] as LabReservation[]
             }),
         ])
         if (!mounted) return
         setLabRows(labs)
-        setLabLoadError(false)
+        setLabLoadError(labsFailed)
         setTabletReservas(rows.filter((r) => { const d = new Date(r.horario_inicio); return d >= hoje && d < amanha }))
         setTabletSemana(rows)
         setTabletsLoaded(true)
