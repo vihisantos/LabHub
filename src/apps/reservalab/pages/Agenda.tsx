@@ -6,6 +6,7 @@ import {
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
+import { defaultDb } from '../../../lib/supabase'
 import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
 
@@ -136,7 +137,9 @@ export function AgendaView() {
       .finally(() => { if (active) setLoading(false) })
 
     // Realtime aplica somente a linha alterada; não recarrega a semana inteira.
-    const channel = requireDb()
+    const db = defaultDb
+    if (!db) throw new Error('Supabase não configurado para o Realtime do ReservaLab.')
+    const channel = db
       .channel(`lab-reservations:${workspaceId}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'lab_reservations',
@@ -162,7 +165,7 @@ export function AgendaView() {
 
     return () => {
       active = false
-      void requireDb().removeChannel(channel)
+      void db.removeChannel(channel)
     }
   }, [workspace?.id, week])
 
