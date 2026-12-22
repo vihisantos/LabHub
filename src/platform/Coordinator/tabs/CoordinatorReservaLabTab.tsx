@@ -287,12 +287,40 @@ function UnitBlock({
     )
   }
 
+  const labRows = state.labs ?? []
+  const occupiedLabHours = labRows.reduce((total, row) => {
+    const [start, end] = row.horario.split(' - ').map((time) => {
+      const [hours, minutes] = time.split(':').map(Number)
+      return hours * 60 + minutes
+    })
+    return total + Math.max(0, end - start) / 60 * row.labs.length
+  }, 0)
+  const labCapacityHours = Math.max(1, Number(state.workspace.lab_count) || 2) * 13
+  const occupancy = Math.min(100, Math.round(occupiedLabHours / labCapacityHours * 100))
+  const activeCount = labRows.filter((row) => row.status === 'ativa').length
+  const pendingCount = labRows.filter((row) => row.status === 'pendente').length
+
   return (
     <div
       data-testid={`reservalab-unit-${unit.unitId}`}
       className="rounded-xl border border-line bg-surface p-3"
     >
       <p className="text-[11px] font-semibold text-fg">{unit.unitName}</p>
+      <div data-testid="reservalab-unit-occupancy" className="mt-2 grid grid-cols-3 gap-2">
+        <div className="rounded-lg border border-line bg-card px-2 py-1.5">
+          <p className="text-[9px] text-fg-muted">Ocupação do dia</p>
+          <p className="text-sm font-bold text-fg">{state.labsError ? '—' : `${occupancy}%`}</p>
+          <p className="text-[9px] text-fg-muted">{state.labsError ? 'Dados indisponíveis' : `${occupiedLabHours.toFixed(1)}h / ${labCapacityHours}h`}</p>
+        </div>
+        <div className="rounded-lg border border-line bg-card px-2 py-1.5">
+          <p className="text-[9px] text-fg-muted">Confirmadas</p>
+          <p className="text-sm font-bold text-fg">{state.labsError ? '—' : activeCount}</p>
+        </div>
+        <div className="rounded-lg border border-line bg-card px-2 py-1.5">
+          <p className="text-[9px] text-fg-muted">Pendentes</p>
+          <p className="text-sm font-bold text-amber-600 dark:text-amber-400">{state.labsError ? '—' : pendingCount}</p>
+        </div>
+      </div>
       <div className="mt-2.5 grid gap-3 md:grid-cols-2">
         <LabsBlock state={state} />
         <TabletsBlock state={state} />
