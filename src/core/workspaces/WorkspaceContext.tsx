@@ -95,6 +95,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       // pelo ciclo de auth (refreshProfile republica ao carregar).
       setWorkspaceState(null)
       setPendingSelection(false)
+      setLoading(false)
       return
     }
 
