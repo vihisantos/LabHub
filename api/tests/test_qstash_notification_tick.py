@@ -906,7 +906,8 @@ def test_lab_reminder_revalidates_supabase_reservation_before_bell_and_push(api_
     assert api_module._deliver_outbox_notification("lab-event", payload)
     assert get.call_args.args[0].endswith("/rest/v1/lab_reservations")
     assert get.call_args.kwargs["params"] == {
-        "workspace_id": "eq.ws-a", "status": "eq.ativa", "select": "id,data,horario_inicio,updated_at",
+        "workspace_id": "eq.ws-a", "data": "eq.2099-01-01",
+        "status": "eq.ativa", "select": "id,data,horario_inicio,updated_at",
     }
     assert persist.call_count == int(should_persist)
 
