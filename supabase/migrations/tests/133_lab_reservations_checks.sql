@@ -5,6 +5,7 @@ DECLARE
   v_tec uuid;
   v_adm uuid;
   v_vis uuid;
+  v_apoio uuid;
   v_ws uuid;
   v_uid uuid := gen_random_uuid();
   v_uid_adm uuid := gen_random_uuid();
@@ -128,8 +129,9 @@ BEGIN
   SELECT id INTO v_tec FROM public.roles WHERE slug = 'tec' AND workspace_id IS NULL;
   SELECT id INTO v_adm FROM public.roles WHERE slug = 'adm' AND workspace_id IS NULL;
   SELECT id INTO v_vis FROM public.roles WHERE slug = 'vis' AND workspace_id IS NULL;
-  IF v_tec IS NULL OR v_adm IS NULL OR v_vis IS NULL THEN
-    RAISE EXCEPTION 'FAIL: roles globais tec/adm/vis ausentes';
+  SELECT id INTO v_apoio FROM public.roles WHERE slug = 'apoio_academico' AND workspace_id IS NULL;
+  IF v_tec IS NULL OR v_adm IS NULL OR v_vis IS NULL OR v_apoio IS NULL THEN
+    RAISE EXCEPTION 'FAIL: roles globais tec/adm/vis/apoio_academico ausentes';
   END IF;
 
   SELECT count(*) INTO v_count
@@ -140,16 +142,21 @@ BEGIN
     AND (
       (r.slug = 'tec' AND rp.action = 'reservelab.lab.reserve')
       OR (r.slug = 'adm' AND rp.action = 'reservelab.lab.manage')
+      OR (r.slug = 'apoio_academico' AND rp.action = 'reservelab.lab.manage')
     );
-  IF v_count <> 2 THEN
-    RAISE EXCEPTION 'FAIL: grants esperados tec(reserve) e adm(manage) ausentes/incompletos';
+  IF v_count <> 3 THEN
+    RAISE EXCEPTION 'FAIL: grants esperados tec(reserve), adm(manage) e apoio_academico(manage) ausentes/incompletos';
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM public.role_permissions rp
     JOIN public.roles r ON r.id = rp.role_id
     WHERE rp.action IN ('reservelab.lab.reserve', 'reservelab.lab.manage')
-      AND r.slug NOT IN ('tec', 'adm')
+      AND NOT (
+        (r.slug = 'tec' AND rp.action = 'reservelab.lab.reserve')
+        OR (r.slug = 'adm' AND rp.action = 'reservelab.lab.manage')
+        OR (r.slug = 'apoio_academico' AND rp.action = 'reservelab.lab.manage')
+      )
   ) THEN
     RAISE EXCEPTION 'FAIL: Actions de reserva de laboratório vazaram para outros cargos';
   END IF;
@@ -206,7 +213,7 @@ BEGIN
   END IF;
 
 
-  -- 3. RBAC: NSA/Técnico cria e edita somente as próprias reservas; ADM gerencia todas.
+  -- 3. RBAC: Técnico solicita; Apoio Acadêmico/NSA e ADM gerenciam as reservas.
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
   IF NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve')
      OR public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
@@ -338,7 +345,7 @@ BEGIN
   FROM public.notification_outbox o
   JOIN public.app_notifications n ON n.id = o.notification_id
   WHERE n.workspace_id = v_ws
-    AND n.module = 'reservalab'
+    AND n.module = 'reservelab'
     AND o.payload->>'context' = 'lab-created'
     AND o.payload->>'reservation_id' IN (v_lab1_id::text, v_lab2_id::text);
   IF v_count <> 2 THEN
