@@ -67,9 +67,7 @@ export function applyUserPreferences(user: User) {
   const seasonal = seasonalThemeService.getState()
   const personalSeasonal = user.is_super_admin ? user.seasonal_theme_preference ?? null : null
   const theme = seasonal.loaded
-    ? seasonal.activeTheme === 'anono'
-      ? user.theme_variant
-      : seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
+    ? seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
     : personalSeasonal ?? effectiveTheme(user.theme_variant)
   themeStore.hydrate(theme, user.accent)
 }
@@ -349,7 +347,7 @@ export const authService = {
 
     const activeSeasonalTheme = seasonalThemeService.getState().activeTheme
     const seasonalLock = activeSeasonalTheme !== null
-    const appearanceLock = seasonalLock && activeSeasonalTheme !== 'anono'
+    const appearanceLock = seasonalLock
     if (data.seasonal_theme_preference !== undefined && !currentUser.is_super_admin) {
       throw new Error('Somente o admin absoluto pode escolher um tema sazonal pessoal.')
     }
@@ -365,15 +363,14 @@ export const authService = {
     if (
       seasonalLock &&
       data.seasonal_theme_preference !== undefined &&
-      !(activeSeasonalTheme === 'anono' && data.seasonal_theme_preference === null)
+      false
     ) {
       delete dbPatch.seasonal_theme_preference_v2
       delete userPatch.seasonal_theme_preference
     }
 
     if (appearanceLock && data.theme_variant !== undefined) {
-      // GrinchHub e demais eventos travam a aparência; Ano Novo é a exceção
-      // e permite atualizar a preferência permanente durante o evento.
+      // Todos os eventos sazonais travam a aparência permanente.
       delete dbPatch.theme_variant
       delete userPatch.theme_variant
     }
@@ -483,9 +480,7 @@ export const authService = {
     const seasonal = seasonalThemeService.getState()
     const personalSeasonal = profile.is_super_admin ? profile.seasonal_theme_preference ?? null : null
     const desiredTheme = seasonal.loaded
-      ? seasonal.activeTheme === 'anono'
-        ? profile.theme_variant
-        : seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
+      ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
       : personalSeasonal ?? effectiveTheme(profile.theme_variant)
     const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme(), seasonal.activeTheme)
     const changed =
