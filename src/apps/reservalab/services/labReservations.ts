@@ -15,7 +15,10 @@ export interface LabReservation {
   horario_inicio: string
   horario_fim: string
   labs: LabId[]
-  status: 'ativa' | 'cancelada' | 'concluida'
+  status: 'pendente' | 'ativa' | 'rejeitada' | 'cancelada' | 'concluida'
+  rejection_reason: string | null
+  decided_by: string | null
+  decided_at: string | null
   created_at: string
   updated_at: string
   created_by_name: string | null
@@ -66,17 +69,28 @@ export async function fetchLabReservations(
 ): Promise<LabReservation[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const { data, error } = await db
-    .from('lab_reservations')
-    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar')
-    .eq('workspace_id', wsId)
-    .gte('data', fromDate)
-    .lte('data', toDate)
-    .order('data', { ascending: true })
-    .order('horario_inicio', { ascending: true })
-    .limit(100)
-  if (error) throw error
-  return (data ?? []) as LabReservation[]
+  const pageSize = 100
+  const maxRows = 2000
+  const rows: LabReservation[] = []
+
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await db
+      .from('lab_reservations')
+      .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
+      .eq('workspace_id', wsId)
+      .gte('data', fromDate)
+      .lte('data', toDate)
+      .order('data', { ascending: true })
+      .order('horario_inicio', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    const page = (data ?? []) as LabReservation[]
+    rows.push(...page)
+    if (page.length < pageSize) return rows
+  }
+
+  throw new Error('A consulta da agenda excedeu 2.000 reservas no período. Reduza o intervalo para carregar os dados com segurança.')
 }
 
 /** Criação: created_by é preenchido pelo DEFAULT auth.uid() no banco. */
@@ -89,7 +103,7 @@ export async function createLabReservation(
   const { data, error } = await db
     .from('lab_reservations')
     .insert({ ...values, workspace_id: wsId })
-    .select('*')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
     .single()
   if (error) throw error
   return data as LabReservation
@@ -108,8 +122,29 @@ export async function updateLabReservation(
     .update(values)
     .eq('id', id)
     .eq('workspace_id', wsId)
-    .select('*')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
     .single()
+  if (error) throw error
+  return data as LabReservation
+}
+
+/** Aprovação/rejeição atômica no banco; apenas Apoio Acadêmico/ADM pode decidir. */
+export async function decideLabReservation(
+  workspaceId: string | undefined,
+  id: string,
+  approve: boolean,
+  rejectionReason?: string,
+): Promise<LabReservation> {
+  const db = requireDb()
+  requireWorkspace(workspaceId)
+  if (!approve && String(rejectionReason ?? '').trim().length < 3) {
+    throw new Error('Informe o motivo da rejeição (mínimo de 3 caracteres).')
+  }
+  const { data, error } = await db.rpc('decide_lab_reservation', {
+    p_reservation_id: id,
+    p_approve: approve,
+    p_rejection_reason: approve ? null : rejectionReason?.trim(),
+  })
   if (error) throw error
   return data as LabReservation
 }
