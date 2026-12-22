@@ -210,6 +210,7 @@ export function DashboardView() {
       lab,
       label: `Lab ${String(Number(lab.replace(/^LAB/, '')))}`,
       horas: Math.round(horas * 10) / 10,
+      ociosas: Math.max(0, Math.round((HORAS_SEMANA - horas) * 10) / 10),
       pct: Math.min(100, Math.round((horas / HORAS_SEMANA) * 100)),
     }
   })
@@ -238,18 +239,24 @@ export function DashboardView() {
 
   const allReservas = weekReservations.map((r) => ({ ...r, lab: r.labs[0] ?? '' }))
 
-  const timeDistributionData = Array.from({ length: 24 }, (_, i) => {
-    const hour = i
-    const labCount = allReservas.filter((r) => {
-      if (!r.horario) return false
-      const match = String(r.horario).match(/(\d{1,2})/)
-      return match && parseInt(match[1]) === hour
+  const timeDistributionData = Array.from({ length: 13 }, (_, index) => {
+    const hour = index + 7
+    const slotStart = hour * 60
+    const slotEnd = (hour + 1) * 60
+    const labCount = allReservas.filter((reservation) => {
+      const parsed = parseHorario(reservation.horario)
+      return parsed.inicio !== null && parsed.fim !== null
+        && parsed.inicio < slotEnd && parsed.fim > slotStart
     }).length
-    const tabletCount = tabletReservas.filter((r) => new Date(r.horario_inicio).getHours() === hour).length
+    const tabletCount = tabletSemana.filter((reservation) => {
+      const start = new Date(reservation.horario_inicio)
+      const end = new Date(reservation.horario_fim)
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false
+      const startMinute = start.getHours() * 60 + start.getMinutes()
+      const endMinute = end.getHours() * 60 + end.getMinutes()
+      return startMinute < slotEnd && endMinute > slotStart
+    }).length
     return { time: `${hour}h`, ocupacao: labCount + tabletCount }
-  }).filter((item) => {
-    const hour = parseInt(item.time)
-    return hour >= 7 && hour <= 20
   })
 
   const totalAlunos = data.reservas_semana?.reduce((sum, r) => sum + (parseInt(String(r.alunos)) || 0), 0) || 0
@@ -309,7 +316,7 @@ export function DashboardView() {
     {
       title: 'Horário Pico',
       value: peakHourData.time,
-      subtitle: `${peakHourData.ocupacao} reservas simultâneas`,
+      subtitle: `${peakHourData.ocupacao} reservas ocupando esse horário na semana`,
       icon: <Clock size={20} color="#f59e0b" />,
       color: '#f59e0b',
     },
@@ -404,16 +411,17 @@ export function DashboardView() {
             </div>
           </ChartContainer>
 
-          <ChartContainer title="Ocupação da Semana" subtitle="Horas reservadas vs. disponíveis (7h–22h)" isMobile={isMobile}>
+          <ChartContainer title="Ocupação da Semana" subtitle="Horas reservadas vs. disponíveis (7h–20h)" isMobile={isMobile}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', padding: '0.25rem 0' }}>
               {labOccupancy.map((o, i) => (
                 <div key={o.lab}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
                     <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{o.label}</span>
                     <span style={{ fontSize: '0.8rem', fontWeight: 700, color: OCC_COLORS[i % OCC_COLORS.length] }}>
-                      {o.pct}%{o.horas > 0 ? ` · ${o.horas}h` : ''}
+                      {o.pct}%{o.horas > 0 ? ` · ${o.horas}h ocupadas` : ''}
                     </span>
                   </div>
+                  <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginBottom: '0.3rem' }}>{o.ociosas}h ociosas no período</p>
                   <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
                     <motion.div
                       initial={{ width: 0 }}
