@@ -16,6 +16,7 @@ interface WorkspaceContextValue {
   setWorkspace: (workspace: Workspace, opts?: { persist?: boolean }) => void
   clearPreference: () => void
   reload: () => void
+  loadError?: boolean
 }
 
 const STORAGE_KEY = 'labhub_active_workspace'
@@ -33,6 +34,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setWorkspace: () => {},
   clearPreference: () => {},
   reload: () => {},
+  loadError: false,
 })
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -41,6 +43,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspaceState] = useState<Workspace | null>(null)
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [pendingSelection, setPendingSelection] = useState(false)
 
   // Controla se o usuário já escolheu um workspace nesta sessão. Impede que o
@@ -72,6 +75,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       await workspaceService.syncFromSupabase()
       const all = workspaceService.getAll()
@@ -142,6 +146,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setWorkspaceState(null)
       setWorkspaces([])
       setPendingSelection(false)
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -174,10 +179,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   const refreshWorkspaces = useCallback(async () => {
-    await workspaceService.syncFromSupabase()
-    const all = workspaceService.getAll()
-    setWorkspaces(all)
-    setWorkspaceState((prev) => (prev ? all.find((w) => w.id === prev.id) ?? prev : prev))
+    setLoading(true)
+    setLoadError(false)
+    try {
+      await workspaceService.syncFromSupabase()
+      const all = workspaceService.getAll()
+      setWorkspaces(all)
+      setWorkspaceState((prev) => (prev ? all.find((w) => w.id === prev.id) ?? prev : prev))
+    } catch {
+      setWorkspaceState(null)
+      setWorkspaces([])
+      setPendingSelection(false)
+      setLoadError(true)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   const value: WorkspaceContextValue = {
@@ -189,6 +205,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setWorkspace,
     clearPreference,
     reload: load,
+    loadError,
   }
 
   const isPublicChamados = location.pathname.startsWith('/chamados-publico')
@@ -198,6 +215,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const isAdminArea = location.pathname.startsWith('/admin')
 
   const isAuthArea = /^\/(login|approval-pending)\/?$/i.test(location.pathname)
+
+  if (loadError) {
+    return (
+      <WorkspaceContext.Provider value={value}>
+        <div role="alert" className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface px-6 text-center">
+          <div>
+            <p className="text-sm font-semibold text-fg">Não foi possível carregar as unidades</p>
+            <p className="mt-1 max-w-md text-xs text-fg-muted">A sincronização com o Supabase falhou. Nenhum workspace será liberado até a validação ser concluída.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-60"
+          >
+            {loading ? 'Verificando...' : 'Tentar novamente'}
+          </button>
+        </div>
+      </WorkspaceContext.Provider>
+    )
+  }
 
   if (user?.status === 'active' && pendingSelection && !loading && !isPublicChamados && !isAdminArea && !isAuthArea) {
     return (
