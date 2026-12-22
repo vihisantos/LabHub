@@ -355,10 +355,17 @@ export function AgendaView() {
                 {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index).map((hour) => <div key={hour} style={{ height: HOUR_HEIGHT, boxSizing: 'border-box', padding: '5px 7px 0 0', textAlign: 'right', color: 'var(--text-muted)', fontSize: 10, borderBottom: '1px solid var(--border)' }}>{String(hour).padStart(2, '0')}:00</div>)}
               </div>
               {days.map(({ date, label }) => {
-                const isPast = dateInputValue(date) < dateInputValue(new Date())
-                const dayEvents = events.filter((event) => dateInputValue(event.date) === dateInputValue(date))
-                return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dateInputValue(date) === dateInputValue(new Date()) ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
-                  {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => <button key={index} type="button" aria-label={`Criar reserva às ${HOUR_START + index}:00 em ${label}`} onClick={() => { if (!canReserve) return; openForm(); setForm((current) => ({ ...current, date: dateInputValue(date), start: String(HOUR_START + index).padStart(2, '0') + ':00', end: String(HOUR_START + index + 1).padStart(2, '0') + ':00' })) }} disabled={!canReserve || isPast} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPast ? 'pointer' : 'default' }} />)}
+                const now = new Date()
+                const dayKey = dateInputValue(date)
+                const todayKey = dateInputValue(now)
+                const isPast = dayKey < todayKey
+                const dayEvents = events.filter((event) => dateInputValue(event.date) === dayKey)
+                return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dayKey === todayKey ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
+                  {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
+                    const hour = HOUR_START + index
+                    const isPastSlot = isPast || (dayKey === todayKey && hour <= now.getHours())
+                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot) return; openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
+                  })}
                   {dayEvents.map((item) => {
                     const top = (item.start - HOUR_START) * HOUR_HEIGHT + 3
                     const height = item.duration * HOUR_HEIGHT - 6
