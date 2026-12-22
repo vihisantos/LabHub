@@ -46,7 +46,6 @@ from notification_tick import (
     periodic_heartbeat_age,
     PERIODIC_HEARTBEAT_MAX_AGE_SECONDS,
 )
-from external_source_policies import safe_url_for_log as _safe_url_for_log
 
 
 # Detecta caminho correto quando rodando de exe
