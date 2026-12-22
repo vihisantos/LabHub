@@ -878,7 +878,7 @@ export function AgendaView() {
     // Neutraliza fórmulas em células controladas por usuários antes de abrir no Excel/Sheets.
     const csvCell = (value: string) => {
       const raw = String(value ?? '')
-      const safe = /^[\\s\\u0000-\\u001f]*[=+\\-@]/.test(raw) ? "'" + raw : raw
+      const safe = /^[\s\u0000-\u001f]*[=+\-@]/.test(raw) ? "'" + raw : raw
       return '"' + safe.replace(/"/g, '""') + '"'
     }
     const csv = '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')
