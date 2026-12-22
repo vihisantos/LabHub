@@ -218,6 +218,15 @@ describe('AppGuard — nova fonte (F2-D-L)', () => {
     expect(screen.queryByText('CONTEUDO')).not.toBeInTheDocument()
     expect(screen.getByText('Verificando acesso...')).toBeInTheDocument()
   })
+
+  it('falha ao carregar memberships mostra recuperação, não spinner infinito nem libera o módulo', () => {
+    mockUseModuleLevel.mockReturnValue({ level: 'none', visible: false, loading: false, error: true })
+    renderGuard('pc-care')
+    expect(screen.queryByText('CONTEUDO')).not.toBeInTheDocument()
+    expect(screen.queryByText('Verificando acesso...')).not.toBeInTheDocument()
+    expect(screen.getByText(/Não foi possível verificar suas permissões/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
 })
 
 describe('HomePage — a Home não decide mais Dashboard vs Launcher (F2-D-L)', () => {
