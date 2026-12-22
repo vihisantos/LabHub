@@ -375,7 +375,7 @@ export function AgendaView() {
     if (!location.state?.openReservationForm || (!canReserve && !canManage)) return
     openForm()
     navigate(location.pathname, { replace: true, state: null })
-  }, [location.key, location.pathname, location.state, canReserve, canManage, navigate])
+  }, [location.key, location.pathname, location.state, canReserve, canManage, navigate, openForm])
 
   // Técnicos apenas solicitam; somente Apoio Acadêmico/NSA e ADM administram reservas.
   const canEditReservation = (_item: AgendaEvent) => canManage
