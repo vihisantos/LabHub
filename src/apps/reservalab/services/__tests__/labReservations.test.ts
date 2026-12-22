@@ -72,6 +72,18 @@ describe('labReservations service', () => {
     ])
   })
 
+  it('pagina reservas em lotes de 100 sem truncar semanas movimentadas', async () => {
+    const firstPage = builder({ data: Array.from({ length: 100 }, (_, index) => ({ id: `r${index}` })), error: null })
+    const secondPage = builder({ data: [{ id: 'r100' }], error: null })
+    mockFrom.mockReturnValueOnce(firstPage.query).mockReturnValueOnce(secondPage.query)
+
+    const rows = await fetchLabReservations('ws-1', '2026-12-21', '2026-12-27')
+
+    expect(rows).toHaveLength(101)
+    expect(firstPage.calls).toContainEqual(['range', 0, 99])
+    expect(secondPage.calls).toContainEqual(['range', 100, 199])
+  })
+
   it('consulta auditoria de manutenção por workspace, da mais recente para a mais antiga', async () => {
     const rows = [{ id: 'a1', workspace_id: 'ws-1', block_id: 'b1', action: 'created' }]
     const q = builder({ data: rows, error: null })
