@@ -328,11 +328,12 @@ describe('técnico: full nos cinco módulos é operacional, não decorativo', ()
     expect(GRANTS.tec.has('tv.manage')).toBe(true)
   })
 
-  it('ReservaLab: tem reserve E cancel — full == todo o write set do módulo', () => {
+  it('ReservaLab: mantém ações de tablets e inclui reserva de laboratório sem grant global', () => {
     expect(GRANTS.tec.has('reservelab.tablet.reserve')).toBe(true)
     expect(GRANTS.tec.has('reservelab.tablet.cancel')).toBe(true)
-    // O módulo não tem escrita além dessas duas: `reservelab.push.manage` é
-    // `global`, logo indelegável (rbac.py:165-166) — técnico não deve tê-la.
+    expect(GRANTS.tec.has('reservelab.lab.reserve')).toBe(true)
+    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(true)
+    // Push global continua indelegável ao técnico.
     expect(GRANTS.tec.has('reservelab.push.manage')).toBe(false)
   })
 
