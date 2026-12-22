@@ -1665,29 +1665,48 @@ def _internal_push_check(*, strict_scope=False):
             try:
                 from_date = window_start.date().isoformat()
                 to_date = window_end.date().isoformat()
-                lab_resp = requests.get(
-                    f"{supabase_url}/rest/v1/lab_reservations",
-                    params=[
-                        ('select', 'id,workspace_id,created_by,professor,assunto,data,horario_inicio,labs,status,updated_at'),
-                        ('status', 'eq.ativa'),
-                        ('data', f'gte.{from_date}'),
-                        ('data', f'lte.{to_date}'),
-                        ('order', 'data.asc,horario_inicio.asc'),
-                        ('limit', '1000'),
-                    ],
-                    headers={
-                        'apikey': supabase_key,
-                        'Authorization': f'Bearer {supabase_key}',
-                    },
-                    timeout=8,
+                from_time = window_start.strftime('%H:%M:%S')
+                to_time = window_end.strftime('%H:%M:%S')
+                time_window = (
+                    [('data', f'eq.{from_date}'),
+                     ('horario_inicio', f'gt.{from_time}'),
+                     ('horario_inicio', f'lte.{to_time}')]
+                    if from_date == to_date else
+                    [('or', f'(and(data.eq.{from_date},horario_inicio.gt.{from_time}),and(data.eq.{to_date},horario_inicio.lte.{to_time}))')]
                 )
-                if lab_resp.ok:
-                    lab_rows = lab_resp.json()
-                    if not isinstance(lab_rows, list):
+                lab_rows = []
+                for offset in range(0, 500, 100):
+                    lab_resp = requests.get(
+                        f"{supabase_url}/rest/v1/lab_reservations",
+                        params=[
+                            ('select', 'id,workspace_id,created_by,professor,assunto,data,horario_inicio,labs,status,updated_at'),
+                            ('status', 'eq.ativa'),
+                            *time_window,
+                            ('order', 'data.asc,horario_inicio.asc'),
+                            ('limit', '100'),
+                        ],
+                        headers={
+                            'apikey': supabase_key,
+                            'Authorization': f'Bearer {supabase_key}',
+                            'Range': f'{offset}-{offset + 99}',
+                        },
+                        timeout=8,
+                    )
+                    if not lab_resp.ok:
                         errors += 1
-                    else:
-                        if len(lab_rows) >= 1000:
-                            errors += 1
+                        lab_rows = []
+                        break
+                    page = lab_resp.json()
+                    if not isinstance(page, list):
+                        errors += 1
+                        lab_rows = []
+                        break
+                    lab_rows.extend(page)
+                    if len(page) < 100:
+                        break
+                    if offset == 400:
+                        errors += 1
+                if lab_rows:
                         for row in lab_rows:
                             try:
                                 date_value = str(row.get('data') or '')[:10]
