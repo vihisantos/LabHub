@@ -895,6 +895,8 @@ def test_periodic_bell_authorization_failure_does_not_ignore_denies(api_module, 
 ])
 def test_lab_reminder_revalidates_supabase_reservation_before_bell_and_push(api_module, monkeypatch, current, should_persist):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
     response = Mock(ok=True)
     response.json.return_value = current
     get = Mock(return_value=response)
