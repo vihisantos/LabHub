@@ -3,8 +3,8 @@ import type { SeasonalVisualTheme } from './seasonalResolver'
 
 /**
  * Fuso de referência dos calendários sazonais.
- * Janelas automáticas, todo ano: GrinchHub de 1º a 26 de dezembro e
- * Ano Novo de 27 de dezembro a 10 de janeiro, inclusive.
+ * Janelas automáticas: GrinchHub 1º–26/12, Ano Novo 27/12–10/01
+ * e Halloween 25–31/10.
  */
 export const SEASONAL_TIME_ZONE = 'America/Sao_Paulo'
 
@@ -33,34 +33,19 @@ export function monthInSaoPaulo(now: Date): number {
   return monthDayInSaoPaulo(now).month
 }
 
-/**
- * Janela do GrinchHub: 1º a 26 de dezembro, no fuso `America/Sao_Paulo`,
- * em qualquer ano. No dia 27 o Ano Novo assume.
- *
- * `now` é injetável para testes determinísticos; em produção usa o instante
- * atual, então a janela abre e fecha sozinha na virada do dia/ano.
- */
 export function isGrinchSeasonActive(now: Date = new Date()): boolean {
   const { month, day } = monthDayInSaoPaulo(now)
   return month === 12 && day <= 26
 }
 
-/**
- * Janela do Ano Novo: 27 de dezembro a 10 de janeiro, cruzando a virada do
- * ano, no fuso `America/Sao_Paulo`, em qualquer ano.
- */
 export function isNewYearSeasonActive(now: Date = new Date()): boolean {
   const { month, day } = monthDayInSaoPaulo(now)
   return (month === 12 && day >= 27) || (month === 1 && day <= 10)
 }
 
-/**
- * Janela do Halloween: 25 a 31 de outubro, a última semana do mês, no
- * fuso `America/Sao_Paulo`, em qualquer ano.
- */
 export function isHalloweenSeasonActive(now: Date = new Date()): boolean {
   const { month, day } = monthDayInSaoPaulo(now)
-  return month === 10 && day >= 25
+  return month === 10 && day >= 25 && day <= 31
 }
 
 /** Tema sazonal do calendário de fallback, ou `null` fora das janelas habilitadas. */
@@ -71,7 +56,6 @@ export function seasonalThemeForDate(now: Date = new Date()): SeasonalVisualThem
   return null
 }
 
-/** Alguma janela sazonal do calendário de fallback está aberta. */
 export function isSeasonalWindowActive(now: Date = new Date()): boolean {
   return seasonalThemeForDate(now) !== null
 }
@@ -81,19 +65,14 @@ export function isThemeSelectable(
   _theme: ThemePreference,
   now: Date = new Date(),
   seasonalActive = isSeasonalWindowActive(now),
-  seasonalTheme: SeasonalVisualTheme | null = seasonalThemeForDate(now),
 ): boolean {
   return !seasonalActive
 }
 
-/**
- * Aparência efetiva no fallback: cada evento sazonal aplica sua identidade
- * sem sobrescrever a preferência permanente salva no perfil.
- */
+/** Aparência efetiva no fallback sem sobrescrever a preferência salva. */
 export function effectiveTheme(preferred: ThemePreference, now: Date = new Date()): ThemeVariant {
   return seasonalThemeForDate(now) ?? preferred
 }
-
 
 /** Mensagem exibida quando uma cor de destaque está confiscada. */
 export const SEASONAL_ACCENT_BLOCKED_MESSAGE =
@@ -110,7 +89,6 @@ export type SeasonalAccentToken =
   | typeof ANONO_ACCENT_TOKEN
   | typeof HALLOWEEN_ACCENT_TOKEN
 
-/** Token de destaque de cada tema sazonal. */
 export function seasonalAccentToken(theme: SeasonalVisualTheme): SeasonalAccentToken {
   if (theme === 'anono') return ANONO_ACCENT_TOKEN
   if (theme === 'halloween') return HALLOWEEN_ACCENT_TOKEN
