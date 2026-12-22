@@ -1,4 +1,4 @@
-"""#193 — hardening do fetch externo da planilha do ReservaLab (SSRF).
+"""#193 — hardening do fetch externo compartilhado (SSRF).
 
 Este arquivo é a rede de segurança da #193. Ele pergunta três coisas distintas,
 e todas as três importam:
@@ -6,14 +6,8 @@ e todas as três importam:
   1. A URL externa é rejeitada quando aponta para dentro da rede?
   2. O download respeita teto de tamanho, timeout e limite de redirects, mesmo
      quando o servidor quer que não?
-  3. **O parser continua funcionando?**
-
-A terceira é a que mais importa e a que ninguém escreve. Uma proteção SSRF que
-traga um `except` largo demais devolve lista vazia para sempre e o bug fica
-invisível: a tela mostra "não tem reservas" e o produto inteiro parece quebrado.
-Então há testes que constroem uma planilha XLSX de verdade, passam pelos bytes
-endurecidos e esperam as reservas na saída — incluindo datas, horários,
-laboratórios e a janela de 30 dias.
+  3. O transporte externo não segue redirects inseguros, não aceita DNS interno
+     e limita bytes/tempo antes de devolver conteúdo ao chamador.
 
 Também há teste de que o erro devolvido ao chamador não carrega detalhe interno
 (DNS resolvido, host, credencial na query string). A proteção SSRF permanece compartilhada com o fetch de fontes externas da TV.
@@ -28,7 +22,6 @@ import io
 import json
 import socket
 import sys
-from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -861,11 +854,6 @@ def test_tv_delega_para_o_helper_generico(
 # Token fictício. Não é segredo real — é o padrão de um link de compartilhamento
 # de SharePoint/OneDrive/Drive, e é o que a revisão pediu para caçar no log.
 TOKEN = 'SEGREDO_COMPARTILHADO_NAO_USAR'
-ASSINADA = (
-    f'https://tenant.sharepoint.com/sites/lab/_layouts/15/download.aspx'
-    f'?share={TOKEN}&web=1#anchor'
-)
-
 
 class TestLogSemSegredo:
     @pytest.mark.parametrize('url,esperado', [
