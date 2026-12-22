@@ -40,7 +40,7 @@ describe('pickUpcomingReservation', () => {
     vi.setSystemTime(new Date(2026, 8, 11, 7, 30))
 
     const next = pickUpcomingReservation(
-      [{ label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
+      [{ id: 'lab-123', label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
       [],
       30,
     )
