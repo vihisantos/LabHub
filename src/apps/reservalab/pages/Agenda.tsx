@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useIsMobile } from '../hooks/useIsMobile'
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check,
   Info, Plus, Users, X,
@@ -8,7 +9,7 @@ import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
 import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, type LabReservation, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
-import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
+import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
   id: string
@@ -73,11 +74,15 @@ export function AgendaView() {
     observations: '',
   })
   const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['LAB01'])
+  const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([])
+  const [mobileDayIndex, setMobileDayIndex] = useState(() => (new Date().getDay() + 6) % 7)
+  const isMobile = useIsMobile()
 
   const labCount = Math.max(1, Math.min(20, Math.trunc(workspace?.lab_count ?? 2)))
   const availableLabs = useMemo<LabId[]>(() => getWorkspaceLabIds(labCount), [labCount])
   const labLabel = (lab: LabId) => `Laboratório ${Number(lab.slice(3))}`
   const days = useMemo(() => getAgendaWeek(week), [week])
+  const agendaDays = isMobile ? [days[mobileDayIndex]] : days
 
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
 
@@ -229,6 +234,7 @@ export function AgendaView() {
     setEditingId(null)
     setForm({ professor: '', subject: '', description: '', ...getDefaultAgendaSlot(), students: '', observations: '' })
     setSelectedLabs([availableLabs[0]])
+    setSuggestedSlots([])
     setFeedback('')
     setFormOpen(true)
   }
@@ -247,6 +253,7 @@ export function AgendaView() {
       observations: r.observacoes || '',
     })
     setSelectedLabs([...r.labs])
+    setSuggestedSlots([])
     setFeedback('')
     setFormOpen(true)
   }
@@ -376,7 +383,55 @@ export function AgendaView() {
       : [...current, lab])
   }
 
+  const suggestSlots = () => {
+    const toMinutes = (value: string) => {
+      const [hours, minutes] = value.split(':').map(Number)
+      return hours * 60 + minutes
+    }
+    const duration = Math.max(30, toMinutes(form.end) - toMinutes(form.start))
+    const slots = suggestAvailableSlots(
+      form.date,
+      duration,
+      selectedLabs,
+      reservations.map((item) => item.reservation),
+    )
+    setSuggestedSlots(slots)
+    setFeedback(slots.length ? '' : 'Não encontramos horários livres com essa duração e seleção de laboratórios.')
+  }
+
+  const moveMobileDay = (delta: number) => {
+    const next = mobileDayIndex + delta
+    if (next < 0) {
+      setWeek((current) => addDays(current, -7))
+      setMobileDayIndex(6)
+    } else if (next > 6) {
+      setWeek((current) => addDays(current, 7))
+      setMobileDayIndex(0)
+    } else {
+      setMobileDayIndex(next)
+    }
+  }
+
+  const exportAgenda = () => {
+    const headers = ['Data', 'Início', 'Fim', 'Laboratórios', 'Professor', 'Assunto', 'Finalidade', 'Solicitado por', 'Status', 'Motivo da rejeição']
+    const rows = reservations.map(({ reservation }) => [
+      reservation.data.slice(0, 10), reservation.horario_inicio.slice(0, 5),
+      reservation.horario_fim.slice(0, 5), reservation.labs.join(' + '),
+      reservation.professor, reservation.assunto, reservation.finalidade,
+      reservation.created_by_name || '', reservation.status, reservation.rejection_reason || '',
+    ])
+    const csvCell = (value: string) => '"' + String(value ?? '').replace(/"/g, '""') + '"'
+    const csv = '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'reservalab-agenda-' + dateInputValue(week) + '.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const toggleSelectedLab = (lab: LabId) => {
+    setSuggestedSlots([])
     setSelectedLabs((current) => current.includes(lab)
       ? current.filter((item) => item !== lab)
       : [...current, lab])
@@ -396,6 +451,7 @@ export function AgendaView() {
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Visualização semanal por horário · {activeWorkspace}</p>
         </div>
+        <button type="button" onClick={exportAgenda} style={{ ...smallButton, minHeight: 42 }}>Exportar CSV</button>
         {canReserve && <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
           <Plus size={17} /> Adicionar reserva
         </button>}
@@ -436,6 +492,14 @@ export function AgendaView() {
         </section>
       )}
 
+      {isMobile && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12, padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)' }}>
+          <button type="button" aria-label="Dia anterior" onClick={() => moveMobileDay(-1)} style={iconButton}><ArrowLeft size={16} /></button>
+          <strong style={{ fontSize: 13 }}>{formatDate(days[mobileDayIndex].date, { weekday: 'long', day: '2-digit', month: 'long' })}</strong>
+          <button type="button" aria-label="Próximo dia" onClick={() => moveMobileDay(1)} style={iconButton}><ArrowRight size={16} /></button>
+        </div>
+      )}
+
       <section style={{ border: '1px solid var(--border)', borderRadius: 16, background: 'var(--bg-card)', overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '15px 18px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -456,10 +520,10 @@ export function AgendaView() {
         </div>
 
         <div style={{ overflowX: 'auto' }}>
-          <div style={{ minWidth: 900 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '58px repeat(7, minmax(110px, 1fr))', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ minWidth: isMobile ? 280 : 900 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '58px minmax(220px, 1fr)' : '58px repeat(7, minmax(110px, 1fr))', borderBottom: '1px solid var(--border)' }}>
               <div />
-              {days.map(({ label, date }) => {
+              {agendaDays.map(({ label, date }) => {
                 const today = dateInputValue(date) === dateInputValue(new Date())
                 return <div key={label} style={{ padding: '12px 5px', textAlign: 'center', borderLeft: '1px solid var(--border)', background: today ? 'var(--accent-soft)' : 'transparent' }}>
                   <div style={{ color: today ? 'var(--accent)' : 'var(--text-muted)', fontSize: 10, fontWeight: 750, textTransform: 'uppercase' }}>{label}</div>
@@ -467,11 +531,11 @@ export function AgendaView() {
                 </div>
               })}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '58px repeat(7, minmax(110px, 1fr))', maxHeight: 690, overflowY: 'auto' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '58px minmax(220px, 1fr)' : '58px repeat(7, minmax(110px, 1fr))', maxHeight: 690, overflowY: 'auto' }}>
               <div>
                 {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index).map((hour) => <div key={hour} style={{ height: HOUR_HEIGHT, boxSizing: 'border-box', padding: '5px 7px 0 0', textAlign: 'right', color: 'var(--text-muted)', fontSize: 10, borderBottom: '1px solid var(--border)' }}>{String(hour).padStart(2, '0')}:00</div>)}
               </div>
-              {days.map(({ date, label }) => {
+              {agendaDays.map(({ date, label }) => {
                 const now = new Date()
                 const dayKey = dateInputValue(date)
                 const todayKey = dateInputValue(now)
@@ -568,10 +632,14 @@ export function AgendaView() {
               <p style={{ color: 'var(--text-muted)', fontSize: 10, marginTop: 6 }}>Selecione os dois para reservar os laboratórios em conjunto no mesmo período.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div><label style={labelStyle} htmlFor="agenda-date">Data *</label><input id="agenda-date" type="date" min={editingId ? undefined : dateInputValue(new Date())} required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} style={fieldStyle} /></div>
+              <div><label style={labelStyle} htmlFor="agenda-date">Data *</label><input id="agenda-date" type="date" min={editingId ? undefined : dateInputValue(new Date())} required value={form.date} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, date: event.target.value })) }} style={fieldStyle} /></div>
               <div><label style={labelStyle} htmlFor="agenda-students">Quantidade de alunos</label><input id="agenda-students" type="number" min="0" value={form.students} onChange={(event) => setForm((current) => ({ ...current, students: event.target.value }))} placeholder="Ex.: 30" style={fieldStyle} /></div>
-              <div><label style={labelStyle} htmlFor="agenda-start">Horário inicial *</label><input id="agenda-start" type="time" min="07:00" max="19:59" required value={form.start} onChange={(event) => setForm((current) => ({ ...current, start: event.target.value }))} style={fieldStyle} /></div>
-              <div><label style={labelStyle} htmlFor="agenda-end">Horário final *</label><input id="agenda-end" type="time" min={form.start || "07:00"} max="20:00" required value={form.end} onChange={(event) => setForm((current) => ({ ...current, end: event.target.value }))} style={fieldStyle} /></div>
+              <div><label style={labelStyle} htmlFor="agenda-start">Horário inicial *</label><input id="agenda-start" type="time" min="07:00" max="19:59" required value={form.start} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, start: event.target.value })) }} style={fieldStyle} /></div>
+              <div><label style={labelStyle} htmlFor="agenda-end">Horário final *</label><input id="agenda-end" type="time" min={form.start || "07:00"} max="20:00" required value={form.end} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, end: event.target.value })) }} style={fieldStyle} /></div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" onClick={suggestSlots} style={smallButton}>Sugerir horários livres</button>
+              {suggestedSlots.map((slot) => <button key={slot.start} type="button" onClick={() => { setForm((current) => ({ ...current, start: slot.start, end: slot.end })); setSuggestedSlots([]) }} style={{ ...smallButton, color: 'var(--accent)' }}>{slot.start}–{slot.end}</button>)}
             </div>
             <div><label style={labelStyle} htmlFor="agenda-observations">Observações adicionais</label><textarea id="agenda-observations" rows={2} value={form.observations} onChange={(event) => setForm((current) => ({ ...current, observations: event.target.value }))} placeholder="Equipamentos, necessidades ou orientações..." style={{ ...fieldStyle, resize: 'vertical' }} /></div>
             <div style={{ border: '1px solid var(--border)', borderRadius: 11, padding: 12, background: 'var(--bg-input)' }}>
