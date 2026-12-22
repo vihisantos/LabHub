@@ -10,6 +10,7 @@ import { StatsCard } from '../components/StatsCard'
 import { ChartContainer } from '../components/ChartContainer'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { normalizeLabName } from '../utils/labUtils'
+import { getWorkspaceLabIds } from '../utils/agendaCalendar'
 import { parseHorario } from '../utils/timeUtils'
 import { fetchTabletReservas } from '../services/supabase'
 import { fetchLabReservations, type LabReservation } from '../services/labReservations'
@@ -94,16 +95,16 @@ export function DashboardView() {
   }
   const weekReservations = labRows.map(toLegacyReservation)
   const todayReservations = labRows.filter((row) => row.data.slice(0, 10) === todayKey)
+  const configuredLabs = getWorkspaceLabIds(workspace?.lab_count)
   const lab1TodayRows = todayReservations.filter((row) => row.labs.includes('LAB01')).map(toLegacyReservation)
   const lab2TodayRows = todayReservations.filter((row) => row.labs.includes('LAB02')).map(toLegacyReservation)
   const data: LabReservationsDashboardData = {
     lab1_reservas: lab1TodayRows,
     lab2_reservas: lab2TodayRows,
-    lab_reservas: Object.fromEntries(Array.from({ length: Math.max(1, Math.min(20, workspace?.lab_count ?? 2)) }, (_, index) => {
-      const lab = `LAB${String(index + 1).padStart(2, '0')}`
+    lab_reservas: Object.fromEntries(configuredLabs.map((lab) => {
       return [lab, todayReservations.filter((row) => row.labs.includes(lab)).map(toLegacyReservation)]
     })),
-    labs: Array.from({ length: Math.max(1, Math.min(20, workspace?.lab_count ?? 2)) }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}`),
+    labs: configuredLabs,
     reservas_semana: weekReservations,
   }
 
@@ -112,8 +113,8 @@ export function DashboardView() {
   const reservasToday = todayReservations.length
   const totalWeek = data?.reservas_semana?.length || 0
 
-  // Laboratórios suportados pela agenda atual.
-  const labsDisponiveis = data.labs?.length ? data.labs : ['LAB01', 'LAB02']
+  // Inventário de laboratórios configurado individualmente no workspace.
+  const labsDisponiveis = data.labs?.length ? data.labs : configuredLabs
 
   const reservasSemanaPorLab = (lab: string) =>
     data.reservas_semana?.filter((r) => r.labs?.includes(lab) || normalizeLabName(r.lab) === lab).length || 0
