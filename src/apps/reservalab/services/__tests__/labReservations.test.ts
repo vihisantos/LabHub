@@ -9,6 +9,7 @@ vi.mock('../../../../lib/supabase', () => ({
 
 import {
   cancelLabReservation,
+  createLabReservationSeries,
   decideLabReservation,
   createLabReservation,
   fetchLabReservations,
@@ -32,7 +33,7 @@ const input: LabReservationInput = {
 function builder(result: { data?: unknown; error?: unknown } = { data: [], error: null }) {
   const calls: Array<[string, ...unknown[]]> = []
   const query: Record<string, any> = {}
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'insert', 'update']) {
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'or', 'insert', 'update']) {
     query[method] = vi.fn((...args: unknown[]) => {
       calls.push([method, ...args])
       return query
@@ -58,7 +59,7 @@ describe('labReservations service', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('lab_reservations')
     expect(q.calls).toEqual([
-      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at'],
+      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until'],
       ['eq', 'workspace_id', 'ws-1'],
       ['gte', 'data', '2026-12-21'],
       ['lte', 'data', '2026-12-27'],
@@ -118,6 +119,17 @@ describe('labReservations service', () => {
     expect(q.calls).toContainEqual(['eq', 'id', 'r1'])
     expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
     expect(q.calls).toContainEqual(['update', input])
+  })
+
+  it('cria recorrência em lote por RPC transacional', async () => {
+    const series = [{ id: 'r1', status: 'pendente' }, { id: 'r2', status: 'pendente' }]
+    mockRpc.mockResolvedValue({ data: series, error: null })
+    const items = [input, { ...input, data: '2026-12-30' }]
+    const rule = { frequency: 'weekly' as const, interval: 1 as const, until: '2027-01-06' }
+    await expect(createLabReservationSeries('ws-1', items, rule)).resolves.toEqual(series)
+    expect(mockRpc).toHaveBeenCalledWith('create_lab_reservation_series', {
+      p_workspace_id: 'ws-1', p_items: items, p_recurrence_rule: rule,
+    })
   })
 
   it('rejeita sem motivo antes de chamar o RPC', async () => {
