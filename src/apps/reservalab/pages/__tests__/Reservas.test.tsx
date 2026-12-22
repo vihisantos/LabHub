@@ -4,12 +4,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { ReservasView } from '../Reservas'
 
 // Mock services
-vi.mock('../../services/api', () => ({
-  fetchReservas: vi.fn(),
-}))
-
 vi.mock('../../services/supabase', () => ({
   fetchTabletReservas: vi.fn(),
+}))
+
+vi.mock('../../services/labReservations', () => ({
+  fetchLabReservations: vi.fn().mockResolvedValue([]),
 }))
 
 // Mock framer-motion
@@ -65,8 +65,8 @@ vi.mock('../../components/WeeklyCalendar', () => ({
   ),
 }))
 
-import { fetchReservas } from '../../services/api'
 import { fetchTabletReservas } from '../../services/supabase'
+import { fetchLabReservations } from '../../services/labReservations'
 
 const mockTabletReservas = [
   { id: '11111111-1111-4111-8111-111111111111', sala: 'Sala 1', quantidade_tablets: 10, professor: 'Prof. Ana', horario_inicio: new Date(Date.now() + 1000).toISOString(), horario_fim: new Date(Date.now() + 7200000).toISOString(), finalidade: 'Aula prática', reservado_por: 'Maria', status: 'ativa' },
@@ -100,10 +100,10 @@ describe('ReservasView — tablets preservados', () => {
     expect(fetchTabletReservas).toHaveBeenCalledTimes(1)
   })
 
-  it('não consulta mais a API legada da planilha', async () => {
+  it('carrega os avisos de reservas de laboratório pelo Supabase', async () => {
     renderReservas()
     await screen.findByTestId('tablet-card')
-    expect(fetchReservas).not.toHaveBeenCalled()
+    expect(fetchLabReservations).toHaveBeenCalled()
   })
 
   it('mantém o calendário semanal disponível para dados de tablets', async () => {
