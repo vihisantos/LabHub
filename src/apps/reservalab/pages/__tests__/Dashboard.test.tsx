@@ -12,6 +12,8 @@ vi.mock('../../services/labReservations', () => ({
   fetchLabReservations: vi.fn().mockResolvedValue([]),
 }))
 
+vi.mock('@/lib/supabase', () => ({ defaultDb: null }))
+
 vi.mock('@/core/workspaces/WorkspaceContext', () => ({
   useWorkspace: () => ({ workspace: { id: 'ws-1', name: 'Campus A', slug: 'campus-a' } }),
 }))
