@@ -52,6 +52,15 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'lab_reservations'
+      AND policyname = 'lab_reservations_insert'
+      AND with_check LIKE '%status = ''ativa''%'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: INSERT deve iniciar reserva com status ativa';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM pg_proc p
     WHERE p.oid = 'public.reservalab_workspace_enabled(uuid)'::regprocedure
       AND p.prosecdef
