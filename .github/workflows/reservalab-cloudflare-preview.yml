@@ -4,16 +4,6 @@ on:
   push:
     branches:
       - preview/reservalab-pr-687
-    paths:
-      - "src/**"
-      - "public/**"
-      - "index.html"
-      - "cloudflare.config.ts"
-      - "vite.config.ts"
-      - "tsconfig*.json"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/reservalab-cloudflare-preview.yml"
 
 permissions:
   contents: read
