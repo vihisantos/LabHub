@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Tablet as TabletIcon } from 'lucide-react'
-import { LabReservationsMaintenanceNotice } from '../components/LabReservationsMaintenanceNotice'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { TabletReservationCard } from '../components/TabletReservationCard'
 import { TabletModal } from '../components/TabletModal'
@@ -101,8 +100,6 @@ export function ReservasView() {
         zIndex: 1,
       }}
     >
-      <LabReservationsMaintenanceNotice />
-
       {/* Page Hero Title */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
