@@ -2,9 +2,51 @@
 -- Guarda o criador original e cada alteração com snapshot de nome/foto do autor.
 BEGIN;
 
+-- 133 já foi aplicada no staging. Evoluções do fluxo de aprovação entram
+-- nesta migration, sem reescrever o checksum da migration inicial.
 ALTER TABLE public.lab_reservations
   ADD COLUMN IF NOT EXISTS created_by_name text,
-  ADD COLUMN IF NOT EXISTS created_by_avatar text;
+  ADD COLUMN IF NOT EXISTS created_by_avatar text,
+  ADD COLUMN IF NOT EXISTS rejection_reason text,
+  ADD COLUMN IF NOT EXISTS decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+
+ALTER TABLE public.lab_reservations
+  ALTER COLUMN status SET DEFAULT 'pendente';
+
+ALTER TABLE public.lab_reservations
+  DROP CONSTRAINT IF EXISTS lab_reservations_status_check,
+  ADD CONSTRAINT lab_reservations_status_check
+    CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'));
+
+-- A lista de laboratórios agora é validada contra workspaces.lab_count (1–20)
+-- pela trigger criada na migration 135, não por uma lista fixa LAB01/LAB02.
+ALTER TABLE public.lab_reservations
+  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
+
+DROP INDEX IF EXISTS public.idx_lab_reservations_workspace_date;
+CREATE INDEX idx_lab_reservations_workspace_date
+  ON public.lab_reservations (workspace_id, data, horario_inicio)
+  WHERE status IN ('ativa', 'pendente');
+
+-- Técnicos criam solicitações pendentes; somente gestão pode criar já ativas.
+DROP POLICY IF EXISTS lab_reservations_insert ON public.lab_reservations;
+CREATE POLICY lab_reservations_insert
+  ON public.lab_reservations FOR INSERT TO authenticated
+  WITH CHECK (
+    public.reservalab_workspace_enabled(workspace_id)
+    AND created_by = auth.uid()
+    AND (
+      (status = 'pendente' AND (
+        public.is_super_admin()
+        OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.reserve')
+      ))
+      OR (status = 'ativa' AND (
+        public.is_super_admin()
+        OR public.user_can_manage_lab_reservations(workspace_id, 'reservelab.lab.manage')
+      ))
+    )
+  );
 
 UPDATE public.lab_reservations r
 SET
