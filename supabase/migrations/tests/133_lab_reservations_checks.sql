@@ -56,9 +56,10 @@ BEGIN
 
   SELECT pg_get_functiondef(p.oid) INTO v_def
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-  WHERE n.nspname = 'public' AND p.proname = 'user_can_manage_lab_reservations';
+  WHERE n.nspname = 'public' AND p.proname = 'user_can_manage_lab_reservations'
+    AND p.proconfig @> ARRAY['search_path=public'];
   IF v_def IS NULL OR v_def NOT LIKE '%membership_overrides%'
-     OR v_def NOT LIKE '%role_permissions%' OR v_def NOT LIKE '%search_path=public%' THEN
+     OR v_def NOT LIKE '%role_permissions%' THEN
     RAISE EXCEPTION 'FAIL: helper RBAC precisa respeitar overrides, role_permissions e search_path fixo';
   END IF;
 
