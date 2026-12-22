@@ -189,6 +189,57 @@ export async function getCoordinatorScope(): Promise<CoordinatedUnit[]> {
 }
 
 /**
+ * Equipe ativa gerida diretamente por uma membership (RPC 047
+ * `get_memberships_by_manager`, fail-closed por auth.uid()). Usado pelo
+ * perfil de lideranças para mostrar quem elas gerenciam. Perfis ocultos
+ * pelo RLS viram `profile: null` — nunca inventa gente.
+ */
+export async function getTeamByManagerMembership(managerMembershipId: string): Promise<TeamMember[]> {
+  if (!defaultDb) {
+    lastError = { message: 'Supabase não configurado' }
+    return []
+  }
+  clearError()
+  const { data, error } = await defaultDb.rpc('get_memberships_by_manager', {
+    p_manager_membership_id: managerMembershipId,
+  })
+  if (error) {
+    lastError = error
+    console.warn('[Coordinator] get_memberships_by_manager error:', error.message)
+    return []
+  }
+  const memberships = (data as Membership[] | null) ?? []
+  if (memberships.length === 0) return []
+
+  const profileIds = [...new Set(memberships.map((m) => m.profile_id))]
+  const { data: profileRows, error: profileError } = await defaultDb
+    .from('profiles')
+    .select('id, name, email, status, role, avatar, banner')
+    .in('id', profileIds)
+  if (profileError) {
+    lastError = profileError
+    console.warn('[Coordinator] profiles fetch error:', profileError.message)
+    return []
+  }
+  const profileOf = new Map<string, TeamMemberProfile>()
+  for (const raw of (profileRows as RawProfileRow[] | null) ?? []) {
+    profileOf.set(raw.id, {
+      id: raw.id,
+      name: raw.name,
+      email: raw.email,
+      status: raw.status === 'active' ? 'active' : 'pending',
+      roleId: dbRoleToRoleId(raw.role),
+      avatar: raw.avatar ?? undefined,
+      banner: raw.banner ?? undefined,
+    })
+  }
+  return memberships.map((membership) => ({
+    membership,
+    profile: profileOf.get(membership.profile_id) ?? null,
+  }))
+}
+
+/**
  * Escrita ESCOPOADA da relação de gestão (migration 047).
  * `managerId === null` remove o membro da equipe (managed_by = NULL).
  * Retorna false + erro sinalizado quando o RPC nega (fora do escopo, etc.).

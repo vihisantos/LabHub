@@ -33,7 +33,13 @@ FIRST_GATED_VERSION = 122
 TABLE = "labhub_migration_ci.staging_fingerprints"
 # The exact 122 file was manually applied and transaction/RLS tested in staging
 # before this gate existed. No general adoption of unknown applied SQL.
-PREVERIFIED = {"122_chamados_queue_revisions.sql": "7b2d59bb92aa328dfae60f85a01a324736df40d2"}
+PREVERIFIED = {
+    "122_chamados_queue_revisions.sql": "7b2d59bb92aa328dfae60f85a01a324736df40d2",
+    # Migration 132 was already applied to staging before fingerprint reservation
+    # was introduced. Its exact resulting CHECK constraint and Halloween event
+    # were read-verified against this migration before allowing ledger adoption.
+    "132_halloween_seasonal_theme.sql": "5a53de7074105830118a2438eaa918bfbdcd3da1",
+}
 
 
 def git(*args: str) -> bytes:
@@ -106,9 +112,39 @@ def plan(candidates, current, applied, fingerprints, event):
     # A shared staging instance can hold exactly one unmerged SQL candidate
     # (possibly multiple files reserved atomically). Do not allow another PR
     # to append migrations to that candidate, even with identical earlier SQL.
-    if additions and any(version in reserved for version in candidates):
+    if additions and any(
+        version in reserved
+        and (version not in verified or applied_map.get(version) != current[version][0])
+        for version in candidates
+    ):
         raise ValueError("staging has an unmerged candidate; promote it before adding migrations")
     return additions
+
+
+
+def has_verified_applied_candidate(candidates, current, applied, fingerprints):
+    """True when this PR already owns an applied and verified staging candidate.
+
+    Appending a migration to the same PR candidate must not wait for main's
+    delivery: main's dry-run can be expected to fail while that candidate is
+    intentionally present in shared staging. A different/new candidate still
+    requires main to be settled before its first reservation.
+    """
+    applied_map = {
+        row["version"]: row["filename"]
+        for row in applied
+        if row["filename"] != "__baseline__"
+    }
+    for row in fingerprints:
+        version = row["version"]
+        if (
+            version in candidates
+            and current.get(version) == (row["filename"], row["sha256"])
+            and applied_map.get(version) == row["filename"]
+            and re.fullmatch(r"[0-9a-f]{40}", row.get("verified_commit") or "")
+        ):
+            return True
+    return False
 
 
 def require_main_settled(base_sha: str, *, api_url: str, repo: str, token: str) -> None:
@@ -183,14 +219,46 @@ def main():
         additions = plan(candidates, current, applied, fingerprints, args.event)
         if args.mark_verified:
             applied_map = {row["version"]: row["filename"] for row in applied}
-            if additions or any(applied_map.get(version) != filename for version, (filename, _, _) in candidates.items()):
-                raise ValueError("cannot mark unapplied or unreserved candidate as verified")
+            # An exact PREVERIFIED blob may already be applied in staging but
+            # predate the fingerprint ledger. Adopt it atomically at verification
+            # time; never turn an arbitrary applied migration into a reservation.
+            for version, filename, blob in (
+                (version, filename, blob)
+                for version, (filename, _digest, blob) in candidates.items()
+            ):
+                if applied_map.get(version) != filename:
+                    raise ValueError("cannot verify candidate that is not applied in staging: " + filename)
+                if version in {row["version"] for row in fingerprints}:
+                    continue
+                if PREVERIFIED.get(filename) != blob:
+                    raise ValueError("cannot verify candidate without an existing reservation: " + filename)
             if candidates:
                 versions = ", ".join(sql_string_literal(version) for version in candidates)
-                api.query("UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified) + " WHERE version IN (" + versions + ")")
-            print(f"[staging-candidate] PASS verified={len(candidates)}")
+                if additions:
+                    values = ", ".join(
+                        "(" + ", ".join((
+                            sql_string_literal(version),
+                            sql_string_literal(filename),
+                            sql_string_literal(digest),
+                            sql_string_literal(args.mark_verified),
+                        )) + ")"
+                        for version, filename, digest in additions
+                    )
+                    api.query(
+                        "BEGIN; SELECT pg_advisory_xact_lock(958823001); "
+                        "INSERT INTO " + TABLE + " (version,filename,sha256,verified_commit) VALUES "
+                        + values + "; "
+                        "UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified)
+                        + " WHERE version IN (" + versions + "); COMMIT;"
+                    )
+                else:
+                    api.query(
+                        "UPDATE " + TABLE + " SET verified_commit = " + sql_string_literal(args.mark_verified)
+                        + " WHERE version IN (" + versions + ")"
+                    )
+            print(f"[staging-candidate] PASS verified={len(candidates)} adopted={len(additions)}")
             return 0
-        if additions:
+        if additions and not has_verified_applied_candidate(candidates, current, applied, fingerprints):
             require_main_settled(
                 args.base_sha, api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
                 repo=os.environ.get("GITHUB_REPOSITORY", ""), token=os.environ.get("GITHUB_TOKEN", ""),

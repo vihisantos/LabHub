@@ -180,6 +180,37 @@ describe('authService.fetchUserProfile — perfil + memberships em paralelo', ()
   })
 })
 
+  it('prefere NULL explícito da coluna v2 à preferência legada', async () => {
+    const authService = await loadAuthService()
+    mockFetchProfile({
+      id: 'u-v2-null', email: 'v2-null@labhub.com', name: 'V2 Null', role: 'role-viewer',
+      status: 'active', is_super_admin: true, workspace_ids: [],
+      accent: 'blue', theme_variant: 'dim',
+      seasonal_theme_preference: 'grinch',
+      seasonal_theme_preference_v2: null,
+    })
+    mockGetByUser.mockResolvedValue([])
+
+    const user = await authService.fetchUserProfile('u-v2-null')
+
+    expect(user?.seasonal_theme_preference).toBeNull()
+  })
+
+  it('usa a preferência legada somente quando a coluna v2 não veio no registro', async () => {
+    const authService = await loadAuthService()
+    mockFetchProfile({
+      id: 'u-legacy', email: 'legacy@labhub.com', name: 'Legacy', role: 'role-viewer',
+      status: 'active', is_super_admin: true, workspace_ids: [],
+      accent: 'blue', theme_variant: 'dim',
+      seasonal_theme_preference: 'grinch',
+    })
+    mockGetByUser.mockResolvedValue([])
+
+    const user = await authService.fetchUserProfile('u-legacy')
+
+    expect(user?.seasonal_theme_preference).toBe('grinch')
+  })
+
 describe('authService.refreshProfile — detecção de mudança por memberships', () => {
   const MEMBERSHIP = (m: { workspace_id: string; status?: 'active' | 'suspended' }) => ({
     id: `m-${m.workspace_id}`,
@@ -1107,7 +1138,11 @@ describe('authService.signIn — auto-heal de profile ausente (F1-B)', () => {
   })
 })
 
-describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () => {
+describe('authService — bloqueio de aparência e cor em eventos sazonais (America/Sao_Paulo)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
   type AuthService = typeof import('../service').authService
 
   function mockSeasonProfile(theme: 'dark' | 'dim' | 'light' = 'dim') {
@@ -1202,20 +1237,58 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     expect(user.accent).toBe('blue')
   })
 
-  it('em janeiro o bloqueio cessa e a preferência original volta sozinha', async () => {
-    vi.setSystemTime(new Date('2026-12-31T23:00:00Z'))
+  it('o GrinchHub entrega a vez ao Ano Novo e em 11 de janeiro a preferência volta sozinha', async () => {
+    vi.setSystemTime(new Date('2026-12-26T23:00:00Z'))
     mockSeasonProfile('dim')
     const authService = await signInSeason()
     const { themeStore } = await import('../../theme/store')
     expect(themeStore.getState().theme).toBe('grinch')
     expect(document.documentElement.getAttribute('data-accent')).toBe('grinch')
 
-    // Virada do ano com a aba aberta: o polling/realtime chama refreshProfile.
-    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+    // Dia 27 com a aba aberta: o Ano Novo assume, mantém a aparência salva
+    // e troca somente o destaque efetivo para dourado.
+    vi.setSystemTime(new Date('2026-12-27T03:00:00Z'))
+    await authService.refreshProfile()
+
+    expect(themeStore.getState().theme).toBe('anono')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
+
+    // Fim das janelas sazonais: a preferência original volta sozinha.
+    vi.setSystemTime(new Date('2027-01-11T03:00:00Z'))
     await authService.refreshProfile()
 
     expect(themeStore.getState().theme).toBe('dim')
     expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+  })
+
+  it('durante o Ano Novo bloqueia persistência de aparência e destaque', async () => {
+    vi.setSystemTime(new Date('2026-12-30T15:00:00Z'))
+    const updates = mockSeasonProfile('dim')
+    const authService = await signInSeason()
+
+    const changedTheme = await authService.updateProfile({ theme_variant: 'light' })
+    expect(updates).toHaveLength(0)
+    expect(changedTheme.theme_variant).toBe('dim')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
+
+    const changedAccent = await authService.updateProfile({ accent: 'purple' })
+    expect(updates).toHaveLength(0)
+    expect(changedAccent.accent).toBe('blue')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
+  })
+
+  it('ativa Halloween na janela sazonal e bloqueia aparência e cor', async () => {
+    vi.setSystemTime(new Date('2026-10-24T23:00:00Z'))
+    mockSeasonProfile('dim')
+    const authService = await signInSeason()
+    const { themeStore } = await import('../../theme/store')
+    expect(themeStore.getState().theme).toBe('dim')
+
+    vi.setSystemTime(new Date('2026-10-25T03:00:00Z'))
+    await authService.refreshProfile()
+    expect(themeStore.getState().theme).toBe('halloween')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
   })
 

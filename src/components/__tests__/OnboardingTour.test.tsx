@@ -3,16 +3,23 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import OnboardingTour from '../OnboardingTour'
 import { OnboardingPromptProvider, useSuppressStartupPrompts } from '../../platform/Onboarding/onboardingState'
-import { GRINCH_ACCENT_BLOCKED_MESSAGE } from '../../core/theme/seasonal'
+import { GRINCH_ACCENT_BLOCKED_MESSAGE, SEASONAL_THEME_BLOCKED_MESSAGE } from '../../core/theme/seasonal'
 
 const auth = vi.hoisted(() => ({
   value: { user: null as null | { id: string; status: string; is_super_admin: boolean }, loading: false },
 }))
 const visibility = vi.hoisted(() => vi.fn(() => ({ isVisible: () => false })))
 const themeActions = vi.hoisted(() => ({ setTheme: vi.fn(), setAccent: vi.fn() }))
+const mockSeasonalTheme = vi.hoisted(() => ({ current: null as 'grinch' | 'anono' | 'halloween' | null }))
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => auth.value }))
 vi.mock('../../lib/ThemeContext', () => ({
-  useTheme: () => ({ theme: 'light', accent: 'blue', seasonalActive: new Date().getMonth() === 11, ...themeActions }),
+  useTheme: () => ({
+    theme: 'light',
+    accent: 'blue',
+    seasonalTheme: mockSeasonalTheme.current,
+    seasonalActive: new Date().getMonth() === 11 || mockSeasonalTheme.current !== null,
+    ...themeActions,
+  }),
 }))
 vi.mock('../../core/permissions/useModuleVisibility', () => ({ useModuleVisibilities: visibility }))
 
@@ -36,6 +43,7 @@ beforeEach(() => {
   localStorage.clear()
   auth.value = { user: null, loading: false }
   vi.clearAllMocks()
+  mockSeasonalTheme.current = null
   vi.useRealTimers()
 })
 
@@ -98,8 +106,26 @@ describe('onboarding — bloqueio sazonal das cores', () => {
     expect(screen.getByRole('status')).toHaveTextContent(GRINCH_ACCENT_BLOCKED_MESSAGE)
   })
 
-  it('libera a seleção de cores em janeiro', () => {
-    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'))
+  it('no Ano Novo bloqueia aparência e cores até o fim do evento', () => {
+    vi.setSystemTime(new Date('2027-01-05T15:00:00Z'))
+    mockSeasonalTheme.current = 'anono'
+    auth.value.user = user('active')
+    render(<Tree />)
+
+    const dark = screen.getByRole('button', { name: /Dark/ })
+    expect(dark).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(dark)
+    expect(themeActions.setTheme).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent(SEASONAL_THEME_BLOCKED_MESSAGE)
+
+    const purple = screen.getByRole('button', { name: 'Roxo' })
+    expect(purple).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(purple)
+    expect(themeActions.setAccent).not.toHaveBeenCalled()
+  })
+
+  it('libera a seleção de cores após o fim do evento sazonal', () => {
+    vi.setSystemTime(new Date('2027-01-11T15:00:00Z'))
     auth.value.user = user('active')
     render(<Tree />)
 

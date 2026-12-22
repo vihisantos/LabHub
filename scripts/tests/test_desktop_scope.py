@@ -78,6 +78,15 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_api_backend_and_api_ci_changes_are_not_desktop(self):
+        for path in ("api/tools/audit_runtime_routes.py",
+                     "api/modules/chamados/routes.py",
+                     ".github/workflows/ci-api.yml",
+                     "scripts/ci/desktop_scope.py",
+                     "scripts/tests/test_desktop_scope.py"):
+            self.write(path, "backend or CI-only change")
+        self.check(False)
+
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
         self.check(True, "package.json")

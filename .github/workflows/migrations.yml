@@ -101,7 +101,9 @@ jobs:
     timeout-minutes: 30
     concurrency:
       group: migrations-validate-${{ github.ref }}
-      cancel-in-progress: true
+      # Não cancelar a validação anterior quando a PR recebe novos commits:
+      # o cancelamento deixa o pre-merge-gate vermelho sem validar staging.
+      cancel-in-progress: false
     services:
       postgres:
         image: postgres:17

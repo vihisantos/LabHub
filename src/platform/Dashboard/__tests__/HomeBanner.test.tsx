@@ -5,13 +5,20 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ThemeVariant } from '../../../core/auth/types'
 import { HomeBanner, HomeBannerSecondary } from '../HomeBanner'
-import { COORDINATOR_HOME_BANNER, HOME_BANNERS_BY_THEME, homeBannersFor } from '../homeBanners'
+import {
+  COORDINATOR_BANNER_DEFAULT,
+  COORDINATOR_HOME_BANNER,
+  HOME_BANNERS_BY_THEME,
+  coordinatorBannerFor,
+  homeBannersFor,
+} from '../homeBanners'
 
 const mockTheme = vi.hoisted(() => vi.fn<() => ThemeVariant>(() => 'dark'))
+const mockSeasonalTheme = vi.hoisted(() => vi.fn<() => ThemeVariant | null>(() => null))
 const mockIsCoordinatorMultiUnit = vi.hoisted(() => vi.fn<() => boolean>(() => false))
 
 vi.mock('../../../lib/ThemeContext', () => ({
-  useTheme: () => ({ theme: mockTheme(), accent: 'blue', setTheme: vi.fn(), setAccent: vi.fn(), toggle: vi.fn() }),
+  useTheme: () => ({ theme: mockTheme(), seasonalTheme: mockSeasonalTheme(), accent: 'blue', setTheme: vi.fn(), setAccent: vi.fn(), toggle: vi.fn(), seasonalActive: !!mockSeasonalTheme() }),
 }))
 
 vi.mock('../../../core/permissions/useCoordinator', () => ({
@@ -47,6 +54,7 @@ function coordinatorCta(): HTMLAnchorElement | null {
 
 beforeEach(() => {
   mockTheme.mockReturnValue('dark')
+  mockSeasonalTheme.mockReturnValue(null)
   mockIsCoordinatorMultiUnit.mockReturnValue(false)
 })
 
@@ -72,13 +80,21 @@ describe('homeBannersFor — mapeamento theme_variant → par de banners', () =>
       main: '/banners/grinchhub/principal.svg',
       secondary: '/banners/grinchhub/secundario.svg',
     })
+    expect(homeBannersFor('anono')).toEqual({
+      main: '/banners/anono/principal.svg',
+      secondary: '/banners/anono/secundario.svg',
+    })
+    expect(homeBannersFor('halloween')).toEqual({
+      main: '/banners/halloween/principal.svg',
+      secondary: '/banners/halloween/secundario.svg',
+    })
   })
 
-  it('os três pares são distintos (nenhum tema reaproveita o par de outro)', () => {
+  it('os pares são distintos (nenhum tema reaproveita o par de outro)', () => {
     const mains = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.main)
-    expect(new Set(mains).size).toBe(4)
+    expect(new Set(mains).size).toBe(6)
     const secondaries = Object.values(HOME_BANNERS_BY_THEME).map((p) => p.secondary)
-    expect(new Set(secondaries).size).toBe(4)
+    expect(new Set(secondaries).size).toBe(6)
   })
 
   it('valor inválido cai no tema padrão (Escuro)', () => {
@@ -92,6 +108,8 @@ describe('HomeBanner + HomeBannerSecondary', () => {
     ['dim', 'tema-2'],
     ['light', 'tema-1'],
     ['grinch', 'grinchhub'],
+    ['anono', 'anono'],
+    ['halloween', 'halloween'],
   ] as const)('tema %s renderiza o par %s (principal + secundário)', (theme, folder) => {
     mockTheme.mockReturnValue(theme as ThemeVariant)
     render(
@@ -106,7 +124,7 @@ describe('HomeBanner + HomeBannerSecondary', () => {
   })
 
   it('principal e secundário NUNCA ficam com temas diferentes', () => {
-    for (const theme of ['dark', 'dim', 'light', 'grinch'] as const) {
+    for (const theme of ['dark', 'dim', 'light', 'grinch', 'anono', 'halloween'] as const) {
       mockTheme.mockReturnValue(theme)
       const { unmount } = render(
         <>
@@ -190,6 +208,94 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(COORDINATOR_HOME_BANNER).toBe('/banners/coordenador.svg')
   })
 
+  it('no tema GrinchHub o coordenador vê a variante tematizada do banner', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('grinch')
+    renderBanners()
+    const srcs = bannerSrcs()
+    // Principal: variante do Coordenador do tema GrinchHub.
+    expect(srcs).toContain('/banners/grinchhub/coordenador.svg')
+    expect(srcs).not.toContain('/banners/coordenador.svg')
+    // Secundário: continua no par do tema global.
+    expect(srcs).toContain('/banners/grinchhub/secundario.svg')
+    expect(srcs).not.toContain('/banners/grinchhub/principal.svg')
+    expect(srcs.length).toBe(2)
+  })
+
+  it('o CTA do GrinchHub cobre a pílula desenhada na arte tematizada', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('grinch')
+    renderBanners()
+    const cta = coordinatorCta()!
+    expect(cta).toHaveAttribute('href', '/coordenador')
+    // Pílula "Acessar agora" da arte GrinchHub: x=210 y=1450 w=1240 h=240 (3723x1845).
+    expect(cta.style.left).toBe('5.64%')
+    expect(cta.style.top).toBe('78.59%')
+    expect(cta.style.width).toBe('33.31%')
+    expect(cta.style.height).toBe('13.01%')
+  })
+
+  it('no tema Ano Novo o coordenador vê a variante tematizada do banner', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('anono')
+    renderBanners()
+    const srcs = bannerSrcs()
+    // Principal: variante do Coordenador do tema Ano Novo.
+    expect(srcs).toContain('/banners/anono/coordenador.svg')
+    expect(srcs).not.toContain('/banners/coordenador.svg')
+    // Secundário: continua no par do tema global.
+    expect(srcs).toContain('/banners/anono/secundario.svg')
+    expect(srcs).not.toContain('/banners/anono/principal.svg')
+    expect(srcs.length).toBe(2)
+  })
+
+  it('o CTA do Ano Novo cobre a pílula desenhada na arte tematizada', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('anono')
+    renderBanners()
+    const cta = coordinatorCta()!
+    expect(cta).toHaveAttribute('href', '/coordenador')
+    // Pílula "Hub do Coordenador" da arte de Ano Novo: x=1285 y=1431 w=1153 h=212 (3723x1845).
+    expect(cta.style.left).toBe('34.52%')
+    expect(cta.style.top).toBe('77.56%')
+    expect(cta.style.width).toBe('30.97%')
+    expect(cta.style.height).toBe('11.49%')
+  })
+
+  it('no tema Halloween o coordenador vê a variante tematizada do banner', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('halloween')
+    renderBanners()
+    const srcs = bannerSrcs()
+    expect(srcs).toContain('/banners/halloween/coordenador.svg')
+    expect(srcs).not.toContain('/banners/coordenador.svg')
+    expect(srcs).toContain('/banners/halloween/secundario.svg')
+    expect(srcs).not.toContain('/banners/halloween/principal.svg')
+    expect(srcs.length).toBe(2)
+  })
+
+  it('o CTA do Halloween cobre a pílula desenhada na arte tematizada', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('halloween')
+    renderBanners()
+    const cta = coordinatorCta()!
+    expect(cta).toHaveAttribute('href', '/coordenador')
+    // Pílula "Hub do Coordenador" da arte de Halloween: x=1152 y=1472 w=1177 h=212 (3723x1845).
+    expect(cta.style.left).toBe('30.94%')
+    expect(cta.style.top).toBe('79.78%')
+    expect(cta.style.width).toBe('31.62%')
+    expect(cta.style.height).toBe('11.49%')
+  })
+
+  it('coordinatorBannerFor cai no banner padrão nos temas sem variante', () => {
+    for (const theme of ['light', 'dim', 'dark'] as const) {
+      expect(coordinatorBannerFor(theme)).toEqual(COORDINATOR_BANNER_DEFAULT)
+    }
+    expect(coordinatorBannerFor('grinch').src).toBe('/banners/grinchhub/coordenador.svg')
+    expect(coordinatorBannerFor('anono').src).toBe('/banners/anono/coordenador.svg')
+    expect(coordinatorBannerFor('halloween').src).toBe('/banners/halloween/coordenador.svg')
+  })
+
   it('o CTA "Entrar" existe e aponta para /coordenador', () => {
     mockIsCoordinatorMultiUnit.mockReturnValue(true)
     renderBanners()
@@ -199,14 +305,18 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(cta).toHaveAttribute('aria-label', 'Entrar na área de Coordenação')
   })
 
-  it('o CTA é transparente e cobre só a pílula desenhada no SVG', () => {
+  it('o CTA é transparente em repouso e cobre só a pílula desenhada no SVG', () => {
     mockIsCoordinatorMultiUnit.mockReturnValue(true)
     renderBanners()
     const cta = coordinatorCta()!
-    // Sem fundo, sem borda, sem texto: o visual continua sendo o do SVG.
-    expect(cta.className).not.toMatch(/bg-|background/)
+    // Sem texto e sem fundo em repouso: o visual continua sendo o do SVG.
+    // O fundo só aparece no hover/clique, como feedback de botão.
     expect(cta.textContent).toBe('')
     expect(cta.className).toContain('cursor-pointer')
+    expect(cta.className).toContain('hover:bg-white/15')
+    expect(cta.className).toContain('active:scale-[0.97]')
+    const classes = cta.className.split(/\s+/)
+    expect(classes.some((c) => c.startsWith('bg-'))).toBe(false)
     // Alinhado ao <rect x=279 y=1458 w=1407 h=202> do viewBox 3723x1845.
     expect(cta.style.left).toBe('7.49%')
     expect(cta.style.top).toBe('79.02%')
@@ -246,6 +356,39 @@ describe('HomeBanner — Coordenador Multiunidade (exceção ao tema)', () => {
     expect(srcs).not.toContain('/banners/coordenador.svg')
     expect(srcs).toContain('/banners/tema-2/principal.svg')
   })
+
+  it('todos os usuários mantêm os banners de Ano Novo ao trocar a aparência', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(false)
+    mockTheme.mockReturnValue('light')
+    mockSeasonalTheme.mockReturnValue('anono')
+    const { rerender } = render(
+      <>
+        <HomeBanner />
+        <HomeBannerSecondary />
+      </>,
+    )
+    expect(bannerSrcs()).toContain('/banners/anono/principal.svg')
+    expect(bannerSrcs()).toContain('/banners/anono/secundario.svg')
+
+    mockSeasonalTheme.mockReturnValue(null)
+    rerender(
+      <>
+        <HomeBanner />
+        <HomeBannerSecondary />
+      </>,
+    )
+    expect(bannerSrcs()).toContain('/banners/tema-1/principal.svg')
+    expect(bannerSrcs()).toContain('/banners/tema-1/secundario.svg')
+  })
+
+  it('Coordenador mantém a variante de Ano Novo mesmo com aparência clara', () => {
+    mockIsCoordinatorMultiUnit.mockReturnValue(true)
+    mockTheme.mockReturnValue('light')
+    mockSeasonalTheme.mockReturnValue('anono')
+    renderBanners()
+    expect(bannerSrcs()).toContain('/banners/anono/coordenador.svg')
+    expect(bannerSrcs()).toContain('/banners/anono/secundario.svg')
+  })
 })
 
 describe('Assets dos temas da Home (paths corretos e completos)', () => {
@@ -277,6 +420,40 @@ describe('Assets dos temas da Home (paths corretos e completos)', () => {
     for (const p of paths) {
       expect(p).toContain('fill="')
     }
+  })
+
+  it('grinchhub/coordenador.svg existe e é um SVG autocontido', () => {
+    const content = readFileSync(
+      resolve(process.cwd(), 'public/banners/grinchhub/coordenador.svg'),
+      'utf8',
+    )
+    expect(content).toMatch(/<svg[^>]*viewBox="0 0 3723 1845"/)
+    expect(content).toContain('base64')
+    expect(content).not.toMatch(/<image[^>]*href="http/)
+    expect(content.trimEnd().endsWith('</svg>')).toBe(true)
+  })
+
+  it('anono/coordenador.svg existe e é um SVG autocontido', () => {
+    const content = readFileSync(
+      resolve(process.cwd(), 'public/banners/anono/coordenador.svg'),
+      'utf8',
+    )
+    expect(content).toMatch(/<svg[^>]*viewBox="0 0 3723 1845"/)
+    expect(content).toContain('base64')
+    expect(content).not.toMatch(/<image[^>]*href="http/)
+    expect(content.trimEnd().endsWith('</svg>')).toBe(true)
+  })
+
+  it.each([
+    'public/banners/halloween/principal.svg',
+    'public/banners/halloween/secundario.svg',
+    'public/banners/halloween/coordenador.svg',
+  ])('%s existe e é um SVG autocontido', (path) => {
+    const content = readFileSync(resolve(process.cwd(), path), 'utf8')
+    expect(content).toMatch(/<svg[^>]*viewBox="/)
+    expect(content).toContain('base64')
+    expect(content).not.toMatch(/<image[^>]*href="http/)
+    expect(content.trimEnd().endsWith('</svg>')).toBe(true)
   })
 
   it('coordenador.svg existe e é um SVG autocontido (asset oficial, não reconstruído)', () => {

@@ -747,3 +747,55 @@ def test_pr_artifact_roundtrip_is_mandatory_and_fail_closed():
     for artifact_result in ("failure", "skipped", "cancelled", ""):
         env = dict(os.environ, REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT=artifact_result, INTERNAL_PR="true", SCOPE_RESULT="success")
         assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode != 0
+
+
+def test_migration_analyzer_allows_only_reviewed_seasonal_check_expansion(monkeypatch, tmp_path) -> None:
+    """A expansão da allowlist sazonal é a única troca de CHECK autorizada."""
+    analyzer = _load_module("analyze_seasonal_check_under_test", "analyze_migrations.py")
+    relative = "supabase/migrations/132_halloween_seasonal_theme.sql"
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    sql = """
+    ALTER TABLE public.profiles
+      DROP CONSTRAINT IF EXISTS profiles_seasonal_theme_preference_v2_valid;
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
+      CHECK (
+        seasonal_theme_preference_v2 IS NULL
+        OR seasonal_theme_preference_v2 IN ('grinch', 'anono', 'halloween')
+      );
+    """
+    target.write_text(sql, encoding="utf-8")
+    monkeypatch.setattr(analyzer, "changed_sql_files", lambda *a: [relative])
+    monkeypatch.setattr(analyzer, "added_lines", lambda *a: sql.splitlines())
+    _files, _ack, blocked = analyzer.analyze("base", "head", tmp_path)
+    assert blocked == []
+
+    unsafe = sql.replace("'halloween'", "'halloween', 'other'")
+    target.write_text(unsafe, encoding="utf-8")
+    monkeypatch.setattr(analyzer, "added_lines", lambda *a: unsafe.splitlines())
+    _files, _ack, blocked = analyzer.analyze("base", "head", tmp_path)
+    assert any("[drop-dependency]" in item for item in blocked)
+
+
+def test_migration_analyzer_does_not_allow_seasonal_exception_in_other_migrations(monkeypatch, tmp_path) -> None:
+    """A exceção da CHECK sazonal não pode ser reutilizada por outra migration."""
+    analyzer = _load_module("analyze_seasonal_check_scope_under_test", "analyze_migrations.py")
+    relative = "supabase/migrations/133_unrelated_change.sql"
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    sql = """
+    ALTER TABLE public.profiles
+      DROP CONSTRAINT IF EXISTS profiles_seasonal_theme_preference_v2_valid;
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
+      CHECK (
+        seasonal_theme_preference_v2 IS NULL
+        OR seasonal_theme_preference_v2 IN ('grinch', 'anono', 'halloween')
+      );
+    """
+    target.write_text(sql, encoding="utf-8")
+    monkeypatch.setattr(analyzer, "changed_sql_files", lambda *a: [relative])
+    monkeypatch.setattr(analyzer, "added_lines", lambda *a: sql.splitlines())
+    _files, _ack, blocked = analyzer.analyze("base", "head", tmp_path)
+    assert any("[drop-dependency]" in item for item in blocked)

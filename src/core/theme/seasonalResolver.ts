@@ -1,7 +1,7 @@
 /** Visual sazonal suportado. Um tema só entra no calendário depois que seus tokens existem. */
-export type SeasonalVisualTheme = 'grinch'
+export type SeasonalVisualTheme = 'grinch' | 'anono' | 'halloween'
 
-const SUPPORTED_SEASONAL_THEMES: readonly SeasonalVisualTheme[] = ['grinch']
+const SUPPORTED_SEASONAL_THEMES: readonly SeasonalVisualTheme[] = ['grinch', 'anono', 'halloween']
 
 export function isSupportedSeasonalTheme(themeKey: string): themeKey is SeasonalVisualTheme {
   return SUPPORTED_SEASONAL_THEMES.includes(themeKey as SeasonalVisualTheme)

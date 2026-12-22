@@ -108,6 +108,40 @@ describe('AppearanceSheet', () => {
     expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
   })
 
+  it('salva Ano Novo como preferência pessoal do admin', async () => {
+    mockUser.current = user(true)
+    mockSeason.current.events = [
+      { id: 'grinchhub', label: 'GrinchHub', theme_key: 'grinch', enabled: true },
+      { id: 'anono', label: 'Ano Novo', theme_key: 'anono', enabled: true },
+    ]
+    render(<AppearanceSheet open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ano Novo' }))
+    await settle()
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ seasonal_theme_preference: 'anono' })
+  })
+
+  it('durante o Halloween bloqueia todas as opções com a mensagem do evento', () => {
+    mockSeason.current.activeEvent = { id: 'halloween', label: 'Halloween', theme_key: 'halloween', lock_message: 'DOCES OU TRAVESSURAS' }
+    mockSeason.current.activeTheme = 'halloween'
+    render(<AppearanceSheet open onClose={() => {}} />)
+    expect(screen.getAllByText('DOCES OU TRAVESSURAS').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByRole('button', { name: 'Sutil' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
+  })
+
+  it('durante o Ano Novo bloqueia aparência e cor de destaque', () => {
+    mockSeason.current.activeEvent = { id: 'anono', label: 'Ano Novo', theme_key: 'anono', lock_message: 'O ANO NOVO TOMOU CONTA' }
+    mockSeason.current.activeTheme = 'anono'
+    render(<AppearanceSheet open onClose={() => {}} />)
+
+    expect(screen.getAllByText('O ANO NOVO TOMOU CONTA').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByRole('button', { name: 'Escuro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sutil' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Claro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roxo' })).not.toBeInTheDocument()
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
   it('usa mensagem padrão ou personalizada para eventos que não são GrinchHub', () => {
     mockSeason.current.activeEvent = { id: 'halloween', label: 'Halloween', theme_key: 'grinch', lock_message: null }
     mockSeason.current.activeTheme = 'grinch'
