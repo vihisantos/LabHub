@@ -850,6 +850,21 @@ def test_periodic_bell_authorization_is_batched_and_deny_wins(api_module, monkey
     assert get.call_count == 3
 
 
+def test_periodic_lab_bell_is_private_to_reservation_creator(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    post = Mock(return_value=Mock(ok=True))
+    monkeypatch.setattr(api_module.requests, "post", post)
+    api_module._persist_periodic_bell(
+        "lab-event",
+        {"module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a", "target_user_id": "tech-a"},
+        "Reserva em breve", "Aula às 10h", "/reservalab",
+    )
+    row = post.call_args.kwargs["json"]
+    assert row["audience"] == "user"
+    assert row["target_user_id"] == "tech-a"
+    assert row["workspace_id"] == "ws-a"
+
+
 def test_periodic_bell_authorization_failure_does_not_ignore_denies(api_module, monkeypatch):
     membership = Mock(ok=True)
     membership.json.return_value = [
@@ -882,9 +897,28 @@ def test_lab_reminder_revalidates_supabase_reservation_before_bell_and_push(api_
     assert api_module._deliver_outbox_notification("lab-event", payload)
     assert get.call_args.args[0].endswith("/rest/v1/lab_reservations")
     assert get.call_args.kwargs["params"] == {
-        "workspace_id": "eq.ws-a", "status": "eq.ativa", "select": "id,data,horario_inicio",
+        "workspace_id": "eq.ws-a", "status": "eq.ativa", "select": "id,data,horario_inicio,updated_at",
     }
     assert persist.call_count == int(should_persist)
+
+
+def test_lab_reminder_is_invalidated_when_reservation_version_changes(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=True)
+    response.json.return_value = [{
+        "id": "lab-original", "data": "2099-01-01", "horario_inicio": "10:00:00",
+        "updated_at": "2098-12-31T12:00:00+00:00",
+    }]
+    monkeypatch.setattr(api_module.requests, "get", Mock(return_value=response))
+    monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[]))
+    persist = Mock()
+    monkeypatch.setattr(api_module, "_persist_periodic_bell", persist)
+    assert api_module._deliver_outbox_notification("lab-event", {
+        "module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a",
+        "expires_at": "2099-01-01T10:00:00-03:00", "reservation_id": "lab-original",
+        "updated_at": "2098-12-31T11:00:00+00:00", "persist_inapp": True,
+    })
+    persist.assert_not_called()
 
 
 def test_lab_reservation_source_failure_retries_without_notification(api_module, monkeypatch):
