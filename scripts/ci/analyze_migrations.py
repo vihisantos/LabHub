@@ -134,34 +134,6 @@ def _is_verified_seasonal_check_replacement(sql: str, path: str) -> bool:
                 and normalized.count("add constraint") == 1)
 
 
-def _is_verified_reservalab_check_replacement(sql: str, path: str) -> bool:
-    """Allow only the reviewed status/lab-id CHECK expansion in migration 137.
-
-    Migration 133 was already applied in shared staging with the original
-    LAB01/LAB02 and active-only checks. Migration 137 evolves those exact two
-    constraints to pending/rejected states and the 1–20 workspace catalog.
-    """
-    if path != "supabase/migrations/137_lab_reservation_audit.sql":
-        return False
-    normalized = sql.lower()
-    required = (
-        "drop constraint if exists lab_reservations_status_check",
-        "add constraint lab_reservations_status_check check (status in ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'))",
-        "drop constraint if exists lab_reservations_valid_labs",
-        "add constraint lab_reservations_valid_labs check (cardinality(labs) between 1 and 20",
-        "labs <@ array[",
-        "'lab01'", "'lab02'", "'lab03'", "'lab04'", "'lab05'",
-        "'lab06'", "'lab07'", "'lab08'", "'lab09'", "'lab10'",
-        "'lab11'", "'lab12'", "'lab13'", "'lab14'", "'lab15'",
-        "'lab16'", "'lab17'", "'lab18'", "'lab19'", "'lab20'",
-    )
-    return (
-        all(item in normalized for item in required)
-        and normalized.count("drop constraint") == 2
-        and normalized.count("add constraint") == 2
-    )
-
-
 def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], list[str]]:
     """Retorna (arquivos com achados, notas informativas, achados bloqueantes)."""
     blocked: list[str] = []
@@ -190,11 +162,8 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
         # linhas separadas e SQL dentro de DO $$ ... $$.
         joined = _normalize("\n".join(added))
         if joined:
-            safe_constraint_replacement = (
-                _is_verified_seasonal_check_replacement(joined, path)
-                or _is_verified_reservalab_check_replacement(joined, path)
-            )
-            if safe_constraint_replacement:
+            safe_seasonal_replacement = _is_verified_seasonal_check_replacement(joined, path)
+            if safe_seasonal_replacement:
                 findings = [
                     item for item in findings
                     if "[drop-dependency]" not in item
@@ -202,7 +171,7 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
             found_kinds = {item.split("[", 1)[1].split("]", 1)[0] for item in findings}
             for pattern, kind in _BLOCK_PATTERNS:
                 if kind not in found_kinds and pattern.search(joined):
-                    if kind == "drop-dependency" and safe_constraint_replacement:
+                    if kind == "drop-dependency" and safe_seasonal_replacement:
                         continue
                     findings.append(f"{path}:bloco [{kind}] {joined[:160]}")
             for match in _UPDATE_RE.finditer(joined):
