@@ -1546,7 +1546,7 @@ def _push_dedup_seconds() -> int:
 
 
 def _internal_push_check(*, strict_scope=False):
-    """Core logic for tablet reservation push checks. Returns dict."""
+    """Core logic for tablet and lab reservation reminders. Returns dict."""
     if not _push_store_ready():
         return {'error': 'Push store not configured'}
     try:
