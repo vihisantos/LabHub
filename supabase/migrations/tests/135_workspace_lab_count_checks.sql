@@ -75,6 +75,7 @@ BEGIN
 
   DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
   DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
+  DELETE FROM public.lab_reservation_audit WHERE workspace_id = v_ws;
   DELETE FROM public.lab_reservations WHERE id = v_reservation;
 
   BEGIN
