@@ -150,9 +150,11 @@ export const MODULE_VISIBILITY_BY_SLUG: Readonly<
     chamados: 'read',
     patrimonio: 'read',
   },
-  // Admin de workspace: visibilidade restrita ao ReservaLab; a escrita é
-  // limitada pela Action reservelab.lab.manage na RLS (migration 133).
+  // Admin de workspace: visibilidade restrita ao ReservaLab.
   adm: { reservalab: 'full' },
+  // Apoio Acadêmico (NSA): opera Chamados no escopo definido por Actions e
+  // administra ReservaLab (aprovação/rejeição e gestão de reservas).
+  apoio_academico: { chamados: 'full', reservalab: 'full' },
 }
 
 /**
