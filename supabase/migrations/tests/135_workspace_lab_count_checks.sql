@@ -25,6 +25,14 @@ BEGIN
     RAISE EXCEPTION 'FAIL: trigger de validação de laboratórios por workspace ausente';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.lab_reservations'::regclass
+      AND conname = 'lab_reservations_valid_labs'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: constraint estática de 133 ainda limita o inventário por workspace';
+  END IF;
+
   v_profile := gen_random_uuid();
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at,
                           raw_app_meta_data, raw_user_meta_data, is_sso_user,
