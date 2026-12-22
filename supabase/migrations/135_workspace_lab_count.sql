@@ -37,7 +37,8 @@ BEGIN
       USING ERRCODE = '23503';
   END IF;
 
-  IF cardinality(NEW.labs) < 1
+  IF NEW.labs IS NULL
+     OR cardinality(NEW.labs) < 1
      OR cardinality(NEW.labs) > v_lab_count
      OR cardinality(NEW.labs) <> (
        SELECT count(DISTINCT item) FROM unnest(NEW.labs) AS item
@@ -47,7 +48,75 @@ BEGIN
   END IF;
 
   FOREACH v_lab IN ARRAY NEW.labs LOOP
-    IF v_lab !~ '^LAB[0-9]{2}$' THEN
+    IF v_lab IS NULL OR v_lab !~ '^LAB[0-9]{2}
+      RAISE EXCEPTION 'lab_reservation_invalid_lab_id'
+        USING ERRCODE = '23514';
+    END IF;
+
+    v_lab_number := substring(v_lab FROM 4)::integer;
+    IF v_lab_number < 1 OR v_lab_number > v_lab_count THEN
+      RAISE EXCEPTION 'lab_reservation_lab_not_configured'
+        USING ERRCODE = '23514',
+              DETAIL = format('%s não existe neste campus (configurado: %s laboratório(s)).', v_lab, v_lab_count);
+    END IF;
+  END LOOP;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.validate_workspace_lab_reservation_labs() FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.validate_workspace_lab_reservation_labs() FROM anon;
+REVOKE ALL PRIVILEGES ON FUNCTION public.validate_workspace_lab_reservation_labs() FROM authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.validate_workspace_lab_reservation_labs() TO service_role;
+
+DROP TRIGGER IF EXISTS trg_validate_workspace_lab_reservation_labs ON public.lab_reservations;
+CREATE TRIGGER trg_validate_workspace_lab_reservation_labs
+  BEFORE INSERT OR UPDATE OF workspace_id, labs
+  ON public.lab_reservations
+  FOR EACH ROW EXECUTE FUNCTION public.validate_workspace_lab_reservation_labs();
+
+
+-- Não permite reduzir a quantidade do campus abaixo de laboratórios que ainda
+-- possuem reservas ativas. Primeiro é necessário realocar/cancelar essas reservas.
+CREATE OR REPLACE FUNCTION public.guard_workspace_lab_count_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF NEW.lab_count < OLD.lab_count AND EXISTS (
+    SELECT 1
+    FROM public.lab_reservations r
+    CROSS JOIN LATERAL unnest(r.labs) AS reserved_lab
+    WHERE r.workspace_id = OLD.id
+      AND r.status = 'ativa'
+      AND substring(reserved_lab FROM 4)::integer > NEW.lab_count
+  ) THEN
+    RAISE EXCEPTION 'lab_reservation_count_below_active_reservations'
+      USING ERRCODE = '23514',
+            DETAIL = 'Existem reservas ativas em laboratórios acima da nova quantidade configurada.';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_workspace_lab_count_change() FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_workspace_lab_count_change() FROM anon;
+REVOKE ALL PRIVILEGES ON FUNCTION public.guard_workspace_lab_count_change() FROM authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.guard_workspace_lab_count_change() TO service_role;
+
+DROP TRIGGER IF EXISTS trg_guard_workspace_lab_count_change ON public.workspaces;
+CREATE TRIGGER trg_guard_workspace_lab_count_change
+  BEFORE UPDATE OF lab_count ON public.workspaces
+  FOR EACH ROW EXECUTE FUNCTION public.guard_workspace_lab_count_change();
+
+COMMENT ON COLUMN public.workspaces.lab_count IS
+  'Quantidade de laboratórios físicos disponíveis no campus deste workspace (1–20), configurada nas opções do workspace.';
+
+COMMIT;
+ THEN
       RAISE EXCEPTION 'lab_reservation_invalid_lab_id'
         USING ERRCODE = '23514';
     END IF;
