@@ -938,10 +938,16 @@ export function AgendaView() {
                   {auditLoading[row.id] ? 'Carregando histórico…' : history ? 'Atualizar histórico' : 'Ver histórico'}
                 </button>
                 {history && history.length > 0 && <div style={{ display: 'grid', gap: 5, marginTop: 8 }}>
-                  {history.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 10, color: 'var(--text-secondary)' }}>
-                    {entry.actor_avatar ? <img src={entry.actor_avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
-                    <span><strong>{entry.actor_name}</strong> · {entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou'} · {formatDate(new Date(entry.created_at), { day: '2-digit', month: '2-digit' })} {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>)}
+                  {history.map((entry) => {
+                    const decisionLabel = entry.before_data?.status === 'pendente'
+                      ? entry.after_data.status === 'ativa' ? 'aprovou a solicitação' : entry.after_data.status === 'rejeitada' ? 'rejeitou a solicitação' : null
+                      : null
+                    const actionLabel = decisionLabel || (entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou')
+                    return <div key={entry.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 10, color: 'var(--text-secondary)' }}>
+                      {entry.actor_avatar ? <img src={entry.actor_avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
+                      <span><strong>{entry.actor_name}</strong> · {actionLabel} · {formatDate(new Date(entry.created_at), { day: '2-digit', month: '2-digit' })} {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                  })}
                 </div>}
                 {history?.length === 0 && <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>Nenhum evento de auditoria disponível.</p>}
               </article>
