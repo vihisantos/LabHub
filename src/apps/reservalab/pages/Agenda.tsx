@@ -10,7 +10,6 @@ import { fetchLabReservations, createLabReservation, updateLabReservation, cance
 
 type AgendaEvent = {
   id: string
-  day: number
   start: number
   duration: number
   title: string
@@ -459,7 +458,7 @@ export function AgendaView() {
               {days.map(({ date, label }) => {
                 const dayEvents = events.filter((event) => dateInputValue(event.date) === dateInputValue(date))
                 return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dateInputValue(date) === dateInputValue(new Date()) ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
-                  {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => <button key={index} type="button" aria-label={`Pré-visualizar horário ${HOUR_START + index}:00 em ${label}`} onClick={() => { setForm((current) => ({ ...current, date: dateInputValue(date), start: `${String(HOUR_START + index).padStart(2, '0')}:00`, end: `${String(HOUR_START + index + 1).padStart(2, '0')}:00` })); openForm() }} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: 'pointer' }} />)}
+                  {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => <button key={index} type="button" aria-label={`Criar reserva às ${HOUR_START + index}:00 em ${label}`} onClick={() => { if (!canReserve) return; openForm(); setForm((current) => ({ ...current, date: dateInputValue(date), start: String(HOUR_START + index).padStart(2, '0') + ':00', end: String(HOUR_START + index + 1).padStart(2, '0') + ':00' })) }} disabled={!canReserve} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: 'pointer' }} />)}
                   {dayEvents.map((item) => {
                     const top = (item.start - HOUR_START) * HOUR_HEIGHT + 3
                     const height = item.duration * HOUR_HEIGHT - 6
