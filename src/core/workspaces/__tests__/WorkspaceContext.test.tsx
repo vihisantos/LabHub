@@ -95,7 +95,6 @@ function makeWorkspace(id: string, name = id): Workspace {
     name,
     slug: id,
     location: '',
-    spreadsheet_url: '',
     color: '',
     disabled_apps: [],
     created_at: '',
