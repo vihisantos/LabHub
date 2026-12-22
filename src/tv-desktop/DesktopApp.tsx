@@ -28,8 +28,6 @@ function createLocalWorkspace(deviceId: string): Workspace {
     name: 'LabHub TV Local',
     slug: 'local',
     location: '%APPDATA%\\LabHub TV',
-    spreadsheet_url: '',
-    lab_count: 1,
     created_at: new Date(now).toISOString(),
     updated_at: new Date(now).toISOString(),
   }
