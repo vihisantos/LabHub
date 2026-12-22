@@ -1138,7 +1138,7 @@ describe('authService.signIn — auto-heal de profile ausente (F1-B)', () => {
   })
 })
 
-describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () => {
+describe('authService — bloqueio de aparência e cor em eventos sazonais (America/Sao_Paulo)', () => {
   type AuthService = typeof import('../service').authService
 
   function mockSeasonProfile(theme: 'dark' | 'dim' | 'light' = 'dim') {
@@ -1253,28 +1253,28 @@ describe('authService — bloqueio sazonal de dezembro (America/Sao_Paulo)', () 
     vi.setSystemTime(new Date('2027-01-11T03:00:00Z'))
     await authService.refreshProfile()
 
-    expect(themeStore.getState().theme).toBe('dim')
-    expect(document.documentElement.getAttribute('data-accent')).toBe('blue')
+    expect(themeStore.getState().theme).toBe('halloween')
+    expect(document.documentElement.getAttribute('data-accent')).toBe('halloween')
     expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
   })
 
-  it('durante o Ano Novo permite persistir a aparência, mas mantém o destaque bloqueado', async () => {
+  it('durante o Ano Novo bloqueia persistência de aparência e destaque', async () => {
     vi.setSystemTime(new Date('2026-12-30T15:00:00Z'))
     const updates = mockSeasonProfile('dim')
     const authService = await signInSeason()
 
     const changedTheme = await authService.updateProfile({ theme_variant: 'light' })
-    expect(updates).toHaveLength(1)
-    expect(updates[0]).toMatchObject({ theme_variant: 'light' })
-    expect(changedTheme.theme_variant).toBe('light')
+    expect(updates).toHaveLength(0)
+    expect(changedTheme.theme_variant).toBe('dim')
+    expect(authService.getCurrentUser()?.theme_variant).toBe('dim')
 
     const changedAccent = await authService.updateProfile({ accent: 'purple' })
-    expect(updates).toHaveLength(1)
+    expect(updates).toHaveLength(0)
     expect(changedAccent.accent).toBe('blue')
     expect(document.documentElement.getAttribute('data-accent')).toBe('anono')
   })
 
-  it('não ativa Halloween antes da migration de calendário', async () => {
+  it('ativa Halloween na janela sazonal e bloqueia aparência e cor', async () => {
     vi.setSystemTime(new Date('2026-10-24T23:00:00Z'))
     mockSeasonProfile('dim')
     const authService = await signInSeason()
