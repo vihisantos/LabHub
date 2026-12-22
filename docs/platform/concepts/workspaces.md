@@ -16,7 +16,7 @@ Cada workspace possui:
 
 - **`name`** e **`slug`** (por exemplo, "Anhembi Morumbi" → `anhembimorumbi`)
 - **`disabled_apps`** — lista de identificadores de aplicações desativadas naquele campus
-- **`spreadsheet_url`** — link da planilha usada pelo ReservaLab
+- **`spreadsheet_url`** — campo legado/depreciado; ReservaLab agora usa `public.lab_reservations` no Supabase.
 - **`lab_count`** — quantidade de laboratórios exibidos (padrão 2)
 
 Os usuários pertencem a workspaces por meio de `memberships` (modelo RBAC 2.0) e, no modelo legado, por meio de `profiles.workspace_ids`.
