@@ -11,7 +11,13 @@ Usar o modelo atual de Worker Previews: cada branch Git tem seu próprio Preview
 - GitHub Actions: executa testes, TypeScript e build do Worker; não faz deploy e não precisa de token Cloudflare.
 - `npm run preview:cloudflare`: cria/atualiza o Preview da branch atual manualmente, usando o nome da branch.
 
-## Migração da API Flask (em andamento)\n\nFlask é suportado por Cloudflare Python Workers via adaptador WSGI, mas o backend atual ainda tem dependências e acoplamentos ao runtime Vercel. Não remover o proxy nem habilitar o corte antes de concluir os critérios da auditoria. Em particular, Preview deve usar exclusivamente Supabase/Upstash de staging e manter notificações/jobs desabilitados por padrão.\n\nA etapa atual documenta e valida compatibilidade; a migração do entrypoint e das dependências será feita em commits posteriores nesta PR.\n\n## Segurança da API
+## Migração da API Flask (em andamento)
+
+Flask é suportado por Cloudflare Python Workers via adaptador WSGI, mas o backend atual ainda tem dependências e acoplamentos ao runtime Vercel. Não remover o proxy nem habilitar o corte antes de concluir os critérios da auditoria. Em particular, Preview deve usar exclusivamente Supabase/Upstash de staging e manter notificações/jobs desabilitados por padrão.
+
+A etapa atual documenta e valida compatibilidade; a migração do entrypoint e das dependências será feita em commits posteriores nesta PR.
+
+## Segurança da API
 
 O Worker não tem fallback para o alias Vercel de produção. Sem `LABHUB_API_ORIGIN`, as chamadas de API retornam HTTP 503 e não fazem requisição externa.
 
