@@ -59,12 +59,11 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
   const lockMessage = activeEvent?.id === 'grinchhub'
     ? 'CONFISCADO PELO GRINCH'
     : activeEvent?.lock_message?.trim() || 'BLOQUEADO POR EVENTO'
-  const appearanceLocked = seasonalActive && activeEvent?.id !== 'anono'
   const accent = accentColor(currentUser.accent)
   const seasonalChoices = seasonalState.events.filter((event) => event.enabled)
 
   async function changeTheme(theme: ThemePreference) {
-    if (appearanceLocked) return
+    if (seasonalActive) return
     setSaving(true)
     setFeedback(null)
     try {
@@ -94,7 +93,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
   }
 
   async function changePersonalSeasonal(theme: 'grinch' | 'anono' | 'halloween' | null) {
-    if (!currentUser.is_super_admin || seasonalActive) return
+    if (!currentUser.is_super_admin) return
     setSaving(true)
     setFeedback(null)
     try {
@@ -112,7 +111,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
       <div className="space-y-5 overflow-y-auto px-5 pb-8">
         <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
           <h3 className="mb-3 text-sm font-semibold text-fg">Aparência padrão</h3>
-          {appearanceLocked ? <SeasonalLock message={lockMessage} /> : (
+          {seasonalActive ? <SeasonalLock message={lockMessage} /> : (
             <div className="grid grid-cols-3 gap-2">
               {THEMES.map((item) => {
                 const Icon = item.icon
@@ -187,8 +186,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
           <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
             <h3 className="mb-1 text-sm font-semibold text-fg">Temas sazonais</h3>
             <p className="mb-3 text-xs text-fg-muted">Escolha um tema para usar na sua conta fora da temporada. O calendário global continua automático.</p>
-            {seasonalActive ? <SeasonalLock message={lockMessage} /> : (
-              <div className="space-y-2">
+            <div className="space-y-2">
                 <button
                   type="button"
                   disabled={saving}
@@ -211,7 +209,6 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
                   </button>
                 ))}
               </div>
-            )}
           </section>
         )}
 

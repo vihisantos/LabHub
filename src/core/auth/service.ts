@@ -40,12 +40,7 @@ function fromDbUser<T extends Record<string, unknown>>(
     ...rest,
     // A coluna v2 (migration 131) é a fonte atual; a legada só entra como
     // fallback para linhas anteriores ao backfill.
-    // A presença da coluna v2 indica que ela é a fonte de verdade, inclusive quando
-    // seu valor é NULL (remoção explícita da preferência). Só usa a coluna legada
-    // quando a resposta veio de um schema anterior que ainda não possui a v2.
-    seasonal_theme_preference: Object.prototype.hasOwnProperty.call(row, 'seasonal_theme_preference_v2')
-      ? seasonal_theme_preference_v2 ?? null
-      : seasonal_theme_preference ?? null,
+    seasonal_theme_preference: seasonal_theme_preference_v2 ?? seasonal_theme_preference ?? null,
     roleId: resolveRoleId(typeof role === 'string' ? role : undefined),
   }
 }
@@ -67,9 +62,7 @@ export function applyUserPreferences(user: User) {
   const seasonal = seasonalThemeService.getState()
   const personalSeasonal = user.is_super_admin ? user.seasonal_theme_preference ?? null : null
   const theme = seasonal.loaded
-    ? seasonal.activeTheme === 'anono'
-      ? user.theme_variant
-      : seasonal.activeTheme ?? personalSeasonal ?? user.theme_variant
+    ? personalSeasonal ?? seasonal.activeTheme ?? user.theme_variant
     : personalSeasonal ?? effectiveTheme(user.theme_variant)
   themeStore.hydrate(theme, user.accent)
 }
@@ -347,9 +340,7 @@ export const authService = {
     if (!currentUser) throw new Error('Não autenticado')
     requireDb()
 
-    const activeSeasonalTheme = seasonalThemeService.getState().activeTheme
-    const seasonalLock = activeSeasonalTheme !== null
-    const appearanceLock = seasonalLock && activeSeasonalTheme !== 'anono'
+    const seasonalLock = seasonalThemeService.hasActiveTheme()
     if (data.seasonal_theme_preference !== undefined && !currentUser.is_super_admin) {
       throw new Error('Somente o admin absoluto pode escolher um tema sazonal pessoal.')
     }
@@ -362,18 +353,10 @@ export const authService = {
       delete userPatch.accent
     }
 
-    if (
-      seasonalLock &&
-      data.seasonal_theme_preference !== undefined &&
-      !(activeSeasonalTheme === 'anono' && data.seasonal_theme_preference === null)
-    ) {
-      delete dbPatch.seasonal_theme_preference_v2
-      delete userPatch.seasonal_theme_preference
-    }
 
-    if (appearanceLock && data.theme_variant !== undefined) {
-      // GrinchHub e demais eventos travam a aparência; Ano Novo é a exceção
-      // e permite atualizar a preferência permanente durante o evento.
+    if (seasonalLock && data.theme_variant !== undefined) {
+      // Evento sazonal: o tema é somente leitura. A preferência permanente
+      // permanece intacta e volta a valer quando o evento terminar.
       delete dbPatch.theme_variant
       delete userPatch.theme_variant
     }
@@ -483,9 +466,7 @@ export const authService = {
     const seasonal = seasonalThemeService.getState()
     const personalSeasonal = profile.is_super_admin ? profile.seasonal_theme_preference ?? null : null
     const desiredTheme = seasonal.loaded
-      ? seasonal.activeTheme === 'anono'
-        ? profile.theme_variant
-        : seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
+      ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
       : personalSeasonal ?? effectiveTheme(profile.theme_variant)
     const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme(), seasonal.activeTheme)
     const changed =
