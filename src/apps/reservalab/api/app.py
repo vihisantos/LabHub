@@ -412,34 +412,6 @@ def _ext_fetch_source_bytes(url, max_bytes=EXT_SOURCE_MAX_BYTES,
     return None, 'Excesso de redirects'
 
 
-# Limites da planilha de reservas. Mesmos valores da TV porque a fonte é do
-# mesmo tipo (uma planilha XLSX); ficam nomeados aqui para que divergir, se
-# algum dia, seja uma decisão visível e não um número trocado em silêncio.
-SPREADSHEET_MAX_URL_LEN = EXT_SOURCE_MAX_URL_LEN
-SPREADSHEET_MAX_BYTES = EXT_SOURCE_MAX_BYTES  # 8 MB
-SPREADSHEET_TIMEOUT = EXT_SOURCE_TIMEOUT  # (10, 30)
-SPREADSHEET_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
-
-
-# ── Log sem segredo (#193) ───────────────────────────────────────────────────
-#
-# A URL da planilha é, com frequência, uma URL ASSINADA: o link de
-# compartilhamento do SharePoint/OneDrive/Drive carrega o token em `?share=…`,
-# `?sig=…` ou no próprio path (`/d/<id>/view`). Escrever a URL inteira no log
-# deposita a credencial num sistema que costuma ter retenção longa, backup e
-# acesso mais amplo que a aplicação — e o log passa a ser um destino de vazamento
-# com vida útil maior que o do bug.
-#
-# O que o diagnóstico realmente precisa saber é *qual* host recusou, se é o
-# esperado, e se o erro foi de DNS, redirect ou tamanho. Nada disso exige query
-# string, fragmento, userinfo ou path.
-#
-# Por que o PATH também é descartado, e não só query/fragment: em link de
-# compartilhamento o identificador opaco frequently vai no path
-# (`…/download.aspx?share=` é comum, mas `…/d/<id>` e `/_layouts/15/Doc.aspx?s=`
-# também existem). Preservar o path seria guardar o segredo comProbability alta.
-# Host + porta sozinhos bastam para diagnosticar, e não são segredo.
-
 @app.route('/api/reservas', methods=['GET'])
 def api_reservas():
     """Retired endpoint: lab reservations are read from Supabase by workspace."""
