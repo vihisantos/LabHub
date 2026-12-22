@@ -419,9 +419,9 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
         '22222222-2222-4222-8222-222222222222': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-adm'},
         '33333333-3333-4333-8333-333333333333': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tablet'},
     }, {
-        'role-tec': {'reservalab.lab.reserve'},
-        'role-adm': {'reservalab.lab.manage'},
-        'role-tablet': {'reservalab.tablet.reserve'},
+        'role-tec': {'reservelab.lab.reserve'},
+        'role-adm': {'reservelab.lab.manage'},
+        'role-tablet': {'reservelab.tablet.reserve'},
     })
 
     subs = push_module._get_subs()
@@ -440,8 +440,8 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     resolved_overrides = push_module._resolve_batch_overrides({
         m['membership_id'] for memberships in role_members.values() for m in memberships.values()
     })
-    assert resolved_actions.get('role-tec') == {'reservalab.lab.reserve'}
-    assert resolved_actions.get('role-adm') == {'reservalab.lab.manage'}
+    assert resolved_actions.get('role-tec') == {'reservelab.lab.reserve'}
+    assert resolved_actions.get('role-adm') == {'reservelab.lab.manage'}
     assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['role_id'] == 'role-tec'
     assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['membership_id']
     assert 'lab' in push_module._MODULE_PUSH_ACTIONS['reservalab']
