@@ -78,7 +78,9 @@ def cloudflare_tooling_only(root: Path, base: str, head: str) -> bool:
             return False
         if before_root.get("devDependencies", {}) != before_dev:
             return False
-        if after_root.get("dependencies", {}) != after_root.get("dependencies", {}):
+        if before_root.get("dependencies", {}) != before_manifest.get("dependencies", {}):
+            return False
+        if after_root.get("dependencies", {}) != after_manifest.get("dependencies", {}):
             return False
         if after_root.get("devDependencies", {}) != after_dev:
             return False
