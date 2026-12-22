@@ -1294,6 +1294,15 @@ export function AgendaView() {
                   const date = String(snapshot.starts_on || '')
                   const time = String(snapshot.horario_inicio || '').slice(0, 5) + '–' + String(snapshot.horario_fim || '').slice(0, 5)
                   const labs = Array.isArray(snapshot.labs) ? snapshot.labs.join(', ') : ''
+                  const blockFieldLabels: Record<string, string> = {
+                    starts_on: 'data inicial', ends_on: 'data final', repeat_until: 'fim da recorrência',
+                    repeat_days: 'dias recorrentes', horario_inicio: 'horário inicial', horario_fim: 'horário final',
+                    labs: 'laboratórios', reason: 'motivo', status: 'status',
+                  }
+                  const changedFields = entry.before_data
+                    ? Object.keys(snapshot).filter((key) => JSON.stringify(entry.before_data?.[key]) !== JSON.stringify(snapshot[key]))
+                      .map((key) => blockFieldLabels[key] || key)
+                    : []
                   return <div key={entry.id} style={{ border: '1px solid var(--border)', borderRadius: 9, padding: 9 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                       {entry.actor_avatar
@@ -1305,6 +1314,7 @@ export function AgendaView() {
                       </div>
                     </div>
                     <p style={{ marginTop: 6, fontSize: 10, color: 'var(--text-muted)' }}>{String(snapshot.reason || '')} · {date} · {time} · {labs}</p>
+                    {changedFields.length > 0 && <p style={{ marginTop: 4, fontSize: 9, color: 'var(--text-muted)' }}>Alterou: {changedFields.join(', ')}</p>}
                   </div>
                 })}
               </div>}
