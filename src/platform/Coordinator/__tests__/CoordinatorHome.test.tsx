@@ -9,7 +9,6 @@ import {
 import { clearCache, setCol } from '../../../lib/db'
 import { seedChamados } from '../../../test/helpers'
 import { ticketService } from '../../../apps/chamados/services/ticketService'
-import { isoToBrDate } from '../../../apps/reservalab/utils/tvEvent'
 import { CoordinatorHome } from '../CoordinatorHome'
 import { managerOptionsForMember } from '../coordinatorHelpers'
 import type { Ticket } from '../../../apps/chamados/types'
