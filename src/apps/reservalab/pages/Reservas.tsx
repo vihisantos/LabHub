@@ -99,6 +99,7 @@ export function ReservasView() {
     }
     let active = true
     let loaded = false
+    let hasSubscribed = false
     let inFlight = false
     let requestedAgain = false
     const buffered = new Map<string, LabReservation | null>()
@@ -164,7 +165,10 @@ export function ReservasView() {
             else apply(next || null, id)
           })
           .subscribe((status) => {
-            if (status === 'SUBSCRIBED' && loaded) void sync()
+            if (status === 'SUBSCRIBED') {
+              if (hasSubscribed && loaded) void sync()
+              hasSubscribed = true
+            }
           })
       : null
     void sync()
