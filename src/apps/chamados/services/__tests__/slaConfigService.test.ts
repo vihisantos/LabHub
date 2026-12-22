@@ -55,6 +55,7 @@ function mockDb() {
           if (throwOnBuild) throw new Error('boom')
           return node
         },
+        maybeSingle: () => Promise.resolve({ data: null, error: null }),
       }
       return node
     },
