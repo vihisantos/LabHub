@@ -111,7 +111,7 @@ export function DashboardView() {
   const reservasToday = lab1Today + lab2Today
   const totalWeek = data?.reservas_semana?.length || 0
 
-  // Labs do workspace (lab_count configurável) — fallback legado LAB01/LAB02
+  // Laboratórios suportados pela agenda atual.
   const labsDisponiveis = data.labs?.length ? data.labs : ['LAB01', 'LAB02']
 
   const reservasSemanaPorLab = (lab: string) =>
@@ -122,8 +122,8 @@ export function DashboardView() {
     (lab === 'LAB01' ? lab1Today : lab === 'LAB02' ? lab2Today : 0)
 
   // ── Ocupação da semana por lab (horas reservadas / horas disponíveis) ──
-  // Janela de 7 dias × 15h de funcionamento (7h–22h) = 105h por lab
-  const HORAS_SEMANA = 7 * 15
+  // Janela de 7 dias × 13h de funcionamento (7h–20h) = 91h por laboratório.
+  const HORAS_SEMANA = 7 * 13
   const OCC_COLORS = ['var(--accent)', '#f59e0b', '#10b981', '#ef4444', '#0ea5e9', '#8b5cf6', '#ec4899', '#84cc16', '#f97316', '#14b8a6']
   const labOccupancy = labsDisponiveis.map((lab) => {
     const horas = (data.reservas_semana || [])
