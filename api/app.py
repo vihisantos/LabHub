@@ -33,6 +33,10 @@ from core.security.external_sources import (
     _is_safe_url,
     _ext_validate_source_url,
     _ext_fetch_source_bytes,
+    EXT_SOURCE_MAX_URL_LEN,
+    EXT_SOURCE_MAX_BYTES,
+    EXT_SOURCE_TIMEOUT,
+    EXT_SOURCE_MAX_REDIRECTS,
 )
 from core.security.auth import (
     require_auth,
@@ -684,12 +688,11 @@ def require_module(workspace, module_id):
     return None
 
 
-# Helpers SSRF compartilhados com ReservaLab; a rota de fonte externa da antiga TV Web foi removida.
-# Mantemos os wrappers/limites para paridade de validação e compatibilidade entre os dois módulos.
-TV_SOURCE_MAX_URL_LEN = 2048
-TV_SOURCE_MAX_BYTES = 8 * 1024 * 1024
-TV_SOURCE_TIMEOUT = (10, 30)
-TV_SOURCE_MAX_REDIRECTS = 3
+# Wrappers de compatibilidade da TV usam os limites definidos no Core.
+TV_SOURCE_MAX_URL_LEN = EXT_SOURCE_MAX_URL_LEN
+TV_SOURCE_MAX_BYTES = EXT_SOURCE_MAX_BYTES
+TV_SOURCE_TIMEOUT = EXT_SOURCE_TIMEOUT
+TV_SOURCE_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 
 
 def _tv_validate_source_url(url):
