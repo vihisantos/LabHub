@@ -132,6 +132,7 @@ AS $$
     FROM public.workspaces w
     WHERE w.id = ws_id
       AND NOT ('reservalab' = ANY(COALESCE(w.disabled_apps, ARRAY[]::text[])))
+      AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id))
   )
 $$;
 
