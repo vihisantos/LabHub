@@ -23,7 +23,6 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
     name: 'Campus A',
     slug: 'campus-a',
     location: 'São Paulo',
-    spreadsheet_url: '',
     color: '',
     disabled_apps: [],
     created_at: '',
@@ -50,9 +49,7 @@ describe('WorkspaceSettingsModal', () => {
         workspace={makeWorkspace({
           name: 'Campus B',
           location: 'Santana',
-          spreadsheet_url: 'https://sharepoint/x.xlsx',
-          lab_count: 6,
-          color: '#ec4899',
+                color: '#ec4899',
         })}
         open
         onClose={() => {}}
@@ -61,10 +58,6 @@ describe('WorkspaceSettingsModal', () => {
 
     expect(screen.getByPlaceholderText('Ex: Anhembi Piracicaba')).toHaveValue('Campus B')
     expect(screen.getByPlaceholderText('Ex: Piracicaba, SP')).toHaveValue('Santana')
-    expect(
-      screen.getByPlaceholderText('https://anhembi.sharepoint.com/.../planilha.xlsx'),
-    ).toHaveValue('https://sharepoint/x.xlsx')
-    expect(screen.getByRole('spinbutton')).toHaveValue(6)
   })
 
   it('preenche os dados do workspace ao abrir depois de montado (modal sempre montado no WorkspaceGate)', async () => {
@@ -86,8 +79,6 @@ describe('WorkspaceSettingsModal', () => {
       expect(mockUpdate).toHaveBeenCalledWith('ws-1', {
         name: 'Campus A',
         location: 'Piracicaba',
-        spreadsheet_url: '',
-        lab_count: 2,
         color: '',
       })
     })
@@ -96,7 +87,7 @@ describe('WorkspaceSettingsModal', () => {
   it('reflete os dados de outro workspace ao trocar de seleção', () => {
     const { rerender } = render(
       <WorkspaceSettingsModal
-        workspace={makeWorkspace({ id: 'ws-1', name: 'Campus A', lab_count: 4 })}
+        workspace={makeWorkspace({ id: 'ws-1', name: 'Campus A' })}
         open
         onClose={() => {}}
       />,
@@ -104,13 +95,12 @@ describe('WorkspaceSettingsModal', () => {
 
     rerender(
       <WorkspaceSettingsModal
-        workspace={makeWorkspace({ id: 'ws-2', name: 'Campus B', lab_count: 12 })}
+        workspace={makeWorkspace({ id: 'ws-2', name: 'Campus B' })}
         open
         onClose={() => {}}
       />,
     )
 
     expect(screen.getByPlaceholderText('Ex: Anhembi Piracicaba')).toHaveValue('Campus B')
-    expect(screen.getByRole('spinbutton')).toHaveValue(12)
   })
 })
