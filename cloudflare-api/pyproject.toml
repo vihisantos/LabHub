@@ -1,0 +1,14 @@
+[project]
+name = "labhub-cloudflare-api-prototype"
+version = "0.1.0"
+description = "Isolated Flask WSGI proof of concept for LabHub Cloudflare Python Workers"
+requires-python = ">=3.12"
+dependencies = [
+    "flask",
+]
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+]
