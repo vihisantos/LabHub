@@ -777,7 +777,7 @@ def _queue_push_event(
     event_id, title, body, *, module, workspace_id=None, user_id=None,
     role=None, min_level=None, target_super_admin=None, url='/', ttl=86400,
     context=None, actions=None, expires_at=None, reservation_id=None, persist_inapp=False,
-    exclude_user_id=None, inventory_id=None,
+    exclude_user_id=None, inventory_id=None, reservation_status=None, updated_at=None,
 ):
     """Registra evento Push no outbox; None indica fallback legado seguro."""
     if not pg_store.is_configured():
@@ -802,6 +802,10 @@ def _queue_push_event(
         payload['expires_at'] = expires_at
     if reservation_id is not None:
         payload['reservation_id'] = str(reservation_id)
+    if reservation_status is not None:
+        payload['reservation_status'] = str(reservation_status)
+    if updated_at is not None:
+        payload['updated_at'] = str(updated_at)
     if persist_inapp:
         payload['persist_inapp'] = True
     if inventory_id is not None:
