@@ -58,7 +58,7 @@ interface TransformedReservation {
 }
 ```
 
-## Contrato de `GET /api/reservas`
+## Endpoint legado `GET /api/reservas`
 
 ```json
 {
@@ -70,18 +70,18 @@ interface TransformedReservation {
 }
 ```
 
-- **Fonte:** planilha Excel no SharePoint, aba "RESERVA LAB. INFORMÁTICA"
+- **Fonte atual:** tabela `public.lab_reservations` no Supabase, com `workspace_id` obrigatório.
 - **Cache:** 60 segundos, por workspace
 - **`cache_info.timestamp`** alimenta o selo "Atualizado às HH:mm" na interface
 
-A interface usa **polling de 15 segundos** e exibe um banner de erro quando a planilha falha.
+A Agenda consulta a semana selecionada; Dashboard e Central consultam seus próprios intervalos. Falhas de leitura são exibidas como erro, nunca como agenda vazia silenciosa.
 
 ## Variáveis de ambiente
 
 | Variável | Obrigatória | Descrição |
 |----------|-------------|-----------|
-| `SHAREPOINT_URL` | Opcional (legado) | Fallback global quando um campus não tem planilha própria. A via principal é `workspaces.spreadsheet_url` |
-| `SPREADSHEET_URL_<SLUG>` | Opcional | Preenche `spreadsheet_url` em lote via `scripts/set_workspace_spreadsheets.py` (por exemplo, `SPREADSHEET_URL_ANHEMBI_MOOCA`); alternativa ao campo da interface |
+| `SHAREPOINT_URL` | Não utilizado | A leitura Excel/SharePoint foi removida do ReservaLab. |
+| `SPREADSHEET_URL_<SLUG>` | Não utilizado | Configuração antiga removida do fluxo ativo. |
 | `UPSTASH_REDIS_REST_URL` | Não | Legado/opcional: apenas cache e rate-limit. Push usa PostgreSQL. |
 | `UPSTASH_REDIS_REST_TOKEN` | Não | Legado/opcional: token do Redis para cache/rate-limit. |
 | `SUPABASE_URL` | Sim (push de ação) | URL do Supabase (tablets e aprovação) |
@@ -95,7 +95,7 @@ Detalhamento completo em [Referência: configuração](../../reference/configura
 
 ## Testes
 
-- **Backend:** `api/tests/test_spreadsheet.py` (parser da planilha e cache por workspace), `api/tests/test_push_cron.py` (proteção dos crons)
+- **Backend:** `supabase/migrations/tests/133_lab_reservations_checks.sql` (RLS, RBAC e conflitos), `api/tests/test_qstash_notification_tick.py` (revalidação de lembretes no Supabase)
 - **Frontend:** `src/apps/reservalab/pages/__tests__/` e `src/apps/reservalab/components/__tests__/`
 
 ```bash
