@@ -53,6 +53,7 @@ export function AgendaView() {
   const { workspace } = useWorkspace()
   const { user } = useAuth()
   const [reservations, setReservations] = useState<AgendaEvent[]>([])
+  const [historicalReservations, setHistoricalReservations] = useState<LabReservation[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [canReserve, setCanReserve] = useState(false)
@@ -121,6 +122,7 @@ export function AgendaView() {
     let active = true
     if (!workspace?.id) {
       setReservations([])
+      setHistoricalReservations([])
       setLoading(false)
       setLoadError('Selecione uma unidade para consultar a agenda.')
       return
@@ -148,10 +150,16 @@ export function AgendaView() {
     let initialLoaded = false
     const buffered = new Map<string, LabReservation | null>()
     const applyRow = (row: LabReservation | null, id: string) => {
+      const insideWeek = !!row && row.data >= fromDate && row.data <= toDate
       setReservations((current) => {
         const withoutChanged = current.filter((item) => item.id !== id)
-        if (!row || !['ativa', 'pendente'].includes(row.status) || row.data < fromDate || row.data > toDate) return withoutChanged
+        if (!insideWeek || !row || !['ativa', 'pendente'].includes(row.status)) return withoutChanged
         return [...withoutChanged, toEvent(row)]
+      })
+      setHistoricalReservations((current) => {
+        const withoutChanged = current.filter((item) => item.id !== id)
+        if (!insideWeek || !row || !['rejeitada', 'cancelada', 'concluida'].includes(row.status)) return withoutChanged
+        return [...withoutChanged, row].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       })
     }
 
@@ -180,6 +188,9 @@ export function AgendaView() {
           setReservations(rows
             .filter((row) => row.status === 'ativa' || row.status === 'pendente')
             .map(toEvent))
+          setHistoricalReservations(rows
+            .filter((row) => ['rejeitada', 'cancelada', 'concluida'].includes(row.status))
+            .sort((a, b) => b.updated_at.localeCompare(a.updated_at)))
           initialLoaded = true
           buffered.forEach((row, id) => applyRow(row, id))
           buffered.clear()
@@ -417,6 +428,9 @@ export function AgendaView() {
     if (!workspace?.id) return
     const rows = await fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
     setLoadError('')
+    setHistoricalReservations(rows
+      .filter((row) => ['rejeitada', 'cancelada', 'concluida'].includes(row.status))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at)))
     setReservations(rows.filter((row) => row.status === 'ativa' || row.status === 'pendente').map((row) => {
       const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
       const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
@@ -597,6 +611,19 @@ export function AgendaView() {
         : 'Não foi possível registrar a decisão. Atualize a agenda e tente novamente.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const loadHistoricalAudit = async (reservationId: string) => {
+    if (!workspace?.id || auditLoading[reservationId]) return
+    setAuditLoading((current) => ({ ...current, [reservationId]: true }))
+    try {
+      const history = await fetchLabReservationAudit(workspace.id, reservationId)
+      setAuditByReservation((current) => ({ ...current, [reservationId]: history }))
+    } catch {
+      setAuditByReservation((current) => ({ ...current, [reservationId]: [] }))
+    } finally {
+      setAuditLoading((current) => ({ ...current, [reservationId]: false }))
     }
   }
 
@@ -855,6 +882,42 @@ export function AgendaView() {
                 </div>
               </article>
             ))}
+          </div>
+        </section>
+      )}
+
+      {canManage && historicalReservations.length > 0 && (
+        <section aria-label="Histórico de decisões e reservas encerradas" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
+          <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Histórico de decisões e reservas encerradas</h2>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {historicalReservations.slice(0, 30).map((row) => {
+              const history = auditByReservation[row.id]
+              return <article key={row.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 11, fontWeight: 800 }}>{row.assunto} · {row.professor}</p>
+                    <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
+                      {row.data.slice(8, 10)}/{row.data.slice(5, 7)}/{row.data.slice(0, 4)} · {row.horario_inicio.slice(0, 5)}–{row.horario_fim.slice(0, 5)} · {row.labs.join(' + ')}
+                    </p>
+                  </div>
+                  <span style={{ fontSize: 10, fontWeight: 800, color: row.status === 'rejeitada' ? '#dc2626' : 'var(--text-muted)' }}>
+                    {row.status === 'rejeitada' ? 'REJEITADA' : row.status === 'cancelada' ? 'CANCELADA' : 'CONCLUÍDA'}
+                  </span>
+                </div>
+                {row.rejection_reason && <p style={{ fontSize: 10, color: '#dc2626', marginTop: 5 }}>Motivo: {row.rejection_reason}</p>}
+                <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4 }}>Solicitado por {row.created_by_name || 'Usuário não identificado'}</p>
+                <button type="button" onClick={() => void loadHistoricalAudit(row.id)} disabled={!!auditLoading[row.id]} style={{ ...smallButton, marginTop: 7 }}>
+                  {auditLoading[row.id] ? 'Carregando histórico…' : history ? 'Atualizar histórico' : 'Ver histórico'}
+                </button>
+                {history && history.length > 0 && <div style={{ display: 'grid', gap: 5, marginTop: 8 }}>
+                  {history.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 10, color: 'var(--text-secondary)' }}>
+                    {entry.actor_avatar ? <img src={entry.actor_avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
+                    <span><strong>{entry.actor_name}</strong> · {entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou'} · {formatDate(new Date(entry.created_at), { day: '2-digit', month: '2-digit' })} {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</span>
+                  </div>)}
+                </div>}
+                {history?.length === 0 && <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>Nenhum evento de auditoria disponível.</p>}
+              </article>
+            })}
           </div>
         </section>
       )}
