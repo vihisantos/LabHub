@@ -15,6 +15,7 @@ function collectTodayLabs(rows: LabReservation[], now: Date): LabReservationLike
     const start = new Date(`${row.data.slice(0, 10)}T${row.horario_inicio.slice(0, 8)}`)
     return start >= now
   }).map((row) => ({
+    id: row.id,
     label: row.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + '),
     horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
     responsavel: row.professor,
