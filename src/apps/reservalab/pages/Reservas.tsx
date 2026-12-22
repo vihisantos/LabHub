@@ -7,6 +7,8 @@ import { TabletModal } from '../components/TabletModal'
 import { WeeklyCalendar } from '../components/WeeklyCalendar'
 import { UpcomingReservationBanner } from '../components/UpcomingReservationBanner'
 import { fetchTabletReservas } from '../services/supabase'
+import { fetchLabReservations } from '../services/labReservations'
+import type { LabReservationLike } from '../utils/upcomingReservation'
 import { diasSemana } from '../utils/timeUtils'
 import { buildWeeklyData } from '../utils/weeklyData'
 import type { TabletReserva, WeekDayData } from '../types'
@@ -14,6 +16,7 @@ import type { TabletReserva, WeekDayData } from '../types'
 export function ReservasView() {
   const { workspace } = useWorkspace()
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
+  const [labReservas, setLabReservas] = useState<LabReservationLike[]>([])
   const [tabletWeekData, setTabletWeekData] = useState<WeekDayData[]>([])
   const [loadingTablets, setLoadingTablets] = useState(true)
   const [selectedTablet, setSelectedTablet] = useState<TabletReserva | null>(null)
@@ -25,7 +28,19 @@ export function ReservasView() {
       const daqui30 = new Date(hoje)
       daqui30.setDate(daqui30.getDate() + 30)
 
-      const rows = await fetchTabletReservas(hoje, daqui30, workspace?.id)
+      const todayKey = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0')
+      const [rows, labs] = await Promise.all([
+        fetchTabletReservas(hoje, daqui30, workspace?.id),
+        fetchLabReservations(workspace?.id, todayKey, todayKey).catch((error) => {
+          console.error('Erro ao buscar reservas de laboratório:', error)
+          return []
+        }),
+      ])
+      setLabReservas(labs.filter((row) => row.status === 'ativa').map((row) => ({
+        label: row.labs.map((lab) => 'Lab ' + lab.replace('LAB', '')).join(' + '),
+        horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
+        responsavel: row.professor,
+      })))
 
       if (rows.length > 0) {
         const ativas = rows
@@ -126,7 +141,7 @@ export function ReservasView() {
         </div>
 
         <h2 className="hero-title" style={{ fontSize: 'clamp(1.5rem, 6vw, 3rem)', fontWeight: 900, letterSpacing: '-0.025em', lineHeight: 1.2, color: 'var(--text-primary)' }}>
-          Gestão inteligente de laboratórios
+          Reservas de tablets
         </h2>
         <p className="hero-subtitle" style={{ fontSize: 'clamp(0.875rem, 3vw, 1.125rem)', color: 'var(--text-muted)', marginTop: '1.5rem', lineHeight: 1.625 }}>
           Consulte a disponibilidade em tempo real e verifique os agendamentos. Filtre por período ou visualize toda a grade da semana.
@@ -135,7 +150,7 @@ export function ReservasView() {
       </motion.div>
 
       <UpcomingReservationBanner
-        labReservas={[]}
+        labReservas={labReservas}
         tabletReservas={tabletReservas}
       />
 
