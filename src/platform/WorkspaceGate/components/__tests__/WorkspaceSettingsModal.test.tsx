@@ -88,7 +88,8 @@ describe('WorkspaceSettingsModal', () => {
   })
 
   it('salva a quantidade de laboratórios junto das configurações do workspace', async () => {
-    render(<WorkspaceSettingsModal workspace={makeWorkspace({ lab_count: 4 })} open onClose={() => {}} />)
+    render(<WorkspaceSettingsModal workspace={makeWorkspace({ lab_count: 2 })} open onClose={() => {}} />)
+    expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(2)
     fireEvent.change(screen.getByLabelText('Quantidade de laboratórios do campus'), { target: { value: '4' } })
     expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(4)
     fireEvent.click(screen.getByText('Salvar'))
