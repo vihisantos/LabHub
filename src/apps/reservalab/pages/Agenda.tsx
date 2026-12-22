@@ -780,7 +780,12 @@ export function AgendaView() {
       reservation.professor, reservation.assunto, reservation.finalidade,
       reservation.created_by_name || '', reservation.status, reservation.rejection_reason || '',
     ])
-    const csvCell = (value: string) => '"' + String(value ?? '').replace(/"/g, '""') + '"'
+    // Neutraliza fórmulas em células controladas por usuários antes de abrir no Excel/Sheets.
+    const csvCell = (value: string) => {
+      const raw = String(value ?? '')
+      const safe = /^[\\s\\u0000-\\u001f]*[=+\\-@]/.test(raw) ? "'" + raw : raw
+      return '"' + safe.replace(/"/g, '""') + '"'
+    }
     const csv = '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
