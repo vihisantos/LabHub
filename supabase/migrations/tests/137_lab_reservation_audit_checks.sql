@@ -1,0 +1,61 @@
+-- Contrato estrutural da autoria e da trilha append-only do ReservaLab.
+DO $$
+DECLARE
+  v_rls boolean;
+  v_creator_trigger boolean;
+  v_audit_trigger boolean;
+  v_select_policy boolean;
+BEGIN
+  IF to_regclass('public.lab_reservation_audit') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: lab_reservation_audit ausente';
+  END IF;
+
+  SELECT c.relrowsecurity AND c.relforcerowsecurity INTO v_rls
+  FROM pg_class c
+  WHERE c.oid = 'public.lab_reservation_audit'::regclass;
+  IF NOT COALESCE(v_rls, false) THEN
+    RAISE EXCEPTION 'FAIL: RLS/FORCE RLS ausente no histórico';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='lab_reservations'
+      AND column_name='created_by_name'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='lab_reservations'
+      AND column_name='created_by_avatar'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: snapshot do criador ausente';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.lab_reservations'::regclass
+      AND tgname='a_lab_reservations_creator_snapshot' AND NOT tgisinternal
+  ) INTO v_creator_trigger;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.lab_reservations'::regclass
+      AND tgname='z_lab_reservations_audit' AND NOT tgisinternal
+  ) INTO v_audit_trigger;
+  IF NOT v_creator_trigger OR NOT v_audit_trigger THEN
+    RAISE EXCEPTION 'FAIL: triggers de snapshot/auditoria ausentes';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public' AND tablename='lab_reservation_audit'
+      AND policyname='lab_reservation_audit_select' AND cmd='SELECT'
+  ) INTO v_select_policy;
+  IF NOT v_select_policy THEN
+    RAISE EXCEPTION 'FAIL: política de leitura do histórico ausente';
+  END IF;
+
+  IF has_table_privilege('anon','public.lab_reservation_audit','SELECT')
+     OR has_table_privilege('authenticated','public.lab_reservation_audit','INSERT')
+     OR has_table_privilege('authenticated','public.lab_reservation_audit','UPDATE')
+     OR has_table_privilege('authenticated','public.lab_reservation_audit','DELETE') THEN
+    RAISE EXCEPTION 'FAIL: permissões diretas indevidas no histórico';
+  END IF;
+END $$;
