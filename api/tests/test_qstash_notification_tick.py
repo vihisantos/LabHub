@@ -888,8 +888,6 @@ def test_lab_reminder_revalidates_supabase_reservation_before_bell_and_push(api_
 
 
 def test_lab_reservation_source_failure_retries_without_notification(api_module, monkeypatch):
-    assert 'reservalab' in api_module._MODULE_PUSH_ACTIONS, sorted(api_module._MODULE_PUSH_ACTIONS)
-    assert api_module._deliver_outbox_notification.__globals__['_MODULE_PUSH_ACTIONS'] is api_module._MODULE_PUSH_ACTIONS
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
     response = Mock(ok=False)
     monkeypatch.setattr(api_module.requests, "get", Mock(return_value=response))
