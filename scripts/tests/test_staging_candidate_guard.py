@@ -182,3 +182,26 @@ def test_append_to_same_verified_candidate_does_not_require_main_delivery():
     assert has_verified_applied_candidate(candidates, current, APPLIED, VERIFIED)
     assert not has_verified_applied_candidate(candidates, current, APPLIED_BASE, VERIFIED)
     assert not has_verified_applied_candidate({"123": extra}, current, APPLIED, VERIFIED)
+
+
+def test_staging_lab_constraint_accepts_catalog_equivalent_lab01_lab02_check():
+    from ci.staging_candidate_guard import verify_lab_array_constraint
+
+    definition = """CHECK ((((cardinality(labs) >= 1) AND (cardinality(labs) <= 2))
+        AND (labs <@ ARRAY['LAB01'::text, 'LAB02'::text])
+        AND (cardinality(labs) = (
+          CASE WHEN ('LAB01'::text = ANY (labs)) THEN 1 ELSE 0 END +
+          CASE WHEN ('LAB02'::text = ANY (labs)) THEN 1 ELSE 0 END
+        ))))"""
+    assert verify_lab_array_constraint(definition)
+
+
+def test_staging_lab_constraint_rejects_unrestricted_or_wrong_lab_values():
+    from ci.staging_candidate_guard import verify_lab_array_constraint
+
+    assert not verify_lab_array_constraint(
+        "CHECK (cardinality(labs) >= 1 AND cardinality(labs) <= 2)"
+    )
+    assert not verify_lab_array_constraint(
+        "CHECK (labs <@ ARRAY['LAB01'::text, 'LAB03'::text])"
+    )
