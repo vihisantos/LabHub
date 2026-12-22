@@ -122,6 +122,8 @@
   [data-accent="cyan"]    { --accent: #06b6d4; --accent-soft: rgba(6,182,212,0.15);  --accent-ring: rgba(6,182,212,0.3);  --accent-strong: #037a90; }
   [data-accent="purple"]  { --accent: #a855f7; --accent-soft: rgba(168,85,247,0.15); --accent-ring: rgba(168,85,247,0.3); --accent-strong: #8f43d8; }
   [data-accent="grinch"]  { --accent: #a3e635; --accent-soft: rgba(163,230,53,0.15); --accent-ring: rgba(163,230,53,0.3); --accent-strong: #84cc16; }
+  [data-accent="anono"]   { --accent: #f5c451; --accent-soft: rgba(245,197,81,0.15); --accent-ring: rgba(245,197,81,0.3); --accent-strong: #d9a62e; }
+  [data-accent="halloween"] { --accent: #ff8c1a; --accent-soft: rgba(255,140,26,0.15); --accent-ring: rgba(255,140,26,0.3); --accent-strong: #e06f00; }
 
   /* Escuro: fundo escuro, então o accent puro tem contraste de sobra sobre o
      tile (3.51:1 no pior caso, purple). Depois desta linha de propósito —
@@ -912,13 +914,17 @@
   position: relative;
   isolation: isolate;
   overflow: visible;
+  /* Respiro vertical extra só no tema: cada seção decorada do perfil
+     ganha separação clara e a moldura de uma não encosta na da vizinha. */
+  margin-block: 16px;
 }
 .grinch .grinch-corner-card::after {
   content: '';
   position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: inherit;
+  /* Mantém a arte próxima da borda, mas sem invadir o espaço dos cards
+     vizinhos. O tamanho menor preserva cada canto como ornamento separado. */
+  inset: -10px;
+  z-index: 1;
   pointer-events: none;
   background-image:
     url('/images/grinchhub/wreath-corner.svg'),
@@ -927,7 +933,13 @@
     url('/images/grinchhub/wreath-corner-br.svg');
   background-repeat: no-repeat;
   background-position: left top, right top, left bottom, right bottom;
-  background-size: clamp(48px, 27%, 72px) clamp(48px, 27%, 72px);
+  background-size: clamp(76px, 18%, 104px);
+}
+/* O conteúdo fica acima da guirlanda: ela emoldura e salta para fora,
+   mas nunca cobre ícone, título ou texto do card. */
+.grinch .grinch-corner-card > * {
+  position: relative;
+  z-index: 2;
 }
 
 /* Moldura leve dos cards de módulo: quatro ornamentos independentes,
@@ -961,14 +973,16 @@
 .grinch .grinch-wreath-frame__ornament--bl { bottom: 0; left: 0; transform: scaleY(-1); }
 .grinch .grinch-wreath-frame__ornament--br { bottom: 0; right: 0; transform: scale(-1); }
 
-/* Ações rápidas: a guirlanda fica dentro do card, sem ultrapassar o limite
-   do botão nem ser cortada pelo contêiner rolável do painel. */
+/* Ações rápidas: guirlanda maior, abraçando a borda e saltando para fora
+   como a moldura do perfil. O avanço de 6px cabe no gap de 8px da grade
+   sem invadir o card vizinho, e o conteúdo segue acima da arte. */
 .grinch .grinch-quick-action-card {
-  overflow: hidden;
+  overflow: visible;
+  margin-block: 0;
 }
 .grinch .grinch-quick-action-card::after {
-  inset: 0;
-  background-size: clamp(42px, 25%, 58px) clamp(42px, 25%, 58px);
+  inset: -6px;
+  background-size: clamp(44px, 42%, 56px) clamp(44px, 42%, 56px);
 }
 
 
@@ -986,4 +1000,153 @@
   object-fit: fill;
   pointer-events: none;
   user-select: none;
+}
+
+/* Ano Novo — identidade dourada sazonal sem wallpaper: a aparência
+   permanente escolhida pelo usuário continua controlando o fundo. */
+.anono {
+  --bg-primary: #0a1024;
+  --bg-secondary: rgba(13, 20, 44, 0.9);
+  --bg-card: rgba(10, 16, 36, 0.88);
+  --bg-module-card: rgba(21, 30, 58, 0.9);
+  --bg-quick-card: rgba(21, 30, 58, 0.9);
+  --bg-input: rgba(6, 10, 24, 0.78);
+  --border: rgba(245, 197, 81, 0.22);
+  --border-focus: #f5c451;
+  --text-primary: #fff7e0;
+  --text-secondary: #e8dcc0;
+  --text-muted: #b8ad8f;
+  --shadow-card: 0 2px 8px rgba(2, 4, 12, 0.36), inset 0 1px rgba(255, 231, 168, 0.06);
+  --shadow-elevated: 0 8px 28px rgba(2, 4, 12, 0.52);
+  --bg-card-hover: rgba(30, 42, 78, 0.94);
+  --bg-segmented: rgba(8, 13, 30, 0.86);
+  --accent: #f5c451;
+  --accent-soft: rgba(245, 197, 81, 0.18);
+  --accent-ring: rgba(255, 217, 122, 0.38);
+  --accent-strong: #f5c451;
+  --on-accent: #2a1e05;
+  --color-chart-hover: rgba(255, 244, 214, 0.08);
+  --color-chart-bar: #f5c451;
+}
+
+.anono body {
+  background-color: #0a1024;
+  background-image: none;
+}
+
+.anono .bg-card,
+.anono [class~='bg-card'] {
+  backdrop-filter: saturate(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anono *,
+  .anono *::before,
+  .anono *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Brand-colored utility classes used by the existing sign-in screen and legacy
+   controls follow the Ano Novo palette while this theme is active. */
+.anono .bg-blue-500 {
+  background-color: #f5c451;
+  color: #2a1e05;
+}
+.anono .hover\:bg-blue-400:hover {
+  background-color: #ffd97a;
+}
+.anono .text-blue-500,
+.anono .focus-within\:border-blue-500:focus-within,
+.anono .focus\:border-blue-500:focus {
+  color: #f5c451;
+  border-color: #f5c451;
+}
+.anono .border-blue-500,
+.anono .focus-within\:ring-blue-500:focus-within,
+.anono .focus\:ring-blue-500:focus {
+  border-color: #f5c451;
+  --tw-ring-color: rgba(245, 197, 81, 0.45);
+}
+
+/* Halloween — laboratório assombrado em roxo profundo com laranja abóbora;
+   cards translúcidos deixam o fundo aparecer, no mesmo espírito dos
+   outros temas sazonais. */
+.halloween {
+  --bg-primary: #150a24;
+  --bg-secondary: rgba(28, 14, 48, 0.9);
+  --bg-card: rgba(21, 10, 36, 0.88);
+  --bg-module-card: rgba(38, 20, 66, 0.9);
+  --bg-quick-card: rgba(38, 20, 66, 0.9);
+  --bg-input: rgba(14, 6, 26, 0.78);
+  --border: rgba(255, 140, 26, 0.22);
+  --border-focus: #ff8c1a;
+  --text-primary: #fff3e4;
+  --text-secondary: #e6d5f2;
+  --text-muted: #b39ec4;
+  --shadow-card: 0 2px 8px rgba(5, 2, 12, 0.36), inset 0 1px rgba(255, 190, 120, 0.06);
+  --shadow-elevated: 0 8px 28px rgba(5, 2, 12, 0.52);
+  --bg-card-hover: rgba(50, 27, 84, 0.94);
+  --bg-segmented: rgba(16, 8, 30, 0.86);
+  --accent: #ff8c1a;
+  --accent-soft: rgba(255, 140, 26, 0.18);
+  --accent-ring: rgba(255, 170, 80, 0.38);
+  --accent-strong: #ff8c1a;
+  --on-accent: #2a1400;
+  --color-chart-hover: rgba(255, 232, 204, 0.08);
+  --color-chart-bar: #ff8c1a;
+}
+
+.halloween body {
+  background-color: #150a24;
+  background-image: linear-gradient(rgba(10, 4, 22, 0.4), rgba(10, 4, 22, 0.4)), url('/images/halloween/laboratorio-assombrado.webp');
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+/* Primary page canvases stay transparent so the haunted lab is actually visible. */
+.halloween .bg-surface {
+  background-color: transparent;
+}
+
+.halloween .bg-card,
+.halloween [class~='bg-card'] {
+  backdrop-filter: saturate(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halloween *,
+  .halloween *::before,
+  .halloween *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Brand-colored utility classes used by the existing sign-in screen and legacy
+   controls follow the Halloween palette while this theme is active. */
+.halloween .bg-blue-500 {
+  background-color: #ff8c1a;
+  color: #2a1400;
+}
+.halloween .hover\:bg-blue-400:hover {
+  background-color: #ffa64d;
+}
+.halloween .text-blue-500,
+.halloween .focus-within\:border-blue-500:focus-within,
+.halloween .focus\:border-blue-500:focus {
+  color: #ff8c1a;
+  border-color: #ff8c1a;
+}
+.halloween .border-blue-500,
+.halloween .focus-within\:ring-blue-500:focus-within,
+.halloween .focus\:ring-blue-500:focus {
+  border-color: #ff8c1a;
+  --tw-ring-color: rgba(255, 140, 26, 0.45);
 }
