@@ -108,7 +108,7 @@ describe('Cargo Líder (role-lider) e classificação de liderança (Fase 4/5 RB
     permissionService.migrate()
     expect(permissionService.getById('role-lider')?.name).toBe('Líder')
     permissionService.migrate()
-    expect(permissionService.getAll()).toHaveLength(4)
+    expect(permissionService.getAll()).toHaveLength(5)
   })
 
   it('migrate() faz backfill de isLeadership/leadershipLevel em cargos antigos', () => {
