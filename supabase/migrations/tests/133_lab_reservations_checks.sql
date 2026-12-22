@@ -132,7 +132,7 @@ BEGIN
     (v_uid_adm, v_ws, v_adm, 'active'),
     (v_uid_vis, v_ws, v_vis, 'active')
   ON CONFLICT (profile_id, workspace_id) DO UPDATE
-    SET role_id = EXCLUDED.role_id, status = 'active', managed_by = NULL;
+    SET role_id = EXCLUDED.role_id, status = 'active';
 
   SELECT id INTO v_tec_membership
   FROM public.memberships WHERE profile_id = v_uid AND workspace_id = v_ws;
