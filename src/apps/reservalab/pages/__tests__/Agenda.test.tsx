@@ -6,6 +6,7 @@ import {
   formatHour,
   getAgendaWeek,
   getDefaultAgendaSlot,
+  getWorkspaceLabIds,
   isPastAgendaSlot,
   startOfWeek,
 } from '../../utils/agendaCalendar'
@@ -38,6 +39,14 @@ describe('agenda semanal — calendário e régua horária', () => {
     expect(getDefaultAgendaSlot(new Date(2026, 11, 22, 19, 20))).toEqual({
       date: '2026-12-23', start: '08:00', end: '10:00',
     })
+  })
+
+  it('gera os laboratórios configurados por workspace, incluindo campus com quatro salas', () => {
+    expect(getWorkspaceLabIds(1)).toEqual(['LAB01'])
+    expect(getWorkspaceLabIds(2)).toEqual(['LAB01', 'LAB02'])
+    expect(getWorkspaceLabIds(4)).toEqual(['LAB01', 'LAB02', 'LAB03', 'LAB04'])
+    expect(getWorkspaceLabIds(0)).toEqual(['LAB01', 'LAB02'])
+    expect(getWorkspaceLabIds(99)).toHaveLength(20)
   })
 
   it('bloqueia dias e horários passados sem bloquear os próximos horários de hoje', () => {
