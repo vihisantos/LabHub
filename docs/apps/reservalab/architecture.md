@@ -18,7 +18,7 @@
 - **Tablets** — tabela `public.tablet_reservations`, com serviço e fluxo próprios. Não reutiliza `lab_reservations` nem participa dos conflitos de laboratório.
 - **Push e notificações** — PostgreSQL (`push_subscriptions`, `notification_outbox`, `app_notifications` e tabelas auxiliares). A entrega revalida o estado atual da reserva antes de enviar o aviso.
 
-Excel, SharePoint, `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>`, `workspaces.spreadsheet_url` e `workspaces.lab_count` não fazem parte do runtime do ReservaLab. As duas colunas antigas permanecem legadas no schema até uma migration de remoção segura.
+Excel, SharePoint, `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>` e `workspaces.spreadsheet_url` não fazem parte do runtime do ReservaLab. `workspaces.lab_count` permanece ativo e define a quantidade de laboratórios por campus; ela é configurada no menu de três pontos do workspace.
 
 ## Fluxo de dados
 
