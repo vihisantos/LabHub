@@ -34,6 +34,7 @@ export function DashboardView() {
     let labSyncInFlight = false
     let labSyncAgain = false
     let labLoaded = false
+    let hasSubscribed = false
     const bufferedLabEvents = new Map<string, LabReservation | null>()
 
     const applyLabEvent = (row: LabReservation | null, id: string) => {
@@ -129,7 +130,10 @@ export function DashboardView() {
             applyLabEvent(next || null, changedId)
           })
           .subscribe((status) => {
-            if (status === 'SUBSCRIBED' && labLoaded) void syncLabRows()
+            if (status === 'SUBSCRIBED') {
+              if (hasSubscribed && labLoaded) void syncLabRows()
+              hasSubscribed = true
+            }
           })
       : null
 
