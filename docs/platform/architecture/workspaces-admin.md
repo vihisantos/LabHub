@@ -13,7 +13,7 @@ A área de administração de workspaces gerencia campi e unidades organizaciona
 - **CRUD de workspace** — criar, editar e excluir unidades
 - **Controle de aplicações** — habilitar e desabilitar aplicações por unidade
 - **Configuração de planilha** — link da planilha do ReservaLab por unidade
-- **Quantidade de laboratórios** — `lab_count`
+- **Quantidade de laboratórios** — coluna legada `lab_count`; a Agenda atual opera com Lab 1 e Lab 2 fixos.
 - **Backup de dados** — exportar e importar dados de um workspace
 - **Duplicação** — clonar a estrutura de um workspace
 - **Personalização de cor** — cor da unidade no launcher
