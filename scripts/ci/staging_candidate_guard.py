@@ -41,6 +41,143 @@ PREVERIFIED = {
     "132_halloween_seasonal_theme.sql": "5a53de7074105830118a2438eaa918bfbdcd3da1",
 }
 
+# Migration 133 was applied in Staging from an earlier candidate. Its original
+# source blob is no longer present in the active branch history, so a hash-only
+# adoption would be unsafe. This one-time reconciliation is allowed only when
+# the database catalog proves the complete 133/134 schema contract below.
+RECONCILE_133 = {
+    "133": {
+        "filename": "133_lab_reservations.sql",
+        "reserved_sha256": "4b741322b945455384cbe2e63655b13bbd922519477721ce297bea81ca016bee",
+        "current_sha256": "0b38a16dfd800ef3add550bb49d4dd68dadead6bfdf2cf0a305cc6645dc1b16c",
+        "blob_sha1": "567501c7204368bee2456605fbd56968c37250ef",
+    }
+}
+
+
+def verify_staging_lab_reservations(api: ManagementAPI) -> None:
+    """Read-only semantic verification before reconciling the 133 fingerprint."""
+    columns = api.query(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema='public' AND table_name='lab_reservations'"
+    )
+    required_columns = {
+        "id", "workspace_id", "created_by", "professor", "assunto", "finalidade",
+        "observacoes", "alunos", "data", "horario_inicio", "horario_fim", "labs",
+        "status", "created_at", "updated_at",
+    }
+    if not isinstance(columns, list) or not required_columns.issubset(
+        {row.get("column_name") for row in columns}
+    ):
+        raise ValueError("Staging 133 reconciliation failed: lab_reservations columns differ")
+
+    relation = api.query(
+        "SELECT c.relrowsecurity, c.relforcerowsecurity "
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "WHERE n.nspname='public' AND c.relname='lab_reservations'"
+    )
+    if not relation or relation[0].get("relrowsecurity") is not True or relation[0].get("relforcerowsecurity") is not True:
+        raise ValueError("Staging 133 reconciliation failed: RLS is not enabled and forced")
+
+    constraints = api.query(
+        "SELECT conname, pg_get_constraintdef(oid) AS definition "
+        "FROM pg_constraint WHERE conrelid='public.lab_reservations'::regclass"
+    )
+    constraint_defs = {row.get("conname"): row.get("definition", "") for row in constraints or []}
+    if not all(name in constraint_defs for name in (
+        "lab_reservations_valid_interval", "lab_reservations_valid_labs",
+    )):
+        raise ValueError("Staging 133 reconciliation failed: reservation constraints missing")
+    if not all(part in constraint_defs["lab_reservations_valid_interval"] for part in (
+        "horario_inicio", "horario_fim", "07:00", "20:00",
+    )):
+        raise ValueError("Staging 133 reconciliation failed: interval constraint differs")
+    if not all(part in constraint_defs["lab_reservations_valid_labs"] for part in (
+        "cardinality", "LAB[0-9]{2}",
+    )):
+        raise ValueError("Staging 133 reconciliation failed: lab array constraint differs")
+
+    policies = api.query(
+        "SELECT policyname, cmd, qual, with_check FROM pg_policies "
+        "WHERE schemaname='public' AND tablename='lab_reservations'"
+    )
+    policy_map = {row.get("policyname"): row for row in policies or []}
+    expected_policies = {
+        "lab_reservations_select": "SELECT",
+        "lab_reservations_insert": "INSERT",
+        "lab_reservations_update": "UPDATE",
+    }
+    for name, command in expected_policies.items():
+        if name not in policy_map or policy_map[name].get("cmd") != command:
+            raise ValueError("Staging 133 reconciliation failed: RLS policy differs: " + name)
+    insert_check = policy_map["lab_reservations_insert"].get("with_check") or ""
+    if "created_by" not in insert_check or "reservelab.lab.reserve" not in insert_check:
+        raise ValueError("Staging 133 reconciliation failed: insert policy is not scoped")
+
+    functions = api.query(
+        "SELECT p.proname, pg_get_functiondef(p.oid) AS definition "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "WHERE n.nspname='public' AND p.proname IN ("
+        "'user_can_manage_lab_reservations','reservelab_workspace_enabled',"
+        "'guard_lab_reservation_conflict','enqueue_lab_reservation_notification')"
+    )
+    function_map = {row.get("proname"): row.get("definition", "") for row in functions or []}
+    required_functions = {
+        "user_can_manage_lab_reservations": ("membership_overrides", "role_permissions"),
+        "reservelab_workspace_enabled": ("disabled_apps", "reservelab"),
+        "guard_lab_reservation_conflict": (
+            "NEW.status NOT IN ('ativa', 'pendente')",
+            "NEW.status IN ('ativa', 'pendente')",
+            "NEW.horario_inicio",
+            "America/Sao_Paulo",
+            "pg_advisory_xact_lock",
+        ),
+        "enqueue_lab_reservation_notification": (
+            "notification_create_with_outbox", "lab-created", "lab-updated",
+        ),
+    }
+    for name, fragments in required_functions.items():
+        definition = function_map.get(name, "")
+        if not definition or not all(fragment in definition for fragment in fragments):
+            raise ValueError("Staging 133/134 reconciliation failed: function differs: " + name)
+
+    triggers = api.query(
+        "SELECT tgname, pg_get_triggerdef(oid) AS definition "
+        "FROM pg_trigger WHERE tgrelid='public.lab_reservations'::regclass "
+        "AND NOT tgisinternal"
+    )
+    trigger_names = {row.get("tgname") for row in triggers or []}
+    if not {
+        "trg_guard_lab_reservation_conflict",
+        "trg_lab_reservation_notification_outbox",
+    }.issubset(trigger_names):
+        raise ValueError("Staging 133 reconciliation failed: reservation triggers missing")
+
+    indexes = api.query(
+        "SELECT indexname FROM pg_indexes WHERE schemaname='public' "
+        "AND tablename='lab_reservations'"
+    )
+    index_names = {row.get("indexname") for row in indexes or []}
+    if not {
+        "idx_lab_reservations_workspace_date",
+        "idx_lab_reservations_workspace_id",
+        "idx_lab_reservations_created_by",
+    }.issubset(index_names):
+        raise ValueError("Staging 133 reconciliation failed: reservation indexes missing")
+
+    permissions = api.query(
+        "SELECT r.slug, rp.action, rp.scope FROM public.role_permissions rp "
+        "JOIN public.roles r ON r.id=rp.role_id "
+        "WHERE r.workspace_id IS NULL AND rp.scope='workspace' "
+        "AND rp.action IN ('reservelab.lab.reserve','reservelab.lab.manage')"
+    )
+    permission_pairs = {(row.get("slug"), row.get("action")) for row in permissions or []}
+    if not {
+        ("tec", "reservelab.lab.reserve"),
+        ("adm", "reservelab.lab.manage"),
+    }.issubset(permission_pairs):
+        raise ValueError("Staging 133 reconciliation failed: RBAC grants differ")
+
 
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
@@ -72,10 +209,11 @@ def candidate_files(base_sha: str) -> tuple[dict[str, tuple[str, str, str]], dic
     return candidates, current
 
 
-def plan(candidates, current, applied, fingerprints, event):
+def plan(candidates, current, applied, fingerprints, event, reconciled_versions=None):
     """Pure guard: no writes before all identities have been checked."""
     if event not in ('pull_request', 'push'):
         raise ValueError('invalid event')
+    reconciled_versions = reconciled_versions or set()
     reserved = {}
     verified = set()
     for row in fingerprints:
@@ -83,16 +221,24 @@ def plan(candidates, current, applied, fingerprints, event):
         identity = (row["filename"], row["sha256"])
         current_identity = current.get(version)
         if current_identity != identity:
-            current_filename, current_digest = current_identity or ("<missing>", "<missing>")
-            reserved_filename, reserved_digest = identity
-            raise ValueError(
-                "staging fingerprint collision for version " + version
-                + ": reserved=" + reserved_filename + " sha256=" + reserved_digest
-                + "; checkout=" + current_filename + " sha256=" + current_digest
-                + ". Keep the guard closed and reconcile the exact SQL previously applied "
-                "in staging before changing the fingerprint."
-            )
-        reserved[version] = identity
+            if version not in reconciled_versions:
+                current_filename, current_digest = current_identity or ("<missing>", "<missing>")
+                reserved_filename, reserved_digest = identity
+                raise ValueError(
+                    "staging fingerprint collision for version " + version
+                    + ": reserved=" + reserved_filename + " sha256=" + reserved_digest
+                    + "; checkout=" + current_filename + " sha256=" + current_digest
+                    + ". Keep the guard closed and reconcile the exact SQL previously applied "
+                    "in staging before changing the fingerprint."
+                )
+            policy = RECONCILE_133.get(version)
+            if (
+                not policy
+                or identity != (policy["filename"], policy["reserved_sha256"])
+                or current_identity != (policy["filename"], policy["current_sha256"])
+            ):
+                raise ValueError("staging semantic reconciliation allowlist mismatch for version " + version)
+        reserved[version] = current_identity if version in reconciled_versions else identity
         if re.fullmatch(r"[0-9a-f]{40}", row.get("verified_commit") or ""):
             verified.add(version)
 
@@ -225,7 +371,31 @@ def main():
         fingerprints = api.query("SELECT version, filename, sha256, verified_commit FROM " + TABLE) if exists[0]["present"] else []
         if not isinstance(fingerprints, list):
             raise ValueError("invalid staging fingerprint response")
-        additions = plan(candidates, current, applied, fingerprints, args.event)
+
+        # Only the exact known 133 hash transition can enter semantic
+        # reconciliation, and only after read-only catalog verification.
+        reconciled_versions = set()
+        applied_map = {row["version"]: row["filename"] for row in applied
+                       if row["filename"] != "__baseline__"}
+        fingerprint_map = {row["version"]: row for row in fingerprints}
+        for version, policy_entry in RECONCILE_133.items():
+            row = fingerprint_map.get(version)
+            if (
+                row
+                and row.get("filename") == policy_entry["filename"]
+                and row.get("sha256") == policy_entry["reserved_sha256"]
+                and current.get(version) == (
+                    policy_entry["filename"], policy_entry["current_sha256"]
+                )
+                and applied_map.get(version) == policy_entry["filename"]
+                and candidates.get(version, (None, None, None))[2] == policy_entry["blob_sha1"]
+            ):
+                verify_staging_lab_reservations(api)
+                reconciled_versions.add(version)
+
+        additions = plan(
+            candidates, current, applied, fingerprints, args.event, reconciled_versions
+        )
         if args.mark_verified:
             applied_map = {row["version"]: row["filename"] for row in applied}
             # An exact PREVERIFIED blob may already be applied in staging but
@@ -237,6 +407,20 @@ def main():
             ):
                 if applied_map.get(version) != filename:
                     raise ValueError("cannot verify candidate that is not applied in staging: " + filename)
+                if version in reconciled_versions:
+                    policy_entry = RECONCILE_133[version]
+                    result = api.query(
+                        "UPDATE " + TABLE + " SET sha256 = " + sql_string_literal(
+                            policy_entry["current_sha256"]
+                        ) + ", verified_commit = " + sql_string_literal(args.mark_verified)
+                        + " WHERE version = " + sql_string_literal(version)
+                        + " AND filename = " + sql_string_literal(filename)
+                        + " AND sha256 = " + sql_string_literal(policy_entry["reserved_sha256"])
+                        + " RETURNING version, filename, sha256"
+                    )
+                    if not isinstance(result, list) or not result or result[0].get("sha256") != policy_entry["current_sha256"]:
+                        raise ValueError("staging fingerprint reconciliation update was not confirmed: " + filename)
+                    continue
                 if version in {row["version"] for row in fingerprints}:
                     continue
                 if PREVERIFIED.get(filename) != blob:
