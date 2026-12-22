@@ -157,6 +157,7 @@ CREATE POLICY "lab_reservations_insert"
   ON public.lab_reservations FOR INSERT TO authenticated
   WITH CHECK (
     public.reservalab_workspace_enabled(workspace_id)
+    AND status = 'ativa'
     AND created_by = auth.uid()
     AND (
       public.is_super_admin()
@@ -207,6 +208,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' AND NEW.status <> 'ativa' THEN
+    RAISE EXCEPTION 'lab_reservation_initial_status_must_be_active'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF TG_OP = 'UPDATE' AND (
     NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
     OR NEW.created_by IS DISTINCT FROM OLD.created_by
