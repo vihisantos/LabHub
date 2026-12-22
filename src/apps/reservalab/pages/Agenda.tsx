@@ -138,6 +138,38 @@ export function AgendaView() {
       return
     }
 
+    let syncInFlight = false
+    let syncRequested = false
+    const syncReservations = async () => {
+      if (syncInFlight) {
+        syncRequested = true
+        return
+      }
+      syncInFlight = true
+      try {
+        do {
+          syncRequested = false
+          initialLoaded = false
+          const rows = await fetchLabReservations(workspaceId, fromDate, toDate)
+          if (!active) return
+          setLoadError('')
+          setReservations(rows
+            .filter((row) => row.status === 'ativa' || row.status === 'pendente')
+            .map(toEvent))
+          initialLoaded = true
+          buffered.forEach((row, id) => applyRow(row, id))
+          buffered.clear()
+        } while (syncRequested && active)
+      } catch (error) {
+        console.error('Erro ao carregar agenda de laboratórios:', error)
+        if (active) setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
+      } finally {
+        syncInFlight = false
+        if (active) setLoading(false)
+        if (syncRequested && active) void syncReservations()
+      }
+    }
+
     const channel = db
       .channel(`lab-reservations:${workspaceId}`)
       .on('postgres_changes', {
@@ -156,30 +188,13 @@ export function AgendaView() {
         applyRow(next || null, changedId)
       })
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          // Também ressincroniza após reconexões, sem polling; eventos durante a consulta ficam em buffer.
-          initialLoaded = false
-          fetchLabReservations(workspaceId, fromDate, toDate)
-            .then((rows) => {
-              if (!active) return
-              setLoadError('')
-              setReservations(rows.filter((row) => row.status === 'ativa' || row.status === 'pendente').map(toEvent))
-              if (rows.length === 100) {
-                setLoadError('A agenda atingiu o limite de 100 reservas nesta semana. Refine o período ou consulte a lista completa; nenhum registro adicional foi carregado.')
-              }
-              initialLoaded = true
-              buffered.forEach((row, id) => applyRow(row, id))
-              buffered.clear()
-            })
-            .catch((error) => {
-              console.error('Erro ao carregar agenda de laboratórios:', error)
-              if (active) setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
-            })
-            .finally(() => { if (active) setLoading(false) })
-        }
+        if (status === 'SUBSCRIBED') void syncReservations()
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.error('Realtime do ReservaLab indisponível:', status)
-          if (active) setLoadError('Conexão em tempo real perdida. A agenda precisa ser reconectada para sincronizar.')
+          if (active) {
+            initialLoaded = false
+            setLoadError('Conexão em tempo real perdida. A agenda precisa ser reconectada para sincronizar.')
+          }
         }
       })
 
