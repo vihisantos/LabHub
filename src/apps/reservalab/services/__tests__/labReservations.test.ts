@@ -87,14 +87,21 @@ describe('labReservations service', () => {
   })
 
   it('cancela por soft update, sem DELETE físico', async () => {
-    const q = builder({ data: null, error: null })
+    const q = builder({ data: { id: 'r1' }, error: null })
     mockFrom.mockReturnValue(q.query)
 
     await expect(cancelLabReservation('ws-1', 'r1')).resolves.toBeUndefined()
     expect(q.calls).toContainEqual(['update', { status: 'cancelada' }])
     expect(q.calls).toContainEqual(['eq', 'id', 'r1'])
     expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
+    expect(q.calls).toContainEqual(['select', 'id'])
     expect(q.calls.some(([method]) => method === 'delete')).toBe(false)
+  })
+
+  it('não confirma cancelamento quando a reserva não existe ou não é acessível', async () => {
+    const q = builder({ data: null, error: { message: 'PGRST116' } })
+    mockFrom.mockReturnValue(q.query)
+    await expect(cancelLabReservation('ws-1', 'missing')).rejects.toMatchObject({ message: 'PGRST116' })
   })
 
   it('falha fechado quando não há workspace selecionado', async () => {
