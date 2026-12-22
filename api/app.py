@@ -4566,13 +4566,18 @@ def _persist_periodic_bell(event_id, payload, title, message, action_url):
         raise ValueError('invalid periodic bell scope')
     # The existing outbox owns delivery. This INSERT must NOT create a
     # second outbox event. Stable ID + conflict ignore makes retry idempotent.
+    target_user = payload.get('target_user_id')
+    targeted_lab_reminder = module == 'reservelab' and context == 'lab-reserva' and target_user
     row = {
         'id': f'periodic:{module}:{context}:{event_id}',
         'title': title, 'body': message, 'module': module,
-        'workspace_id': workspace, 'audience': 'workspace',
+        'workspace_id': workspace,
+        'audience': 'user' if targeted_lab_reminder else 'workspace',
         'type': 'maintenance' if module == 'pc-care' else ('asset' if module == 'stock' else 'system'),
         'severity': 'warning', 'action_url': action_url,
     }
+    if targeted_lab_reminder:
+        row['target_user_id'] = str(target_user)
     if not _require_supabase():
         raise RuntimeError('bell database unavailable')
     response = requests.post(
@@ -4633,6 +4638,8 @@ def _periodic_bell_authorizer(user_id):
         pair = (parts[1], parts[2])
         if pair not in _PERIODIC_BELL_LEVELS:
             return False
+        if row.get('audience') == 'user' and str(row.get('target_user_id') or '') != str(user_id):
+            return False
         member = memberships.get(str(row.get('workspace_id')))
         if not member:
             return False
@@ -4686,7 +4693,7 @@ def _lab_reservation_event_current(workspace_id, reservation_id, expected_status
     return abs((actual - expected).total_seconds()) <= 1
 
 
-def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None):
+def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None, expected_updated_at=None):
     """Revalida o lembrete diretamente na tabela Supabase, sem fallback de planilha.
 
     Snapshots duram no máximo 30s dentro do lote. Além da existência, compara
@@ -4706,7 +4713,7 @@ def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=No
             params={
                 'workspace_id': f'eq.{workspace_id}',
                 'status': 'eq.ativa',
-                'select': 'id,data,horario_inicio',
+                'select': 'id,data,horario_inicio,updated_at',
             },
             headers=_supabase_headers(), timeout=8,
         )
@@ -4734,7 +4741,16 @@ def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=No
         actual = datetime.fromisoformat(
             str(row['data'])[:10] + 'T' + str(row['horario_inicio'])[:8]
         ).replace(tzinfo=campus_tz)
-        return abs((actual - expected).total_seconds()) <= 60
+        if abs((actual - expected).total_seconds()) > 60:
+            return False
+        if expected_updated_at:
+            expected_version = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+            actual_version = datetime.fromisoformat(str(row.get('updated_at') or '').replace('Z', '+00:00'))
+            if expected_version.tzinfo is None or actual_version.tzinfo is None:
+                raise ValueError('timezone required')
+            if abs((actual_version.astimezone(timezone.utc) - expected_version.astimezone(timezone.utc)).total_seconds()) > 1:
+                return False
+        return True
     except (KeyError, TypeError, ValueError):
         raise RuntimeError('invalid lab reservation reminder identity')
 
@@ -4810,7 +4826,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
     if module == 'reservalab' and context == 'lab-reserva' and payload.get('reservation_id'):
         if not payload.get('expires_at'):
             raise ValueError('lab reminder missing start time')
-        if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots):
+        if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots, expected_updated_at=payload.get('updated_at')):
             return True
         # Source reads can take time; recheck before publishing the reminder.
         if datetime.now(timezone.utc) >= expires_at:
