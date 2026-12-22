@@ -20,10 +20,10 @@ A tabela é independente de `tablet_reservations`. Não reutilize a tabela de ta
 |----------|----------------|
 | Consultar agenda | Membership ativa no workspace + RLS |
 | Criar reserva | `reservelab.lab.reserve` (NSA/Técnico) ou `reservelab.lab.manage` (ADM) |
-| Editar reserva | `reservelab.lab.manage` |
-| Cancelar reserva | `reservelab.lab.manage` — atualização de status, sem DELETE físico |
+| Editar reserva | Dono: `reservelab.lab.reserve`; ADM: `reservelab.lab.manage` |
+| Cancelar reserva | Dono: `reservelab.lab.reserve`; ADM: `reservelab.lab.manage` — soft update, sem DELETE físico |
 
-O banco revalida permissões por RLS. Overrides `allow/deny` prevalecem sobre as permissões da role. O super admin mantém o bypass de plataforma já existente.
+O banco revalida permissões por RLS. NSA/Técnico cria e altera/cancela somente reservas próprias; ADM com `reservelab.lab.manage` pode gerenciar todas. Overrides `allow/deny` prevalecem sobre as permissões da role. O super admin mantém o bypass de plataforma já existente.
 
 O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e impede intervalos sobrepostos para qualquer laboratório em comum. Uma reserva conjunta de Lab 1 e Lab 2 bloqueia os dois; reservar Lab 1 não bloqueia Lab 2 quando os intervalos são independentes.
 
