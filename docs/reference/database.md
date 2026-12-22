@@ -23,7 +23,7 @@ Para o modelo completo com diagrama entidade-relacionamento, consulte o snapshot
 | `slug` | text (UK) | Identificador amigável para URL |
 | `location` | text | Localização física |
 | `spreadsheet_url` | text | Legado/depreciado; não é mais lido pelo ReservaLab. A coluna permanece apenas até uma migration de remoção segura. |
-| `lab_count` | smallint | Legado/depreciado; a Agenda usa Lab 1 e Lab 2 fixos e não lê nem grava a coluna. |
+| `lab_count` | integer | Quantidade ativa de laboratórios físicos do campus (1–20; padrão 2), configurada no modal do workspace. |
 | `color` | text | Cor de exibição |
 | `disabled_apps` | jsonb | Aplicações desabilitadas no campus |
 | `created_at` / `updated_at` | timestamptz | Datas de criação e atualização |
