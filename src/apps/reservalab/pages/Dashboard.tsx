@@ -98,7 +98,7 @@ export function DashboardView() {
   const lab2TodayRows = todayReservations.filter((row) => row.labs.includes('LAB02')).map(toLegacyReservation)
   const lab1WeekRows = weekReservations.filter((row) => row.labs.includes('LAB01'))
   const lab2WeekRows = weekReservations.filter((row) => row.labs.includes('LAB02'))
-  const data: ReservasAPIResponse = {
+  const data: LabReservationsDashboardData = {
     lab1_reservas: lab1TodayRows,
     lab2_reservas: lab2TodayRows,
     lab_reservas: { LAB01: lab1TodayRows, LAB02: lab2TodayRows },
