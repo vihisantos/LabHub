@@ -83,3 +83,7 @@ src-tauri/gen/
 # Cloudflare local development
 .wrangler/
 .dev.vars*
+
+# Cloudflare Python Worker local environment and vendored packages
+cloudflare-api/.venv/
+cloudflare-api/python_modules/
