@@ -142,11 +142,11 @@ describe('seasonal — janela do Halloween', () => {
 })
 
 describe('seasonal — tema do calendário', () => {
-  it('resolve GrinchHub e Ano Novo; Halloween fica fora até sua migration', () => {
+  it('resolve GrinchHub, Ano Novo e Halloween pelo calendário', () => {
     expect(seasonalThemeForDate(saoPaulo(2026, 12, 20))).toBe('grinch')
     expect(seasonalThemeForDate(saoPaulo(2026, 12, 28))).toBe('anono')
     expect(seasonalThemeForDate(saoPaulo(2027, 1, 3))).toBe('anono')
-    expect(seasonalThemeForDate(saoPaulo(2026, 10, 31))).toBeNull()
+    expect(seasonalThemeForDate(saoPaulo(2026, 10, 31))).toBe('halloween')
     expect(seasonalThemeForDate(saoPaulo(2027, 1, 15))).toBeNull()
     expect(seasonalThemeForDate(saoPaulo(2026, 6, 25))).toBeNull()
   })
@@ -157,8 +157,8 @@ describe('seasonal — tema do calendário', () => {
     expect(isSeasonalWindowActive(saoPaulo(2027, 1, 10, 23))).toBe(true)
     expect(isSeasonalWindowActive(saoPaulo(2027, 1, 11, 0))).toBe(false)
     expect(isSeasonalWindowActive(saoPaulo(2026, 11, 30, 23))).toBe(false)
-    // O calendário do Halloween ainda depende de migration posterior.
-    expect(isSeasonalWindowActive(saoPaulo(2026, 10, 31, 23))).toBe(false)
+    expect(isSeasonalWindowActive(saoPaulo(2026, 10, 31, 23))).toBe(true)
+    expect(isSeasonalWindowActive(saoPaulo(2026, 11, 1, 0))).toBe(false)
   })
 })
 
@@ -184,18 +184,12 @@ describe('seasonal — temas selecionáveis', () => {
     expect(isThemeSelectable('light', now)).toBe(false)
   })
 
-  it('na janela do Ano Novo as três aparências continuam selecionáveis', () => {
-    const now = saoPaulo(2027, 1, 5)
-    for (const theme of ALL_THEMES) expect(isThemeSelectable(theme, now)).toBe(true)
-    expect(isAccentSelectable(now)).toBe(false)
+  it('Ano Novo e Halloween bloqueiam a aparência permanente durante o evento', () => {
+    for (const now of [saoPaulo(2027, 1, 5), saoPaulo(2026, 10, 31)]) {
+      for (const theme of ALL_THEMES) expect(isThemeSelectable(theme, now)).toBe(false)
+      expect(isAccentSelectable(now)).toBe(false)
+    }
     expect(isThemeSelectable('dark', saoPaulo(2027, 1, 11))).toBe(true)
-  })
-
-  it('Halloween ainda não bloqueia a seleção antes da migration de calendário', () => {
-    const now = saoPaulo(2026, 10, 31)
-    expect(isThemeSelectable('dark', now)).toBe(true)
-    expect(isThemeSelectable('dim', now)).toBe(true)
-    expect(isThemeSelectable('light', now)).toBe(true)
   })
 })
 
@@ -214,10 +208,10 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     expect(effectiveTheme('light', now)).toBe('grinch')
   })
 
-  it('de 27 de dezembro a 10 de janeiro preserva a aparência escolhida', () => {
-    expect(effectiveTheme('dark', saoPaulo(2026, 12, 28))).toBe('dark')
-    expect(effectiveTheme('dim', saoPaulo(2027, 1, 1, 0))).toBe('dim')
-    expect(effectiveTheme('light', saoPaulo(2027, 1, 10, 23))).toBe('light')
+  it('de 27 de dezembro a 10 de janeiro aplica a identidade do Ano Novo', () => {
+    expect(effectiveTheme('dark', saoPaulo(2026, 12, 28))).toBe('anono')
+    expect(effectiveTheme('dim', saoPaulo(2027, 1, 1, 0))).toBe('anono')
+    expect(effectiveTheme('light', saoPaulo(2027, 1, 10, 23))).toBe('anono')
   })
 
   it('em 11 de janeiro a preferência original volta a valer automaticamente', () => {
@@ -254,11 +248,13 @@ describe('seasonal — cores de destaque', () => {
     expect(effectiveAccent('cyan', saoPaulo(2027, 1, 8))).toBe('anono')
   })
 
-  it('Halloween ainda não altera tema ou accent antes da migration de calendário', () => {
+  it('Halloween bloqueia tema e accent e aplica a identidade sazonal', () => {
     const now = saoPaulo(2026, 10, 31)
-    expect(isAccentSelectable(now)).toBe(true)
-    expect(effectiveAccent('cyan', now)).toBe('cyan')
-    expect(effectiveTheme('dim', now)).toBe('dim')
+    expect(isAccentSelectable(now)).toBe(false)
+    expect(isThemeSelectable('dim', now)).toBe(false)
+    expect(effectiveAccent('cyan', now)).toBe('halloween')
+    expect(effectiveTheme('dim', now)).toBe('halloween')
+    expect(effectiveTheme('dim', saoPaulo(2026, 11, 1))).toBe('dim')
   })
 
   it('restaura a cor original automaticamente em 11 de janeiro', () => {
