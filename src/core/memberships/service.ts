@@ -48,7 +48,7 @@ export function isActiveMember(
  */
 type OwnedActiveMembershipRow = Pick<
   Membership,
-  'workspace_id' | 'status' | 'role_id' | 'profile_id'
+  'id' | 'workspace_id' | 'status' | 'role_id' | 'profile_id'
 >
 
 /**
