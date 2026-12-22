@@ -31,6 +31,18 @@ def test_manual_122_exact_preverified_blob_only():
         plan({"122": (NAME, DIGEST, "f" * 40)}, CURRENT, APPLIED, [], "pull_request")
 
 
+def test_manual_132_exact_preverified_blob_only():
+    name = "132_halloween_seasonal_theme.sql"
+    digest = "e" * 64
+    blob = PREVERIFIED[name]
+    candidates = {"132": (name, digest, blob)}
+    current = {"132": (name, digest)}
+    applied = [{"version": "132", "filename": name}]
+    assert plan(candidates, current, applied, [], "pull_request") == [("132", name, digest)]
+    with pytest.raises(ValueError, match="no verified fingerprint"):
+        plan({"132": (name, digest, "f" * 40)}, current, applied, [], "pull_request")
+
+
 @pytest.mark.parametrize("change", ["filename", "sha256"])
 def test_other_candidate_cannot_reuse_version(change):
     other = dict(RESERVED[0], **{change: "different"})
