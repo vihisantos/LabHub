@@ -372,8 +372,8 @@ export function AgendaView() {
   }
 
   useEffect(() => {
-    if (!location.state?.openReservationForm) return
-    if (canReserve || canManage) openForm()
+    if (!location.state?.openReservationForm || (!canReserve && !canManage)) return
+    openForm()
     navigate(location.pathname, { replace: true, state: null })
   }, [location.key, location.pathname, location.state, canReserve, canManage, navigate])
 
