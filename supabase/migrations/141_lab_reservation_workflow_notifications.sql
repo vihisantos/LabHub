@@ -62,7 +62,7 @@ BEGIN
           'module', 'reservelab',
           'audience', 'user',
           'target_user_id', v_recipient.profile_id,
-          'action_url', '/reservalab'
+          'action_url', '/reservalab?reservationId=' || NEW.id::text || '&date=' || NEW.data::text
         ),
         jsonb_build_object(
           'title', v_title,
@@ -75,7 +75,7 @@ BEGIN
           'reservation_id', NEW.id,
           'reservation_status', NEW.status,
           'updated_at', NEW.updated_at,
-          'action_url', '/reservalab',
+          'action_url', '/reservalab?reservationId=' || NEW.id::text || '&date=' || NEW.data::text,
           'ttl', 86400
         )
       );
@@ -138,7 +138,7 @@ BEGIN
         'module', 'reservelab',
         'audience', 'user',
         'target_user_id', v_recipient.profile_id,
-        'action_url', '/reservalab'
+        'action_url', '/reservalab?reservationId=' || NEW.id::text || '&date=' || NEW.data::text
       ),
       jsonb_build_object(
         'title', v_title,
@@ -151,7 +151,7 @@ BEGIN
         'reservation_id', NEW.id,
         'reservation_status', NEW.status,
         'updated_at', NEW.updated_at,
-        'action_url', '/reservalab',
+        'action_url', '/reservalab?reservationId=' || NEW.id::text || '&date=' || NEW.data::text,
         'ttl', 86400
       )
     );
