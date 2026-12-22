@@ -25,7 +25,13 @@ export function useUpcomingReservations(workspaceId?: string) {
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
 
   useEffect(() => {
-    if (!workspaceId) return
+    if (!workspaceId) {
+      setLabReservas([])
+      setTabletReservas([])
+      return
+    }
+    setLabReservas([])
+    setTabletReservas([])
     let mounted = true
     let inFlight = false
 
