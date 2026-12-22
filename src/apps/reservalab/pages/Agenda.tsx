@@ -101,57 +101,68 @@ export function AgendaView() {
       setLoadError('Selecione uma unidade para consultar a agenda.')
       return
     }
+
+    const workspaceId = workspace.id
+    const fromDate = dateInputValue(week)
+    const toDate = dateInputValue(addDays(week, 6))
+    const toEvent = (row: LabReservation) => {
+      const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
+      const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
+      const [eh, em] = row.horario_fim.slice(0, 5).split(':').map(Number)
+      const startHour = sh + sm / 60
+      const endHour = eh + em / 60
+      return {
+        id: row.id, date: new Date(year, month - 1, day), start: startHour,
+        duration: endHour - startHour, title: row.assunto, professor: row.professor,
+        labs: row.labs, students: row.alunos, finalidade: row.finalidade,
+        observations: row.observacoes, reservation: row,
+      }
+    }
+
     setLoading(true)
     setLoadError('')
-    let requestInFlight = false
-    let lastLoadedAt = 0
-    const load = () => {
-      if (requestInFlight) return
-      requestInFlight = true
-      fetchLabReservations(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
-        .then((rows) => {
-          if (!active) return
-          setLoadError('')
-          setReservations(rows.filter((row) => row.status === 'ativa').map((row) => {
-            const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
-            const [sh, sm] = row.horario_inicio.slice(0, 5).split(':').map(Number)
-            const [eh, em] = row.horario_fim.slice(0, 5).split(':').map(Number)
-            const startHour = sh + sm / 60
-            const endHour = eh + em / 60
-            return {
-              id: row.id, date: new Date(year, month - 1, day), start: startHour,
-              duration: endHour - startHour, title: row.assunto, professor: row.professor,
-              labs: row.labs, students: row.alunos, finalidade: row.finalidade,
-              observations: row.observacoes, reservation: row,
-            }
-          }))
+    fetchLabReservations(workspaceId, fromDate, toDate)
+      .then((rows) => {
+        if (!active) return
+        setReservations(rows.filter((row) => row.status === 'ativa').map(toEvent))
+      })
+      .catch((error) => {
+        console.error('Erro ao carregar agenda de laboratórios:', error)
+        if (active) {
+          setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
+          setReservations([])
+        }
+      })
+      .finally(() => { if (active) setLoading(false) })
+
+    // Realtime aplica somente a linha alterada; não recarrega a semana inteira.
+    const channel = requireDb()
+      .channel(`lab-reservations:${workspaceId}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'lab_reservations',
+        filter: `workspace_id=eq.${workspaceId}`,
+      }, (payload) => {
+        if (!active) return
+        const next = payload.new as LabReservation | undefined
+        const previous = payload.old as Partial<LabReservation> | undefined
+        const changedId = String(next?.id || previous?.id || '')
+        if (!changedId) return
+        const insideRange = !!next && next.data >= fromDate && next.data <= toDate && next.status === 'ativa'
+        setReservations((current) => {
+          const withoutChanged = current.filter((item) => item.id !== changedId)
+          return insideRange ? [...withoutChanged, toEvent(next)] : withoutChanged
         })
-        .catch((error) => {
-          console.error('Erro ao carregar agenda de laboratórios:', error)
-          if (active) {
-            setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
-            setReservations([])
-          }
-        })
-        .finally(() => {
-          requestInFlight = false
-          lastLoadedAt = Date.now()
-          if (active) setLoading(false)
-        })
-    }
-    const refreshOnFocus = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt > 30_000) load()
-    }
-    load()
-    // Agenda não precisa consultar o banco a cada minuto; foco da janela mantém a atualização responsiva.
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') load()
-    }, 5 * 60_000)
-    window.addEventListener('focus', refreshOnFocus)
+      })
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Realtime do ReservaLab indisponível:', status)
+          if (active) setLoadError('Conexão em tempo real perdida. Reabra a agenda para sincronizar.')
+        }
+      })
+
     return () => {
       active = false
-      window.clearInterval(interval)
-      window.removeEventListener('focus', refreshOnFocus)
+      void requireDb().removeChannel(channel)
     }
   }, [workspace?.id, week])
 
