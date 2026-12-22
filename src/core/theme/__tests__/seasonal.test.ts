@@ -219,7 +219,7 @@ describe('seasonal — tema efetivo x preferência salva', () => {
     const virada = saoPaulo(2026, 12, 27, 0)
     const janeiro = saoPaulo(2027, 1, 11, 0)
     expect(effectiveTheme('dim', dezembro)).toBe('grinch')
-    expect(effectiveTheme('dim', virada)).toBe('dim')
+    expect(effectiveTheme('dim', virada)).toBe('anono')
     expect(effectiveTheme('dim', janeiro)).toBe('dim')
   })
 })
