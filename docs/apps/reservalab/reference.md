@@ -35,6 +35,12 @@ O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e
 - `CoordinatorReservaLabTab.tsx` — leitura por unidade na Central de coordenação.
 - `useUpcomingReservations.ts` — avisos do dia; lembretes persistidos são revalidados contra `lab_reservations`.
 
+## Notificações
+
+O trigger `trg_lab_reservation_notification_outbox` cria a notificação in-app e o evento durável de Push na mesma transação do INSERT/UPDATE. Os contextos `lab-created` e `lab-updated` carregam workspace, reserva, status e `updated_at`; o worker revalida esses dados no Supabase antes de enviar, descartando eventos obsoletos.
+
+O Push de laboratório exige a Action `reservelab.lab.reserve` ou `reservelab.lab.manage` (`min_level=lab`). A permissão de tablets é independente e não autoriza receber alertas de laboratório.
+
 ## Endpoint legado
 
 ### `GET /api/reservas`
