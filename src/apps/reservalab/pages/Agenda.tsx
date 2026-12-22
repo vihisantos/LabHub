@@ -9,7 +9,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, fetchLabReservationBlockAudit, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationBlockAudit, type LabReservationAudit, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
@@ -82,6 +82,7 @@ export function AgendaView() {
   const [recurrenceFrequency, setRecurrenceFrequency] = useState<'none' | 'weekly' | 'biweekly'>('none')
   const [recurrenceUntil, setRecurrenceUntil] = useState('')
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
+  const [maintenanceAudit, setMaintenanceAudit] = useState<LabReservationBlockAudit[]>([])
   const [waitlistEntries, setWaitlistEntries] = useState<LabReservationWaitlistEntry[]>([])
   const [waitlistPayload, setWaitlistPayload] = useState<LabReservationWaitlistInput | null>(null)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
@@ -282,6 +283,19 @@ export function AgendaView() {
       if (channel && db) void db.removeChannel(channel)
     }
   }, [workspace?.id])
+
+  useEffect(() => {
+    if (!workspace?.id) {
+      setMaintenanceAudit([])
+      return
+    }
+    if (!maintenanceOpen || !canManage) return
+    let active = true
+    fetchLabReservationBlockAudit(workspace.id)
+      .then((rows) => { if (active) setMaintenanceAudit(rows) })
+      .catch((error) => console.error('Erro ao carregar auditoria de manutenção:', error))
+    return () => { active = false }
+  }, [maintenanceOpen, workspace?.id, canManage])
 
   useEffect(() => {
     if (!workspace?.id) {
@@ -1117,6 +1131,33 @@ export function AgendaView() {
           </div>
 
           <div style={{ marginTop: 16 }}><label style={labelStyle} htmlFor="maintenance-reason">Motivo *</label><textarea id="maintenance-reason" rows={3} value={maintenanceForm.reason} onChange={(event) => setMaintenanceForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Ex.: manutenção elétrica, atualização de equipamentos..." style={{ ...fieldStyle, resize: 'vertical' }} /></div>
+
+          <div style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+            <h3 style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Histórico de manutenção</h3>
+            {maintenanceAudit.length === 0
+              ? <p style={{ fontSize: 10, color: 'var(--text-muted)' }}>Nenhuma ação registrada nesta unidade.</p>
+              : <div style={{ display: 'grid', gap: 7 }}>
+                {maintenanceAudit.map((entry) => {
+                  const action = entry.action === 'created' ? 'criou o bloqueio' : entry.action === 'cancelled' ? 'cancelou o bloqueio' : 'alterou o bloqueio'
+                  const snapshot = entry.after_data
+                  const date = String(snapshot.starts_on || '')
+                  const time = String(snapshot.horario_inicio || '').slice(0, 5) + '–' + String(snapshot.horario_fim || '').slice(0, 5)
+                  const labs = Array.isArray(snapshot.labs) ? snapshot.labs.join(', ') : ''
+                  return <div key={entry.id} style={{ border: '1px solid var(--border)', borderRadius: 9, padding: 9 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      {entry.actor_avatar
+                        ? <img src={entry.actor_avatar} alt="" style={{ width: 24, height: 24, borderRadius: 99, objectFit: 'cover' }} />
+                        : <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 99, display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontSize: 10 }}>U</span>}
+                      <div>
+                        <p style={{ fontSize: 10, fontWeight: 750 }}>{entry.actor_name} {action}</p>
+                        <p style={{ fontSize: 9, color: 'var(--text-muted)' }}>{new Date(entry.created_at).toLocaleString('pt-BR')}</p>
+                      </div>
+                    </div>
+                    <p style={{ marginTop: 6, fontSize: 10, color: 'var(--text-muted)' }}>{String(snapshot.reason || '')} · {date} · {time} · {labs}</p>
+                  </div>
+                })}
+              </div>}
+          </div>
 
           {maintenanceBlocks.length > 0 && <div style={{ marginTop: 20 }}>
             <h3 style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Bloqueios ativos nesta semana</h3>
