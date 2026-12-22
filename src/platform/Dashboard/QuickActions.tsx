@@ -79,7 +79,7 @@ export function QuickActions() {
           <button
             key={action.label}
             type="button"
-            onClick={() => navigate(action.route, action.openReservation ? { state: { openReservationForm: true } } : undefined)}
+            onClick={() => action.openReservation ? navigate(action.route, { state: { openReservationForm: true } }) : navigate(action.route)}
             className="grinch-corner-card grinch-quick-action-card flex flex-col items-center gap-2 rounded-xl bg-quick-card p-3 shadow-[var(--shadow-card)] transition-all hover:shadow-[var(--shadow-elevated)] active:scale-[0.97]"
           >
             <div
