@@ -228,6 +228,7 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 137 | `137_lab_reservation_audit.sql` | Preserva snapshot do criador e registra cada alteração com ator/foto/dados anterior e novo; somente perfis de gestão consultam a trilha e técnicos não editam reservas |
 | 138 | `138_lab_reservations_realtime.sql` | Habilita eventos Postgres Changes para `lab_reservations`, permitindo sincronização pontual sem polling da agenda |
 | 139 | `139_lab_reservation_operations.sql` | Adiciona recorrência transacional, bloqueios de manutenção por laboratório/dias e lista de espera com notificação direcionada quando o intervalo é liberado |
+| 140 | `140_lab_reservation_block_audit.sql` | Registra criação, edição e cancelamento de bloqueios de manutenção com ator, foto e snapshots anterior/novo; leitura restrita à gestão |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
