@@ -196,8 +196,6 @@ export function DashboardView() {
   }
 
   const labNowCounts = labsDisponiveis.map((lab) => ({ lab, count: (data.lab_reservas?.[lab] as LaboratorioReserva[] | undefined)?.filter((r) => isHoraAtiva(r.horario, new Date())).length ?? 0 }))
-  const lab1Now = labNowCounts[0]?.count ?? 0
-  const lab2Now = labNowCounts[1]?.count ?? 0
   const totalLabsNow = labNowCounts.reduce((sum, item) => sum + item.count, 0)
   const isLabHours = currentHour >= 7 && currentHour <= 20
 
