@@ -12,7 +12,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { normalizeLabName } from '../utils/labUtils'
 import { parseHorario } from '../utils/timeUtils'
 import { fetchTabletReservas } from '../services/supabase'
-import { LabReservationsMaintenanceNotice } from '../components/LabReservationsMaintenanceNotice'
+import { fetchLabReservations, type LabReservation } from '../services/labReservations'
 import type { LaboratorioReserva, ReservasAPIResponse, TabletReserva } from '../types'
 
 export function DashboardView() {
@@ -20,7 +20,8 @@ export function DashboardView() {
   const { workspace } = useWorkspace()
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })
 
-  const data: ReservasAPIResponse = { lab1_reservas: [], lab2_reservas: [], reservas_semana: [] }
+  const [labRows, setLabRows] = useState<LabReservation[]>([])
+  const [labLoadError, setLabLoadError] = useState(false)
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
   const [tabletSemana, setTabletSemana] = useState<TabletReserva[]>([])
   const [tabletsLoaded, setTabletsLoaded] = useState(false)
@@ -32,10 +33,26 @@ export function DashboardView() {
       if (inFlight) return
       inFlight = true
       try {
-        const rows = await fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[])
-        if (!mounted) return
         const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
         const amanha = new Date(hoje); amanha.setDate(amanha.getDate() + 1)
+        const inicioSemana = new Date(hoje)
+        inicioSemana.setDate(inicioSemana.getDate() - ((inicioSemana.getDay() + 6) % 7))
+        const fimSemana = new Date(inicioSemana)
+        fimSemana.setDate(fimSemana.getDate() + 6)
+        const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+        const [rows, labs] = await Promise.all([
+          fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[]),
+          fetchLabReservations(workspace?.id, dateKey(inicioSemana), dateKey(fimSemana))
+            .then((items) => items.filter((item) => item.status === 'ativa'))
+            .catch((error) => {
+              console.error('Erro ao carregar reservas de laboratório no dashboard:', error)
+              setLabLoadError(true)
+              return [] as LabReservation[]
+            }),
+        ])
+        if (!mounted) return
+        setLabRows(labs)
+        setLabLoadError(false)
         setTabletReservas(rows.filter((r) => { const d = new Date(r.horario_inicio); return d >= hoje && d < amanha }))
         setTabletSemana(rows)
         setTabletsLoaded(true)
@@ -58,6 +75,35 @@ export function DashboardView() {
     }
     // Re-busca quando o workspace (campus) muda — antes a closure ficava com o valor antigo
   }, [workspace?.id])
+
+  const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  const todayKey = dateKey(new Date())
+  const toLegacyReservation = (row: LabReservation): LaboratorioReserva => {
+    const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
+    return {
+      horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
+      responsavel: row.professor,
+      observacao: row.finalidade,
+      reserva_feita_por: row.created_by,
+      alunos: row.alunos ?? 0,
+      labs: row.labs,
+      lab: row.labs[0] ?? '',
+      data: String(day).padStart(2, '0') + '/' + String(month).padStart(2, '0') + '/' + year,
+    }
+  }
+  const weekReservations = labRows.map(toLegacyReservation)
+  const todayReservations = labRows.filter((row) => row.data.slice(0, 10) === todayKey)
+  const lab1TodayRows = todayReservations.filter((row) => row.labs.includes('LAB01')).map(toLegacyReservation)
+  const lab2TodayRows = todayReservations.filter((row) => row.labs.includes('LAB02')).map(toLegacyReservation)
+  const lab1WeekRows = weekReservations.filter((row) => row.labs.includes('LAB01'))
+  const lab2WeekRows = weekReservations.filter((row) => row.labs.includes('LAB02'))
+  const data: ReservasAPIResponse = {
+    lab1_reservas: lab1TodayRows,
+    lab2_reservas: lab2TodayRows,
+    lab_reservas: { LAB01: lab1TodayRows, LAB02: lab2TodayRows },
+    labs: ['LAB01', 'LAB02'],
+    reservas_semana: weekReservations,
+  }
 
   const lab1Today = data?.lab1_reservas?.length || 0
   const lab2Today = data?.lab2_reservas?.length || 0
@@ -247,7 +293,7 @@ export function DashboardView() {
         </div>
       </div>
 
-      <LabReservationsMaintenanceNotice />
+      {labLoadError && <div role="alert" style={{ marginBottom: 16, padding: 12, borderRadius: 10, border: '1px solid #f59e0b55', color: 'var(--text-muted)', fontSize: 12 }}>Não foi possível carregar as reservas de laboratório. Os indicadores podem estar incompletos.</div>}
 
       {/* Stats Grid */}
       <div style={{
