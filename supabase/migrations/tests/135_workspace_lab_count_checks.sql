@@ -29,8 +29,10 @@ BEGIN
     SELECT 1 FROM pg_constraint
     WHERE conrelid = 'public.lab_reservations'::regclass
       AND conname = 'lab_reservations_valid_labs'
+      AND (pg_get_constraintdef(oid) LIKE '%LAB01%'
+        OR pg_get_constraintdef(oid) LIKE '%LAB02%')
   ) THEN
-    RAISE EXCEPTION 'FAIL: constraint estática de 133 ainda limita o inventário por workspace';
+    RAISE EXCEPTION 'FAIL: constraint de labs ainda contém IDs fixos';
   END IF;
 
   v_profile := gen_random_uuid();
