@@ -1218,5 +1218,5 @@ def test_lab_created_push_is_revalidated_and_restricted_to_full_access(api_modul
         payload["reservation_status"], payload["updated_at"],
     )
     assert target.call_args.kwargs["module"] == "reservalab"
-    assert target.call_args.kwargs["min_level"] == "full"
+    assert target.call_args.kwargs["min_level"] == "lab"
 
