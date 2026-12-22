@@ -225,7 +225,6 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
     'reservelab.tablet.reserve',
     'reservelab.tablet.cancel',
     'reservelab.lab.reserve',
-    'reservelab.lab.manage',
     'tv.content.manage',
     'tv.urgentAnnouncement',
     'tv.manage',
@@ -311,9 +310,9 @@ describe('técnico: full nos cinco módulos é operacional, não decorativo', ()
     }
   })
 
-  it('NSA/Técnico recebe as Actions de reserva de laboratório da migration 133', () => {
+  it('NSA/Técnico reserva e gerencia somente as próprias reservas', () => {
     expect(GRANTS.tec.has('reservelab.lab.reserve')).toBe(true)
-    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(true)
+    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(false)
   })
 
   it('ADM recebe somente a Action de gestão de reservas de laboratório', () => {
@@ -332,7 +331,8 @@ describe('técnico: full nos cinco módulos é operacional, não decorativo', ()
     expect(GRANTS.tec.has('reservelab.tablet.reserve')).toBe(true)
     expect(GRANTS.tec.has('reservelab.tablet.cancel')).toBe(true)
     expect(GRANTS.tec.has('reservelab.lab.reserve')).toBe(true)
-    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(true)
+    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(false)
+    expect(GRANTS.adm.has('reservelab.lab.manage')).toBe(true)
     // Push global continua indelegável ao técnico.
     expect(GRANTS.tec.has('reservelab.push.manage')).toBe(false)
   })
