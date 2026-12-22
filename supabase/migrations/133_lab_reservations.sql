@@ -171,7 +171,8 @@ SET search_path = public
 AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND (
-    NEW.created_by IS DISTINCT FROM OLD.created_by
+    NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+    OR NEW.created_by IS DISTINCT FROM OLD.created_by
     OR NEW.created_at IS DISTINCT FROM OLD.created_at
   ) THEN
     RAISE EXCEPTION 'lab_reservation_audit_fields_are_immutable'
@@ -211,5 +212,88 @@ REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() FROM P
 REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() FROM anon;
 REVOKE ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() FROM authenticated;
 GRANT ALL PRIVILEGES ON FUNCTION public.guard_lab_reservation_conflict() TO service_role;
+
+-- Cria o sino in-app e o evento de Push na mesma transação da reserva.
+-- O outbox é durável no PostgreSQL; Redis/QStash apenas transportam a entrega.
+CREATE OR REPLACE FUNCTION public.enqueue_lab_reservation_notification()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+  v_context text;
+  v_title text;
+  v_body text;
+  v_notification_id text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    v_context := 'lab-created';
+    v_title := 'Nova reserva de laboratório';
+  ELSE
+    v_context := 'lab-updated';
+    IF NEW.status = 'cancelada' THEN
+      v_title := 'Reserva de laboratório cancelada';
+    ELSIF NEW.status = 'concluida' THEN
+      v_title := 'Reserva de laboratório concluída';
+    ELSE
+      v_title := 'Reserva de laboratório atualizada';
+    END IF;
+  END IF;
+
+  v_body := format(
+    '%s · %s · %s · %s–%s',
+    coalesce(NEW.professor, 'Professor'),
+    coalesce(NEW.assunto, 'Aula'),
+    to_char(NEW.data, 'DD/MM/YYYY'),
+    to_char(NEW.horario_inicio, 'HH24:MI'),
+    to_char(NEW.horario_fim, 'HH24:MI')
+  ) || ' · ' || array_to_string(NEW.labs, ' + ');
+
+  v_notification_id := 'lab-reservation:' || NEW.id::text || ':'
+    || to_char(NEW.updated_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS');
+
+  PERFORM public.notification_create_with_outbox(
+    jsonb_build_object(
+      'id', v_notification_id,
+      'workspace_id', NEW.workspace_id,
+      'title', v_title,
+      'body', v_body,
+      'type', 'system',
+      'severity', 'info',
+      'module', 'reservalab',
+      'audience', 'workspace',
+      'target_super_admin', false,
+      'action_url', '/reservalab'
+    ),
+    jsonb_build_object(
+      'title', v_title,
+      'body', v_body,
+      'module', 'reservalab',
+      'context', v_context,
+      'workspace_id', NEW.workspace_id,
+      'reservation_id', NEW.id,
+      'reservation_status', NEW.status,
+      'updated_at', NEW.updated_at,
+      'min_level', 'full',
+      'action_url', '/reservalab'
+    )
+  );
+
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_lab_reservation_notification_outbox ON public.lab_reservations;
+CREATE TRIGGER trg_lab_reservation_notification_outbox
+  AFTER INSERT OR UPDATE OF professor, assunto, finalidade, observacoes, alunos,
+    data, horario_inicio, horario_fim, labs, status
+  ON public.lab_reservations
+  FOR EACH ROW EXECUTE FUNCTION public.enqueue_lab_reservation_notification();
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.enqueue_lab_reservation_notification() FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.enqueue_lab_reservation_notification() FROM anon;
+REVOKE ALL PRIVILEGES ON FUNCTION public.enqueue_lab_reservation_notification() FROM authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.enqueue_lab_reservation_notification() TO service_role;
 
 COMMIT;
