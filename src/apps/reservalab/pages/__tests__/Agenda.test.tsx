@@ -65,7 +65,7 @@ describe('Agenda semanal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.can.mockImplementation((_user: unknown, action: string) =>
-      Promise.resolve(action === 'reservalab.lab.reserve'),
+      Promise.resolve(action === 'reservelab.lab.reserve'),
     )
     mocks.fetch.mockResolvedValue([])
   })
