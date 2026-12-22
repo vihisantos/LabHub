@@ -637,7 +637,7 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
                 </div>
               )}
 
-              <div className="space-y-5 px-5 pb-6">
+              <div className="space-y-8 px-5 pb-6">
                 {/* Aparência: personalização fica em uma área dedicada. */}
                 <section>
                   <SectionTitle>Personalização</SectionTitle>
