@@ -214,6 +214,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NEW.data < current_date AND (TG_OP = 'INSERT' OR NEW.data IS DISTINCT FROM OLD.data) THEN
+    RAISE EXCEPTION 'lab_reservation_date_in_past'
+      USING ERRCODE = '23514';
+  END IF;
+
   IF TG_OP = 'UPDATE' AND (
     NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
     OR NEW.created_by IS DISTINCT FROM OLD.created_by
