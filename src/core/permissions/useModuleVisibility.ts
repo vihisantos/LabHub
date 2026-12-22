@@ -51,9 +51,8 @@ function useActiveSlug(appKey: string): { slug: string | null; loading: boolean;
       return
     }
     if (user.membershipsLoaded !== true) {
-      // A falha de carregamento não é ausência de permissão. Encerra o spinner
-      // e sinaliza ao guard para oferecer nova tentativa sem abrir o módulo.
-      setSettled({ key, slug: null, error: true })
+      // Continua fail-closed enquanto o perfil carrega. O effect abaixo limita
+      // a espera e converte uma falha persistente em estado recuperável.
       return
     }
     if (!workspaceId) {
@@ -66,8 +65,19 @@ function useActiveSlug(appKey: string): { slug: string | null; loading: boolean;
 
   useEffect(() => {
     if (authLoading) return
-    void resolve()
-  }, [authLoading, resolve])
+    if (!user || user.is_super_admin || user.membershipsLoaded === true) {
+      void resolve()
+      return
+    }
+
+    // Não transforma o carregamento normal em erro imediato, mas também não
+    // deixa o Preview/AppGuard presos para sempre se o Auth não concluir.
+    const key = resolveKey
+    const timeout = window.setTimeout(() => {
+      setSettled({ key, slug: null, error: true })
+    }, 15_000)
+    return () => window.clearTimeout(timeout)
+  }, [authLoading, resolve, resolveKey, user])
 
   const pending = settled?.key !== resolveKey
   return { slug: pending ? null : settled!.slug, loading: authLoading || pending, error: !pending && settled?.error === true }
@@ -142,6 +152,6 @@ export function useModuleVisibilities(
   return {
     levelOf,
     isVisible: (appId) => levelOf(appId) !== 'none',
-    loading: authLoading || loading || membershipError,
+    loading: authLoading || loading,
   }
 }
