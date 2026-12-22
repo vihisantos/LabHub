@@ -357,10 +357,10 @@ def _ext_fetch_source_bytes(url, max_bytes=EXT_SOURCE_MAX_BYTES,
     2. Quem controla o DNS desse host já controla os BYTES que o servidor vai
        receber e parsear. O pinning não muda isso: não acrescenta capacidade
        nenhuma a quem já escolhe o conteúdo.
-    3. O corpo baixado **nunca é devolvido a quem chamou**: vai para `openpyxl` e
-       vira linhas de reserva ou é descartado. Não há primitiva de leitura — o
-       atacante do DNS não obtém a resposta da rede interna, nem por timing, porque
-       o endpoint devolve as reservas, não o corpo.
+    3. O corpo baixado só é devolvido ao chamador confiável do backend após
+       validação de DNS/IP, redirects, timeout e limite de bytes. Ele não é
+       exposto como proxy arbitrário ao cliente. O chamador decide como consumir
+       os bytes recebidos.
 
     O item 3 é a premissa que sustenta tudo, e a que mais facilmente se corrói
     sem ninguém perceber. Se um dia algum caminho devolver ou
