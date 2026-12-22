@@ -7,7 +7,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from ci.staging_candidate_guard import plan, PREVERIFIED  # noqa: E402
+from ci.staging_candidate_guard import plan, PREVERIFIED, has_verified_applied_candidate  # noqa: E402
 
 NAME = "122_chamados_queue_revisions.sql"
 DIGEST = "a" * 64
@@ -29,6 +29,29 @@ def test_manual_122_exact_preverified_blob_only():
     assert plan(CANDIDATES, CURRENT, APPLIED, [], "pull_request") == [("122", NAME, DIGEST)]
     with pytest.raises(ValueError, match="no verified fingerprint"):
         plan({"122": (NAME, DIGEST, "f" * 40)}, CURRENT, APPLIED, [], "pull_request")
+
+
+def test_manual_132_exact_preverified_blob_only():
+    name = "132_halloween_seasonal_theme.sql"
+    digest = "e" * 64
+    blob = PREVERIFIED[name]
+    candidates = {"132": (name, digest, blob)}
+    current = {"132": (name, digest)}
+    applied = [{"version": "132", "filename": name}]
+    assert plan(candidates, current, applied, [], "pull_request") == [("132", name, digest)]
+    with pytest.raises(ValueError, match="no verified fingerprint"):
+        plan({"132": (name, digest, "f" * 40)}, current, applied, [], "pull_request")
+
+
+def test_manual_132_can_be_adopted_only_when_applied_and_exact_blob():
+    name = "132_halloween_seasonal_theme.sql"
+    digest = "e" * 64
+    blob = PREVERIFIED[name]
+    candidates = {"132": (name, digest, blob)}
+    current = {"132": (name, digest)}
+    with pytest.raises(ValueError, match="no verified fingerprint"):
+        plan({"132": (name, digest, "f" * 40)}, current,
+             [{"version": "132", "filename": name}], [], "pull_request")
 
 
 @pytest.mark.parametrize("change", ["filename", "sha256"])
@@ -63,11 +86,21 @@ def test_later_main_push_cannot_bypass_failed_premerge():
     assert plan({}, CURRENT, APPLIED, VERIFIED, "push") == []
 
 
-def test_cannot_append_to_unmerged_candidate():
+def test_can_append_after_previous_candidate_was_verified_and_applied():
     extra = ("123_extra.sql", "b" * 64, "d" * 40)
+    candidates = {**CANDIDATES, "123": extra}
+    current = {**CURRENT, "123": extra[:2]}
+    assert plan(candidates, current, APPLIED, VERIFIED, "pull_request") == [
+        ("123", extra[0], extra[1])
+    ]
+
+
+def test_cannot_append_to_unverified_candidate():
+    extra = ("123_extra.sql", "b" * 64, "d" * 40)
+    candidates = {**CANDIDATES, "123": extra}
+    current = {**CURRENT, "123": extra[:2]}
     with pytest.raises(ValueError, match="unmerged candidate"):
-        plan({**CANDIDATES, "123": extra}, {**CURRENT, "123": extra[:2]},
-             APPLIED, VERIFIED, "pull_request")
+        plan(candidates, current, APPLIED, RESERVED, "pull_request")
 
 
 @pytest.mark.parametrize("state,conclusion,job_result,should_pass", [
@@ -106,3 +139,14 @@ def test_main_delivery_guard_rejects_outdated_base(monkeypatch):
     monkeypatch.setattr(guard, "_main_head_sha", lambda *_args: "d" * 40)
     with pytest.raises(ValueError, match="no longer main"):
         guard.require_main_settled("c" * 40, api_url="https://api.github.com", repo="owner/repo", token="fake")
+
+
+def test_append_to_same_verified_candidate_does_not_require_main_delivery():
+    from ci.staging_candidate_guard import has_verified_applied_candidate
+
+    extra = ("123_extra.sql", "b" * 64, "d" * 40)
+    candidates = {**CANDIDATES, "123": extra}
+    current = {**CURRENT, "123": extra[:2]}
+    assert has_verified_applied_candidate(candidates, current, APPLIED, VERIFIED)
+    assert not has_verified_applied_candidate(candidates, current, APPLIED_BASE, VERIFIED)
+    assert not has_verified_applied_candidate({"123": extra}, current, APPLIED, VERIFIED)

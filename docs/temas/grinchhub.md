@@ -16,7 +16,7 @@ flag manual em produção.
 |------|-------|
 | Evento | `grinchhub` (tabela `seasonal_theme_events`) |
 | Chave do tema | `grinch` (`ThemeVariant = ThemePreference \| 'grinch'`) |
-| Janela | **1º a 31 de dezembro**, inclusive, em qualquer ano |
+| Janela | **1º a 26 de dezembro**, inclusive, em qualquer ano (no dia 27 o Ano Novo assume) |
 | Fuso de referência | `America/Sao_Paulo` |
 | Acento sazonal | token `grinch` (não faz parte do tipo global `Accent`) |
 | Status | Ativo (`enabled: true`) |
@@ -182,3 +182,9 @@ Observações registradas na captura:
 - `supabase/migrations/126_add_grinchhub_theme.sql`,
   `127_global_seasonal_themes.sql`,
   `128_seasonal_personal_preference_and_calendar_only.sql`
+
+## Créditos de arte
+
+- Guirlanda do GrinchHub: folha, bolas de Natal e laço de
+  [Vecteezy](https://www.vecteezy.com) (licença gratuita com atribuição),
+  compostos no Figma.

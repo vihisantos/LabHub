@@ -26,15 +26,40 @@ let currentSignInId = 0
 let signInIdCounter = 0
 
 /** Coluna Supabase `role` (string legada ou id) → campo TS `roleId` (id estável). */
-function fromDbUser<T extends Record<string, unknown>>(row: T): Omit<T, 'role'> & { roleId: string } {
-  const { role, ...rest } = row
-  return { ...rest, roleId: resolveRoleId(typeof role === 'string' ? role : undefined) }
+function fromDbUser<T extends Record<string, unknown>>(
+  row: T,
+): Omit<T, 'role' | 'seasonal_theme_preference' | 'seasonal_theme_preference_v2'> & {
+  seasonal_theme_preference: unknown
+  roleId: string
+} {
+  const { role, seasonal_theme_preference_v2, seasonal_theme_preference, ...rest } = row as T & {
+    seasonal_theme_preference_v2?: unknown
+    seasonal_theme_preference?: unknown
+  }
+  return {
+    ...rest,
+    // A coluna v2 (migration 131) é a fonte atual; a legada só entra como
+    // fallback para linhas anteriores ao backfill.
+    // A presença da coluna v2 indica que ela é a fonte de verdade, inclusive quando
+    // seu valor é NULL (remoção explícita da preferência). Só usa a coluna legada
+    // quando a resposta veio de um schema anterior que ainda não possui a v2.
+    seasonal_theme_preference: Object.prototype.hasOwnProperty.call(row, 'seasonal_theme_preference_v2')
+      ? seasonal_theme_preference_v2 ?? null
+      : seasonal_theme_preference ?? null,
+    roleId: resolveRoleId(typeof role === 'string' ? role : undefined),
+  }
 }
 
 /** Campo TS `roleId` → payload do Supabase (`role`). */
 function toDbUser(data: Record<string, unknown>): Record<string, unknown> {
-  const { roleId, ...rest } = data
-  return { ...rest, ...(roleId !== undefined ? { role: roleId } : {}) }
+  const { roleId, seasonal_theme_preference, ...rest } = data
+  return {
+    ...rest,
+    ...(roleId !== undefined ? { role: roleId } : {}),
+    ...(seasonal_theme_preference !== undefined
+      ? { seasonal_theme_preference_v2: seasonal_theme_preference }
+      : {}),
+  }
 }
 
 export function applyUserPreferences(user: User) {
@@ -320,7 +345,9 @@ export const authService = {
     if (!currentUser) throw new Error('Não autenticado')
     requireDb()
 
-    const seasonalLock = seasonalThemeService.hasActiveTheme()
+    const activeSeasonalTheme = seasonalThemeService.getState().activeTheme
+    const seasonalLock = activeSeasonalTheme !== null
+    const appearanceLock = seasonalLock
     if (data.seasonal_theme_preference !== undefined && !currentUser.is_super_admin) {
       throw new Error('Somente o admin absoluto pode escolher um tema sazonal pessoal.')
     }
@@ -334,13 +361,13 @@ export const authService = {
     }
 
     if (seasonalLock && data.seasonal_theme_preference !== undefined) {
-      delete dbPatch.seasonal_theme_preference
+      // A preferência sazonal pessoal do admin também não muda no meio de outro evento.
+      delete dbPatch.seasonal_theme_preference_v2
       delete userPatch.seasonal_theme_preference
     }
 
-    if (seasonalLock && data.theme_variant !== undefined) {
-      // Evento sazonal: o tema é somente leitura. A preferência permanente
-      // permanece intacta e volta a valer quando o evento terminar.
+    if (appearanceLock && data.theme_variant !== undefined) {
+      // Todos os eventos sazonais travam a aparência permanente.
       delete dbPatch.theme_variant
       delete userPatch.theme_variant
     }
@@ -452,7 +479,7 @@ export const authService = {
     const desiredTheme = seasonal.loaded
       ? seasonal.activeTheme ?? personalSeasonal ?? profile.theme_variant
       : personalSeasonal ?? effectiveTheme(profile.theme_variant)
-    const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme())
+    const desiredAccent = effectiveAccent(profile.accent, new Date(), seasonalThemeService.hasActiveTheme(), seasonal.activeTheme)
     const changed =
       profile.status !== prev.status ||
       profile.roleId !== prev.roleId ||

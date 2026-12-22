@@ -1,8 +1,10 @@
 import type { Accent, ThemePreference, ThemeVariant } from '../auth/types'
+import type { SeasonalVisualTheme } from './seasonalResolver'
 
 /**
  * Fuso de referência dos calendários sazonais.
- * A janela automática do GrinchHub é 1º a 31 de dezembro, inclusive.
+ * Janelas automáticas: GrinchHub 1º–26/12, Ano Novo 27/12–10/01
+ * e Halloween 25–31/10.
  */
 export const SEASONAL_TIME_ZONE = 'America/Sao_Paulo'
 
@@ -11,55 +13,90 @@ export const SEASONAL_THEME_BLOCKED_MESSAGE =
   'Um evento sazonal está ativo! As aparências permanentes voltam quando o evento terminar.'
 export const GRINCH_SEASON_BLOCKED_MESSAGE = SEASONAL_THEME_BLOCKED_MESSAGE
 
-const monthFormatter = new Intl.DateTimeFormat('en-US', {
+const monthDayFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: SEASONAL_TIME_ZONE,
   month: 'numeric',
+  day: 'numeric',
 })
+
+/** Mês (1–12) e dia (1–31) de `now` no fuso de São Paulo. */
+export function monthDayInSaoPaulo(now: Date): { month: number; day: number } {
+  const parts = monthDayFormatter.formatToParts(now)
+  return {
+    month: Number(parts.find((part) => part.type === 'month')?.value),
+    day: Number(parts.find((part) => part.type === 'day')?.value),
+  }
+}
 
 /** Mês (1–12) de `now` no fuso de São Paulo. */
 export function monthInSaoPaulo(now: Date): number {
-  return Number(monthFormatter.format(now))
+  return monthDayInSaoPaulo(now).month
 }
 
-/**
- * Bloqueio sazonal ativo durante todo o mês de dezembro (dias 1 a 31), no
- * fuso `America/Sao_Paulo`, em qualquer ano.
- *
- * `now` é injetável para testes determinísticos; em produção usa o instante
- * atual, então a janela abre e fecha sozinha na virada do mês/ano.
- */
 export function isGrinchSeasonActive(now: Date = new Date()): boolean {
-  return monthInSaoPaulo(now) === 12
+  const { month, day } = monthDayInSaoPaulo(now)
+  return month === 12 && day <= 26
 }
 
-/** Nenhuma aparência permanente pode ser escolhida durante um evento sazonal. */
+export function isNewYearSeasonActive(now: Date = new Date()): boolean {
+  const { month, day } = monthDayInSaoPaulo(now)
+  return (month === 12 && day >= 27) || (month === 1 && day <= 10)
+}
+
+export function isHalloweenSeasonActive(now: Date = new Date()): boolean {
+  const { month, day } = monthDayInSaoPaulo(now)
+  return month === 10 && day >= 25 && day <= 31
+}
+
+/** Tema sazonal do calendário de fallback, ou `null` fora das janelas habilitadas. */
+export function seasonalThemeForDate(now: Date = new Date()): SeasonalVisualTheme | null {
+  if (isHalloweenSeasonActive(now)) return 'halloween'
+  if (isGrinchSeasonActive(now)) return 'grinch'
+  if (isNewYearSeasonActive(now)) return 'anono'
+  return null
+}
+
+export function isSeasonalWindowActive(now: Date = new Date()): boolean {
+  return seasonalThemeForDate(now) !== null
+}
+
+/** Todos os eventos sazonais bloqueiam a aparência permanente. */
 export function isThemeSelectable(
   _theme: ThemePreference,
   now: Date = new Date(),
-  seasonalActive = isGrinchSeasonActive(now),
+  seasonalActive = isSeasonalWindowActive(now),
 ): boolean {
   return !seasonalActive
 }
 
-/**
- * Tema efetivamente aplicado como fallback de calendário enquanto a
- * configuração global ainda não foi carregada.
- */
+/** Aparência efetiva no fallback sem sobrescrever a preferência salva. */
 export function effectiveTheme(preferred: ThemePreference, now: Date = new Date()): ThemeVariant {
-  return isGrinchSeasonActive(now) ? 'grinch' : preferred
+  return seasonalThemeForDate(now) ?? preferred
 }
-
 
 /** Mensagem exibida quando uma cor de destaque está confiscada. */
 export const SEASONAL_ACCENT_BLOCKED_MESSAGE =
   'A cor de destaque está bloqueada durante o evento sazonal. Sua preferência original será restaurada quando ele terminar.'
 export const GRINCH_ACCENT_BLOCKED_MESSAGE = SEASONAL_ACCENT_BLOCKED_MESSAGE
 
-/** Token visual sazonal; não faz parte do tipo/persistência global `Accent`. */
+/** Tokens visuais sazonais; não fazem parte do tipo/persistência global `Accent`. */
 export const GRINCH_ACCENT_TOKEN = 'grinch' as const
+export const ANONO_ACCENT_TOKEN = 'anono' as const
+export const HALLOWEEN_ACCENT_TOKEN = 'halloween' as const
 
-/** Durante dezembro, nenhuma cor permanente pode ser selecionada. */
-export function isAccentSelectable(now: Date = new Date(), seasonalActive = isGrinchSeasonActive(now)): boolean {
+export type SeasonalAccentToken =
+  | typeof GRINCH_ACCENT_TOKEN
+  | typeof ANONO_ACCENT_TOKEN
+  | typeof HALLOWEEN_ACCENT_TOKEN
+
+export function seasonalAccentToken(theme: SeasonalVisualTheme): SeasonalAccentToken {
+  if (theme === 'anono') return ANONO_ACCENT_TOKEN
+  if (theme === 'halloween') return HALLOWEEN_ACCENT_TOKEN
+  return GRINCH_ACCENT_TOKEN
+}
+
+/** Durante um evento sazonal, nenhuma cor permanente pode ser selecionada. */
+export function isAccentSelectable(now: Date = new Date(), seasonalActive = isSeasonalWindowActive(now)): boolean {
   return !seasonalActive
 }
 
@@ -67,7 +104,9 @@ export function isAccentSelectable(now: Date = new Date(), seasonalActive = isGr
 export function effectiveAccent(
   preferred: Accent,
   now: Date = new Date(),
-  seasonalActive = isGrinchSeasonActive(now),
-): Accent | typeof GRINCH_ACCENT_TOKEN {
-  return seasonalActive ? GRINCH_ACCENT_TOKEN : preferred
+  seasonalActive = isSeasonalWindowActive(now),
+  seasonalTheme: SeasonalVisualTheme | null = seasonalThemeForDate(now),
+): Accent | SeasonalAccentToken {
+  if (!seasonalActive) return preferred
+  return seasonalTheme ? seasonalAccentToken(seasonalTheme) : GRINCH_ACCENT_TOKEN
 }

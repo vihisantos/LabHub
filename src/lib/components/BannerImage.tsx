@@ -106,11 +106,17 @@ export function BannerImage({
 }
 
 /**
- * Link transparente sobre o CTA desenhado no SVG do banner.
+ * Link sobre o CTA desenhado no SVG do banner.
  *
  * O `<a>` é real (navegação do SPA via `useNavigate`, com fallback para o
  * `href` se o clique não for tratado) e tem `aria-label`, então é alcançável
  * por teclado e anunciado por leitores de tela sem duplicar o texto do CTA.
+ *
+ * Em repouso o link é transparente — o visual continua sendo o da arte. No
+ * hover e no clique ele devolve feedback de botão (clareia a pílula, ganha
+ * contorno interno e encolhe levemente ao apertar), para o CTA desenhado se
+ * comportar como o botão que ele parece ser. `motion-reduce` desliga a
+ * animação para quem prefere menos movimento.
  */
 export function BannerHotspot({ to, label, box }: BannerHotspotBox) {
   const navigate = useNavigate()
@@ -127,7 +133,7 @@ export function BannerHotspot({ to, label, box }: BannerHotspotBox) {
       href={to}
       onClick={onClick}
       aria-label={label}
-      className="absolute cursor-pointer rounded-[999px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      className="absolute cursor-pointer rounded-[999px] transition-[background-color,transform,box-shadow] duration-150 hover:bg-white/15 hover:shadow-[inset_0_0_0_2px_rgba(255,255,255,0.35)] active:scale-[0.97] active:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none motion-reduce:active:scale-100"
       style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}
     />
   )
