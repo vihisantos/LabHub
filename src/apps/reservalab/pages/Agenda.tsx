@@ -272,10 +272,10 @@ export function AgendaView() {
       if (editingId) {
         await updateLabReservation(workspace.id, editingId, payload)
         setAuditByReservation((current) => { const next = { ...current }; delete next[editingId]; return next })
-      } else await createLabReservation(workspace.id, payload)
+      } else await createLabReservation(workspace.id, payload, canManage ? 'ativa' : 'pendente')
       setFormOpen(false)
       setEditingId(null)
-        setFeedback('Reserva salva com sucesso.')
+        setFeedback(editingId ? 'Reserva atualizada com sucesso.' : canManage ? 'Reserva criada e confirmada.' : 'Solicitação enviada para aprovação do Apoio Acadêmico/NSA.')
       try {
         await reloadReservations()
       } catch {
