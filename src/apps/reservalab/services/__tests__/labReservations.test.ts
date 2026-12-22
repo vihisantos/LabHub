@@ -30,7 +30,7 @@ const input: LabReservationInput = {
 function builder(result: { data?: unknown; error?: unknown } = { data: [], error: null }) {
   const calls: Array<[string, ...unknown[]]> = []
   const query: Record<string, any> = {}
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'insert', 'update']) {
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'limit', 'insert', 'update']) {
     query[method] = vi.fn((...args: unknown[]) => {
       calls.push([method, ...args])
       return query
@@ -55,12 +55,13 @@ describe('labReservations service', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('lab_reservations')
     expect(q.calls).toEqual([
-      ['select', '*'],
+      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar'],
       ['eq', 'workspace_id', 'ws-1'],
       ['gte', 'data', '2026-12-21'],
       ['lte', 'data', '2026-12-27'],
       ['order', 'data', { ascending: true }],
       ['order', 'horario_inicio', { ascending: true }],
+      ['limit', 100],
     ])
   })
 
