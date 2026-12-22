@@ -684,8 +684,11 @@ export function AgendaView() {
     setFeedback('')
     try {
       // Consulta somente a data escolhida, sob demanda, para não sugerir sobre uma agenda desatualizada.
-      const dayReservations = await fetchLabReservations(workspace.id, form.date, form.date)
-      const slots = suggestAvailableSlots(form.date, duration, selectedLabs, dayReservations)
+      const [dayReservations, dayBlocks] = await Promise.all([
+        fetchLabReservations(workspace.id, form.date, form.date),
+        fetchLabReservationBlocks(workspace.id, form.date, form.date),
+      ])
+      const slots = suggestAvailableSlots(form.date, duration, selectedLabs, dayReservations, new Date(), 3, dayBlocks)
       setSuggestedSlots(slots)
       setFeedback(slots.length ? '' : 'Não encontramos horários livres com essa duração e seleção de laboratórios.')
     } catch {
