@@ -46,9 +46,8 @@ def _is_safe_url(url):
 #   2. `requests.get` segue redirects sozinho. `https://dominio-ok/...` podia
 #      responder `302 → http://127.0.0.1/...` e o `requests` obedeceria, sem
 #      revalidar nada.
-#   3. `response.content` lia o corpo inteiro em memória, sem teto. A URL vem da
-#      configuração do workspace, então um servidor apontado por ela podia
-#      alocar o processo.
+#   3. `response.content` lia o corpo inteiro em memória, sem teto. A URL vem da configuração confiável do recurso, então um servidor
+#      apontado por ela poderia alocar o processo.
 #
 # As helpers abaixo são o padrão endurecido compartilhado pelo backend. A TV
 # importa este módulo do Core; nenhum módulo de produto é dependência do outro.
