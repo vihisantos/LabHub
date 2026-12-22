@@ -69,7 +69,7 @@ ROLE_ACTIONS = {
     'role-vis': {'ticket.view'},
 }
 
-TABLET_RESERVA = dict(module='reservalab', workspace_id=WS_A, min_level='full')
+TABLET_RESERVA = dict(module='reservelab', workspace_id=WS_A, min_level='full')
 CHAMADOS_FULL = dict(module='chamados', workspace_id=WS_A, min_level='full')
 
 
@@ -209,7 +209,7 @@ def test_action_em_outro_workspace_nao_recebe(push_module, monkeypatch):
     _env(push_module, monkeypatch, [TEC_B])
     assert _select(push_module, **TABLET_RESERVA) == []
     # no próprio workspace o mesmo usuário recebe
-    assert _select(push_module, module='reservalab', workspace_id=WS_B, min_level='full') == [TEC_B['id']]
+    assert _select(push_module, module='reservelab', workspace_id=WS_B, min_level='full') == [TEC_B['id']]
 
 
 # 5. Múltiplas memberships por usuário: o evento escolhe o workspace ─────────
@@ -231,7 +231,7 @@ def test_sem_membership_nao_recebe(push_module, monkeypatch):
     """NO_WS tem apps='full' mas nenhuma membership ativa ⇒ fora."""
     _env(push_module, monkeypatch, [NO_WS])
     assert _select(push_module, **TABLET_RESERVA) == []
-    assert _select(push_module, module='reservalab', min_level='full') == []
+    assert _select(push_module, module='reservelab', min_level='full') == []
 
 
 # 7. notify_settings preservados ─────────────────────────────────────────────
