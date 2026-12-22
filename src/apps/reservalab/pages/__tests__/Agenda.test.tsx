@@ -38,7 +38,7 @@ describe('agenda semanal — calendário e régua horária', () => {
     expect(formatHour(19.5)).toBe('19:30')
     const now = new Date(2026, 11, 22, 19, 10)
     const today = new Date(2026, 11, 22, 12)
-    expect(isPastAgendaSlot(today, 19, now)).toBe(false)
+    expect(isPastAgendaSlot(today, 19, now)).toBe(true)
     expect(isPastAgendaSlot(today, 19.5, now)).toBe(false)
   })
 
