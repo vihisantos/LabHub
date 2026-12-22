@@ -4743,7 +4743,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
 
     title = str(payload.get('title') or 'LabHub')[:160]
     message = str(payload.get('body') or '')[:2000]
-    module = payload.get('module') or None
+    module = str(payload.get('module') or '').strip().lower() or None
     workspace_id = payload.get('workspace_id') or None
     user_id = payload.get('target_user_id') or None
     role = payload.get('target_role') or None
