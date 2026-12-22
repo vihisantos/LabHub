@@ -434,6 +434,9 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     }
     role_ids = {m['role_id'] for memberships_by_workspace in rbac.values() for m in memberships_by_workspace.values()}
     role_actions = push_module._resolve_batch_role_permissions(role_ids)
+    assert rbac['11111111-1111-4111-8111-111111111111']['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['role_id'] == 'role-tec'
+    assert 'reservalab.lab.reserve' in role_actions.get('role-tec', set())
+    assert 'reservalab.lab.manage' in role_actions.get('role-adm', set())
     membership_ids = {m['membership_id'] for memberships_by_workspace in rbac.values() for m in memberships_by_workspace.values()}
     overrides = push_module._resolve_batch_overrides(membership_ids)
     by_id = {sub['user']['id']: sub['user'] for sub in subs}
