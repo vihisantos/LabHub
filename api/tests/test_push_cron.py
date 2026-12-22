@@ -434,6 +434,18 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     }
     role_ids = {m['role_id'] for memberships_by_workspace in rbac.values() for m in memberships_by_workspace.values()}
     role_actions = push_module._resolve_batch_role_permissions(role_ids)
+    role_members = push_module._resolve_batch_rbac(subs)
+    role_ids = {m['role_id'] for memberships in role_members.values() for m in memberships.values()}
+    resolved_actions = push_module._resolve_batch_role_permissions(role_ids)
+    resolved_overrides = push_module._resolve_batch_overrides({
+        m['membership_id'] for memberships in role_members.values() for m in memberships.values()
+    })
+    assert resolved_actions.get('role-tec') == {'reservalab.lab.reserve'}
+    assert resolved_actions.get('role-adm') == {'reservalab.lab.manage'}
+    assert push_module._module_action_ok(
+        tech, 'reservalab', 'lab', role_members, resolved_actions, resolved_overrides,
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    )
     out = push_module._target_subs(module='reservalab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
     ids = sorted(s['user']['id'] for s in out)
     assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
