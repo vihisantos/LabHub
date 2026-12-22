@@ -8,11 +8,13 @@ A fonte de verdade é `public.lab_reservations` no Supabase. Cada registro perte
 
 - `professor`, `assunto`, `finalidade`, `observacoes`, `alunos`
 - `data`, `horario_inicio`, `horario_fim`
-- `labs`: `LAB01`, `LAB02` ou ambos
+- `labs`: identificadores `LAB01` até `LAB20`, limitados pela quantidade configurada no workspace
 - `status`: `ativa`, `cancelada` ou `concluida`
 - `created_by`, `created_at`, `updated_at`
 
 A tabela é independente de `tablet_reservations`. Não reutilize a tabela de tablets para reservas de laboratório.
+
+A quantidade de laboratórios é configurada por campus no mesmo local já usado para as configurações do workspace: abra o workspace, clique nos três pontos e acesse **Configurar workspace**. O campo **Quantidade de laboratórios do campus** aceita de 1 a 20 (padrão 2). A Agenda, os filtros, o formulário e o Dashboard passam a usar essa quantidade. A alteração é isolada por workspace; por exemplo, a Mooca pode usar quatro laboratórios sem alterar os demais campi. O banco rejeita IDs fora da quantidade configurada e impede reduzir o total enquanto houver reservas ativas nos laboratórios que seriam removidos.
 
 ## Operações e segurança
 
@@ -41,6 +43,13 @@ O trigger `trg_lab_reservation_notification_outbox` cria a notificação in-app 
 
 O Push de laboratório exige a Action `reservelab.lab.reserve` ou `reservelab.lab.manage` (`min_level=lab`). A permissão de tablets é independente e não autoriza receber alertas de laboratório.
 
+## Configuração por campus
+
+- `workspaces.lab_count` — inteiro obrigatório entre 1 e 20, padrão 2.
+- A configuração fica no modal **Configurar workspace**, acessado pelo menu de três pontos do workspace.
+- O frontend gera `LAB01`…`LABNN` a partir dessa configuração; não existem nomes globais fixos em código.
+- A migration 135 valida os IDs no banco e impede reduzir a quantidade abaixo de reservas ativas.
+
 ## Endpoint legado
 
 ### `GET /api/reservas`
@@ -61,7 +70,7 @@ Retorna o estado do servidor e identifica a fonte atual:
 
 ## Variáveis de ambiente
 
-ReservaLab não utiliza `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>` nem links `workspaces.spreadsheet_url`. Os campos antigos `workspaces.spreadsheet_url` e `workspaces.lab_count` no schema são legados e não devem ser lidos nem atualizados.
+ReservaLab não utiliza `SHAREPOINT_URL`, `SPREADSHEET_URL_<SLUG>` nem links `workspaces.spreadsheet_url`. O campo antigo `workspaces.spreadsheet_url` é legado e não deve ser lido nem atualizado. `workspaces.lab_count` é a configuração ativa da quantidade de laboratórios por campus.
 
 As variáveis de backend ainda usadas por notificações e infraestrutura geral incluem:
 
@@ -77,6 +86,7 @@ As variáveis de backend ainda usadas por notificações e infraestrutura geral 
 ## Testes
 
 - `supabase/migrations/tests/133_lab_reservations_checks.sql` — RLS, módulo desabilitado, Actions, overrides, conflitos, janela horária, arrays, notificações/outbox, cancelamento e auditoria.
+- `supabase/migrations/tests/135_workspace_lab_count_checks.sql` — quantidade por workspace, LAB04 em campus com quatro laboratórios, bloqueio de LAB05 e proteção contra redução com reservas ativas.
 - `api/tests/test_qstash_notification_tick.py` — revalidação de lembretes no Supabase.
 - `src/apps/reservalab/pages/__tests__/` e `src/platform/Coordinator/tabs/__tests__/` — frontend e Central.
 
