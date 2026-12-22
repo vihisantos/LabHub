@@ -357,6 +357,7 @@ export function AgendaView() {
   }, [user, workspace?.id])
 
   const openForm = () => {
+    setWaitlistPayload(null)
     setEditingId(null)
     setForm({ professor: '', subject: '', description: '', ...getDefaultAgendaSlot(), students: '', observations: '' })
     setSelectedLabs([availableLabs[0]])
@@ -372,6 +373,7 @@ export function AgendaView() {
 
   const openEdit = (item: AgendaEvent) => {
     if (!canEditReservation(item)) return
+    setWaitlistPayload(null)
     const r = item.reservation
     setEditingId(r.id)
     setForm({
@@ -408,6 +410,7 @@ export function AgendaView() {
 
   const submitReservation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    setWaitlistPayload(null)
     if (!workspace?.id || (!canReserve && !canManage)) { setFeedback('Seu perfil não tem permissão para criar reservas nesta unidade.'); return }
     if (editingId && !canManage) { setFeedback('Somente Apoio Acadêmico/NSA pode editar reservas.'); return }
     if (selectedLabs.length === 0) { setFeedback('Selecione pelo menos um laboratório.'); return }
@@ -765,6 +768,7 @@ export function AgendaView() {
   }
 
   const toggleSelectedLab = (lab: LabId) => {
+    setWaitlistPayload(null)
     setSuggestedSlots([])
     setSelectedLabs((current) => current.includes(lab)
       ? current.filter((item) => item !== lab)
@@ -895,7 +899,7 @@ export function AgendaView() {
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
                     const hour = HOUR_START + index
                     const isPastSlot = isPastAgendaSlot(date, hour, now)
-                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot || draggingReservationId) return; openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} onDragOver={(event) => { if (canManage && draggingReservationId && !isPastSlot) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); if (draggingReservationId) void moveReservation(draggingReservationId, dayKey, hour) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
+                    return <button key={index} type="button" aria-label={`Criar reserva às ${hour}:00 em ${label}`} onClick={() => { if (!canReserve || isPastSlot || draggingReservationId) return; setWaitlistPayload(null); openForm(); setForm((current) => ({ ...current, date: dayKey, start: String(hour).padStart(2, '0') + ':00', end: String(hour + 1).padStart(2, '0') + ':00' })) }} onDragOver={(event) => { if (canManage && draggingReservationId && !isPastSlot) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); if (draggingReservationId) void moveReservation(draggingReservationId, dayKey, hour) }} disabled={!canReserve || isPastSlot} style={{ display: 'block', width: '100%', height: HOUR_HEIGHT, border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: canReserve && !isPastSlot ? 'pointer' : 'default' }} />
                   })}
                   {dayBlocks.map((block) => {
                     const [startHour, startMinute] = block.horario_inicio.slice(0, 5).split(':').map(Number)
@@ -1019,10 +1023,10 @@ export function AgendaView() {
               <p style={{ color: 'var(--text-muted)', fontSize: 10, marginTop: 6 }}>Selecione os dois para reservar os laboratórios em conjunto no mesmo período.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div><label style={labelStyle} htmlFor="agenda-date">Data *</label><input id="agenda-date" type="date" min={editingId ? undefined : dateInputValue(new Date())} required value={form.date} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, date: event.target.value })) }} style={fieldStyle} /></div>
+              <div><label style={labelStyle} htmlFor="agenda-date">Data *</label><input id="agenda-date" type="date" min={editingId ? undefined : dateInputValue(new Date())} required value={form.date} onChange={(event) => { setSuggestedSlots([]); setWaitlistPayload(null); setForm((current) => ({ ...current, date: event.target.value })) }} style={fieldStyle} /></div>
               <div><label style={labelStyle} htmlFor="agenda-students">Quantidade de alunos</label><input id="agenda-students" type="number" min="0" value={form.students} onChange={(event) => setForm((current) => ({ ...current, students: event.target.value }))} placeholder="Ex.: 30" style={fieldStyle} /></div>
-              <div><label style={labelStyle} htmlFor="agenda-start">Horário inicial *</label><input id="agenda-start" type="time" min="07:00" max="19:59" required value={form.start} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, start: event.target.value })) }} style={fieldStyle} /></div>
-              <div><label style={labelStyle} htmlFor="agenda-end">Horário final *</label><input id="agenda-end" type="time" min={form.start || "07:00"} max="20:00" required value={form.end} onChange={(event) => { setSuggestedSlots([]); setForm((current) => ({ ...current, end: event.target.value })) }} style={fieldStyle} /></div>
+              <div><label style={labelStyle} htmlFor="agenda-start">Horário inicial *</label><input id="agenda-start" type="time" min="07:00" max="19:59" required value={form.start} onChange={(event) => { setSuggestedSlots([]); setWaitlistPayload(null); setForm((current) => ({ ...current, start: event.target.value })) }} style={fieldStyle} /></div>
+              <div><label style={labelStyle} htmlFor="agenda-end">Horário final *</label><input id="agenda-end" type="time" min={form.start || "07:00"} max="20:00" required value={form.end} onChange={(event) => { setSuggestedSlots([]); setWaitlistPayload(null); setForm((current) => ({ ...current, end: event.target.value })) }} style={fieldStyle} /></div>
             </div>
             {!editingId && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: 12, border: '1px solid var(--border)', borderRadius: 10 }}>
