@@ -61,13 +61,25 @@ BEGIN
   END;
 
   BEGIN
+    UPDATE public.workspaces SET lab_count = 2 WHERE id = v_ws;
+    RAISE EXCEPTION 'FAIL: redução abaixo de laboratórios com reservas ativas foi aceita';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM <> 'lab_reservation_count_below_active_reservations' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
     UPDATE public.workspaces SET lab_count = 0 WHERE id = v_ws;
     RAISE EXCEPTION 'FAIL: lab_count zero foi aceito';
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
 
+  DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
+  DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
   DELETE FROM public.lab_reservations WHERE id = v_reservation;
+  DELETE FROM public.app_audit_logs WHERE workspace_id = v_ws;
   DELETE FROM public.workspaces WHERE id = v_ws;
 
   RAISE NOTICE 'OK: 135 workspace lab_count supports campus-specific laboratory inventory';
