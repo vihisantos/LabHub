@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
   ON public.lab_reservations (workspace_id, data, horario_inicio)
-  WHERE status = 'ativa';
+  WHERE status IN ('ativa', 'pendente');
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_id
   ON public.lab_reservations (workspace_id);
@@ -40,7 +40,7 @@ CREATE INDEX IF NOT EXISTS idx_lab_reservations_created_by
   ON public.lab_reservations (created_by);
 
 COMMENT ON TABLE public.lab_reservations IS
-  'Reservas de laboratório do ReservaLab. Separada de tablet_reservations; labs aceita LAB01, LAB02 ou ambos. Horários são locais do campus (America/Sao_Paulo).';
+  'Reservas de laboratório do ReservaLab. Separada de tablet_reservations; labs aceita os IDs configurados no workspace (LAB01–LAB20). Horários são locais do campus (America/Sao_Paulo).';
 
 -- A Action é verificada no servidor/RLS. Override explícito (allow/deny)
 -- prevalece sobre role_permissions, seguindo o RBAC 2.0.
