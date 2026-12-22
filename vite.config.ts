@@ -1,10 +1,13 @@
 /// <reference types="vitest/config" />
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { cloudflare } from '@cloudflare/vite-plugin'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { visualizer } from 'rollup-plugin-visualizer'
+
+const cloudflarePlugins = process.env.VERCEL === '1' ? [] : [cloudflare()]
 
 export default defineConfig({
   resolve: {
@@ -13,6 +16,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    ...cloudflarePlugins,
     react(),
     tailwindcss(),
     VitePWA({
