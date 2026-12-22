@@ -20,15 +20,16 @@ A agenda de laboratórios usa Postgres Changes para sincronização pontual. O m
 
 ## Principais funcionalidades
 
-- **Agenda semanal e mobile** — régua de horários, navegação por dia no celular, reserva rápida por horário, arrastar para mover e alça de redimensionamento (gestão); a Home oferece atalho para abrir diretamente o formulário de nova reserva
+- **Agenda semanal e mobile** — régua de horários, navegação por dia no celular, reserva rápida em intervalos de 30 minutos, arrastar para mover e alça de redimensionamento (gestão); a Home oferece atalho para abrir diretamente o formulário de nova reserva
 - **Aprovação** — solicitações de técnicos nascem pendentes; Apoio Acadêmico/NSA aprova ou rejeita com motivo; coordenadores multiunidades consultam sem editar
 - **Disponibilidade** — sugestão de horários livres considerando duração, laboratórios, reservas ativas e solicitações pendentes
 - **Recorrência** — séries semanais ou quinzenais, com limite de seis meses e criação atômica: se uma ocorrência conflitar, nenhuma é salva
 - **Manutenção** — bloqueios por laboratório, intervalo e dias recorrentes; conflitos são validados no banco e criação/edição/cancelamento ficam na auditoria com autor e foto
 - **Lista de espera** — solicitações por intervalo/laboratório; cancelamento próprio e aviso in-app/Push direcionado, com nova validação do intervalo no momento da entrega
-- **Auditoria** — autoria com nome/foto e histórico de alterações, incluindo decisão e motivo de rejeição
+- **Auditoria** — autoria com nome/foto e histórico de alterações; decisões, rejeições e reservas encerradas ficam consultáveis em painel próprio, com motivo e ator; links de notificação abrem a semana e destacam a reserva correspondente
 - **Exportação** — CSV da semana consultada
-- **Tempo real** — mudanças chegam por Realtime; consultas paginadas evitam truncamento em 100 linhas e não há polling da agenda de laboratórios
+- **Tempo real** — mudanças chegam por Realtime; consultas paginadas evitam truncamento em 100 linhas e não há polling da agenda de laboratórios; lembretes de próximas reservas têm link direto e dispensa persistida por workspace
+- **Exportação** — CSV da semana com neutralização de conteúdo que poderia ser interpretado como fórmula por planilhas
 - **Reservas de tablet** — CRUD completo no Supabase, com modal de cadastro e erros em linha
 - **Dashboard** — horas ocupadas e ociosas por laboratório, ocupação por faixa horária, totais, média diária e taxa de ocupação; a visão multiunidades do coordenador resume ocupação, confirmadas e pendentes por campus
 - **Notificações** — in-app e Push transacionais: solicitações pendentes para membros com `reservelab.lab.manage`, aprovação/rejeição para o solicitante e lembrete 30 minutos antes direcionado ao criador; eventos obsoletos são revalidados antes do Push
