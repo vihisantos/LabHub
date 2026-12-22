@@ -6,7 +6,7 @@ import {
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
-import { fetchLabReservations, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationInput, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
@@ -49,6 +49,9 @@ export function AgendaView() {
   const [saving, setSaving] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingOwnReservation, setEditingOwnReservation] = useState(false)
+  const [hoveredReservationId, setHoveredReservationId] = useState<string | null>(null)
+  const [auditByReservation, setAuditByReservation] = useState<Record<string, LabReservationAudit[]>>({})
+  const [auditLoading, setAuditLoading] = useState<Record<string, boolean>>({})
   const [week, setWeek] = useState(() => startOfWeek(new Date()))
   const [visibleLabs, setVisibleLabs] = useState<LabId[]>(['LAB01', 'LAB02'])
   const [formOpen, setFormOpen] = useState(false)
@@ -164,8 +167,8 @@ export function AgendaView() {
     setFormOpen(true)
   }
 
-  const canEditReservation = (item: AgendaEvent) =>
-    canManage || (canReserve && item.reservation.created_by === user?.id)
+  // Técnicos apenas solicitam; somente Apoio Acadêmico/NSA e ADM administram reservas.
+  const canEditReservation = (_item: AgendaEvent) => canManage
 
   const openEdit = (item: AgendaEvent) => {
     if (!canEditReservation(item)) return
@@ -259,6 +262,21 @@ export function AgendaView() {
   }
 
 
+  const showReservationDetails = async (item: AgendaEvent) => {
+    setHoveredReservationId(item.id)
+    if (auditByReservation[item.id] || auditLoading[item.id]) return
+    setAuditLoading((current) => ({ ...current, [item.id]: true }))
+    try {
+      const history = await fetchLabReservationAudit(workspace?.id, item.id)
+      setAuditByReservation((current) => ({ ...current, [item.id]: history }))
+    } catch {
+      // O tooltip continua mostrando o autor original; o histórico é restrito por RLS.
+      setAuditByReservation((current) => ({ ...current, [item.id]: [] }))
+    } finally {
+      setAuditLoading((current) => ({ ...current, [item.id]: false }))
+    }
+  }
+
   const toggleLab = (lab: LabId) => {
     setVisibleLabs((current) => current.includes(lab)
       ? current.filter((item) => item !== lab)
@@ -347,12 +365,48 @@ export function AgendaView() {
                     const top = (item.start - HOUR_START) * HOUR_HEIGHT + 3
                     const height = item.duration * HOUR_HEIGHT - 6
                     const combined = item.labs.length > 1
-                    return <button key={item.id} type="button" disabled={!canEditReservation(item)} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ position: 'absolute', top, left: 4, right: 4, height, overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canEditReservation(item) ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
-                      <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
-                      <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => 'Lab ' + Number(lab.slice(3))).join(' + ')}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{item.professor}</div>
-                    </button>
+                    const creatorName = item.reservation.created_by_name || 'Usuário não identificado'
+                    const history = auditByReservation[item.id] || []
+                    return <div key={item.id} onMouseEnter={() => void showReservationDetails(item)} onMouseLeave={() => setHoveredReservationId((current) => current === item.id ? null : current)} style={{ position: 'absolute', top, left: 4, right: 4, height, zIndex: hoveredReservationId === item.id ? 30 : 1 }}>
+                      <button type="button" disabled={!canEditReservation(item)} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ width: '100%', height: '100%', overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canEditReservation(item) ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
+                        <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
+                        <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => 'Lab ' + Number(lab.slice(3))).join(' + ')}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{item.professor}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 9, color: 'var(--text-secondary)' }}>
+                          {item.reservation.created_by_avatar
+                            ? <img src={item.reservation.created_by_avatar} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />
+                            : <span style={{ width: 16, height: 16, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{creatorName.slice(0, 1).toUpperCase()}</span>}
+                          <span>{creatorName}</span>
+                        </div>
+                      </button>
+                      {hoveredReservationId === item.id && <div role="tooltip" style={{ position: 'absolute', top: Math.max(height + 6, 8), left: 0, width: 300, maxWidth: 'calc(100vw - 64px)', maxHeight: 260, overflowY: 'auto', padding: 12, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', boxShadow: '0 12px 34px rgba(0,0,0,.22)', color: 'var(--text-primary)', pointerEvents: 'none', zIndex: 60 }}>
+                        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 7 }}>{item.title}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                          <div><strong>Professor:</strong> {item.professor}</div>
+                          <div><strong>Finalidade:</strong> {item.finalidade || 'Não informada'}</div>
+                          <div><strong>Observações:</strong> {item.observations || 'Nenhuma'}</div>
+                          <div><strong>Alunos:</strong> {item.students ?? 'Não informado'}</div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 0', marginTop: 7, borderTop: '1px solid var(--border)' }}>
+                          {item.reservation.created_by_avatar
+                            ? <img src={item.reservation.created_by_avatar} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }} />
+                            : <span style={{ width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{creatorName.slice(0, 1).toUpperCase()}</span>}
+                          <div><div style={{ fontSize: 10, fontWeight: 800 }}>Criada por {creatorName}</div><div style={{ fontSize: 9, color: 'var(--text-muted)' }}>{formatDate(new Date(item.reservation.created_at), { day: '2-digit', month: 'short', year: 'numeric' })}</div></div>
+                        </div>
+                        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+                          <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 6 }}>Histórico de alterações</div>
+                          {auditLoading[item.id] ? <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Carregando histórico…</div>
+                            : history.length === 0 ? <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Nenhuma alteração registrada ou histórico restrito ao Apoio Acadêmico.</div>
+                              : history.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 7 }}>
+                                {entry.actor_avatar
+                                  ? <img src={entry.actor_avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                                  : <span style={{ width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontSize: 9, fontWeight: 800, flexShrink: 0 }}>{entry.actor_name.slice(0, 1).toUpperCase()}</span>}
+                                <div style={{ fontSize: 9, lineHeight: 1.5 }}><strong>{entry.actor_name}</strong> · {entry.action === 'created' ? 'criou' : entry.action === 'cancelled' ? 'cancelou' : entry.action === 'completed' ? 'concluiu' : 'alterou'}<div style={{ color: 'var(--text-muted)' }}>{formatDate(new Date(entry.created_at), { day: '2-digit', month: 'short' })} às {formatDate(new Date(entry.created_at), { hour: '2-digit', minute: '2-digit' })}</div></div>
+                              </div>)}
+                        </div>
+                      </div>}
+                    </div>
                   })}
                 </div>
               })}
