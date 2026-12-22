@@ -255,7 +255,9 @@ export function AgendaView() {
       const message = error instanceof Error ? error.message : String(error)
       setFeedback(message.includes('lab_reservation_conflict')
         ? 'Conflito de horário: um dos laboratórios selecionados já está reservado nesse período.'
-        : 'Não foi possível salvar. Verifique os dados e suas permissões.')
+        : message.includes('lab_reservation_date_in_past')
+          ? 'Não é possível criar ou reagendar reservas para datas passadas.'
+          : 'Não foi possível salvar. Verifique os dados e suas permissões.')
     } finally { setSaving(false) }
   }
 
