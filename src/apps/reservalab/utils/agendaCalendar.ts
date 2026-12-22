@@ -44,7 +44,8 @@ export function getAgendaWeek(weekStart: Date) {
 export function isPastAgendaSlot(date: Date, hour: number, now = new Date()) {
   const dayKey = dateInputValue(date)
   const todayKey = dateInputValue(now)
-  return dayKey < todayKey || (dayKey === todayKey && hour <= now.getHours())
+  const currentHour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600
+  return dayKey < todayKey || (dayKey === todayKey && hour <= currentHour)
 }
 
 export function getDefaultAgendaSlot(now = new Date()) {
