@@ -8,12 +8,14 @@ export default defineConfig(({ isPreview }) => ({
     // Must match the Cloudflare Worker connected to Workers Builds.
     name: "labhub",
     entrypoint,
-    compatibilityDate: "2026-12-11",
+    compatibilityDate: "2026-12-22",
     env: {
       ASSETS: bindings.assets(),
       ...(isPreview
         ? {
-            ...(VERCEL_PREVIEW_API_ORIGIN ? { LABHUB_API_ORIGIN: bindings.text(VERCEL_PREVIEW_API_ORIGIN) } : {}),
+            ...(VERCEL_PREVIEW_API_ORIGIN
+              ? { LABHUB_API_ORIGIN: bindings.text(VERCEL_PREVIEW_API_ORIGIN) }
+              : {}),
             VERCEL_AUTOMATION_BYPASS_SECRET: bindings.secret(),
           }
         : {}),
