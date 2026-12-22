@@ -1667,14 +1667,14 @@ def _internal_push_check(*, strict_scope=False):
                 to_date = window_end.date().isoformat()
                 lab_resp = requests.get(
                     f"{supabase_url}/rest/v1/lab_reservations",
-                    params={
-                        'select': 'id,workspace_id,created_by,professor,assunto,data,horario_inicio,labs,status,updated_at',
-                        'status': 'eq.ativa',
-                        'data': f'gte.{from_date}',
-                        'data': f'lte.{to_date}',
-                        'order': 'data.asc,horario_inicio.asc',
-                        'limit': 1000,
-                    },
+                    params=[
+                        ('select', 'id,workspace_id,created_by,professor,assunto,data,horario_inicio,labs,status,updated_at'),
+                        ('status', 'eq.ativa'),
+                        ('data', f'gte.{from_date}'),
+                        ('data', f'lte.{to_date}'),
+                        ('order', 'data.asc,horario_inicio.asc'),
+                        ('limit', '1000'),
+                    ],
                     headers={
                         'apikey': supabase_key,
                         'Authorization': f'Bearer {supabase_key}',
@@ -1690,9 +1690,9 @@ def _internal_push_check(*, strict_scope=False):
                             errors += 1
                         for row in lab_rows:
                             try:
-                                date_value = date.fromisoformat(str(row.get('data') or '')[:10])
-                                time_value = datetime.strptime(str(row.get('horario_inicio') or '')[:8], '%H:%M:%S').time()
-                                dt_sp = datetime.combine(date_value, time_value).replace(tzinfo=ZoneInfo('America/Sao_Paulo'))
+                                date_value = str(row.get('data') or '')[:10]
+                                time_value = str(row.get('horario_inicio') or '')[:8]
+                                dt_sp = datetime.fromisoformat(f'{date_value}T{time_value}').replace(tzinfo=ZoneInfo('America/Sao_Paulo'))
                             except (TypeError, ValueError):
                                 errors += 1
                                 continue
