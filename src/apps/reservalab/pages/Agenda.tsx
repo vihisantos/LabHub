@@ -122,23 +122,23 @@ export function AgendaView() {
 
     setLoading(true)
     setLoadError('')
-    fetchLabReservations(workspaceId, fromDate, toDate)
-      .then((rows) => {
-        if (!active) return
-        setReservations(rows.filter((row) => row.status === 'ativa').map(toEvent))
+    let initialLoaded = false
+    const buffered = new Map<string, LabReservation | null>()
+    const applyRow = (row: LabReservation | null, id: string) => {
+      setReservations((current) => {
+        const withoutChanged = current.filter((item) => item.id !== id)
+        if (!row || row.status !== 'ativa' || row.data < fromDate || row.data > toDate) return withoutChanged
+        return [...withoutChanged, toEvent(row)]
       })
-      .catch((error) => {
-        console.error('Erro ao carregar agenda de laboratórios:', error)
-        if (active) {
-          setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
-          setReservations([])
-        }
-      })
-      .finally(() => { if (active) setLoading(false) })
+    }
 
-    // Realtime aplica somente a linha alterada; não recarrega a semana inteira.
     const db = defaultDb
-    if (!db) throw new Error('Supabase não configurado para o Realtime do ReservaLab.')
+    if (!db) {
+      setLoading(false)
+      setLoadError('Supabase não configurado para o Realtime do ReservaLab.')
+      return
+    }
+
     const channel = db
       .channel(`lab-reservations:${workspaceId}`)
       .on('postgres_changes', {
@@ -150,16 +150,36 @@ export function AgendaView() {
         const previous = payload.old as Partial<LabReservation> | undefined
         const changedId = String(next?.id || previous?.id || '')
         if (!changedId) return
-        const insideRange = !!next && next.data >= fromDate && next.data <= toDate && next.status === 'ativa'
-        setReservations((current) => {
-          const withoutChanged = current.filter((item) => item.id !== changedId)
-          return insideRange ? [...withoutChanged, toEvent(next)] : withoutChanged
-        })
+        if (!initialLoaded) {
+          buffered.set(changedId, next || null)
+          return
+        }
+        applyRow(next || null, changedId)
       })
       .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          // A carga inicial só começa após a assinatura estar ativa; eventos concorrentes ficam em buffer.
+          fetchLabReservations(workspaceId, fromDate, toDate)
+            .then((rows) => {
+              if (!active) return
+              setLoadError('')
+              setReservations(rows.filter((row) => row.status === 'ativa').map(toEvent))
+              if (rows.length === 100) {
+                setLoadError('A agenda atingiu o limite de 100 reservas nesta semana. Refine o período ou consulte a lista completa; nenhum registro adicional foi carregado.')
+              }
+              initialLoaded = true
+              buffered.forEach((row, id) => applyRow(row, id))
+              buffered.clear()
+            })
+            .catch((error) => {
+              console.error('Erro ao carregar agenda de laboratórios:', error)
+              if (active) setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
+            })
+            .finally(() => { if (active) setLoading(false) })
+        }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.error('Realtime do ReservaLab indisponível:', status)
-          if (active) setLoadError('Conexão em tempo real perdida. Reabra a agenda para sincronizar.')
+          if (active) setLoadError('Conexão em tempo real perdida. A agenda precisa ser reconectada para sincronizar.')
         }
       })
 
