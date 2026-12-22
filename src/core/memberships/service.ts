@@ -272,6 +272,19 @@ export const membershipService = {
 
     try {
       requireDb()
+
+      // Overrides são parte da decisão RBAC 2.0 e prevalecem sobre o grant
+      // do cargo. A RLS permite que o próprio membro leia overrides da unidade.
+      const { data: override, error: overrideError } = await defaultDb!
+        .from('membership_overrides')
+        .select('effect')
+        .eq('membership_id', membership.id)
+        .eq('action', wanted)
+        .maybeSingle()
+      if (overrideError) return false
+      if (override?.effect === 'deny') return false
+      if (override?.effect === 'allow') return true
+
       const { data, error } = await defaultDb!
         .from('role_permissions')
         .select('id')
