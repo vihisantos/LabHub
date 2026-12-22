@@ -10,12 +10,7 @@ ALTER TABLE public.workspaces ALTER COLUMN lab_count SET DEFAULT 2;
 ALTER TABLE public.workspaces ALTER COLUMN lab_count SET NOT NULL;
 
 ALTER TABLE public.workspaces
-  DROP CONSTRAINT IF EXISTS workspaces_lab_count_range;
-ALTER TABLE public.workspaces
   ADD CONSTRAINT workspaces_lab_count_range CHECK (lab_count BETWEEN 1 AND 20);
-
-ALTER TABLE public.lab_reservations
-  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
 
 CREATE OR REPLACE FUNCTION public.validate_workspace_lab_reservation_labs()
 RETURNS trigger
@@ -88,7 +83,7 @@ BEGIN
     FROM public.lab_reservations AS r
     CROSS JOIN LATERAL unnest(r.labs) AS reserved_labs(lab_id)
     WHERE r.workspace_id = OLD.id
-      AND r.status = 'ativa'
+      AND r.status IN ('ativa', 'pendente')
       AND substring(reserved_labs.lab_id FROM 4)::integer > NEW.lab_count
   ) THEN
     RAISE EXCEPTION 'lab_reservation_count_below_active_reservations'
