@@ -12,7 +12,7 @@
 
 ## Fontes de dados
 
-- **Reservas de laboratório** — tabela `public.lab_reservations` no Supabase, sempre vinculada a `workspace_id`. A agenda consulta a semana selecionada e grava por Supabase JS; RLS valida membership e Actions `reservelab.lab.reserve` / `reservelab.lab.manage`; NSA/Técnico edita apenas as próprias reservas, ADM gerencia todas. O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e impede sobreposição em qualquer laboratório selecionado. `tablet_reservations` permanece separado.
+- **Reservas de laboratório** — tabela `public.lab_reservations` no Supabase, sempre vinculada a `workspace_id`. A agenda consulta a semana selecionada e grava por Supabase JS; RLS valida membership, módulo habilitado no workspace (`reservalab_workspace_enabled`) e Actions `reservelab.lab.reserve` / `reservelab.lab.manage`; NSA/Técnico edita apenas as próprias reservas, ADM gerencia todas. O trigger `guard_lab_reservation_conflict` serializa gravações por workspace e impede sobreposição em qualquer laboratório selecionado. `tablet_reservations` permanece separado.
 - **Tablets** — Supabase, tabela `tablet_reservations`. É o único uso de banco de dados na aplicação.
 - **Inscrições de push** — Supabase PostgreSQL (`push_subscriptions`, `chamado_push_subscriptions`, `push_dedup_marks`).
 
