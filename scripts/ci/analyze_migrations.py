@@ -141,17 +141,28 @@ def _is_verified_reservalab_approval_constraint_replacement(sql: str, path: str)
     normalized = sql.lower()
     required = (
         "drop constraint if exists lab_reservations_status_check",
-        "add constraint lab_reservations_status_check check (status in ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'))",
+        "add constraint lab_reservations_status_check",
         "drop constraint if exists lab_reservations_valid_labs",
-        "add constraint lab_reservations_valid_labs check (cardinality(labs) between 1 and 20",
+        "add constraint lab_reservations_valid_labs",
         "labs <@ array[",
         "'lab01'", "'lab02'", "'lab03'", "'lab04'", "'lab05'",
         "'lab06'", "'lab07'", "'lab08'", "'lab09'", "'lab10'",
         "'lab11'", "'lab12'", "'lab13'", "'lab14'", "'lab15'",
         "'lab16'", "'lab17'", "'lab18'", "'lab19'", "'lab20'",
     )
+    status_check = re.search(
+        r"add constraint lab_reservations_status_check\\s+check\\s*"
+        r"\\(\\s*status in \\('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'\\)\\s*\\)",
+        normalized,
+    )
+    labs_check = re.search(
+        r"add constraint lab_reservations_valid_labs\\s+check\\s*"
+        r"\\(\\s*cardinality\\(labs\\) between 1 and 20",
+        normalized,
+    )
     return (
         all(item in normalized for item in required)
+        and bool(status_check and labs_check)
         and normalized.count("drop constraint") == 2
         and normalized.count("add constraint") == 2
     )
