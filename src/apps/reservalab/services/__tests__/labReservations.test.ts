@@ -10,6 +10,7 @@ import {
   cancelLabReservation,
   createLabReservation,
   fetchLabReservations,
+  fetchLabReservationAudit,
   updateLabReservation,
   type LabReservationInput,
 } from '../labReservations'
@@ -60,6 +61,22 @@ describe('labReservations service', () => {
       ['lte', 'data', '2026-12-27'],
       ['order', 'data', { ascending: true }],
       ['order', 'horario_inicio', { ascending: true }],
+    ])
+  })
+
+  it('consulta histórico por reserva e workspace, do mais antigo ao mais novo', async () => {
+    const q = builder({ data: [{ id: 'a1', reservation_id: 'r1', actor_name: 'NSA' }], error: null })
+    mockFrom.mockReturnValue(q.query)
+
+    await expect(fetchLabReservationAudit('ws-1', 'r1')).resolves.toEqual([
+      { id: 'a1', reservation_id: 'r1', actor_name: 'NSA' },
+    ])
+    expect(mockFrom).toHaveBeenCalledWith('lab_reservation_audit')
+    expect(q.calls).toEqual([
+      ['select', 'id,workspace_id,reservation_id,actor_id,actor_name,actor_avatar,action,before_data,after_data,created_at'],
+      ['eq', 'workspace_id', 'ws-1'],
+      ['eq', 'reservation_id', 'r1'],
+      ['order', 'created_at', { ascending: true }],
     ])
   })
 
