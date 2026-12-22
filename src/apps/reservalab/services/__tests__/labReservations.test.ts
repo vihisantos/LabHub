@@ -14,6 +14,7 @@ import {
   createLabReservation,
   fetchLabReservations,
   fetchLabReservationAudit,
+  fetchLabWaitlistEntries,
   updateLabReservation,
   type LabReservationInput,
 } from '../labReservations'
@@ -33,7 +34,7 @@ const input: LabReservationInput = {
 function builder(result: { data?: unknown; error?: unknown } = { data: [], error: null }) {
   const calls: Array<[string, ...unknown[]]> = []
   const query: Record<string, any> = {}
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'or', 'insert', 'update']) {
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'or', 'limit', 'insert', 'update']) {
     query[method] = vi.fn((...args: unknown[]) => {
       calls.push([method, ...args])
       return query
@@ -68,6 +69,17 @@ describe('labReservations service', () => {
       ['order', 'id', { ascending: true }],
       ['range', 0, 99],
     ])
+  })
+
+  it('consulta lista de espera por workspace com limite explícito', async () => {
+    const rows = [{ id: 'w1', workspace_id: 'ws-1', status: 'aguardando' }]
+    const q = builder({ data: rows, error: null })
+    mockFrom.mockReturnValue(q.query)
+    await expect(fetchLabWaitlistEntries('ws-1')).resolves.toEqual(rows)
+    expect(mockFrom).toHaveBeenCalledWith('lab_reservation_waitlist')
+    expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
+    expect(q.calls).toContainEqual(['order', 'created_at', { ascending: false }])
+    expect(q.calls).toContainEqual(['limit', 100])
   })
 
   it('consulta histórico por reserva e workspace, do mais antigo ao mais novo', async () => {
