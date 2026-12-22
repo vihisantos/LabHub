@@ -13,7 +13,7 @@ import hashlib
 import secrets
 import uuid
 from zoneinfo import ZoneInfo
-from urllib.parse import quote, urlparse, urljoin
+from urllib.parse import quote
 from dotenv import load_dotenv
 from pywebpush import webpush, WebPushException
 
