@@ -350,28 +350,62 @@ AS $$
 DECLARE
   v_waitlist public.lab_reservation_waitlist;
   v_notification_id text;
+  v_interval_released boolean;
 BEGIN
-  IF OLD.status NOT IN ('ativa', 'pendente')
-     OR NEW.status NOT IN ('cancelada', 'rejeitada') THEN
+  IF OLD.status NOT IN ('ativa', 'pendente') THEN
+    RETURN NEW;
+  END IF;
+
+  v_interval_released :=
+    NEW.status IN ('cancelada', 'rejeitada')
+    OR NEW.data IS DISTINCT FROM OLD.data
+    OR NEW.horario_inicio IS DISTINCT FROM OLD.horario_inicio
+    OR NEW.horario_fim IS DISTINCT FROM OLD.horario_fim
+    OR NEW.labs IS DISTINCT FROM OLD.labs;
+
+  IF NOT v_interval_released THEN
     RETURN NEW;
   END IF;
 
   FOR v_waitlist IN
     SELECT *
     FROM public.lab_reservation_waitlist w
-    WHERE w.workspace_id = NEW.workspace_id
-      AND w.data = NEW.data
+    WHERE w.workspace_id = OLD.workspace_id
+      AND w.data = OLD.data
       AND w.status = 'aguardando'
-      AND w.labs && NEW.labs
-      AND w.horario_inicio < NEW.horario_fim
-      AND w.horario_fim > NEW.horario_inicio
+      AND w.labs && OLD.labs
+      AND w.horario_inicio < OLD.horario_fim
+      AND w.horario_fim > OLD.horario_inicio
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.lab_reservations other_reservation
+        WHERE other_reservation.workspace_id = w.workspace_id
+          AND other_reservation.data = w.data
+          AND other_reservation.status IN ('ativa', 'pendente')
+          AND other_reservation.id <> NEW.id
+          AND other_reservation.labs && w.labs
+          AND other_reservation.horario_inicio < w.horario_fim
+          AND other_reservation.horario_fim > w.horario_inicio
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.lab_reservation_blocks block
+        WHERE block.workspace_id = w.workspace_id
+          AND block.status = 'ativa'
+          AND w.data BETWEEN block.starts_on AND COALESCE(block.repeat_until, block.ends_on)
+          AND (cardinality(block.repeat_days) = 0
+            OR extract(dow FROM w.data)::smallint = ANY(block.repeat_days))
+          AND block.labs && w.labs
+          AND block.horario_inicio < w.horario_fim
+          AND block.horario_fim > w.horario_inicio
+      )
     FOR UPDATE
   LOOP
     v_notification_id := 'lab-waitlist:' || v_waitlist.id::text || ':' || NEW.id::text;
     PERFORM public.notification_create_with_outbox(
       jsonb_build_object(
         'id', v_notification_id,
-        'workspace_id', NEW.workspace_id,
+        'workspace_id', OLD.workspace_id,
         'title', 'Horário disponível no ReservaLab',
         'body', 'Um horário da sua lista de espera foi liberado. Consulte a agenda para solicitar a reserva.',
         'type', 'system',
@@ -387,7 +421,7 @@ BEGIN
         'body', 'Um horário da sua lista de espera foi liberado. Consulte a agenda para solicitar a reserva.',
         'module', 'reservalab',
         'context', 'lab-waitlist-available',
-        'workspace_id', NEW.workspace_id,
+        'workspace_id', OLD.workspace_id,
         'target_user_id', v_waitlist.created_by,
         'action_url', '/reservalab'
       )
@@ -405,7 +439,7 @@ REVOKE ALL PRIVILEGES ON FUNCTION public.notify_lab_waitlist_on_release() FROM P
 GRANT ALL PRIVILEGES ON FUNCTION public.notify_lab_waitlist_on_release() TO service_role;
 
 CREATE TRIGGER trg_notify_lab_waitlist_on_release
-  AFTER UPDATE OF status ON public.lab_reservations
+  AFTER UPDATE OF status, data, horario_inicio, horario_fim, labs ON public.lab_reservations
   FOR EACH ROW EXECUTE FUNCTION public.notify_lab_waitlist_on_release();
 
 CREATE OR REPLACE FUNCTION public.notify_lab_waitlist_on_block_release()
@@ -600,6 +634,27 @@ COMMIT;
      OR (NEW.data = (timezone('America/Sao_Paulo', now()))::date
        AND NEW.horario_inicio <= (timezone('America/Sao_Paulo', now()))::time) THEN
     RAISE EXCEPTION 'lab_waitlist_time_in_past' USING ERRCODE = '23514';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.lab_reservations r
+    WHERE r.workspace_id = NEW.workspace_id
+      AND r.data = NEW.data
+      AND r.status IN ('ativa', 'pendente')
+      AND r.labs && NEW.labs
+      AND r.horario_inicio < NEW.horario_fim
+      AND r.horario_fim > NEW.horario_inicio
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.lab_reservation_blocks b
+    WHERE b.workspace_id = NEW.workspace_id
+      AND b.status = 'ativa'
+      AND NEW.data BETWEEN b.starts_on AND COALESCE(b.repeat_until, b.ends_on)
+      AND (cardinality(b.repeat_days) = 0
+        OR extract(dow FROM NEW.data)::smallint = ANY(b.repeat_days))
+      AND b.labs && NEW.labs
+      AND b.horario_inicio < NEW.horario_fim
+      AND b.horario_fim > NEW.horario_inicio
+  ) THEN
+    RAISE EXCEPTION 'lab_waitlist_slot_is_available' USING ERRCODE = '22023';
   END IF;
   RETURN NEW;
 END;
