@@ -3,7 +3,11 @@
 BEGIN;
 
 ALTER TABLE public.workspaces
-  ADD COLUMN IF NOT EXISTS lab_count integer NOT NULL DEFAULT 2;
+  ADD COLUMN IF NOT EXISTS lab_count integer DEFAULT 2;
+
+UPDATE public.workspaces SET lab_count = 2 WHERE lab_count IS NULL;
+ALTER TABLE public.workspaces ALTER COLUMN lab_count SET DEFAULT 2;
+ALTER TABLE public.workspaces ALTER COLUMN lab_count SET NOT NULL;
 
 ALTER TABLE public.workspaces
   DROP CONSTRAINT IF EXISTS workspaces_lab_count_range;
