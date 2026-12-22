@@ -13,6 +13,7 @@ DECLARE
   v_email_adm text := 'ci-lab-reservations-adm-' || gen_random_uuid()::text || '@labhub.test';
   v_email_vis text := 'ci-lab-reservations-vis-' || gen_random_uuid()::text || '@labhub.test';
   v_tec_membership uuid;
+  v_vis_membership uuid;
   v_conflict boolean := false;
   v_immutable boolean := false;
   v_count integer;
@@ -86,11 +87,11 @@ BEGIN
   WHERE rp.action IN ('reservelab.lab.reserve', 'reservelab.lab.manage')
     AND rp.scope = 'workspace'
     AND (
-      (r.slug = 'tec' AND rp.action IN ('reservelab.lab.reserve', 'reservelab.lab.manage'))
+      (r.slug = 'tec' AND rp.action = 'reservelab.lab.reserve')
       OR (r.slug = 'adm' AND rp.action = 'reservelab.lab.manage')
     );
-  IF v_count <> 3 THEN
-    RAISE EXCEPTION 'FAIL: grants esperados tec(reserve+manage) e adm(manage) ausentes/incompletos';
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'FAIL: grants esperados tec(reserve) e adm(manage) ausentes/incompletos';
   END IF;
 
   IF EXISTS (
@@ -136,12 +137,14 @@ BEGIN
 
   SELECT id INTO v_tec_membership
   FROM public.memberships WHERE profile_id = v_uid AND workspace_id = v_ws;
+  SELECT id INTO v_vis_membership
+  FROM public.memberships WHERE profile_id = v_uid_vis AND workspace_id = v_ws;
 
-  -- 3. RBAC: NSA/Técnico cria e administra; ADM administra; visualizador não escreve.
+  -- 3. RBAC: NSA/Técnico cria e edita somente as próprias reservas; ADM gerencia todas.
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
   IF NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve')
-     OR NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
-    RAISE EXCEPTION 'FAIL: tec ativo deve poder reservar e administrar laboratório';
+     OR public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
+    RAISE EXCEPTION 'FAIL: tec deve reservar, sem Action de gestão global';
   END IF;
 
   PERFORM set_config('request.jwt.claim.sub', v_uid_adm::text, true);
@@ -156,16 +159,26 @@ BEGIN
     RAISE EXCEPTION 'FAIL: vis não pode criar, editar ou cancelar reservas';
   END IF;
 
-  -- Override deny vence grant de cargo.
+  -- Overrides allow/deny prevalecem sobre grants da role.
   INSERT INTO public.membership_overrides (membership_id, action, effect)
-  VALUES (v_tec_membership, 'reservelab.lab.manage', 'deny')
+  VALUES (v_tec_membership, 'reservelab.lab.reserve', 'deny')
   ON CONFLICT (membership_id, action) DO UPDATE SET effect = 'deny';
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
-  IF public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.manage') THEN
+  IF public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve') THEN
     RAISE EXCEPTION 'FAIL: override deny precisa prevalecer sobre grant do tec';
   END IF;
   DELETE FROM public.membership_overrides
-  WHERE membership_id = v_tec_membership AND action = 'reservelab.lab.manage';
+  WHERE membership_id = v_tec_membership AND action = 'reservelab.lab.reserve';
+
+  INSERT INTO public.membership_overrides (membership_id, action, effect)
+  VALUES (v_vis_membership, 'reservelab.lab.reserve', 'allow')
+  ON CONFLICT (membership_id, action) DO UPDATE SET effect = 'allow';
+  PERFORM set_config('request.jwt.claim.sub', v_uid_vis::text, true);
+  IF NOT public.user_can_manage_lab_reservations(v_ws, 'reservelab.lab.reserve') THEN
+    RAISE EXCEPTION 'FAIL: override allow deve conceder a Action ao membro';
+  END IF;
+  DELETE FROM public.membership_overrides
+  WHERE membership_id = v_vis_membership AND action = 'reservelab.lab.reserve';
 
   -- 4. Conflito real: Lab 1 e Lab 2 podem ser usados ao mesmo tempo separadamente;
   -- selecionar ambos deve colidir com qualquer uma das reservas existentes.
