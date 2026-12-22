@@ -512,21 +512,41 @@ DECLARE
   v_waitlist public.lab_reservation_waitlist;
   v_notification_id text;
 BEGIN
-  IF OLD.status <> 'ativa' OR NEW.status <> 'cancelada' THEN
+  IF OLD.status <> 'ativa' THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.status = 'ativa'
+     AND NEW.starts_on IS NOT DISTINCT FROM OLD.starts_on
+     AND NEW.ends_on IS NOT DISTINCT FROM OLD.ends_on
+     AND NEW.repeat_until IS NOT DISTINCT FROM OLD.repeat_until
+     AND NEW.repeat_days IS NOT DISTINCT FROM OLD.repeat_days
+     AND NEW.horario_inicio IS NOT DISTINCT FROM OLD.horario_inicio
+     AND NEW.horario_fim IS NOT DISTINCT FROM OLD.horario_fim
+     AND NEW.labs IS NOT DISTINCT FROM OLD.labs THEN
     RETURN NEW;
   END IF;
 
   FOR v_waitlist IN
     SELECT *
     FROM public.lab_reservation_waitlist w
-    WHERE w.workspace_id = NEW.workspace_id
+    WHERE w.workspace_id = OLD.workspace_id
       AND w.status = 'aguardando'
-      AND w.data BETWEEN NEW.starts_on AND COALESCE(NEW.repeat_until, NEW.ends_on)
-      AND (cardinality(NEW.repeat_days) = 0
-        OR extract(dow FROM w.data)::smallint = ANY(NEW.repeat_days))
-      AND w.labs && NEW.labs
-      AND w.horario_inicio < NEW.horario_fim
-      AND w.horario_fim > NEW.horario_inicio
+      AND w.data BETWEEN OLD.starts_on AND COALESCE(OLD.repeat_until, OLD.ends_on)
+      AND (cardinality(OLD.repeat_days) = 0
+        OR extract(dow FROM w.data)::smallint = ANY(OLD.repeat_days))
+      AND w.labs && OLD.labs
+      AND w.horario_inicio < OLD.horario_fim
+      AND w.horario_fim > OLD.horario_inicio
+      AND NOT (
+        NEW.status = 'ativa'
+        AND w.data BETWEEN NEW.starts_on AND COALESCE(NEW.repeat_until, NEW.ends_on)
+        AND (cardinality(NEW.repeat_days) = 0
+          OR extract(dow FROM w.data)::smallint = ANY(NEW.repeat_days))
+        AND w.labs && NEW.labs
+        AND w.horario_inicio < NEW.horario_fim
+        AND w.horario_fim > NEW.horario_inicio
+      )
       AND NOT EXISTS (
         SELECT 1 FROM public.lab_reservations r
         WHERE r.workspace_id = w.workspace_id
@@ -554,27 +574,27 @@ BEGIN
     PERFORM public.notification_create_with_outbox(
       jsonb_build_object(
         'id', v_notification_id,
-        'workspace_id', NEW.workspace_id,
+        'workspace_id', OLD.workspace_id,
         'title', 'Horário liberado após manutenção',
-        'body', 'Um horário da sua lista de espera foi liberado após o cancelamento do bloqueio. Consulte a agenda.',
+        'body', 'Um horário da sua lista de espera foi liberado após alteração ou cancelamento de um bloqueio. Consulte a agenda.',
         'type', 'system',
         'severity', 'info',
-        'module', 'reservalab',
+        'module', 'reservelab',
         'audience', 'user',
         'target_user_id', v_waitlist.created_by,
         'target_super_admin', false,
-        'action_url', '/reservalab?date=' || v_waitlist.data::text
+        'action_url', '/reservelab?date=' || v_waitlist.data::text
       ),
       jsonb_build_object(
         'title', 'Horário liberado após manutenção',
-        'body', 'Um horário da sua lista de espera foi liberado após o cancelamento do bloqueio. Consulte a agenda.',
-        'module', 'reservalab',
+        'body', 'Um horário da sua lista de espera foi liberado após alteração ou cancelamento de um bloqueio. Consulte a agenda.',
+        'module', 'reservelab',
         'context', 'lab-waitlist-available',
-        'workspace_id', NEW.workspace_id,
+        'workspace_id', OLD.workspace_id,
         'target_user_id', v_waitlist.created_by,
         'min_level', 'lab',
         'waitlist_id', v_waitlist.id,
-        'action_url', '/reservalab?date=' || v_waitlist.data::text
+        'action_url', '/reservelab?date=' || v_waitlist.data::text
       )
     );
     UPDATE public.lab_reservation_waitlist
@@ -590,7 +610,7 @@ REVOKE ALL PRIVILEGES ON FUNCTION public.notify_lab_waitlist_on_block_release() 
 GRANT ALL PRIVILEGES ON FUNCTION public.notify_lab_waitlist_on_block_release() TO service_role;
 
 CREATE TRIGGER trg_notify_lab_waitlist_on_block_release
-  AFTER UPDATE OF status ON public.lab_reservation_blocks
+  AFTER UPDATE OF status, starts_on, ends_on, repeat_until, repeat_days, horario_inicio, horario_fim, labs ON public.lab_reservation_blocks
   FOR EACH ROW EXECUTE FUNCTION public.notify_lab_waitlist_on_block_release();
 
 -- RPC de série: todas as ocorrências são criadas na mesma transação.
