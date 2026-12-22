@@ -64,6 +64,13 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_dashboard_and_coordinator_platform_ui_are_web_only(self):
+        for path in ("src/platform/Dashboard/QuickActions.tsx",
+                     "src/platform/Coordinator/tabs/CoordinatorReservaLabTab.tsx",
+                     "src/platform/Coordinator/tabs/__tests__/CoordinatorReservaLabTab.test.tsx"):
+            self.write(path, "web-only platform UI")
+        self.check(False)
+
     def test_core_permissions_are_web_only_for_tv(self):
         self.write("src/core/permissions/service.ts", "new")
         self.write("src/core/permissions/__tests__/leadership.test.ts", "new")
