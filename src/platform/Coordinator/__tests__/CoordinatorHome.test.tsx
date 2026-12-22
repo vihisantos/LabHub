@@ -43,7 +43,7 @@ const mockRestoreCoordinatorMembership = vi.hoisted(() => vi.fn())
 const mockRemoveCoordinatorMembership = vi.hoisted(() => vi.fn())
 const mockSetCoordinatorRole = vi.hoisted(() => vi.fn())
 const mockNavigate = vi.hoisted(() => vi.fn())
-const mockFetchReservas = vi.hoisted(() => vi.fn())
+const mockFetchLabReservations = vi.hoisted(() => vi.fn())
 const mockFetchTabletReservas = vi.hoisted(() => vi.fn())
 const workspaceContextMock = vi.hoisted(() => ({
   workspace: null as { id: string; name: string; slug: string } | null,
@@ -97,8 +97,8 @@ vi.mock('../../../responsive/useBreakpoint', () => ({
   useBreakpoint: () => mockUseBreakpoint(),
 }))
 
-vi.mock('../../../apps/reservalab/services/api', () => ({
-  fetchReservas: (...args: unknown[]) => mockFetchReservas(...args),
+vi.mock('../../../apps/reservalab/services/labReservations', () => ({
+  fetchLabReservations: (...args: unknown[]) => mockFetchLabReservations(...args),
 }))
 
 vi.mock('../../../apps/reservalab/services/supabase', () => ({
@@ -316,7 +316,7 @@ beforeEach(() => {
     hasMore: false,
   }))
   mockGetLastCoordinatorServiceError.mockReturnValue(null)
-  mockFetchReservas.mockResolvedValue({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
+  mockFetchLabReservations.mockResolvedValue([])
   mockFetchTabletReservas.mockResolvedValue([])
   mockSetCoordinatorManager.mockResolvedValue(true)
   mockGetCoordinatorRequests.mockResolvedValue([])
@@ -1919,10 +1919,17 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
     expect(mockGetAuditLogs).toHaveBeenCalledWith('ws1', 500)
   })
 
-  it('aba ReservaLab informa pausa de labs e mantém tablets por unidade', async () => {
+  it('aba ReservaLab mostra reservas de laboratório e mantém tablets por unidade', async () => {
     workspaceContextMock.workspaces = [
       { id: 'ws1', name: 'Campus A', slug: 'campus-a' },
     ]
+    mockFetchLabReservations.mockResolvedValue([{
+      id: 'lab-1', workspace_id: 'ws1', created_by: 'u-tech',
+      professor: 'Prof. Ana', assunto: 'Aula de redes', finalidade: 'Prática',
+      observacoes: '', alunos: 20, data: spTodayKey(),
+      horario_inicio: '09:00:00', horario_fim: '11:00:00',
+      labs: ['LAB01'], status: 'ativa', created_at: '', updated_at: '',
+    }])
     mockFetchTabletReservas.mockResolvedValue([
       {
         id: 'tb-1',
@@ -1942,10 +1949,11 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
     await act(async () => {})
 
     const unitBlock = screen.getByTestId('reservalab-unit-ws1')
-    expect(within(unitBlock).getByText(/temporariamente pausadas durante a migração/i)).toBeInTheDocument()
+    expect(within(unitBlock).getByTestId('reservalab-lab-card')).toBeInTheDocument()
+    expect(within(unitBlock).getByText('Aula de redes')).toBeInTheDocument()
     expect(within(unitBlock).getByTestId('reservalab-tablet-card')).toBeInTheDocument()
     expect(within(unitBlock).getByText('10 tablets')).toBeInTheDocument()
-    expect(mockFetchReservas).not.toHaveBeenCalled()
+    expect(mockFetchLabReservations).toHaveBeenCalledWith('ws1', spTodayKey(), spTodayKey())
     expect(mockFetchTabletReservas).toHaveBeenCalledWith(
       expect.any(Date),
       expect.any(Date),
