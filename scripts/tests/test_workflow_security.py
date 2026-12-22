@@ -107,6 +107,9 @@ def test_pull_requests_cannot_apply_to_production() -> None:
         assert "github.ref == 'refs/heads/main'" in block
         assert "pull_request" not in block
     stage = _job_block("stage-migrations")
+    assert "needs: [scope, validate]" in stage
+    assert "needs.scope.outputs.required == 'true'" in stage
+    assert "needs.validate.result == 'success'" in stage
     assert "github.event.pull_request.head.repo.full_name == github.repository" in stage
     assert "staging_candidate_guard.py" in stage
     assert "secrets.SUPABASE_ACCESS_TOKEN" not in stage
