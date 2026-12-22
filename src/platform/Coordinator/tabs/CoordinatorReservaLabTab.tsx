@@ -48,9 +48,6 @@ interface TabletReservaView {
 interface UnitReservasState {
   /** Workspace da unidade (null = fora do contexto — nada é buscado). */
   workspace: Workspace | null
-  labs: null
-  labsError: string | null
-  labsMissingSpreadsheet: boolean
   tablets: TabletReservaView[] | null
   tabletsError: string | null
 }
@@ -114,9 +111,6 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
       if (!workspace) {
         return {
           workspace: null,
-          labs: null,
-          labsError: null,
-          labsMissingSpreadsheet: false,
           tablets: null,
           tabletsError: null,
         }
@@ -135,9 +129,6 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
 
       return {
         workspace,
-        labs: null,
-        labsError: 'Reservas de laboratório temporariamente pausadas durante a migração para o Supabase.',
-        labsMissingSpreadsheet: false,
         tablets:
           tabletsSettled.status === 'fulfilled'
             ? collectTablets(tabletsSettled.value, selectedKey)
@@ -268,57 +259,22 @@ function UnitBlock({
     >
       <p className="text-[11px] font-semibold text-fg">{unit.unitName}</p>
       <div className="mt-2.5 grid gap-3 md:grid-cols-2">
-        <LabsBlock state={state} />
+        <LabsMaintenanceBlock />
         <TabletsBlock state={state} />
       </div>
     </div>
   )
 }
 
-function LabsBlock({ state }: { state: UnitReservasState }) {
-  const labs = useMemo(() => state.labs ?? [], [state.labs])
+function LabsMaintenanceBlock() {
   return (
     <div className="rounded-lg border border-line bg-card p-2.5">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-fg-muted">
         Laboratórios
       </p>
-      {state.labsError ? (
-        <p data-testid="reservalab-labs-error" className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-          {state.labsError}
-        </p>
-      ) : state.labsMissingSpreadsheet ? (
-        <p
-          data-testid="reservalab-labs-missing"
-          className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400"
-        >
-          Este campus ainda não tem planilha configurada.
-        </p>
-      ) : labs.length === 0 ? (
-        <p data-testid="reservalab-labs-empty" className="mt-2 text-[11px] text-fg-muted">
-          Nenhuma reserva de laboratório nesta data.
-        </p>
-      ) : (
-        <div className="mt-2 flex flex-col gap-1.5">
-          {labs.map((r) => (
-            <div
-              key={r.id}
-              data-testid="reservalab-lab-card"
-              className="rounded-lg border border-line bg-surface px-2.5 py-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[11px] font-semibold text-fg">{r.lab}</span>
-                <span className="shrink-0 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-500">
-                  {r.horario}
-                </span>
-              </div>
-              <p className="mt-0.5 truncate text-[10px] text-fg-muted">
-                {r.responsavel}
-                {r.observacao ? ` · ${r.observacao}` : ''}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+      <p data-testid="reservalab-labs-error" className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+        Reservas de laboratório temporariamente pausadas durante a migração para o Supabase.
+      </p>
     </div>
   )
 }
