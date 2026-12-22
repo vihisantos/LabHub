@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
   ),
   CONSTRAINT lab_reservations_valid_labs CHECK (
     cardinality(labs) BETWEEN 1 AND 2
-    AND array_to_string(labs, ',') ~ '^LAB[0-9]{2}(,LAB[0-9]{2})?
+    AND array_to_string(labs, ',') ~ '^LAB[0-9]{2}(,LAB[0-9]{2})?$'
+  )
+);
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
   ON public.lab_reservations (workspace_id, data, horario_inicio)
