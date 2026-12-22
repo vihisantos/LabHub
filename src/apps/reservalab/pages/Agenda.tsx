@@ -54,6 +54,7 @@ export function AgendaView() {
   const { user } = useAuth()
   const [reservations, setReservations] = useState<AgendaEvent[]>([])
   const [historicalReservations, setHistoricalReservations] = useState<LabReservation[]>([])
+  const [focusedReservationId, setFocusedReservationId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [canReserve, setCanReserve] = useState(false)
@@ -105,6 +106,30 @@ export function AgendaView() {
   const agendaDays = isMobile ? [days[mobileDayIndex]] : days
 
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const reservationId = params.get('reservationId')
+    const date = params.get('date')
+    if (!reservationId) return
+    setFocusedReservationId(reservationId)
+    if (date && /^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+      const [year, month, day] = date.split('-').map(Number)
+      const targetDate = new Date(year, month - 1, day)
+      if (!Number.isNaN(targetDate.getTime()) && dateInputValue(targetDate) === date) {
+        setWeek(startOfWeek(targetDate))
+        setMobileDayIndex((targetDate.getDay() + 6) % 7)
+      }
+    }
+  }, [location.search])
+
+  useEffect(() => {
+    if (!focusedReservationId || loading) return
+    const target = document.getElementById(`lab-reservation-${focusedReservationId}`)
+    if (!target) return
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setFocusedReservationId(null)
+  }, [focusedReservationId, loading, reservations])
 
   useEffect(() => {
     setVisibleLabs(availableLabs)
@@ -1045,7 +1070,7 @@ export function AgendaView() {
                     const combined = item.labs.length > 1
                     const creatorName = item.reservation.created_by_name || 'Usuário não identificado'
                     const history = auditByReservation[item.id] || []
-                    return <div key={item.id} draggable={canManage} onDragStart={(event) => { if (!canManage) return; setDraggingReservationId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id) }} onDragEnd={() => setDraggingReservationId(null)} onMouseEnter={() => void showReservationDetails(item)} onMouseLeave={() => setHoveredReservationId((current) => current === item.id ? null : current)} style={{ position: 'absolute', top, left: 4, right: 4, height: resizeState?.id === item.id ? resizeState.previewDuration * HOUR_HEIGHT - 6 : height, zIndex: hoveredReservationId === item.id ? 30 : 1, opacity: draggingReservationId === item.id ? .55 : 1 }}>
+                    return <div id={`lab-reservation-${item.id}`} key={item.id} draggable={canManage} onDragStart={(event) => { if (!canManage) return; setDraggingReservationId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id) }} onDragEnd={() => setDraggingReservationId(null)} onMouseEnter={() => void showReservationDetails(item)} onMouseLeave={() => setHoveredReservationId((current) => current === item.id ? null : current)} style={{ position: 'absolute', top, left: 4, right: 4, height: resizeState?.id === item.id ? resizeState.previewDuration * HOUR_HEIGHT - 6 : height, zIndex: hoveredReservationId === item.id ? 30 : 1, opacity: draggingReservationId === item.id ? .55 : 1 }}>
                       <button type="button" disabled={!canEditReservation(item)} onClick={() => openEdit(item)} title={item.title + ' · ' + item.professor} style={{ width: '100%', height: '100%', overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: canEditReservation(item) ? 'pointer' : 'default', color: 'var(--text-primary)' }}>
                         <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
                         <div style={{ fontSize: 11, fontWeight: 750, lineHeight: 1.25 }}>{item.title}</div>
