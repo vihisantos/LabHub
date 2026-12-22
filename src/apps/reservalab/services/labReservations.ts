@@ -18,6 +18,21 @@ export interface LabReservation {
   status: 'ativa' | 'cancelada' | 'concluida'
   created_at: string
   updated_at: string
+  created_by_name: string | null
+  created_by_avatar: string | null
+}
+
+export interface LabReservationAudit {
+  id: string
+  workspace_id: string
+  reservation_id: string
+  actor_id: string | null
+  actor_name: string
+  actor_avatar: string | null
+  action: 'created' | 'updated' | 'cancelled' | 'completed'
+  before_data: Record<string, unknown> | null
+  after_data: Record<string, unknown>
+  created_at: string
 }
 
 export interface LabReservationInput {
@@ -110,4 +125,22 @@ export async function cancelLabReservation(workspaceId: string | undefined, id: 
     .select('id')
     .single()
   if (error) throw error
+}
+
+
+/** Histórico append-only; RLS limita a consulta ao Apoio Acadêmico/ADM autorizado. */
+export async function fetchLabReservationAudit(
+  workspaceId: string | undefined,
+  reservationId: string,
+): Promise<LabReservationAudit[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_audit')
+    .select('id,workspace_id,reservation_id,actor_id,actor_name,actor_avatar,action,before_data,after_data,created_at')
+    .eq('workspace_id', wsId)
+    .eq('reservation_id', reservationId)
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as LabReservationAudit[]
 }
