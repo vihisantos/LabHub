@@ -59,8 +59,14 @@ function useActiveSlug(appKey: string): { slug: string | null; loading: boolean;
       setSettled({ key, slug: null, error: false })
       return
     }
-    const slug = await resolveActiveSlug(user, workspaceId)
-    setSettled({ key, slug, error: false })
+    try {
+      const slug = await resolveActiveSlug(user, workspaceId)
+      setSettled({ key, slug, error: false })
+    } catch {
+      // A consulta de membership falhou: não liberar o módulo nem prender
+      // o guard em loading; exibe a recuperação explícita.
+      setSettled({ key, slug: null, error: true })
+    }
   }, [user, workspaceId, appKey])
 
   useEffect(() => {
