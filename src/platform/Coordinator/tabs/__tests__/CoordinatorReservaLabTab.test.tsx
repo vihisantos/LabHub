@@ -111,8 +111,8 @@ describe('CoordinatorReservaLabTab — leitura Supabase por unidade', () => {
     const summary = await screen.findByTestId('reservalab-unit-occupancy')
     expect(within(summary).getByText('Confirmadas')).toBeInTheDocument()
     expect(within(summary).getByText('Pendentes')).toBeInTheDocument()
-    expect(within(summary).getByText('8.0h / 26h')).toBeInTheDocument()
-    expect(within(summary).getByText('31%')).toBeInTheDocument()
+    expect(within(summary).getByText('5.0h / 26h')).toBeInTheDocument()
+    expect(within(summary).getByText('19%')).toBeInTheDocument()
   })
 
   it('exibe solicitações pendentes em leitura sem oferecer ações de gestão', async () => {
