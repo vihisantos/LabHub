@@ -11,8 +11,8 @@ vi.mock('../../workspaces/apps', () => ({ isAppDisabled: () => false }))
 vi.mock('../moduleVisibility', () => ({
   resolveActiveSlug: (...args: unknown[]) => mockResolveActiveSlug(...args),
   moduleLevelForSlug: (_slug: string | null, appId: string) => appId === 'reservalab' ? 'full' : 'none',
-  moduleLevelForMembership: ({ user }: { user: { is_super_admin?: boolean } }) =>
-    user?.is_super_admin ? 'full' : 'none',
+  moduleLevelForMembership: ({ user, slug, appId }: { user: { is_super_admin?: boolean }; slug: string | null; appId: string }) =>
+    user?.is_super_admin || (slug === 'tec' && appId === 'reservalab') ? 'full' : 'none',
 }))
 
 import { useModuleLevel } from '../useModuleVisibility'
