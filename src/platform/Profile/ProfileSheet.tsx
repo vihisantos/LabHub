@@ -573,6 +573,7 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
                               .map((candidate) => workspaceRoles.get(candidate.role_id)?.name)
                               .filter((name): name is string => Boolean(name)),
                           )].join(' · ')
+                          return (
                             <div key={membership.id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-surface px-3 py-3">
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold text-fg">{campus.name}{isCurrent ? ' · atual' : ''}</p>
