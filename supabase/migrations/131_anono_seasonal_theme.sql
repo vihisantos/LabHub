@@ -3,11 +3,10 @@
 -- Janelas globais, todo ano, determinadas só pelo calendário:
 --   GrinchHub: 1º a 26 de dezembro
 --   Ano Novo:  27 de dezembro a 10 de janeiro (cruza a virada do ano)
---   Halloween: 25 a 31 de outubro (chave aceita antecipadamente para manter
---              a validação de preferência estável na migration seguinte).
 --
 -- Durante qualquer evento ativo a aparência e a cor permanentes ficam
--- bloqueadas para todos; a preferência salva é preservada e restaurada.
+-- bloqueadas para todos, como já acontece no GrinchHub; a preferência
+-- salva de cada usuário é preservada e volta quando o evento termina.
 
 UPDATE public.seasonal_theme_events
 SET end_month = 12,
@@ -31,24 +30,18 @@ SET label = 'Ano Novo',
     enabled = TRUE,
     lock_message = 'O ANO NOVO TOMOU CONTA',
     updated_at = NOW()
-WHERE id = 'anono'
-  AND (label IS DISTINCT FROM 'Ano Novo'
-    OR theme_key IS DISTINCT FROM 'anono'
-    OR start_month IS DISTINCT FROM 12
-    OR start_day IS DISTINCT FROM 27
-    OR end_month IS DISTINCT FROM 1
-    OR end_day IS DISTINCT FROM 10
-    OR enabled IS DISTINCT FROM TRUE
-    OR lock_message IS DISTINCT FROM 'O ANO NOVO TOMOU CONTA');
+WHERE id = 'anono';
 
--- Preferência sazonal pessoal do admin absoluto. A coluna legada permanece
--- intacta; a v2 aceita as três chaves sazonais desde sua criação.
+-- O tema sazonal pessoal do admin absoluto passa a aceitar o Ano Novo.
+-- Expansão incremental: a coluna nova nasce com a regra larga, recebe os
+-- valores da coluna legada e o app passa a ler e escrever nela. A coluna
+-- legada e sua regra ficam intocadas, sem remoção destrutiva.
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS seasonal_theme_preference_v2 TEXT NULL;
 
 ALTER TABLE public.profiles
   ADD CONSTRAINT profiles_seasonal_theme_preference_v2_valid
-  CHECK (seasonal_theme_preference_v2 IS NULL OR seasonal_theme_preference_v2 IN ('grinch', 'anono', 'halloween'));
+  CHECK (seasonal_theme_preference_v2 IS NULL OR seasonal_theme_preference_v2 IN ('grinch', 'anono'));
 
 UPDATE public.profiles
 SET seasonal_theme_preference_v2 = seasonal_theme_preference
@@ -56,7 +49,7 @@ WHERE seasonal_theme_preference IS NOT NULL
   AND seasonal_theme_preference_v2 IS NULL;
 
 COMMENT ON COLUMN public.profiles.seasonal_theme_preference_v2 IS
-  'Tema sazonal pessoal do admin absoluto (grinch, anono ou halloween); nunca altera o tema global dos demais usuários. Substitui seasonal_theme_preference, mantida intacta como legado.';
+  'Tema sazonal pessoal do admin absoluto (grinch ou anono); nunca altera o tema global dos demais usuários. Substitui seasonal_theme_preference, mantida intacta como legado.';
 COMMENT ON COLUMN public.profiles.seasonal_theme_preference IS
   'Legado da migration 128: substituída por seasonal_theme_preference_v2 na 131; o app não lê nem escreve mais nesta coluna.';
 
