@@ -130,35 +130,10 @@ class FakeRequests:
 # ── fixtures ─────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="session")
-def legacy_module():
-    """Carrega o módulo legado do ReservaLab sob a chave `reservalab_api`.
-
-    É a mesma chave e o mesmo arquivo que `test_auth_layer.py` já usa — o módulo
-    que contém `_is_safe_url` e, desde a #193, os helpers genéricos de fetch.
-    Reaproveitar a chave evita duas instâncias do mesmo Flask app no mesmo
-    processo, que é o que dispara `_check_setup_finished`.
-    """
-    target = RESERVALAB_API.resolve()
-    for mod in list(sys.modules.values()):
-        if getattr(mod, "app", None) is None:
-            continue
-        f = getattr(mod, "__file__", None)
-        if f and Path(f).resolve() == target:
-            return mod
-    key = "reservalab_api"
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, RESERVALAB_API)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[key] = mod
-    spec.loader.exec_module(mod)
-    # Registra também sob `app`, que é o nome que `api/app.py` faz
-    # `from app import …`. Sem isto, quem carrega `api/app.py` depois criaria uma
-    # SEGUNDA instância deste módulo — e dois helpers `_ext_validate_source_url`
-    # diferentes em memória, o que faria os testes de delegação da TV medirem a
-    # cópia errada.
-    sys.modules.setdefault("app", mod)
-    return mod
+def external_sources():
+    """Imports the shared Core transport used by the TV and other modules."""
+    import importlib
+    return importlib.import_module("core.security.external_sources")
 
 
 @pytest.fixture(scope="session")
@@ -209,55 +184,17 @@ def dns_to(monkeypatch):
 
 
 @pytest.fixture()
-def fake_get(monkeypatch):
-    """Injeta um `requests` falso no módulo legado e devolve a instância.
-
-    Chamar de novo SEM argumentos devolve o MESMO fake — é assim que o teste
-    consulta `urls()` depois de disparar a ação. Passar argumentos reconfigura a
-    resposta (útil para encadear redirects num único teste).
-    """
+def fake_get(monkeypatch, external_sources):
+    """Injects a deterministic requests transport into the shared Core helper."""
     state = {"fake": None}
 
     def factory(response=None, error=None):
         if state["fake"] is None or response is not None or error is not None:
             state["fake"] = FakeRequests(response=response, error=error)
-            monkeypatch.setattr("app.requests", state["fake"])
+            monkeypatch.setattr(external_sources, "requests", state["fake"])
         return state["fake"]
 
     return factory
-
-
-@pytest.fixture()
-def logs_de(legacy_module, monkeypatch):
-    """Captura tudo que o módulo legado loga, para auditar o CONTEÚDO do log.
-
-    A pergunta "o token aparece no log?" não é respondida pelo código, e sim pelo
-    que chega ao handler de log. Este double acumula as mensagens já formatadas,
-    que é exatamente o que um agregador de log veria.
-    """
-    registros = []
-
-    class Captura:
-        def _registra(self, nivel, msg, *args):
-            try:
-                registros.append((nivel, str(msg) % args if args else str(msg)))
-            except Exception:
-                registros.append((nivel, str(msg)))
-
-        def error(self, msg, *a):
-            self._registra('error', msg, *a)
-
-        def warning(self, msg, *a):
-            self._registra('warning', msg, *a)
-
-        def info(self, msg, *a):
-            self._registra('info', msg, *a)
-
-        def debug(self, msg, *a):
-            self._registra('debug', msg, *a)
-
-    monkeypatch.setattr(legacy_module, 'logger', Captura())
-    return registros
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -272,8 +209,8 @@ class TestUrlValidation:
         'https://sub.dominio.com/pasta/arquivo.xlsx?a=1',
         'https://exemplo.com:8443/x.xlsx',
     ])
-    def test_https_publico_permitido(self, legacy_module, dns_allows, url):
-        assert legacy_module._ext_validate_source_url(url) is True
+    def test_https_publico_permitido(self, external_sources, dns_allows, url):
+        assert external_sources._ext_validate_source_url(url) is True
 
     @pytest.mark.parametrize('url', [
         'http://planilhas.exemplo.com/reservas.xlsx',       # HTTP — downgrade
@@ -286,8 +223,8 @@ class TestUrlValidation:
         '',
         None,
     ])
-    def test_esquema_nao_https_bloqueado(self, legacy_module, dns_allows, url):
-        assert legacy_module._ext_validate_source_url(url) is False
+    def test_esquema_nao_https_bloqueado(self, external_sources, dns_allows, url):
+        assert external_sources._ext_validate_source_url(url) is False
 
     @pytest.mark.parametrize('url', [
         'https://localhost/x.xlsx',
@@ -296,8 +233,8 @@ class TestUrlValidation:
         'https://servidor.local/x.xlsx',                    # mDNS
         'https://qualquer.coisa.local/x.xlsx',
     ])
-    def test_hostname_interno_bloqueado(self, legacy_module, dns_allows, url):
-        assert legacy_module._ext_validate_source_url(url) is False
+    def test_hostname_interno_bloqueado(self, external_sources, dns_allows, url):
+        assert external_sources._ext_validate_source_url(url) is False
 
     @pytest.mark.parametrize('url', [
         'https://127.0.0.1/x.xlsx',
@@ -315,72 +252,72 @@ class TestUrlValidation:
         'https://[::]/x.xlsx',                              # unspecified
         'https://[ff02::1]/x.xlsx',                         # multicast
     ])
-    def test_ip_interno_bloqueado(self, legacy_module, dns_allows, url):
-        assert legacy_module._ext_validate_source_url(url) is False
+    def test_ip_interno_bloqueado(self, external_sources, dns_allows, url):
+        assert external_sources._ext_validate_source_url(url) is False
 
-    def test_url_vazia_ou_nao_string(self, legacy_module, dns_allows):
-        assert legacy_module._ext_validate_source_url('') is False
-        assert legacy_module._ext_validate_source_url(None) is False
-        assert legacy_module._ext_validate_source_url(123) is False
-        assert legacy_module._ext_validate_source_url(['https://x']) is False
+    def test_url_vazia_ou_nao_string(self, external_sources, dns_allows):
+        assert external_sources._ext_validate_source_url('') is False
+        assert external_sources._ext_validate_source_url(None) is False
+        assert external_sources._ext_validate_source_url(123) is False
+        assert external_sources._ext_validate_source_url(['https://x']) is False
 
-    def test_url_acima_do_limite_bloqueada(self, legacy_module, dns_allows):
-        longa = 'https://exemplo.com/' + ('a' * legacy_module.EXT_SOURCE_MAX_URL_LEN)
-        assert legacy_module._ext_validate_source_url(longa) is False
+    def test_url_acima_do_limite_bloqueada(self, external_sources, dns_allows):
+        longa = 'https://exemplo.com/' + ('a' * external_sources.EXT_SOURCE_MAX_URL_LEN)
+        assert external_sources._ext_validate_source_url(longa) is False
         ok = 'https://exemplo.com/' + ('a' * 1000)
-        assert legacy_module._ext_validate_source_url(ok) is True
+        assert external_sources._ext_validate_source_url(ok) is True
 
     # ── o bypass que a #193 fecha: DNS ──
 
     def test_hostname_que_resolve_para_ip_privado_bloqueado(
-        self, legacy_module, dns_to,
+        self, external_sources, dns_to,
     ):
         """O furo original: `_is_safe_url` validava o hostname literal e parava.
 
         Um domínio público apontado para 10.x passava inteiro.
         """
         dns_to('10.1.2.3')
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://oficial.example.com/x.xlsx') is False
 
         dns_to('127.0.0.1')
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://oficial.example.com/x.xlsx') is False
 
         dns_to('169.254.169.254')
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://oficial.example.com/x.xlsx') is False
 
     def test_todos_os_ips_sao_validados_nao_so_o_primeiro(
-        self, legacy_module, dns_to,
+        self, external_sources, dns_to,
     ):
         """`getaddrinfo` pode devolver público + privado. O `requests` conecta em
         qualquer um deles, então basta UM endereço proibido para bloquear."""
         dns_to('93.184.216.34', '10.0.0.5')
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://mix.example.com/x.xlsx') is False
 
         # Ordem invertida: o proibido vem primeiro, para não ser teste de ordem.
         dns_to('192.168.0.9', '93.184.216.34')
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://mix.example.com/x.xlsx') is False
 
-    def test_resolucao_com_ipv6_mapeado_bloqueia(self, legacy_module, dns_to):
+    def test_resolucao_com_ipv6_mapeado_bloqueia(self, external_sources, dns_to):
         dns_to('::ffff:10.0.0.1')
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://v6.example.com/x.xlsx') is False
 
-    def test_resolucao_vazia_bloqueia(self, legacy_module, dns_to):
+    def test_resolucao_vazia_bloqueia(self, external_sources, dns_to):
         dns_to()  # getaddrinfo retorna []
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://vazio.example.com/x.xlsx') is False
 
-    def test_falha_de_dns_bloqueia(self, legacy_module, monkeypatch):
+    def test_falha_de_dns_bloqueia(self, external_sources, monkeypatch):
         """Falha de resolução é fail-closed — nunca "vou tentar e ver"."""
         def boom(*a, **k):
             raise socket.gaierror(-2, 'Name or service not known')
         monkeypatch.setattr(socket, "getaddrinfo", boom)
-        assert legacy_module._ext_validate_source_url(
+        assert external_sources._ext_validate_source_url(
             'https://inexistente.example.com/x.xlsx') is False
 
 
@@ -390,7 +327,7 @@ class TestUrlValidation:
 
 class TestRedirects:
     def test_redirect_https_para_https_publico_permitido(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         fake_get(response=[
             FakeResponse(status_code=302,
@@ -398,19 +335,19 @@ class TestRedirects:
             FakeResponse(content=b'CONTEUDO'),
         ])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert err is None
         assert content == b'CONTEUDO'
         assert len(fake_get().urls()) == 2
 
-    def test_redirect_relativo_resolvido(self, legacy_module, dns_allows, fake_get):
+    def test_redirect_relativo_resolvido(self, external_sources, dns_allows, fake_get):
         fake_get(response=[
             FakeResponse(status_code=301, headers={'Location': '/outro/caminho/final.xlsx'}),
             FakeResponse(content=b'RELATIVO'),
         ])
 
-        content, err = legacy_module._ext_fetch_source_bytes(
+        content, err = external_sources._ext_fetch_source_bytes(
             'https://exemplo.com/pasta/original.xlsx')
 
         assert err is None
@@ -419,7 +356,7 @@ class TestRedirects:
         assert fake_get().urls()[1] == 'https://exemplo.com/outro/caminho/final.xlsx'
 
     def test_redirect_para_https_com_ip_interno_bloqueado(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """O bypass clássico: host público que responde 302 para a rede interna."""
         fake_get(response=[
@@ -427,7 +364,7 @@ class TestRedirects:
                          headers={'Location': 'https://169.254.169.254/latest/'}),
         ])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert ERR_SSRF in err
@@ -435,33 +372,33 @@ class TestRedirects:
         assert len(fake_get().urls()) == 1
 
     def test_redirect_para_localhost_bloqueado(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         fake_get(response=[
             FakeResponse(status_code=302,
                          headers={'Location': 'http://localhost:9000/admin'}),
         ])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert ERR_SSRF in err
 
     def test_downgrade_https_para_http_bloqueado(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """Enfraquecer o transporte no meio do caminho é SSRF também."""
         fake_get(response=[
             FakeResponse(status_code=302, headers={'Location': 'http://exemplo.com/x.xlsx'}),
         ])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert ERR_SSRF in err
 
     def test_redirect_para_hostname_que_resolve_para_interno_bloqueado(
-        self, legacy_module, fake_get, monkeypatch,
+        self, external_sources, fake_get, monkeypatch,
     ):
         """O segundo hop tem DNS próprio: o primeiro host resolve público, o
         destino resolve para 10.x. Revalidar só o primeiro host não bastaria."""
@@ -483,45 +420,45 @@ class TestRedirects:
                          headers={'Location': 'https://interno.example.com/x.xlsx'}),
         ])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert ERR_SSRF in err
 
-    def test_limite_de_redirects(self, legacy_module, dns_allows, fake_get):
-        max_red = legacy_module.EXT_SOURCE_MAX_REDIRECTS
+    def test_limite_de_redirects(self, external_sources, dns_allows, fake_get):
+        max_red = external_sources.EXT_SOURCE_MAX_REDIRECTS
         # Uma resposta a mais que o limite: deve ser recusado por excesso.
         fake_get(response=[
             FakeResponse(status_code=302, headers={'Location': f'https://exemplo.com/h{i}'})
             for i in range(max_red + 1)
         ] + [FakeResponse(content=b'NUNCA CHEGA')])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert 'redirect' in err.lower()
         # Parou no limite: max_red + 1 requisições (a última já é o hop extra).
         assert len(fake_get().urls()) == max_red + 1
 
-    def test_redirect_sem_location_bloqueado(self, legacy_module, dns_allows, fake_get):
+    def test_redirect_sem_location_bloqueado(self, external_sources, dns_allows, fake_get):
         fake_get(response=[FakeResponse(status_code=302, headers={})])
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert err is not None
 
-    def test_redirect_fecha_a_resposta_anterior(self, legacy_module, dns_allows, fake_get):
+    def test_redirect_fecha_a_resposta_anterior(self, external_sources, dns_allows, fake_get):
         primeira = FakeResponse(status_code=302,
                                 headers={'Location': 'https://exemplo.com/f.xlsx'})
         fake_get(response=[primeira, FakeResponse(content=b'X')])
 
-        legacy_module._ext_fetch_source_bytes(VALID_URL)
+        external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert primeira.closed is True
 
     def test_redirect_sharepoint_com_cookie_fedauth_preservado(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """Regressão #349: o sharing link do SharePoint (?download=1) responde
         302 + Set-Cookie: FedAuth e o segundo hop SÓ responde 200 com esse
@@ -552,7 +489,7 @@ class TestRedirects:
         segundo_hop = FakeResponse(content=xlsx_content)
         fake_get(response=[primeiro_hop, segundo_hop])
 
-        content, err = legacy_module._ext_fetch_source_bytes(
+        content, err = external_sources._ext_fetch_source_bytes(
             'https://tenant.sharepoint.com/:x:/g/personal/user/IQD5kZPM...?download=1'
         )
 
@@ -573,30 +510,30 @@ class TestRedirects:
 # ═══════════════════════════════════════════════════════════════════════════
 
 class TestPayload:
-    def test_arquivo_pequeno_permitido(self, legacy_module, dns_allows, fake_get):
+    def test_arquivo_pequeno_permitido(self, external_sources, dns_allows, fake_get):
         fake_get(response=FakeResponse(content=b'PK\x03\x04planilha'))
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert err is None
         assert content == b'PK\x03\x04planilha'
 
     def test_arquivo_acima_do_limite_rejeitado_no_streaming(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """O teto é aplicado DURANTE a leitura, não depois.
 
         Um corpo de 20 MB em memória seria o vetor; ler em chunks de 64 KB e
         abortar no primeiro excesso nunca materializa o arquivo inteiro.
         """
-        limite = legacy_module.EXT_SOURCE_MAX_BYTES
+        limite = external_sources.EXT_SOURCE_MAX_BYTES
         chunk = b'x' * (64 * 1024)
         total_chunks = (limite // len(chunk)) + 2
 
         resp = FakeResponse(chunks=[chunk] * total_chunks)
         fake_get(response=resp)
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert 'limite' in err
@@ -605,28 +542,28 @@ class TestPayload:
         assert resp.closed is True
 
     def test_ausencia_de_content_length_nao_permite_bypass(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """Sem `Content-Length` (ou com ele mentindo), o teto durante a leitura é
         o que segura."""
-        limite = legacy_module.EXT_SOURCE_MAX_BYTES
+        limite = external_sources.EXT_SOURCE_MAX_BYTES
         chunk = b'y' * (64 * 1024)
         excesso = [chunk] * ((limite // len(chunk)) + 2)
 
         sem_header = FakeResponse(chunks=excesso, headers={})
         fake_get(response=sem_header)
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
         assert content is None
         assert 'limite' in err
 
         mentindo = FakeResponse(chunks=excesso, headers={'Content-Length': '10'})
         fake_get(response=mentindo)
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
         assert content is None
         assert 'limite' in err
 
-    def test_exatamente_no_limite_e_aceito(self, legacy_module, dns_allows, fake_get):
-        limite = legacy_module.EXT_SOURCE_MAX_BYTES
+    def test_exatamente_no_limite_e_aceito(self, external_sources, dns_allows, fake_get):
+        limite = external_sources.EXT_SOURCE_MAX_BYTES
         chunk = b'z' * (64 * 1024)
         n = limite // len(chunk)
         resto = limite - n * len(chunk)
@@ -634,17 +571,17 @@ class TestPayload:
 
         fake_get(response=FakeResponse(content=corpo))
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert err is None
         assert len(content) == limite
 
     def test_content_length_ausente_e_corpo_pequeno_ok(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         fake_get(response=FakeResponse(content=b'pequeno', headers={}))
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert err is None and content == b'pequeno'
 
@@ -655,17 +592,17 @@ class TestPayload:
 
 class TestTimeout:
     def test_timeout_na_conexao_vira_erro_controlado(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         fake_get(error=requests_lib.exceptions.Timeout('Read timed out'))
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert 'Tempo esgotado' in err
 
     def test_timeout_na_leitura_vira_erro_controlado(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """Timeout no meio do streaming também precisa ser pego — sem isso a
         exceção escapa do helper e derruba quem chamou."""
@@ -676,22 +613,22 @@ class TestTimeout:
 
         fake_get(response=LateTimeout())
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert 'Tempo esgotado' in err
 
-    def test_timeout_e_separado_por_fase(self, legacy_module, dns_allows, fake_get):
+    def test_timeout_e_separado_por_fase(self, external_sources, dns_allows, fake_get):
         """(conexão, leitura) — um único número não distingue connect travado de
         body lento, e os dois merecem limites diferentes."""
-        assert isinstance(legacy_module.EXT_SOURCE_TIMEOUT, tuple)
-        connect, read = legacy_module.EXT_SOURCE_TIMEOUT
+        assert isinstance(external_sources.EXT_SOURCE_TIMEOUT, tuple)
+        connect, read = external_sources.EXT_SOURCE_TIMEOUT
         assert connect > 0 and read >= connect
 
         fake_get(response=FakeResponse(content=b'ok'))
-        legacy_module._ext_fetch_source_bytes(VALID_URL)
+        external_sources._ext_fetch_source_bytes(VALID_URL)
 
-        assert fake_get().calls[0]['timeout'] == legacy_module.EXT_SOURCE_TIMEOUT
+        assert fake_get().calls[0]['timeout'] == external_sources.EXT_SOURCE_TIMEOUT
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -700,7 +637,7 @@ class TestTimeout:
 
 class TestErrorSanitization:
     def test_excecao_nao_vaza_mensagem_original(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         """`str(exc)` de `requests` costuma carregar host, porta e query string —
         e a query string é onde vive a credencial de uma planilha assinada."""
@@ -710,7 +647,7 @@ class TestErrorSanitization:
             "Max retries exceeded with url: /x.xlsx?sig=SEGREDO_COMPARTILHADO")
 
         fake_get(error=exc)
-        content, err = legacy_module._ext_fetch_source_bytes(url)
+        content, err = external_sources._ext_fetch_source_bytes(url)
 
         assert content is None
         assert err is not None
@@ -721,13 +658,13 @@ class TestErrorSanitization:
         assert 'ConnectionError' in err
 
     def test_http_error_nao_vaza_header_ou_corpo(
-        self, legacy_module, dns_allows, fake_get,
+        self, external_sources, dns_allows, fake_get,
     ):
         resp = FakeResponse(status_code=403)
         resp.headers = {'X-Debug-Interno': 'stacktrace-do-servidor'}
         fake_get(response=resp)
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert 'stacktrace' not in err
@@ -735,17 +672,17 @@ class TestErrorSanitization:
         assert '403' in err
 
     def test_erro_nao_expoe_url_resolvida_nem_dns(
-        self, legacy_module, dns_to, fake_get,
+        self, external_sources, dns_to, fake_get,
     ):
         dns_to('203.0.113.9')
         fake_get(error=requests_lib.exceptions.Timeout())
 
-        content, err = legacy_module._ext_fetch_source_bytes(VALID_URL)
+        content, err = external_sources._ext_fetch_source_bytes(VALID_URL)
 
         assert content is None
         assert '203.0.113.9' not in err
 
-    def test_mensagens_de_erro_estao_na_whitelist(self, legacy_module, dns_allows, fake_get):
+    def test_mensagens_de_erro_estao_na_whitelist(self, external_sources, dns_allows, fake_get):
         """Todo erro possível cabe numa frase curta e conhecida.
 
         É o que garante que nenhuma mensagem de exceção vá para o cliente: não há
@@ -769,7 +706,7 @@ class TestErrorSanitization:
         for url, erro, esperado in cenarios:
             fake_get(response=FakeResponse(content=b'x') if erro is None else None,
                      error=erro)
-            content, err = legacy_module._ext_fetch_source_bytes(url)
+            content, err = external_sources._ext_fetch_source_bytes(url)
             assert content is None, url
             if esperado.startswith('Falha de rede'):
                 assert err.startswith('Falha de rede (')
@@ -778,16 +715,12 @@ class TestErrorSanitization:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# 6. Regressão: o PARSER continua funcionando
+# 6. Regressão: a TV delega ao helper compartilhado do Core
 # ═══════════════════════════════════════════════════════════════════════════
-
-SHEET_TITLE = 'RESERVA LAB. INFORMÁTICA'
-CABECALHO = ['Responsável', 'Professor', 'Email', 'Data', 'Horário',
-             'Alunos', 'Obs', 'x', 'Laboratório']
 
 
 def test_tv_delega_para_o_helper_generico(
-        self, legacy_module, root_api, monkeypatch,
+        self, root_api, monkeypatch,
     ):
         """A TV usa a MESMA implementação, e isso é verificável: trocar o helper
         genérico muda o comportamento da TV.
@@ -812,8 +745,8 @@ def test_tv_delega_para_o_helper_generico(
         assert callable(root_api._tv_validate_source_url)
         assert callable(root_api._tv_fetch_source_bytes)
 
-    def test_tv_e_reservalab_dao_o_mesmo_veredito(
-        self, legacy_module, root_api, dns_allows,
+    def test_tv_e_core_usam_o_mesmo_veredito(
+        self, external_sources, root_api, dns_allows,
     ):
         """Paridade de comportamento: TV e genérico concordam em toda URL — é a
         propriedade que importa quando se delega."""
@@ -832,19 +765,19 @@ def test_tv_delega_para_o_helper_generico(
         ]
         for url in urls:
             assert root_api._tv_validate_source_url(url) == \
-                legacy_module._ext_validate_source_url(url), url
+                external_sources._ext_validate_source_url(url), url
 
-    def test_tv_e_reservalab_compartilham_os_limites(self, legacy_module, root_api):
-        assert root_api.TV_SOURCE_MAX_REDIRECTS == legacy_module.EXT_SOURCE_MAX_REDIRECTS
-        assert root_api.TV_SOURCE_MAX_BYTES == legacy_module.EXT_SOURCE_MAX_BYTES
-        assert root_api.TV_SOURCE_MAX_URL_LEN == legacy_module.EXT_SOURCE_MAX_URL_LEN
-        assert root_api.TV_SOURCE_TIMEOUT == legacy_module.EXT_SOURCE_TIMEOUT
+    def test_tv_e_core_compartilham_os_limites(self, external_sources, root_api):
+        assert root_api.TV_SOURCE_MAX_REDIRECTS == external_sources.EXT_SOURCE_MAX_REDIRECTS
+        assert root_api.TV_SOURCE_MAX_BYTES == external_sources.EXT_SOURCE_MAX_BYTES
+        assert root_api.TV_SOURCE_MAX_URL_LEN == external_sources.EXT_SOURCE_MAX_URL_LEN
+        assert root_api.TV_SOURCE_TIMEOUT == external_sources.EXT_SOURCE_TIMEOUT
 
-    def test_validador_generico_aceita_limite_customizado(self, legacy_module, dns_allows):
+    def test_validador_generico_aceita_limite_customizado(self, external_sources, dns_allows):
         """Os limites são parâmetro, não constante global — foi o que permitiu
         extrair sem acoplar a TV ao número do ReservaLab."""
-        assert legacy_module._ext_validate_source_url(VALID_URL, 2048) is True
-        assert legacy_module._ext_validate_source_url(VALID_URL, 10) is False
+        assert external_sources._ext_validate_source_url(VALID_URL, 2048) is True
+        assert external_sources._ext_validate_source_url(VALID_URL, 10) is False
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -868,14 +801,12 @@ class TestLogSemSegredo:
         ('nao-e-url', '<sem host>'),
         ('https:///x', '<sem host>'),
     ])
-    def test_representacao_segura(self, legacy_module, url, esperado):
-        from external_source_policies import safe_url_for_log
-        assert safe_url_for_log(url) == esperado
+    def test_representacao_segura(self, external_sources, url, esperado):
+        assert external_sources.safe_url_for_log(url) == esperado
 
-    def test_representacao_segura_nao_estoura_tamanho(self, legacy_module):
-        from external_source_policies import safe_url_for_log
+    def test_representacao_segura_nao_estoura_tamanho(self, external_sources):
         url = 'https://' + ('a' * 5000) + '.exemplo.com/x?sig=' + TOKEN
-        saida = safe_url_for_log(url)
+        saida = external_sources.safe_url_for_log(url)
         assert len(saida) < 200
         assert TOKEN not in saida
 
