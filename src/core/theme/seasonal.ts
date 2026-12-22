@@ -65,8 +65,7 @@ export function isHalloweenSeasonActive(now: Date = new Date()): boolean {
 
 /** Tema sazonal do calendário de fallback, ou `null` fora das janelas habilitadas. */
 export function seasonalThemeForDate(now: Date = new Date()): SeasonalVisualTheme | null {
-  // Halloween tem os assets prontos, mas só será ativado após sua migration
-  // de calendário; até lá, o fallback reconhece apenas GrinchHub e Ano Novo.
+  if (isHalloweenSeasonActive(now)) return 'halloween'
   if (isGrinchSeasonActive(now)) return 'grinch'
   if (isNewYearSeasonActive(now)) return 'anono'
   return null
@@ -77,23 +76,22 @@ export function isSeasonalWindowActive(now: Date = new Date()): boolean {
   return seasonalThemeForDate(now) !== null
 }
 
-/** GrinchHub bloqueia a aparência; no Ano Novo ela continua selecionável. */
+/** Todos os eventos sazonais bloqueiam a aparência permanente. */
 export function isThemeSelectable(
   _theme: ThemePreference,
   now: Date = new Date(),
   seasonalActive = isSeasonalWindowActive(now),
   seasonalTheme: SeasonalVisualTheme | null = seasonalThemeForDate(now),
 ): boolean {
-  return !seasonalActive || seasonalTheme === 'anono'
+  return !seasonalActive
 }
 
 /**
- * Aparência efetiva no fallback do calendário: GrinchHub a substitui;
- * Ano Novo preserva a aparência escolhida e controla banner/destaque à parte.
+ * Aparência efetiva no fallback: cada evento sazonal aplica sua identidade
+ * sem sobrescrever a preferência permanente salva no perfil.
  */
 export function effectiveTheme(preferred: ThemePreference, now: Date = new Date()): ThemeVariant {
-  // Só o GrinchHub substitui a aparência; Ano Novo mantém a escolha pessoal.
-  return seasonalThemeForDate(now) === 'grinch' ? 'grinch' : preferred
+  return seasonalThemeForDate(now) ?? preferred
 }
 
 
