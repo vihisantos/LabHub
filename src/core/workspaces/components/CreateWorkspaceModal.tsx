@@ -12,8 +12,6 @@ export function CreateWorkspaceModal({ open, onClose }: CreateWorkspaceModalProp
   const { create } = useWorkspaces()
   const [name, setName] = useState('')
   const [location, setLocation] = useState('')
-  const [spreadsheetUrl, setSpreadsheetUrl] = useState('')
-  const [labCount, setLabCount] = useState(2)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -29,12 +27,9 @@ export function CreateWorkspaceModal({ open, onClose }: CreateWorkspaceModalProp
         name: name.trim(),
         slug,
         location: location.trim(),
-        spreadsheet_url: spreadsheetUrl.trim(),
-        lab_count: labCount,
       })
       setName('')
       setLocation('')
-      setSpreadsheetUrl('')
       onClose()
     } catch {
       setError('Erro ao criar workspace')
