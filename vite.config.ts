@@ -14,8 +14,8 @@ export default defineConfig({
     },
   },
   plugins: [
-    cloudflare(),
     react(),
+    cloudflare(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
