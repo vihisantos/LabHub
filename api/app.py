@@ -4863,11 +4863,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         eligible_admins = None
 
     targeting_module = module
-    module_policy = next(
-        (policy for key, policy in _MODULE_PUSH_ACTIONS.items() if str(key).strip().lower() == module),
-        None,
-    ) if module else None
-    if module and module_policy is None:
+    if module and module not in _MODULE_PUSH_ACTIONS:
         # Eventos de autenticação/aprovação são direcionados ao usuário e não
         # dependem de Action de um módulo de produto. Outros módulos sem regra
         # RBAC cadastrada falham fechados em vez de virar broadcast.
