@@ -5,6 +5,7 @@ export interface Workspace {
   location: string
   color?: string
   disabled_apps?: string[]
+  lab_count?: number
   created_at: string
   updated_at: string
 }
