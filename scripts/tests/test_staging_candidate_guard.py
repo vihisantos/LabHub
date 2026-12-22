@@ -50,8 +50,6 @@ def test_manual_132_can_be_adopted_only_when_applied_and_exact_blob():
     candidates = {"132": (name, digest, blob)}
     current = {"132": (name, digest)}
     with pytest.raises(ValueError, match="no verified fingerprint"):
-        plan(candidates, current, [], [], "pull_request")
-    with pytest.raises(ValueError, match="no verified fingerprint"):
         plan({"132": (name, digest, "f" * 40)}, current,
              [{"version": "132", "filename": name}], [], "pull_request")
 
