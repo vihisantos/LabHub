@@ -468,7 +468,7 @@ BEGIN
         'body', 'Um horário da sua lista de espera foi liberado. Consulte a agenda para solicitar a reserva.',
         'type', 'system',
         'severity', 'info',
-        'module', 'reservalab',
+        'module', 'reservelab',
         'audience', 'user',
         'target_user_id', v_waitlist.created_by,
         'target_super_admin', false,
@@ -477,7 +477,7 @@ BEGIN
       jsonb_build_object(
         'title', 'Horário disponível no ReservaLab',
         'body', 'Um horário da sua lista de espera foi liberado. Consulte a agenda para solicitar a reserva.',
-        'module', 'reservalab',
+        'module', 'reservelab',
         'context', 'lab-waitlist-available',
         'workspace_id', OLD.workspace_id,
         'target_user_id', v_waitlist.created_by,
