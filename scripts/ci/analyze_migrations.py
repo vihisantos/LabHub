@@ -158,7 +158,7 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
 
         # Varredura do bloco normalizado cobre DROP/**/TABLE, ALTER COLUMN em
         # linhas separadas e SQL dentro de DO $$ ... $$.
-        joined = _normalize("\\n".join(added))
+        joined = _normalize("\n".join(added))
         if joined:
             safe_seasonal_replacement = _is_verified_seasonal_check_replacement(joined)
             if safe_seasonal_replacement:
