@@ -6,14 +6,13 @@
 
 ## Propósito
 
-A área de administração de workspaces gerencia campi e unidades organizacionais: criação, configuração e ciclo de vida, incluindo habilitação de aplicações, planilhas e quantidade de laboratórios.
+A área de administração de workspaces gerencia campi e unidades organizacionais: criação, configuração e ciclo de vida, incluindo habilitação de aplicações e configuração da quantidade de laboratórios por campus.
 
 ## Recursos
 
 - **CRUD de workspace** — criar, editar e excluir unidades
 - **Controle de aplicações** — habilitar e desabilitar aplicações por unidade
-- **Configuração de planilha** — link da planilha do ReservaLab por unidade
-- **Quantidade de laboratórios** — coluna legada `lab_count`; a Agenda atual opera com Lab 1 e Lab 2 fixos.
+- **Configuração do ReservaLab** — quantidade de laboratórios por campus no modal aberto pelo menu de três pontos do workspace (`lab_count`, de 1 a 20; padrão 2).
 - **Backup de dados** — exportar e importar dados de um workspace
 - **Duplicação** — clonar a estrutura de um workspace
 - **Personalização de cor** — cor da unidade no launcher
@@ -40,7 +39,7 @@ A disponibilidade de uma aplicação combina duas informações: o campus precis
 ## Ciclo de vida
 
 ```text
-Criado → Configurado (aplicações, planilha) → Ativo → ...
+Criado → Configurado (aplicações, laboratórios) → Ativo → ...
                                                      ↓
                                         Excluído (com backup de 2 dias)
 ```
