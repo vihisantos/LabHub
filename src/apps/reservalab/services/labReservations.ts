@@ -56,6 +56,19 @@ export interface LabReservationBlockInput {
   reason: string
 }
 
+export interface LabReservationBlockAudit {
+  id: string
+  workspace_id: string
+  block_id: string
+  actor_id: string | null
+  actor_name: string
+  actor_avatar: string | null
+  action: 'created' | 'updated' | 'cancelled'
+  before_data: Record<string, unknown> | null
+  after_data: Record<string, unknown>
+  created_at: string
+}
+
 export interface LabReservationWaitlistInput {
   data: string
   horario_inicio: string
@@ -165,6 +178,21 @@ export async function cancelLabReservationBlock(workspaceId: string | undefined,
     .select('id')
     .single()
   if (error) throw error
+}
+
+export async function fetchLabReservationBlockAudit(
+  workspaceId: string | undefined,
+): Promise<LabReservationBlockAudit[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_block_audit')
+    .select('id,workspace_id,block_id,actor_id,actor_name,actor_avatar,action,before_data,after_data,created_at')
+    .eq('workspace_id', wsId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as LabReservationBlockAudit[]
 }
 
 export async function fetchLabWaitlistEntries(
