@@ -33,6 +33,7 @@ export function useUpcomingReservations(workspaceId?: string) {
   useEffect(() => {
     let mounted = true
     let labLoaded = false
+    let hasSubscribed = false
     let labSyncInFlight = false
     let tabletInFlight = false
     const buffered = new Map<string, LabReservation | null>()
@@ -113,7 +114,10 @@ export function useUpcomingReservations(workspaceId?: string) {
             applyLabRow(next || null, id)
           })
           .subscribe((status) => {
-            if (status === 'SUBSCRIBED' && labLoaded) void syncLabs()
+            if (status === 'SUBSCRIBED') {
+              if (hasSubscribed && labLoaded) void syncLabs()
+              hasSubscribed = true
+            }
           })
       : null
 
