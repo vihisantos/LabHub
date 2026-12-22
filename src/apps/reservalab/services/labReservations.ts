@@ -19,6 +19,9 @@ export interface LabReservation {
   rejection_reason: string | null
   decided_by: string | null
   decided_at: string | null
+  recurrence_group_id?: string | null
+  recurrence_rule?: Record<string, unknown> | null
+  recurrence_until?: string | null
   created_at: string
   updated_at: string
   created_by_name: string | null
@@ -213,7 +216,7 @@ export async function fetchLabReservations(
   for (let offset = 0; offset < maxRows; offset += pageSize) {
     const { data, error } = await db
       .from('lab_reservations')
-      .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
+      .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
       .eq('workspace_id', wsId)
       .gte('data', fromDate)
       .lte('data', toDate)
@@ -252,7 +255,7 @@ export async function createLabReservation(
   const { data, error } = await db
     .from('lab_reservations')
     .insert({ ...values, workspace_id: wsId, status: initialStatus })
-    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
     .single()
   if (error) throw error
   return data as LabReservation
@@ -271,7 +274,7 @@ export async function updateLabReservation(
     .update(values)
     .eq('id', id)
     .eq('workspace_id', wsId)
-    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
     .single()
   if (error) throw error
   return data as LabReservation
