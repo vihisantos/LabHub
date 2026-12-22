@@ -64,6 +64,11 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_core_permissions_are_web_only_for_tv(self):
+        self.write("src/core/permissions/service.ts", "new")
+        self.write("src/core/permissions/__tests__/leadership.test.ts", "new")
+        self.check(False)
+
     def test_admin_is_web_only(self):
         for path in ("src/apps/admin/pages/UserDetailPage.tsx",
                      "src/apps/admin/components/__tests__/NotificationRulesTab.test.tsx"):
