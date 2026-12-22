@@ -110,17 +110,18 @@ export function ReservasView() {
     const toUpcoming = (rows: LabReservation[]) => rows
       .filter((row) => row.status === 'ativa' && row.data.slice(0, 10) === todayKey)
       .map((row) => ({
+        id: row.id,
         label: row.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + '),
         horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
         responsavel: row.professor,
       }))
     const apply = (row: LabReservation | null, id: string) => {
       if (!row || row.status !== 'ativa' || row.data.slice(0, 10) !== todayKey) {
-        setLabReservas((current) => current.filter((item) => item.label !== id))
+        setLabReservas((current) => current.filter((item) => item.id !== id))
         return
       }
       setLabReservas((current) => {
-        const next = current.filter((item) => item.label !== id)
+        const next = current.filter((item) => item.id !== id)
         return [...next, ...toUpcoming([row])]
       })
     }
