@@ -179,7 +179,7 @@ export function DashboardView() {
     return { time: `${hour}h`, ocupacao: labCount + tabletCount }
   }).filter((item) => {
     const hour = parseInt(item.time)
-    return hour >= 7 && hour <= 22
+    return hour >= 7 && hour <= 20
   })
 
   const totalAlunos = data.reservas_semana?.reduce((sum, r) => sum + (parseInt(String(r.alunos)) || 0), 0) || 0
@@ -199,7 +199,7 @@ export function DashboardView() {
 
   const lab1Now = data.lab1_reservas?.filter((r) => isHoraAtiva(r.horario, new Date())).length || 0
   const lab2Now = data.lab2_reservas?.filter((r) => isHoraAtiva(r.horario, new Date())).length || 0
-  const isLabHours = currentHour >= 7 && currentHour <= 22
+  const isLabHours = currentHour >= 7 && currentHour <= 20
 
   const tabletHoje = tabletReservas.length
   const tabletAgoraList = tabletReservas.filter((r) => {
