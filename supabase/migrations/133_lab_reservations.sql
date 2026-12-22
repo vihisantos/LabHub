@@ -199,7 +199,7 @@ BEGIN
             DETAIL = 'Um dos laboratórios selecionados já possui reserva ativa nesse intervalo.';
   END IF;
 
-  NEW.updated_at := now();
+  NEW.updated_at := clock_timestamp();
   RETURN NEW;
 END;
 $$;
