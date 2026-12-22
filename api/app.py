@@ -4694,15 +4694,26 @@ def _lab_reservation_event_current(workspace_id, reservation_id, expected_status
 
 
 def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None, expected_updated_at=None):
-    """Revalida o lembrete diretamente na tabela Supabase, sem fallback de planilha.
+    """Revalida somente as reservas do dia do lembrete, sem fallback de planilha.
 
-    Snapshots duram no máximo 30s dentro do lote. Além da existência, compara
-    data/horário para descartar lembretes obsoletos após reagendamento.
-    Falha de leitura é retry, nunca cancelamento confirmado.
+    O snapshot é limitado por workspace/dia e dura no máximo 30s. A versão
+    updated_at também invalida eventos quando os detalhes mudam sem reagendamento.
     """
-    if not workspace_id or not reservation_id:
-        raise ValueError('lab reminder missing identity or scope')
-    cached = snapshots.get(workspace_id) if snapshots is not None else None
+    if not workspace_id or not reservation_id or not expires_at:
+        raise ValueError('lab reminder missing identity, scope or start time')
+    try:
+        campus_tz = ZoneInfo('America/Sao_Paulo')
+        expected = datetime.fromisoformat(str(expires_at).replace('Z', '+00:00'))
+        if expected.tzinfo is None:
+            expected = expected.replace(tzinfo=campus_tz)
+        else:
+            expected = expected.astimezone(campus_tz)
+    except (TypeError, ValueError) as exc:
+        raise ValueError('invalid lab reservation reminder start time') from exc
+
+    reminder_day = expected.date().isoformat()
+    snapshot_key = f'{workspace_id}:{reminder_day}'
+    cached = snapshots.get(snapshot_key) if snapshots is not None else None
     if cached is not None and time.monotonic() - cached[0] <= 30:
         rows_by_id = cached[1]
     else:
@@ -4712,6 +4723,7 @@ def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=No
             f'{_SUPABASE_URL}/rest/v1/lab_reservations',
             params={
                 'workspace_id': f'eq.{workspace_id}',
+                'data': f'eq.{reminder_day}',
                 'status': 'eq.ativa',
                 'select': 'id,data,horario_inicio,updated_at',
             },
@@ -4724,20 +4736,12 @@ def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=No
             raise RuntimeError('invalid lab reservation response')
         rows_by_id = {str(row.get('id')): row for row in rows if row.get('id')}
         if snapshots is not None:
-            snapshots[workspace_id] = (time.monotonic(), rows_by_id)
+            snapshots[snapshot_key] = (time.monotonic(), rows_by_id)
 
     row = rows_by_id.get(str(reservation_id))
     if not row:
         return False
-    if not expires_at:
-        return True
     try:
-        expected = datetime.fromisoformat(str(expires_at).replace('Z', '+00:00'))
-        campus_tz = ZoneInfo('America/Sao_Paulo')
-        if expected.tzinfo is None:
-            expected = expected.replace(tzinfo=campus_tz)
-        else:
-            expected = expected.astimezone(campus_tz)
         actual = datetime.fromisoformat(
             str(row['data'])[:10] + 'T' + str(row['horario_inicio'])[:8]
         ).replace(tzinfo=campus_tz)
@@ -4751,8 +4755,8 @@ def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=No
             if abs((actual_version.astimezone(timezone.utc) - expected_version.astimezone(timezone.utc)).total_seconds()) > 1:
                 return False
         return True
-    except (KeyError, TypeError, ValueError):
-        raise RuntimeError('invalid lab reservation reminder identity')
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('invalid lab reservation reminder identity') from exc
 
 
 def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
