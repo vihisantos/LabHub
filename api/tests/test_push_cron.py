@@ -404,9 +404,9 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
 
 def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     """Push de laboratório exige reserve/manage de laboratório, não Action de tablets."""
-    tech = {'id': 'u-tech', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
-    adm = {'id': 'u-adm', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
-    tablet_only = {'id': 'u-tablet', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    adm = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tablet_only = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(tech), ensure_ascii=False),
@@ -426,7 +426,7 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
 
     out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='lab')
     ids = sorted(s['user']['id'] for s in out)
-    assert ids == ['u-adm', 'u-tech']
+    assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
 
 
 def test_target_subs_super_admin_sempre_recebe(push_module, monkeypatch):
