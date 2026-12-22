@@ -23,6 +23,11 @@ const DEFAULT_EVENTS: SeasonalThemeEvent[] = [
     start_month: 12, start_day: 27, end_month: 1, end_day: 10,
     enabled: true, lock_message: 'O ANO NOVO TOMOU CONTA',
   },
+  {
+    id: 'halloween', label: 'Halloween', theme_key: 'halloween',
+    start_month: 10, start_day: 25, end_month: 10, end_day: 31,
+    enabled: true, lock_message: 'DOCES OU TRAVESSURAS',
+  },
 ]
 
 let state: SeasonalThemeState = {
