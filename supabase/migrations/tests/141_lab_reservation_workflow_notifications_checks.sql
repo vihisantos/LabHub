@@ -13,7 +13,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: trigger de notificações do fluxo de reserva ausente';
   END IF;
 
-  SELECT pg_get_functiondef('public.notify_lab_reservation_workflow()'::regprocedure)
+  SELECT pg_get_functiondef('public.enqueue_lab_reservation_notification()'::regprocedure)
     INTO v_definition;
   IF v_definition NOT LIKE '%reservelab.lab.manage%'
      OR v_definition NOT LIKE '%notification_create_with_outbox%'
@@ -24,7 +24,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: notificações não cobrem NSA, decisões e overrides de permissão';
   END IF;
 
-  IF has_function_privilege('authenticated', 'public.notify_lab_reservation_workflow()', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.enqueue_lab_reservation_notification()', 'EXECUTE') THEN
     RAISE EXCEPTION 'FAIL: authenticated recebeu execução direta do trigger function';
   END IF;
 END $$;
