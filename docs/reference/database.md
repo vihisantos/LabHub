@@ -22,7 +22,7 @@ Para o modelo completo com diagrama entidade-relacionamento, consulte o snapshot
 | `name` | text | Nome do campus |
 | `slug` | text (UK) | Identificador amigável para URL |
 | `location` | text | Localização física |
-| `spreadsheet_url` | text | Link da planilha do ReservaLab |
+| `spreadsheet_url` | text | Legado/depreciado; não é mais lido pelo ReservaLab. A coluna permanece apenas até uma migration de remoção segura. |
 | `lab_count` | smallint | Quantidade de laboratórios (padrão 2) |
 | `color` | text | Cor de exibição |
 | `disabled_apps` | jsonb | Aplicações desabilitadas no campus |
