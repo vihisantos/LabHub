@@ -8,7 +8,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabReservationInput, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
