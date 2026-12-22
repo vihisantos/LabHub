@@ -13,7 +13,7 @@ import { normalizeLabName } from '../utils/labUtils'
 import { parseHorario } from '../utils/timeUtils'
 import { fetchTabletReservas } from '../services/supabase'
 import { fetchLabReservations, type LabReservation } from '../services/labReservations'
-import type { LaboratorioReserva, TabletReserva } from '../types'
+import type { LaboratorioReserva, LabReservationsDashboardData, TabletReserva } from '../types'
 
 export function DashboardView() {
   const isMobile = useIsMobile()
@@ -96,8 +96,6 @@ export function DashboardView() {
   const todayReservations = labRows.filter((row) => row.data.slice(0, 10) === todayKey)
   const lab1TodayRows = todayReservations.filter((row) => row.labs.includes('LAB01')).map(toLegacyReservation)
   const lab2TodayRows = todayReservations.filter((row) => row.labs.includes('LAB02')).map(toLegacyReservation)
-  const lab1WeekRows = weekReservations.filter((row) => row.labs.includes('LAB01'))
-  const lab2WeekRows = weekReservations.filter((row) => row.labs.includes('LAB02'))
   const data: LabReservationsDashboardData = {
     lab1_reservas: lab1TodayRows,
     lab2_reservas: lab2TodayRows,
