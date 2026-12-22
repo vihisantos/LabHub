@@ -1,15 +1,18 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 import { useModuleLevel } from '../permissions/useModuleVisibility'
 import { useWorkspace } from '../workspaces/WorkspaceContext'
 import { isAppDisabled } from '../workspaces/apps'
 import { appRegistry } from '../../appRegistry'
+import { authService } from './service'
 
 export function AppGuard({ appId, children }: { appId: string; children: ReactNode }) {
   const { user, loading } = useAuth()
   const { workspace } = useWorkspace()
   const navigate = useNavigate()
+  const [retryingMemberships, setRetryingMemberships] = useState(false)
+  const [membershipRetryError, setMembershipRetryError] = useState<string | null>(null)
   // RBAC 2.0 (F2-D-L): a visibilidade do módulo vem da nova fonte
   // (`membership ativa → roles.slug → matriz`), não mais de `canAccessApp`
   // (`Role.appAccess` + `profiles.app_access`).
@@ -18,7 +21,7 @@ export function AppGuard({ appId, children }: { appId: string; children: ReactNo
   // na unidade" em TELA PRÓPRIA (abaixo), distinta de "sem acesso". Se o eixo
   // fosse aplicado aqui, um app desabilitado cairia na tela de acesso restrito
   // e a mensagem antiga se perderia.
-  const { visible, loading: visibilityLoading } = useModuleLevel(appId, {
+  const { visible, loading: visibilityLoading, error: visibilityError } = useModuleLevel(appId, {
     ignoreDisabledApps: true,
   })
 
@@ -35,6 +38,33 @@ export function AppGuard({ appId, children }: { appId: string; children: ReactNo
 
   if (!user) {
     return <Navigate to="/login" replace />
+  }
+
+  if (visibilityError) {
+    const retryMemberships = async () => {
+      setRetryingMemberships(true)
+      setMembershipRetryError(null)
+      try {
+        await authService.refreshProfile()
+      } catch {
+        setMembershipRetryError('A nova tentativa falhou. Verifique a conexão e tente novamente.')
+      } finally {
+        setRetryingMemberships(false)
+      }
+    }
+
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface px-6 text-center">
+        <div>
+          <p className="text-sm font-semibold text-fg">Não foi possível verificar suas permissões</p>
+          <p className="mt-1 max-w-md text-xs text-fg-muted">O vínculo com as unidades não foi carregado. Nenhum acesso será liberado até a validação ser concluída.</p>
+          {membershipRetryError && <p role="alert" className="mt-2 text-xs text-red-500">{membershipRetryError}</p>}
+        </div>
+        <button type="button" onClick={() => void retryMemberships()} disabled={retryingMemberships} className="rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-60">
+          {retryingMemberships ? 'Verificando...' : 'Tentar novamente'}
+        </button>
+      </div>
+    )
   }
 
   if (!visible) {
