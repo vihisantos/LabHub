@@ -9,6 +9,8 @@ DECLARE
   v_release_trigger boolean;
   v_block_release_trigger boolean;
   v_conflict_def text;
+  v_waitlist_release_def text;
+  v_block_release_def text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -66,6 +68,19 @@ BEGIN
     WHERE tgrelid='public.lab_reservation_blocks'::regclass
       AND tgname='trg_notify_lab_waitlist_on_block_release' AND NOT tgisinternal
   ) INTO v_block_release_trigger;
+  SELECT pg_get_functiondef('public.notify_lab_waitlist_on_release()'::regprocedure)
+    INTO v_waitlist_release_def;
+  SELECT pg_get_functiondef('public.notify_lab_waitlist_on_block_release()'::regprocedure)
+    INTO v_block_release_def;
+  IF v_waitlist_release_def NOT LIKE '%audience%'
+     OR v_waitlist_release_def NOT LIKE '%waitlist_id%'
+     OR v_waitlist_release_def NOT LIKE '%min_level%'
+     OR v_block_release_def NOT LIKE '%audience%'
+     OR v_block_release_def NOT LIKE '%waitlist_id%'
+     OR v_block_release_def NOT LIKE '%min_level%' THEN
+    RAISE EXCEPTION 'FAIL: notificações da lista de espera não são direcionadas/revalidáveis';
+  END IF;
+
   IF NOT v_block_guard OR NOT v_release_trigger OR NOT v_block_release_trigger THEN
     RAISE EXCEPTION 'FAIL: triggers de conflito de manutenção/liberação de espera ausentes';
   END IF;
