@@ -46,3 +46,20 @@ export function isPastAgendaSlot(date: Date, hour: number, now = new Date()) {
   const todayKey = dateInputValue(now)
   return dayKey < todayKey || (dayKey === todayKey && hour <= now.getHours())
 }
+
+export function getDefaultAgendaSlot(now = new Date()) {
+  const nextHour = Math.max(HOUR_START, now.getHours() + 1)
+  if (nextHour >= HOUR_END) {
+    const tomorrow = addDays(now, 1)
+    return {
+      date: dateInputValue(tomorrow),
+      start: '08:00',
+      end: '10:00',
+    }
+  }
+  return {
+    date: dateInputValue(now),
+    start: formatHour(nextHour),
+    end: formatHour(nextHour + 1),
+  }
+}
