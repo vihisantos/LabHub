@@ -7,7 +7,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from ci.staging_candidate_guard import plan, PREVERIFIED  # noqa: E402
+from ci.staging_candidate_guard import plan, PREVERIFIED, has_verified_applied_candidate  # noqa: E402
 
 NAME = "122_chamados_queue_revisions.sql"
 DIGEST = "a" * 64
@@ -116,3 +116,14 @@ def test_main_delivery_guard_rejects_outdated_base(monkeypatch):
     monkeypatch.setattr(guard, "_main_head_sha", lambda *_args: "d" * 40)
     with pytest.raises(ValueError, match="no longer main"):
         guard.require_main_settled("c" * 40, api_url="https://api.github.com", repo="owner/repo", token="fake")
+
+
+def test_append_to_same_verified_candidate_does_not_require_main_delivery():
+    from ci.staging_candidate_guard import has_verified_applied_candidate
+
+    extra = ("123_extra.sql", "b" * 64, "d" * 40)
+    candidates = {**CANDIDATES, "123": extra}
+    current = {**CURRENT, "123": extra[:2]}
+    assert has_verified_applied_candidate(candidates, current, APPLIED, VERIFIED)
+    assert not has_verified_applied_candidate(candidates, current, APPLIED_BASE, VERIFIED)
+    assert not has_verified_applied_candidate({"123": extra}, current, APPLIED, VERIFIED)
