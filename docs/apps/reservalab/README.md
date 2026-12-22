@@ -20,18 +20,18 @@ A agenda de laboratórios usa Postgres Changes para sincronização pontual. O m
 
 ## Principais funcionalidades
 
-- **Agenda semanal e mobile** — régua de horários, navegação por dia no celular, reserva rápida por horário, arrastar para mover e alça de redimensionamento (gestão)
+- **Agenda semanal e mobile** — régua de horários, navegação por dia no celular, reserva rápida por horário, arrastar para mover e alça de redimensionamento (gestão); a Home oferece atalho para abrir diretamente o formulário de nova reserva
 - **Aprovação** — solicitações de técnicos nascem pendentes; Apoio Acadêmico/NSA aprova ou rejeita com motivo; coordenadores multiunidades consultam sem editar
 - **Disponibilidade** — sugestão de horários livres considerando duração, laboratórios, reservas ativas e solicitações pendentes
 - **Recorrência** — séries semanais ou quinzenais, com limite de seis meses e criação atômica: se uma ocorrência conflitar, nenhuma é salva
-- **Manutenção** — bloqueios por laboratório, intervalo e dias recorrentes; conflitos com reservas são exibidos antes de confirmar e validados novamente no banco
-- **Lista de espera** — solicitações por intervalo/laboratório; aviso direcionado quando o horário fica realmente livre
+- **Manutenção** — bloqueios por laboratório, intervalo e dias recorrentes; conflitos são validados no banco e criação/edição/cancelamento ficam na auditoria com autor e foto
+- **Lista de espera** — solicitações por intervalo/laboratório; cancelamento próprio e aviso in-app/Push direcionado, com nova validação do intervalo no momento da entrega
 - **Auditoria** — autoria com nome/foto e histórico de alterações, incluindo decisão e motivo de rejeição
 - **Exportação** — CSV da semana consultada
 - **Tempo real** — mudanças chegam por Realtime; consultas paginadas evitam truncamento em 100 linhas e não há polling da agenda de laboratórios
 - **Reservas de tablet** — CRUD completo no Supabase, com modal de cadastro e erros em linha
-- **Dashboard** — gráficos de ocupação, totais, média diária e taxa de ocupação
-- **Notificações** — solicitações pendentes direcionadas ao Apoio Acadêmico/NSA; decisão direcionada ao solicitante; lembretes seguem escopados por campus
+- **Dashboard** — horas ocupadas e ociosas por laboratório, ocupação por faixa horária, totais, média diária e taxa de ocupação; a visão multiunidades do coordenador resume ocupação, confirmadas e pendentes por campus
+- **Notificações** — in-app e Push transacionais: solicitações pendentes para membros com `reservelab.lab.manage`, aprovação/rejeição para o solicitante e lembrete 30 minutos antes direcionado ao criador; eventos obsoletos são revalidados antes do Push
 - **Laboratórios configuráveis por campus** — a quantidade é definida nas configurações do workspace (menu de três pontos), de 1 a 20; reservas podem ocupar um ou vários laboratórios simultaneamente.
 - **Limpeza automática** — remoção de reservas de tablet canceladas há mais de 30 dias
 - **Eventos na TV corporativa** — a partir de uma reserva, crie um evento para a TV do campus, escolhendo entre as TVs ativadas; o evento é gravado em `tv_events` (`device_id` + `is_active: true`) e aparece no display no intervalo informado
@@ -73,7 +73,7 @@ Gestão de reservas de tablet.
 
 ## Integrações e dependências
 
-- **Backend Flask** — o ReservaLab é a única aplicação com backend próprio; todas as rotas `/api/*` do projeto vivem em `src/apps/reservalab/api/app.py`
+- **API compartilhada** — `api/app.py` é a entrada WSGI da API; `src/apps/reservalab/api/app.py` ainda fornece rotas e integrações legadas do ReservaLab por compatibilidade. Não adicionar lógica de Chamados ou notificações gerais nesse módulo; a separação completa do backend é acompanhada no trabalho de arquitetura.
 - **TV corporativa** — o fluxo "Criar evento na TV" (`CreateTvEventModal`) publica um evento na TV do campus, gravando em `tv_events` a TV escolhida (`device_id`)
 - **Supabase** — `lab_reservations`, com RBAC NSA/Técnico e ADM de workspace; conflitos são protegidos no banco
 - **Upstash Redis** — cache de reservas (legado); inscrições de push ficam no Supabase PostgreSQL
