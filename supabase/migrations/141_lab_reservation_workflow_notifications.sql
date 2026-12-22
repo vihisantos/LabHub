@@ -3,7 +3,7 @@
 
 BEGIN;
 
-CREATE OR REPLACE FUNCTION public.notify_lab_reservation_workflow()
+CREATE OR REPLACE FUNCTION public.enqueue_lab_reservation_notification()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -161,18 +161,12 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL PRIVILEGES ON FUNCTION public.notify_lab_reservation_workflow() FROM PUBLIC, anon, authenticated;
-GRANT ALL PRIVILEGES ON FUNCTION public.notify_lab_reservation_workflow() TO service_role;
+REVOKE ALL PRIVILEGES ON FUNCTION public.enqueue_lab_reservation_notification() FROM PUBLIC, anon, authenticated;
+GRANT ALL PRIVILEGES ON FUNCTION public.enqueue_lab_reservation_notification() TO service_role;
 
-DROP TRIGGER IF EXISTS trg_notify_lab_reservation_workflow ON public.lab_reservations;
-DROP TRIGGER IF EXISTS trg_lab_reservation_notification_outbox ON public.lab_reservations;
-CREATE TRIGGER trg_lab_reservation_notification_outbox
-  AFTER INSERT OR UPDATE OF professor, assunto, finalidade, observacoes, alunos,
-    data, horario_inicio, horario_fim, labs, status
-  ON public.lab_reservations
-  FOR EACH ROW EXECUTE FUNCTION public.notify_lab_reservation_workflow();
+-- O trigger original permanece; apenas substituímos seu corpo com CREATE OR REPLACE.
 
-COMMENT ON FUNCTION public.notify_lab_reservation_workflow() IS
+COMMENT ON FUNCTION public.enqueue_lab_reservation_notification() IS
   'Cria in-app + Push transacionais para Apoio Acadêmico em solicitações pendentes e para o solicitante após aprovação/rejeição.';
 
 COMMIT;
