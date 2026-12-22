@@ -1659,53 +1659,30 @@ def _internal_push_check(*, strict_scope=False):
         elif strict_scope:
             errors += 1
 
-        # Lembretes de laboratório são direcionados ao solicitante, não ao campus inteiro.
-        # O worker revalida status, horário e versão antes de entregar cada evento.
+        # RPC retorna somente reservas ativas cujo início cai na janela.
+        # Evita baixar todas as reservas do dia a cada execução do tick.
         if strict_scope and supabase_url and supabase_key:
             try:
-                from_date = window_start.date().isoformat()
-                to_date = window_end.date().isoformat()
-                from_time = window_start.strftime('%H:%M:%S')
-                to_time = window_end.strftime('%H:%M:%S')
-                time_window = (
-                    [('data', f'eq.{from_date}'),
-                     ('and', f'(horario_inicio.gt.{from_time},horario_inicio.lte.{to_time})')]
-                    if from_date == to_date else
-                    [('or', f'(and(data.eq.{from_date},horario_inicio.gt.{from_time}),and(data.eq.{to_date},horario_inicio.lte.{to_time}))')]
+                lab_resp = requests.post(
+                    f"{supabase_url}/rest/v1/rpc/lab_reservation_reminders_due",
+                    headers={
+                        'apikey': supabase_key,
+                        'Authorization': f'Bearer {supabase_key}',
+                        'Content-Type': 'application/json',
+                    },
+                    json={
+                        'p_from': window_start.isoformat(),
+                        'p_to': window_end.isoformat(),
+                    },
+                    timeout=8,
                 )
-                lab_rows = []
-                for offset in range(0, 500, 100):
-                    lab_resp = requests.get(
-                        f"{supabase_url}/rest/v1/lab_reservations",
-                        params=[
-                            ('select', 'id,workspace_id,created_by,professor,assunto,data,horario_inicio,labs,status,updated_at'),
-                            ('status', 'eq.ativa'),
-                            *time_window,
-                            ('order', 'data.asc,horario_inicio.asc'),
-                            ('limit', '100'),
-                        ],
-                        headers={
-                            'apikey': supabase_key,
-                            'Authorization': f'Bearer {supabase_key}',
-                            'Range': f'{offset}-{offset + 99}',
-                        },
-                        timeout=8,
-                    )
-                    if not lab_resp.ok:
+                if lab_resp.ok:
+                    lab_rows = lab_resp.json()
+                    if not isinstance(lab_rows, list):
                         errors += 1
-                        lab_rows = []
-                        break
-                    page = lab_resp.json()
-                    if not isinstance(page, list):
-                        errors += 1
-                        lab_rows = []
-                        break
-                    lab_rows.extend(page)
-                    if len(page) < 100:
-                        break
-                    if offset == 400:
-                        errors += 1
-                if lab_rows:
+                    else:
+                        if len(lab_rows) >= 1000:
+                            errors += 1
                         for row in lab_rows:
                             try:
                                 date_value = str(row.get('data') or '')[:10]
@@ -1744,7 +1721,6 @@ def _internal_push_check(*, strict_scope=False):
                                 reservation_id=reservation_id,
                                 reservation_status='ativa',
                                 updated_at=updated_at,
-                                url=f"/reservalab?reservationId={reservation_id}&date={row.get('data')}",
                                 persist_inapp=True,
                             )
                             if queue_status == 'queued':
