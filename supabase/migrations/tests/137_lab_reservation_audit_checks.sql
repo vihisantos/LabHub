@@ -52,6 +52,17 @@ BEGIN
     RAISE EXCEPTION 'FAIL: política de leitura do histórico ausente';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public' AND tablename='lab_reservations'
+      AND policyname='lab_reservations_update'
+      AND qual LIKE '%reservelab.lab.manage%'
+      AND with_check LIKE '%reservelab.lab.manage%'
+      AND qual NOT LIKE '%created_by%'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: edição ainda permite técnico editar reserva própria';
+  END IF;
+
   IF has_table_privilege('anon','public.lab_reservation_audit','SELECT')
      OR has_table_privilege('authenticated','public.lab_reservation_audit','INSERT')
      OR has_table_privilege('authenticated','public.lab_reservation_audit','UPDATE')
