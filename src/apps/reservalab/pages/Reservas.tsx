@@ -42,48 +42,45 @@ export function ReservasView() {
         responsavel: row.professor,
       })))
 
-      if (rows.length > 0) {
-        const ativas = rows
+      const ativas = rows
+      const amanha = new Date(hoje)
+      amanha.setDate(amanha.getDate() + 1)
+      setTabletReservas(ativas.filter((r) => {
+        const d = new Date(r.horario_inicio)
+        return d >= hoje && d < amanha
+      }))
 
-        const amanha = new Date(hoje)
-        amanha.setDate(amanha.getDate() + 1)
-        setTabletReservas(ativas.filter((r) => {
-          const d = new Date(r.horario_inicio)
-          return d >= hoje && d < amanha
-        }))
-
-        const grouped: Record<string, any[]> = {}
-        ativas.forEach((r) => {
-          const d = new Date(r.horario_inicio)
-          const key = d.toLocaleDateString('pt-BR')
-          if (!grouped[key]) grouped[key] = []
-          grouped[key].push(r)
+      const grouped: Record<string, any[]> = {}
+      ativas.forEach((r) => {
+        const d = new Date(r.horario_inicio)
+        const key = d.toLocaleDateString('pt-BR')
+        if (!grouped[key]) grouped[key] = []
+        grouped[key].push(r)
+      })
+      setTabletWeekData(
+        Object.entries(grouped).map(([date, reservas]) => {
+          const [dia, mes, ano] = date.split('/').map(Number)
+          const d = new Date(ano, mes - 1, dia)
+          return {
+            date,
+            dayName: diasSemana[d.getDay()],
+            reservations: reservas.map((r: TabletReserva) => {
+              const inicio = new Date(r.horario_inicio)
+              const fim = new Date(r.horario_fim)
+              const fmt = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+              return {
+                tipo: 'tablet' as const,
+                lab: r.sala,
+                time: `${fmt(inicio)} - ${fmt(fim)}`,
+                subject: r.finalidade || '',
+                professor: r.professor,
+                reservaFeitaPor: r.reservado_por,
+                observacao: r.finalidade || '',
+              }
+            }),
+          }
         })
-        setTabletWeekData(
-          Object.entries(grouped).map(([date, reservas]) => {
-            const [dia, mes, ano] = date.split('/').map(Number)
-            const d = new Date(ano, mes - 1, dia)
-            return {
-              date,
-              dayName: diasSemana[d.getDay()],
-              reservations: reservas.map((r: TabletReserva) => {
-                const inicio = new Date(r.horario_inicio)
-                const fim = new Date(r.horario_fim)
-                const fmt = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                return {
-                  tipo: 'tablet' as const,
-                  lab: r.sala,
-                  time: `${fmt(inicio)} - ${fmt(fim)}`,
-                  subject: r.finalidade || '',
-                  professor: r.professor,
-                  reservaFeitaPor: r.reservado_por,
-                  observacao: r.finalidade || '',
-                }
-              }),
-            }
-          })
-        )
-      }
+      )
     } catch (err) {
       console.error('Erro ao buscar reservas de tablets:', err)
     } finally {
