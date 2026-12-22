@@ -26,7 +26,6 @@ export function UpcomingReservationPopup() {
   const canSee = level === 'full'
 
   const { labReservas, tabletReservas } = useUpcomingReservations(
-    canSee ? workspace?.slug : undefined,
     canSee ? workspace?.id : undefined,
   )
 
