@@ -23,12 +23,17 @@ const DEFAULT_EVENTS: SeasonalThemeEvent[] = [
     start_month: 12, start_day: 27, end_month: 1, end_day: 10,
     enabled: true, lock_message: 'O ANO NOVO TOMOU CONTA',
   },
+  {
+    id: 'halloween', label: 'Halloween', theme_key: 'halloween',
+    start_month: 10, start_day: 25, end_month: 10, end_day: 31,
+    enabled: true, lock_message: 'DOCES OU TRAVESSURAS',
+  },
 ]
 
 let state: SeasonalThemeState = {
   events: DEFAULT_EVENTS,
-  activeEvent: resolveActiveSeasonalEvent(DEFAULT_EVENTS),
-  activeTheme: resolveActiveSeasonalEvent(DEFAULT_EVENTS)?.theme_key ?? null,
+  activeEvent: DEFAULT_EVENTS[1],
+  activeTheme: 'anono',
   loaded: false,
 }
 
@@ -37,13 +42,13 @@ const listeners = new Set<Listener>()
 let refreshSequence = 0
 
 function publish(events: SeasonalThemeEvent[], loaded: boolean) {
-  const activeEvent = resolveActiveSeasonalEvent(events)
-  state = { events, activeEvent, activeTheme: activeEvent?.theme_key ?? null, loaded }
+  const activeEvent = events.find((event) => event.theme_key === 'anono') ?? resolveActiveSeasonalEvent(events)
+  state = { events, activeEvent, activeTheme: 'anono', loaded }
   listeners.forEach((listener) => listener(state))
 }
 
 function recomputeCurrentState(now: Date = new Date(), notify = false): SeasonalThemeState {
-  const activeEvent = resolveActiveSeasonalEvent(state.events, now)
+  const activeEvent = state.events.find((event) => event.theme_key === 'anono') ?? resolveActiveSeasonalEvent(state.events, now)
   if (activeEvent?.id !== state.activeEvent?.id) {
     state = { ...state, activeEvent, activeTheme: activeEvent?.theme_key ?? null }
     if (notify) listeners.forEach((listener) => listener(state))
