@@ -438,6 +438,7 @@ def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
     assert 'reservalab.lab.reserve' in role_actions.get('role-tec', set())
     assert 'reservalab.lab.manage' in role_actions.get('role-adm', set())
     assert 'reservalab' in push_module._MODULE_PUSH_ACTIONS
+    assert push_module._module_action_ok.__globals__['_MODULE_PUSH_ACTIONS'] is push_module._MODULE_PUSH_ACTIONS
     assert 'reservalab.lab.reserve' in push_module._MODULE_PUSH_ACTIONS['reservalab']['lab']
     assert 'reservalab.lab.manage' in push_module._MODULE_PUSH_ACTIONS['reservalab']['lab']
     assert rbac['11111111-1111-4111-8111-111111111111']['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['membership_id']
