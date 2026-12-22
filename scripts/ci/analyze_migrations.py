@@ -107,13 +107,15 @@ def added_lines(base: str, head: str, root: Path, path: str) -> list[str]:
     return lines
 
 
-def _is_verified_seasonal_check_replacement(sql: str) -> bool:
+def _is_verified_seasonal_check_replacement(sql: str, path: str) -> bool:
     """Allow only the reviewed v2 preference CHECK expansion in migration 132.
 
     PostgreSQL requires replacing a CHECK constraint to expand its accepted
     values. This exception is bound to one table, one constraint and one
     column; all other DROP CONSTRAINT operations remain blocked.
     """
+    if path != "supabase/migrations/132_halloween_seasonal_theme.sql":
+        return False
     normalized = sql.lower()
     drop = re.search(
         r"alter table public\.profiles drop constraint if exists "
@@ -123,9 +125,9 @@ def _is_verified_seasonal_check_replacement(sql: str) -> bool:
     add = re.search(
         r"alter table public\.profiles add constraint "
         r"profiles_seasonal_theme_preference_v2_valid check "
-        r"\( seasonal_theme_preference_v2 is null or "
+        r"\(\s*seasonal_theme_preference_v2 is null or "
         r"seasonal_theme_preference_v2 in "
-        r"\( 'grinch'\s*,\s*'anono'\s*,\s*'halloween' \) \)",
+        r"\(\s*'grinch'\s*,\s*'anono'\s*,\s*'halloween'\s*\)\s*\)",
         normalized,
     )
     return bool(drop and add and normalized.count("drop constraint") == 1
@@ -160,7 +162,7 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
         # linhas separadas e SQL dentro de DO $$ ... $$.
         joined = _normalize("\n".join(added))
         if joined:
-            safe_seasonal_replacement = _is_verified_seasonal_check_replacement(joined)
+            safe_seasonal_replacement = _is_verified_seasonal_check_replacement(joined, path)
             if safe_seasonal_replacement:
                 findings = [
                     item for item in findings
