@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useIsMobile } from '../hooks/useIsMobile'
 import {
@@ -50,6 +50,7 @@ const fieldStyle = {
 export function AgendaView() {
   const location = useLocation()
   const navigate = useNavigate()
+  const homeShortcutHandled = useRef(false)
   const { workspace } = useWorkspace()
   const { user } = useAuth()
   const [reservations, setReservations] = useState<AgendaEvent[]>([])
@@ -422,7 +423,12 @@ export function AgendaView() {
   }
 
   useEffect(() => {
-    if (!location.state?.openReservationForm || (!canReserve && !canManage)) return
+    if (!location.state?.openReservationForm) {
+      homeShortcutHandled.current = false
+      return
+    }
+    if ((!canReserve && !canManage) || homeShortcutHandled.current) return
+    homeShortcutHandled.current = true
     openForm()
     navigate(location.pathname, { replace: true, state: null })
   }, [location.key, location.pathname, location.state, canReserve, canManage, navigate, openForm])
