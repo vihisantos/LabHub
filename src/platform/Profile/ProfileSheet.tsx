@@ -553,13 +553,26 @@ export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: 
                   ) : (
                     <div className="space-y-2">
                       {(user.memberships ?? [])
-                        .filter((membership) => membership.status === 'active')
+                        .filter((membership, index, all) =>
+                          membership.status === 'active' &&
+                          all.findIndex((candidate) =>
+                            candidate.status === 'active' &&
+                            candidate.workspace_id === membership.workspace_id,
+                          ) === index,
+                        )
                         .map((membership) => {
                           const campus = assignedWorkspaces.find((item) => item.id === membership.workspace_id)
                           if (!campus) return null
                           const isCurrent = campus.id === workspace?.id
-                          const campusRole = workspaceRoles.get(membership.role_id)?.name
-                          return (
+                          const campusRole = [...new Set(
+                            (user.memberships ?? [])
+                              .filter((candidate) =>
+                                candidate.status === 'active' &&
+                                candidate.workspace_id === membership.workspace_id,
+                              )
+                              .map((candidate) => workspaceRoles.get(candidate.role_id)?.name)
+                              .filter((name): name is string => Boolean(name)),
+                          )].join(' · ')
                             <div key={membership.id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-surface px-3 py-3">
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold text-fg">{campus.name}{isCurrent ? ' · atual' : ''}</p>
