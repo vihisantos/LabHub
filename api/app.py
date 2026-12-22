@@ -22,18 +22,21 @@ from app import (
     PUSH_UNKNOWN,
     redis,
     logger,
-    _is_safe_url,
-    # #193: helpers genéricos de fetch externo endurecido (SSRF), compartilhados
-    # com o módulo legado deste arquivo. A dependência fica na direção que já
-    # existia (api → reservalab); o inverso criaria import circular.
-    _ext_validate_source_url,
-    _ext_fetch_source_bytes,
     _REJECTABLE_STATUS,
     _REJECTED_STATUS,
     _REJECT_BAN_DURATION,
     _auth_admin_ban,
     _profiles_patch,
     _log_rejection_audit,
+)
+from core.security.external_sources import (
+    _is_safe_url,
+    _ext_validate_source_url,
+    _ext_fetch_source_bytes,
+    EXT_SOURCE_MAX_URL_LEN,
+    EXT_SOURCE_MAX_BYTES,
+    EXT_SOURCE_TIMEOUT,
+    EXT_SOURCE_MAX_REDIRECTS,
 )
 from core.security.auth import (
     require_auth,
