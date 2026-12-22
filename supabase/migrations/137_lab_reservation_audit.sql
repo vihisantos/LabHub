@@ -200,7 +200,7 @@ RETURNS public.lab_reservations
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_reservation public.lab_reservations;
   v_actor uuid := auth.uid();
@@ -243,7 +243,7 @@ BEGIN
 
   RETURN v_reservation;
 END;
-$;
+$$;
 
 REVOKE ALL PRIVILEGES ON FUNCTION public.decide_lab_reservation(uuid, boolean, text) FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON FUNCTION public.decide_lab_reservation(uuid, boolean, text) FROM anon;
