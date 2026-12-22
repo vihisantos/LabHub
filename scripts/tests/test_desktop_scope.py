@@ -128,7 +128,7 @@ class DesktopScopeTests(unittest.TestCase):
     def test_desktop_config_and_workflow(self):
         self.write("vite.desktop.config.ts", "changed")
         self.write(".github/workflows/ci-desktop.yml", "changed")
-        self.check(True, ".github/workflows/ci-desktop.yml")
+        self.check(True, "vite.desktop.config.ts")
 
     def test_rename_out_of_desktop(self):
         self.git("mv", "src-tauri/src/main.rs", "src/apps/chamados/main.rs")
