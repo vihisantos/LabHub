@@ -7,7 +7,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { fetchLabReservations, createLabReservation, updateLabReservation, cancelLabReservation, type LabReservation, type LabReservationInput, type LabId } from '../services/labReservations'
-import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
+import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, startOfWeek } from '../utils/agendaCalendar'
 
 type AgendaEvent = {
   id: string
@@ -66,7 +66,7 @@ export function AgendaView() {
   const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['LAB01'])
 
   const labCount = Math.max(1, Math.min(20, Math.trunc(workspace?.lab_count ?? 2)))
-  const availableLabs = useMemo<LabId[]>(() => Array.from({ length: labCount }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}`), [labCount])
+  const availableLabs = useMemo<LabId[]>(() => getWorkspaceLabIds(labCount), [labCount])
   const labLabel = (lab: LabId) => `Laboratório ${Number(lab.slice(3))}`
   const days = useMemo(() => getAgendaWeek(week), [week])
 
@@ -379,7 +379,7 @@ export function AgendaView() {
             <div>
               <span style={labelStyle}>Laboratórios solicitados *</span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-                {(['LAB01', 'LAB02'] as LabId[]).map((lab) => {
+                {availableLabs.map((lab) => {
                   const selected = selectedLabs.includes(lab)
                   return <button key={lab} type="button" aria-pressed={selected} onClick={() => toggleSelectedLab(lab)} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: 12, borderRadius: 10, border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`, background: selected ? 'var(--accent-soft)' : 'var(--bg-input)', color: 'var(--text-primary)', textAlign: 'left', cursor: 'pointer' }}><span style={{ width: 18, height: 18, borderRadius: 5, border: `1px solid ${selected ? 'var(--accent)' : 'var(--text-muted)'}`, background: selected ? 'var(--accent)' : 'transparent', color: '#fff', display: 'grid', placeItems: 'center' }}>{selected ? <Check size={13} /> : null}</span><span style={{ fontSize: 12, fontWeight: 700 }}>{labLabel(lab)}</span></button>
                 })}
