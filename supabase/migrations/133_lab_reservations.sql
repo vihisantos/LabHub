@@ -214,7 +214,8 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF NEW.data < current_date AND (TG_OP = 'INSERT' OR NEW.data IS DISTINCT FROM OLD.data) THEN
+  IF NEW.data < (timezone('America/Sao_Paulo', now()))::date
+     AND (TG_OP = 'INSERT' OR NEW.data IS DISTINCT FROM OLD.data) THEN
     RAISE EXCEPTION 'lab_reservation_date_in_past'
       USING ERRCODE = '23514';
   END IF;
