@@ -65,6 +65,52 @@ export function getDefaultAgendaSlot(now = new Date()) {
 }
 
 /** IDs válidos de laboratórios configurados para um workspace (1–20). */
+
+export interface AgendaSlotReservation {
+  data: string
+  horario_inicio: string
+  horario_fim: string
+  labs: string[]
+  status?: string
+}
+
+/** Sugere até N janelas futuras livres, considerando reservas ativas e pendentes. */
+export function suggestAvailableSlots(
+  date: string,
+  durationMinutes: number,
+  selectedLabs: string[],
+  reservations: AgendaSlotReservation[],
+  now = new Date(),
+  limit = 3,
+): Array<{ start: string; end: string }> {
+  if (!date || !selectedLabs.length || !Number.isFinite(durationMinutes) || durationMinutes <= 0) return []
+  const dayStart = date === dateInputValue(now) ? now.getHours() * 60 + now.getMinutes() : 0
+  const isPastDate = date < dateInputValue(now)
+  if (isPastDate) return []
+  const results: Array<{ start: string; end: string }> = []
+  const opening = HOUR_START * 60
+  const closing = HOUR_END * 60
+  for (let start = opening; start + durationMinutes <= closing; start += 30) {
+    if (date === dateInputValue(now) && start <= dayStart) continue
+    const end = start + durationMinutes
+    const conflict = reservations.some((reservation) => {
+      if (reservation.data.slice(0, 10) !== date) return false
+      if (reservation.status && !['ativa', 'pendente'].includes(reservation.status)) return false
+      if (!reservation.labs.some((lab) => selectedLabs.includes(lab))) return false
+      const existingStart = Number(reservation.horario_inicio.slice(0, 2)) * 60
+        + Number(reservation.horario_inicio.slice(3, 5))
+      const existingEnd = Number(reservation.horario_fim.slice(0, 2)) * 60
+        + Number(reservation.horario_fim.slice(3, 5))
+      return existingStart < end && existingEnd > start
+    })
+    if (!conflict) {
+      results.push({ start: formatHour(start / 60), end: formatHour(end / 60) })
+      if (results.length >= limit) break
+    }
+  }
+  return results
+}
+
 export function getWorkspaceLabIds(count: number | null | undefined): Array<`LAB${string}`> {
   const normalized = Math.max(1, Math.min(20, Math.trunc(Number(count) || 2)))
   return Array.from({ length: normalized }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}` as `LAB${string}`)
