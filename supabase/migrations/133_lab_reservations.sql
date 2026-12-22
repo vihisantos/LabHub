@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS public.lab_reservations (
     horario_inicio >= time '07:00'
     AND horario_fim <= time '20:00'
     AND horario_fim > horario_inicio
-  ),
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservations_workspace_date
