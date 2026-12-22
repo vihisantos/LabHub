@@ -1726,6 +1726,7 @@ def _internal_push_check(*, strict_scope=False):
                                 reservation_id=reservation_id,
                                 reservation_status='ativa',
                                 updated_at=updated_at,
+                                url=f"/reservalab?reservationId={reservation_id}&date={row.get('data')}",
                                 persist_inapp=True,
                             )
                             if queue_status == 'queued':
