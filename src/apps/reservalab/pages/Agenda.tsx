@@ -10,6 +10,7 @@ import { fetchLabReservations, createLabReservation, updateLabReservation, cance
 
 type AgendaEvent = {
   id: string
+  date: Date
   start: number
   duration: number
   title: string
