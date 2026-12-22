@@ -71,11 +71,6 @@ CREATE TRIGGER trg_validate_workspace_lab_reservation_labs
   ON public.lab_reservations
   FOR EACH ROW EXECUTE FUNCTION public.validate_workspace_lab_reservation_labs();
 
--- A migration 133 limitava o array a LAB01/LAB02. A partir daqui,
--- a validação correta é feita pelo trigger acima, usando lab_count do workspace.
-ALTER TABLE public.lab_reservations
-  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
-
 CREATE OR REPLACE FUNCTION public.guard_workspace_lab_count_change()
 RETURNS trigger
 LANGUAGE plpgsql
