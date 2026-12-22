@@ -438,7 +438,7 @@ export function DashboardView() {
             </div>
           </ChartContainer>
 
-          <ChartContainer title="Distribuição por Horário" subtitle="Horários mais solicitados" isMobile={isMobile}>
+          <ChartContainer title="Distribuição por Horário" subtitle="Reservas que ocupam cada faixa na semana" isMobile={isMobile}>
             <div style={{ height: isMobile ? '140px' : '200px', width: '100%', marginBottom: isMobile ? '0.5rem' : '1.5rem' }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={timeDistributionData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
