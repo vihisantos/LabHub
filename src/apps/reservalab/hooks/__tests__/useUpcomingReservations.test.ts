@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
-vi.mock('../../services/api', () => ({ fetchReservas: vi.fn() }))
+vi.mock('../../services/labReservations', () => ({ fetchLabReservations: vi.fn() }))
 vi.mock('../../services/supabase', () => ({ fetchTabletReservas: vi.fn() }))
 
 import { useUpcomingReservations } from '../useUpcomingReservations'
-import { fetchReservas } from '../../services/api'
+import { fetchLabReservations } from '../../services/labReservations'
 import { fetchTabletReservas } from '../../services/supabase'
 
 describe('useUpcomingReservations', () => {
@@ -25,11 +25,14 @@ describe('useUpcomingReservations', () => {
   })
 
   it('carrega apenas lab e tablet de hoje para o workspace', async () => {
-    ;(fetchReservas as any).mockResolvedValue({
-      lab_reservas: { LAB01: [{ horario: '07h30 às 09h20', responsavel: 'Prof. A' }] },
-      lab1_reservas: [],
-      lab2_reservas: [],
-    })
+    const today = new Date()
+    const dateKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
+    ;(fetchLabReservations as any).mockResolvedValue([{
+      id: 'lab-1', workspace_id: 'ws-1', created_by: 'u1', professor: 'Prof. A',
+      assunto: 'Aula', finalidade: 'Prática', observacoes: '', alunos: 20,
+      data: dateKey, horario_inicio: '07:30:00', horario_fim: '09:20:00',
+      labs: ['LAB01'], status: 'ativa', created_at: '', updated_at: '',
+    }])
     ;(fetchTabletReservas as any).mockResolvedValue([
       { id: 't1', sala: 'Sala 1', quantidade_tablets: 10, professor: 'Prof. B',
         horario_inicio: new Date(new Date().setHours(7, 10, 0, 0)).toISOString(),
@@ -38,7 +41,7 @@ describe('useUpcomingReservations', () => {
     ])
 
     const { result } = renderHook(() =>
-      useUpcomingReservations('campus-a', 'ws-1'),
+      useUpcomingReservations('ws-1'),
     )
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
@@ -46,15 +49,14 @@ describe('useUpcomingReservations', () => {
 
     expect(result.current.labReservas).toHaveLength(1)
     expect(result.current.labReservas[0]).toEqual({
-      label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. A',
+      label: 'Lab 1', horario: '07:30 - 09:20', responsavel: 'Prof. A',
     })
+    expect(fetchLabReservations).toHaveBeenCalledWith('ws-1', expect.any(String), expect.any(String))
     expect(result.current.tabletReservas).toHaveLength(1)
   })
 
   it('filtra tablets fora do dia atual', async () => {
-    ;(fetchReservas as any).mockResolvedValue({
-      lab_reservas: {}, lab1_reservas: [], lab2_reservas: [],
-    })
+    ;(fetchLabReservations as any).mockResolvedValue([])
     const amanha = new Date()
     amanha.setDate(amanha.getDate() + 1)
     amanha.setHours(7, 10, 0, 0)
@@ -65,7 +67,7 @@ describe('useUpcomingReservations', () => {
         finalidade: 'Aula', reservado_por: 'Maria', status: 'ativa' },
     ])
 
-    const { result } = renderHook(() => useUpcomingReservations('campus-a', 'ws-1'))
+    const { result } = renderHook(() => useUpcomingReservations('ws-1'))
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
     })
