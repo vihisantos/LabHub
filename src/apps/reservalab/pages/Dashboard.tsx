@@ -30,61 +30,86 @@ export function DashboardView() {
 
   useEffect(() => {
     let mounted = true
-    let inFlight = false
-    const fetchAll = async () => {
-      if (inFlight) return
-      inFlight = true
+    let tabletInFlight = false
+    let labSyncInFlight = false
+    let labSyncAgain = false
+    let labLoaded = false
+    const bufferedLabEvents = new Map<string, LabReservation | null>()
+
+    const applyLabEvent = (row: LabReservation | null, id: string) => {
+      const today = new Date(); today.setHours(0, 0, 0, 0)
+      const weekStart = new Date(today)
+      weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+      const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
+      const key = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+      const inside = !!row && row.status === 'ativa' && row.data >= key(weekStart) && row.data <= key(weekEnd)
+      setLabRows((current) => {
+        const withoutChanged = current.filter((item) => item.id !== id)
+        return inside && row ? [...withoutChanged, row] : withoutChanged
+      })
+    }
+
+    const syncLabRows = async () => {
+      if (!workspace?.id) {
+        setLabRows([])
+        setLabLoadError(false)
+        labLoaded = true
+        return
+      }
+      if (labSyncInFlight) {
+        labSyncAgain = true
+        return
+      }
+      labSyncInFlight = true
       try {
-        const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
-        const amanha = new Date(hoje); amanha.setDate(amanha.getDate() + 1)
-        const inicioSemana = new Date(hoje)
-        inicioSemana.setDate(inicioSemana.getDate() - ((inicioSemana.getDay() + 6) % 7))
-        const fimSemana = new Date(inicioSemana)
-        fimSemana.setDate(fimSemana.getDate() + 6)
-        const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
-        let labsFailed = false
-        const [rows, labs] = await Promise.all([
-          fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[]),
-          fetchLabReservations(workspace?.id, dateKey(inicioSemana), dateKey(fimSemana))
-            .then((items) => items.filter((item) => item.status === 'ativa'))
-            .catch((error) => {
-              console.error('Erro ao carregar reservas de laboratório no dashboard:', error)
-              labsFailed = true
-              return [] as LabReservation[]
-            }),
-        ])
-        if (!mounted) return
-        setLabRows(labs)
-        setLabLoadError(labsFailed)
-        setTabletReservas(rows.filter((r) => { const d = new Date(r.horario_inicio); return d >= hoje && d < amanha }))
-        setTabletSemana(rows)
-        setTabletsLoaded(true)
-      } catch {
-        if (mounted) setTabletsLoaded(true)
+        do {
+          labSyncAgain = false
+          labLoaded = false
+          const today = new Date(); today.setHours(0, 0, 0, 0)
+          const weekStart = new Date(today)
+          weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+          const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
+          const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+          const rows = await fetchLabReservations(workspace.id, dateKey(weekStart), dateKey(weekEnd))
+          if (!mounted) return
+          setLabRows(rows.filter((item) => item.status === 'ativa'))
+          setLabLoadError(false)
+          labLoaded = true
+          bufferedLabEvents.forEach((row, id) => applyLabEvent(row, id))
+          bufferedLabEvents.clear()
+        } while (labSyncAgain && mounted)
+      } catch (error) {
+        console.error('Erro ao carregar reservas de laboratório no dashboard:', error)
+        if (mounted) setLabLoadError(true)
       } finally {
-        inFlight = false
+        labSyncInFlight = false
+        if (labSyncAgain && mounted) void syncLabRows()
       }
     }
-    void fetchAll()
-    // A atualização periódica abaixo é exclusiva das reservas de TABLETS.
-    // ReservaLab recebe mudanças pela assinatura Realtime e nunca é repollada aqui.
-    const refreshTabletData = async () => {
-      const now = new Date()
-      const today = new Date(now); today.setHours(0, 0, 0, 0)
-      const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1)
+
+    const fetchTabletData = async () => {
+      if (tabletInFlight || !workspace?.id) return
+      tabletInFlight = true
       try {
-        const rows = await fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id)
+        const now = new Date()
+        const today = new Date(now); today.setHours(0, 0, 0, 0)
+        const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1)
+        const rows = await fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace.id)
         if (!mounted) return
         setTabletReservas(rows.filter((r) => {
           const date = new Date(r.horario_inicio)
           return date >= today && date < tomorrow
         }))
         setTabletSemana(rows)
+        setTabletsLoaded(true)
       } catch (error) {
         console.error('Erro ao atualizar reservas de tablets:', error)
+        if (mounted) setTabletsLoaded(true)
+      } finally {
+        tabletInFlight = false
       }
     }
-    const tabletInterval = window.setInterval(() => { void refreshTabletData() }, 60000)
+
     const db = defaultDb
     const channel = db && workspace?.id
       ? db.channel(`lab-dashboard:${workspace.id}`)
@@ -97,24 +122,27 @@ export function DashboardView() {
             const previous = payload.old as Partial<LabReservation> | undefined
             const changedId = String(next?.id || previous?.id || '')
             if (!changedId) return
-            const today = new Date(); today.setHours(0, 0, 0, 0)
-            const weekStart = new Date(today)
-            weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
-            const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
-            const key = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
-            const inside = !!next && next.status === 'ativa' && next.data >= key(weekStart) && next.data <= key(weekEnd)
-            setLabRows((current) => {
-              const withoutChanged = current.filter((item) => item.id !== changedId)
-              return inside ? [...withoutChanged, next] : withoutChanged
-            })
-          }).subscribe()
+            if (!labLoaded) {
+              bufferedLabEvents.set(changedId, next || null)
+              return
+            }
+            applyLabEvent(next || null, changedId)
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') void syncLabRows()
+          })
       : null
+
+    // A inscrição começa antes da carga inicial: eventos concorrentes ficam em buffer.
+    void syncLabRows()
+    void fetchTabletData()
+    const tabletInterval = window.setInterval(() => { void fetchTabletData() }, 60000)
+
     return () => {
       mounted = false
       window.clearInterval(tabletInterval)
       if (channel && db) void db.removeChannel(channel)
     }
-    // Recarrega a consulta limitada ao workspace somente quando ele muda; alterações de reserva chegam pelo Realtime.
   }, [workspace?.id])
 
   const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
