@@ -5,6 +5,7 @@ DECLARE
   v_creator_trigger boolean;
   v_audit_trigger boolean;
   v_select_policy boolean;
+  v_decision_rpc boolean;
 BEGIN
   IF to_regclass('public.lab_reservation_audit') IS NULL THEN
     RAISE EXCEPTION 'FAIL: lab_reservation_audit ausente';
@@ -61,6 +62,16 @@ BEGIN
       AND qual NOT LIKE '%created_by%'
   ) THEN
     RAISE EXCEPTION 'FAIL: edição ainda permite técnico editar reserva própria';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.decide_lab_reservation(uuid,boolean,text)')
+      AND p.prosecdef
+      AND p.proconfig @> ARRAY['search_path=public']
+  ) INTO v_decision_rpc;
+  IF NOT v_decision_rpc THEN
+    RAISE EXCEPTION 'FAIL: RPC de aprovação/rejeição precisa ser SECURITY DEFINER com search_path fixo';
   END IF;
 
   IF has_table_privilege('anon','public.lab_reservation_audit','SELECT')
