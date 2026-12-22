@@ -325,7 +325,6 @@ export function AgendaView() {
                 const now = new Date()
                 const dayKey = dateInputValue(date)
                 const todayKey = dateInputValue(now)
-                const isPast = dayKey < todayKey
                 const dayEvents = events.filter((event) => dateInputValue(event.date) === dayKey)
                 return <div key={label} style={{ position: 'relative', borderLeft: '1px solid var(--border)', background: dayKey === todayKey ? 'color-mix(in srgb, var(--accent-soft) 25%, transparent)' : 'transparent' }}>
                   {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => {
