@@ -129,7 +129,7 @@ export function DashboardView() {
             applyLabEvent(next || null, changedId)
           })
           .subscribe((status) => {
-            if (status === 'SUBSCRIBED') void syncLabRows()
+            if (status === 'SUBSCRIBED' && labLoaded) void syncLabRows()
           })
       : null
 
