@@ -629,7 +629,7 @@ def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_modu
     assert queue.call_count == 1
     assert queue.call_args.kwargs["reservation_id"] == "tablet-next-day"
     assert queue.call_args.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00"
-    assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args.args[0]
+    assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args_list[0].args[0]
     assert "horario_inicio=lte.2026-11-25T00%3A20" in get.call_args.args[0]
 
 def test_push_override_failure_never_falls_back_to_role(push_module, monkeypatch):
