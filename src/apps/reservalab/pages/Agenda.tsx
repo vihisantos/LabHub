@@ -1040,7 +1040,7 @@ export function AgendaView() {
 
         <div style={{ overflowX: 'auto' }}>
           <div style={{ minWidth: isMobile ? 280 : 900 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '58px minmax(220px, 1fr)' : '58px repeat(7, minmax(110px, 1fr))', borderBottom: '1px solid var(--border)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '76px minmax(220px, 1fr)' : '76px repeat(7, minmax(110px, 1fr))', borderBottom: '1px solid var(--border)' }}>
               <div />
               {agendaDays.map(({ label, date }) => {
                 const today = dateInputValue(date) === dateInputValue(new Date())
@@ -1050,9 +1050,9 @@ export function AgendaView() {
                 </div>
               })}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '58px minmax(220px, 1fr)' : '58px repeat(7, minmax(110px, 1fr))', maxHeight: 690, overflowY: 'auto' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '76px minmax(220px, 1fr)' : '76px repeat(7, minmax(110px, 1fr))', maxHeight: 690, overflowY: 'auto' }}>
               <div>
-                {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index).map((hour) => <div key={hour} style={{ height: HOUR_HEIGHT, boxSizing: 'border-box', padding: '5px 7px 0 0', textAlign: 'right', color: 'var(--text-muted)', fontSize: 10, borderBottom: '1px solid var(--border)' }}>{String(hour).padStart(2, '0')}:00</div>)}
+                {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index).map((hour) => <div key={hour} style={{ height: HOUR_HEIGHT, boxSizing: 'border-box', padding: '5px 10px 0 0', textAlign: 'right', color: 'var(--text-primary)', fontSize: 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid var(--border)' }}>{String(hour).padStart(2, '0')}:00</div>)}
               </div>
               {agendaDays.map(({ date, label }) => {
                 const now = new Date()
