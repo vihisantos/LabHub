@@ -165,10 +165,8 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
         normalized_definition = definition.lower()
         missing = [fragment for fragment in fragments if fragment.lower() not in normalized_definition]
         if name == "reservelab_workspace_enabled" and (not definition or missing):
-            # Staging may have the 133/134 ledger and the reservation schema but
-            # be missing this function. Allow the forward repair migration to
-            # reach the apply stage only when the candidate contains the exact
-            # function contract; never waive the check for an arbitrary PR.
+            # Staging may have the 133/134 ledger and reservation schema but be
+            # missing this function. Permit only the exact forward repair.
             repair_path = ROOT / PREFIX / "135_restore_reservalab_workspace_enabled.sql"
             repair_sql = repair_path.read_text(encoding="utf-8").lower() if repair_path.is_file() else ""
             repair_fragments = (
@@ -179,6 +177,24 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
                 "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
                 "revoke all privileges on function public.reservalab_workspace_enabled(uuid) from public",
                 "grant all privileges on function public.reservalab_workspace_enabled(uuid) to authenticated",
+            )
+            if repair_sql and all(fragment in repair_sql for fragment in repair_fragments):
+                continue
+        if name == "guard_lab_reservation_conflict" and missing:
+            # The staging ledger says 134 is applied, but the live trigger
+            # function still differs from that migration. Permit the next
+            # version only when it restores the complete 134 contract.
+            repair_path = ROOT / PREFIX / "136_restore_reservalab_conflict_guard.sql"
+            repair_sql = repair_path.read_text(encoding="utf-8").lower() if repair_path.is_file() else ""
+            repair_fragments = (
+                "create or replace function public.guard_lab_reservation_conflict()",
+                "new.status not in ('ativa', 'pendente')",
+                "new.status in ('ativa', 'pendente')",
+                "new.horario_inicio",
+                "america/sao_paulo",
+                "pg_advisory_xact_lock",
+                "revoke all privileges on function public.guard_lab_reservation_conflict() from public",
+                "grant all privileges on function public.guard_lab_reservation_conflict() to service_role",
             )
             if repair_sql and all(fragment in repair_sql for fragment in repair_fragments):
                 continue
