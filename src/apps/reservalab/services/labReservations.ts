@@ -252,7 +252,7 @@ export async function fetchLabReservations(
 ): Promise<LabReservation[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const pageSize = 100
+  const pageSize = 1000
   const maxRows = 2000
   const rows: LabReservation[] = []
 
