@@ -89,6 +89,28 @@ export interface LabReservationWaitlistEntry {
   created_at: string
 }
 
+export interface LabReservationPublicRequest {
+  id: string
+  workspace_id: string
+  requester_name: string
+  requester_email: string
+  professor: string
+  assunto: string
+  finalidade: string
+  observacoes: string
+  alunos: number | null
+  data: string
+  horario_inicio: string
+  horario_fim: string
+  labs: LabId[]
+  status: 'pendente' | 'aprovada' | 'recusada'
+  rejection_reason: string | null
+  decided_by: string | null
+  decided_at: string | null
+  reservation_id: string | null
+  created_at: string
+}
+
 export interface LabReservationAudit {
   id: string
   workspace_id: string
@@ -193,6 +215,40 @@ export async function fetchLabReservationBlockAudit(
     .limit(100)
   if (error) throw error
   return (data ?? []) as LabReservationBlockAudit[]
+}
+
+export async function fetchLabReservationPublicRequests(workspaceId: string | undefined): Promise<LabReservationPublicRequest[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_requests')
+    .select('id,workspace_id,requester_name,requester_email,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,rejection_reason,decided_by,decided_at,reservation_id,created_at')
+    .eq('workspace_id', wsId)
+    .eq('status', 'pendente')
+    .order('created_at', { ascending: true })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as LabReservationPublicRequest[]
+}
+
+export async function decideLabReservationPublicRequest(
+  workspaceId: string | undefined,
+  requestId: string,
+  approve: boolean,
+  rejectionReason?: string,
+): Promise<LabReservationPublicRequest> {
+  const db = requireDb()
+  requireWorkspace(workspaceId)
+  if (!approve && String(rejectionReason ?? '').trim().length < 3) {
+    throw new Error('Informe o motivo da recusa (mínimo de 3 caracteres).')
+  }
+  const { data, error } = await db.rpc('decide_lab_reservation_request', {
+    p_request_id: requestId,
+    p_approve: approve,
+    p_rejection_reason: approve ? null : rejectionReason?.trim(),
+  })
+  if (error) throw error
+  return data as LabReservationPublicRequest
 }
 
 export async function fetchLabWaitlistEntries(

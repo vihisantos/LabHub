@@ -2798,6 +2798,169 @@ def chamados_reports():
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Solicitações públicas de reserva do ReservaLab (validação manual pelo NSA)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@_route_once('/api/public/reservalab/workspaces', methods=['GET'])
+def public_reservalab_workspaces():
+    if not _require_supabase():
+        return jsonify({'error': 'Supabase não configurado.'}), 503
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?select=id,name,lab_count,disabled_apps&order=name',
+            headers=_supabase_headers(), timeout=10,
+        )
+        if not resp.ok:
+            return jsonify({'error': 'Não foi possível listar as unidades.'}), 502
+        rows = [
+            {'id': row['id'], 'name': row['name'], 'lab_count': int(row.get('lab_count') or 0)}
+            for row in (resp.json() or [])
+            if 'reservelab' not in (row.get('disabled_apps') or []) and int(row.get('lab_count') or 0) > 0
+        ]
+        return jsonify({'workspaces': rows})
+    except Exception as exc:
+        logger.warning('Falha ao listar unidades públicas ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível listar as unidades.'}), 503
+
+
+@_route_once('/api/public/reservalab/context', methods=['GET'])
+def public_reservalab_context():
+    workspace_id = (request.args.get('workspace_id') or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', workspace_id):
+        return jsonify({'error': 'Selecione uma unidade válida.'}), 400
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,name,lab_count,disabled_apps',
+            headers=_supabase_headers(), timeout=10,
+        )
+        rows = resp.json() if resp.ok else []
+        if not rows:
+            return jsonify({'error': 'Unidade não encontrada.'}), 404
+        if 'reservelab' in (rows[0].get('disabled_apps') or []) or int(rows[0].get('lab_count') or 0) < 1:
+            return jsonify({'error': 'ReservaLab não está disponível nesta unidade.'}), 403
+        return jsonify({'workspace': {'id': rows[0]['id'], 'name': rows[0]['name'], 'lab_count': rows[0].get('lab_count') or 0},
+                        'form_issued_at_signed': _sign_form_issued(workspace_id, int(time.time()))})
+    except Exception as exc:
+        logger.warning('Falha ao carregar contexto público ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível carregar a unidade.'}), 503
+
+
+@_route_once('/api/public/reservalab/requests', methods=['POST'])
+def public_reservalab_request_create():
+    body = request.get_json(silent=True) or {}
+    workspace_id = str(body.get('workspace_id') or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', workspace_id):
+        return jsonify({'error': 'Unidade inválida.'}), 400
+    if (body.get('website') or '').strip():
+        return jsonify({'status': 'ok'}), 200
+    issued = _verify_form_issued(workspace_id, body.get('form_issued_at_signed'))
+    if issued is None or time.time() - issued < 2:
+        return jsonify({'error': 'Aguarde alguns segundos e tente novamente.'}), 400
+    if not _check_rate_limit(f'labresreq:ip:{workspace_id}:{_get_client_ip()}', max_requests=8, window_seconds=3600):
+        return jsonify({'error': 'Muitas solicitações. Tente novamente mais tarde.'}), 429
+
+    def clean(key, limit, required=True):
+        value = body.get(key)
+        value = value.strip() if isinstance(value, str) else ''
+        if required and not value:
+            raise ValueError(key)
+        if len(value) > limit:
+            raise ValueError(key)
+        return value
+
+    try:
+        name = clean('requester_name', 120)
+        email = clean('requester_email', 254).lower()
+        professor = clean('professor', 120)
+        assunto = clean('assunto', 160)
+        finalidade = clean('finalidade', 2000)
+        observacoes = clean('observacoes', 2000, False)
+        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+            raise ValueError('email')
+        data_value = clean('data', 10)
+        requested_date = date.fromisoformat(data_value)
+        today_sp = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+        if requested_date < today_sp:
+            raise ValueError('data')
+        start = clean('horario_inicio', 5)
+        end = clean('horario_fim', 5)
+        start_time = datetime.strptime(start, '%H:%M').time()
+        end_time = datetime.strptime(end, '%H:%M').time()
+        if start_time < datetime.strptime('07:00', '%H:%M').time() or end_time > datetime.strptime('20:00', '%H:%M').time() or end_time <= start_time:
+            raise ValueError('horario')
+        if requested_date == today_sp and start_time <= datetime.now(ZoneInfo('America/Sao_Paulo')).time().replace(tzinfo=None):
+            raise ValueError('horario_passado')
+        labs = body.get('labs')
+        if not isinstance(labs, list) or not 1 <= len(labs) <= 2 or len(set(labs)) != len(labs) or any(not re.fullmatch(r'LAB[0-9]{2}', str(x)) for x in labs):
+            raise ValueError('labs')
+        alunos = body.get('alunos')
+        if alunos in ('', None): alunos = None
+        else:
+            alunos = int(alunos)
+            if not 1 <= alunos <= 200: raise ValueError('alunos')
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({'error': 'Confira os campos, a data, os horários e os laboratórios.'}), 400
+
+    try:
+        workspace_resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,lab_count,disabled_apps',
+            headers=_supabase_headers(), timeout=10,
+        )
+        workspace_rows = workspace_resp.json() if workspace_resp.ok else []
+        if not workspace_rows:
+            return jsonify({'error': 'Unidade não encontrada.'}), 404
+        if 'reservelab' in (workspace_rows[0].get('disabled_apps') or []):
+            return jsonify({'error': 'ReservaLab não está disponível nesta unidade.'}), 403
+        lab_count = int(workspace_rows[0].get('lab_count') or 0)
+        if any(int(lab[3:]) > lab_count for lab in labs):
+            return jsonify({'error': 'Um dos laboratórios não está disponível nesta unidade.'}), 400
+
+        tracking_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
+        payload = {
+            'workspace_id': workspace_id, 'tracking_token_hash': token_hash,
+            'requester_name': name, 'requester_email': email, 'professor': professor,
+            'assunto': assunto, 'finalidade': finalidade, 'observacoes': observacoes,
+            'alunos': alunos, 'data': data_value, 'horario_inicio': start,
+            'horario_fim': end, 'labs': labs, 'status': 'pendente',
+        }
+        created = requests.post(
+            f'{_SUPABASE_URL}/rest/v1/lab_reservation_requests',
+            headers={**_supabase_headers(), 'Prefer': 'return=representation'},
+            json=payload, timeout=10,
+        )
+        if not created.ok:
+            logger.error('Falha ao registrar solicitação pública ReservaLab: %s', created.text[:500])
+            return jsonify({'error': 'Não foi possível registrar a solicitação. Tente novamente.'}), 503
+        row = (created.json() or [{}])[0]
+        return jsonify({'request_id': row.get('id'), 'tracking_token': tracking_token, 'status': 'pendente'}), 201
+    except Exception as exc:
+        logger.error('Erro ao criar solicitação pública ReservaLab: %s', exc)
+        return jsonify({'error': 'Serviço temporariamente indisponível.'}), 503
+
+
+@_route_once('/api/public/reservalab/requests/status', methods=['GET'])
+def public_reservalab_request_status():
+    tracking_token = request.headers.get('X-Reservation-Tracking-Token', '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', tracking_token or ''):
+        return jsonify({'error': 'Solicitação não encontrada.'}), 404
+    token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/lab_reservation_requests?tracking_token_hash=eq.{token_hash}'
+            '&select=id,requester_name,professor,assunto,data,horario_inicio,horario_fim,labs,status,rejection_reason,created_at,decided_at',
+            headers=_supabase_headers(), timeout=10,
+        )
+        rows = resp.json() if resp.ok else []
+        if not rows:
+            return jsonify({'error': 'Solicitação não encontrada.'}), 404
+        return jsonify({'request': rows[0]})
+    except Exception as exc:
+        logger.warning('Falha ao consultar solicitação pública ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível consultar a solicitação.'}), 503
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Endpoints públicos do chamado (acesso do professor via tracking token)
 # ──────────────────────────────────────────────────────────────────────────────
 #

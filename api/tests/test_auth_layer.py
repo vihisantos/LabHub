@@ -397,6 +397,65 @@ class TestPublicEndpoints:
         assert resp.status_code == 200
 
 
+class TestPublicReservaLabRequests:
+    def _payload(self, workspace_id, issued):
+        return {
+            "workspace_id": workspace_id,
+            "form_issued_at_signed": issued,
+            "requester_name": "Professora Exemplo",
+            "requester_email": "professora@universidade.edu.br",
+            "professor": "Professora Exemplo",
+            "assunto": "Aula prática",
+            "finalidade": "Atividade curricular no laboratório de informática.",
+            "observacoes": "",
+            "alunos": 25,
+            "data": "2099-05-20",
+            "horario_inicio": "08:00",
+            "horario_fim": "10:00",
+            "labs": ["LAB01"],
+            "website": "",
+        }
+
+    def test_public_context_only_returns_enabled_reservalab_workspace(self, root_client, fake_requests):
+        fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{
+            "id": "11111111-1111-4111-8111-111111111111", "name": "Piracicaba",
+            "lab_count": 2, "disabled_apps": [],
+        }]))
+        response = root_client.get("/api/public/reservalab/context?workspace_id=11111111-1111-4111-8111-111111111111")
+        assert response.status_code == 200
+        assert response.json["workspace"]["name"] == "Piracicaba"
+        assert response.json["form_issued_at_signed"]
+
+    def test_public_create_stores_only_hash_and_returns_tracking_token(self, root_client, root_api_module, fake_requests, monkeypatch):
+        workspace_id = "11111111-1111-4111-8111-111111111111"
+        fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{
+            "id": workspace_id, "lab_count": 2, "disabled_apps": [],
+        }]))
+        fake_requests.route("POST", "/rest/v1/lab_reservation_requests", FakeResponse([{"id": "request-1"}]))
+        monkeypatch.setattr(root_api_module, "_verify_form_issued", lambda *_args: int(time.time()) - 5)
+        monkeypatch.setattr(root_api_module, "_check_rate_limit", lambda *_args, **_kwargs: True)
+        monkeypatch.setattr(root_api_module, "_get_client_ip", lambda: "127.0.0.1")
+        response = root_client.post("/api/public/reservalab/requests", json=self._payload(workspace_id, "signed"))
+        assert response.status_code == 201
+        token = response.json["tracking_token"]
+        assert len(token) >= 32
+        saved = fake_requests.calls_for("POST", "/rest/v1/lab_reservation_requests")[0]["kwargs"]["json"]
+        assert saved["tracking_token_hash"] == hashlib.sha256(token.encode()).hexdigest()
+        assert "tracking_token" not in saved
+
+    def test_public_status_requires_own_high_entropy_token(self, root_client, fake_requests):
+        token = "a" * 43
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        fake_requests.route("GET", f"tracking_token_hash=eq.{digest}", FakeResponse([{
+            "id": "request-1", "requester_name": "Professora Exemplo", "status": "pendente",
+        }]))
+        response = root_client.get("/api/public/reservalab/requests/status", headers={"X-Reservation-Tracking-Token": token})
+        assert response.status_code == 200
+        assert response.json["request"]["status"] == "pendente"
+        invalid = root_client.get("/api/public/reservalab/requests/status", headers={"X-Reservation-Tracking-Token": "short"})
+        assert invalid.status_code == 404
+
+
 # ── Tests: Cron endpoints ────────────────────────────────────────────────────
 
 class TestCronEndpoints:
