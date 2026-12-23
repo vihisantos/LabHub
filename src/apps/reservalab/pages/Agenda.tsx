@@ -159,6 +159,7 @@ export function AgendaView() {
   }, [workspace?.id, availableLabs])
 
   const weekLabel = `${formatDate(week, { day: '2-digit', month: 'short' })} – ${formatDate(addDays(week, 6), { day: '2-digit', month: 'short', year: 'numeric' })}`
+  useEffect(() => { setMonthCursor(new Date(week.getFullYear(), week.getMonth(), 1)) }, [week])
   const activeWorkspace = workspace?.name || workspace?.slug || 'Workspace ativo'
 
 
