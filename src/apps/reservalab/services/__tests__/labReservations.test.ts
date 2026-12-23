@@ -50,6 +50,7 @@ function builder(result: { data?: unknown; error?: unknown } = { data: [], error
 describe('labReservations service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockFrom.mockReset()
     mockRpc.mockReset()
   })
 
@@ -68,20 +69,20 @@ describe('labReservations service', () => {
       ['order', 'data', { ascending: true }],
       ['order', 'horario_inicio', { ascending: true }],
       ['order', 'id', { ascending: true }],
-      ['range', 0, 99],
+      ['range', 0, 999],
     ])
   })
 
-  it('pagina reservas em lotes de 100 sem truncar semanas movimentadas', async () => {
-    const firstPage = builder({ data: Array.from({ length: 100 }, (_, index) => ({ id: `r${index}` })), error: null })
+  it('pagina reservas em lotes de 1.000 sem truncar semanas movimentadas', async () => {
+    const firstPage = builder({ data: Array.from({ length: 1000 }, (_, index) => ({ id: `r${index}` })), error: null })
     const secondPage = builder({ data: [{ id: 'r100' }], error: null })
     mockFrom.mockReturnValueOnce(firstPage.query).mockReturnValueOnce(secondPage.query)
 
     const rows = await fetchLabReservations('ws-1', '2026-12-21', '2026-12-27')
 
-    expect(rows).toHaveLength(101)
-    expect(firstPage.calls).toContainEqual(['range', 0, 99])
-    expect(secondPage.calls).toContainEqual(['range', 100, 199])
+    expect(rows).toHaveLength(1001)
+    expect(firstPage.calls).toContainEqual(['range', 0, 999])
+    expect(secondPage.calls).toContainEqual(['range', 1000, 1999])
   })
 
   it('consulta auditoria de manutenção por workspace, da mais recente para a mais antiga', async () => {
