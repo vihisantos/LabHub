@@ -1,5 +1,5 @@
 {
-  "route_count": 58,
+  "route_count": 62,
   "routes": [
     {
       "rule": "/api/admin/audit-logs",
@@ -395,6 +395,49 @@
       "endpoint": "public_chamados_subscribe",
       "handler_module": "root_api",
       "handler_name": "public_chamados_subscribe"
+    },
+    {
+      "rule": "/api/public/reservalab/context",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "public_reservalab_context",
+      "handler_module": "root_api",
+      "handler_name": "public_reservalab_context"
+    },
+    {
+      "rule": "/api/public/reservalab/requests",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "endpoint": "public_reservalab_request_create",
+      "handler_module": "root_api",
+      "handler_name": "public_reservalab_request_create"
+    },
+    {
+      "rule": "/api/public/reservalab/requests/status",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "public_reservalab_request_status",
+      "handler_module": "root_api",
+      "handler_name": "public_reservalab_request_status"
+    },
+    {
+      "rule": "/api/public/reservalab/workspaces",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "public_reservalab_workspaces",
+      "handler_module": "root_api",
+      "handler_name": "public_reservalab_workspaces"
     },
     {
       "rule": "/api/push/action",
