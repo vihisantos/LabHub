@@ -35,7 +35,7 @@ const input: LabReservationInput = {
 function builder(result: { data?: unknown; error?: unknown } = { data: [], error: null }) {
   const calls: Array<[string, ...unknown[]]> = []
   const query: Record<string, any> = {}
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'or', 'limit', 'insert', 'update']) {
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'or', 'limit', 'insert', 'update', 'in']) {
     query[method] = vi.fn((...args: unknown[]) => {
       calls.push([method, ...args])
       return query
@@ -62,7 +62,7 @@ describe('labReservations service', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('lab_reservations')
     expect(q.calls).toEqual([
-      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,created_by_name,created_by_avatar,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until'],
+      ['select', 'id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until'],
       ['eq', 'workspace_id', 'ws-1'],
       ['gte', 'data', '2026-12-21'],
       ['lte', 'data', '2026-12-27'],
