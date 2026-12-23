@@ -131,31 +131,45 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
         raise ValueError("Staging 133 reconciliation failed: insert policy is not scoped")
 
     functions = api.query(
-        "SELECT p.proname, pg_get_functiondef(p.oid) AS definition "
+        "SELECT p.proname, p.pronargs, pg_get_functiondef(p.oid) AS definition "
         "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
         "WHERE n.nspname='public' AND p.proname IN ("
         "'user_can_manage_lab_reservations','reservelab_workspace_enabled',"
         "'guard_lab_reservation_conflict','enqueue_lab_reservation_notification')"
     )
-    function_map = {row.get("proname"): row.get("definition", "") for row in functions or []}
+    # Resolve by identity argument count. A name-only map silently overwrites
+    # overloads in catalog order and can inspect the wrong function body.
+    function_map = {
+        (row.get("proname"), int(row.get("pronargs", -1))): row.get("definition", "")
+        for row in functions or []
+    }
     required_functions = {
-        "user_can_manage_lab_reservations": ("membership_overrides", "role_permissions"),
-        "reservelab_workspace_enabled": ("disabled_apps", "reservelab"),
-        "guard_lab_reservation_conflict": (
+        "user_can_manage_lab_reservations": (2, ("membership_overrides", "role_permissions")),
+        "reservelab_workspace_enabled": (1, ("disabled_apps", "reservelab")),
+        "guard_lab_reservation_conflict": (0, (
             "NEW.status NOT IN ('ativa', 'pendente')",
             "NEW.status IN ('ativa', 'pendente')",
             "NEW.horario_inicio",
             "America/Sao_Paulo",
             "pg_advisory_xact_lock",
-        ),
-        "enqueue_lab_reservation_notification": (
+        )),
+        "enqueue_lab_reservation_notification": (0, (
             "notification_create_with_outbox", "lab-created", "lab-updated",
-        ),
+        )),
     }
-    for name, fragments in required_functions.items():
-        definition = function_map.get(name, "")
-        if not definition or not all(fragment in definition for fragment in fragments):
-            raise ValueError("Staging 133/134 reconciliation failed: function differs: " + name)
+    available_signatures = sorted(
+        f"{row.get('proname')}/{row.get('pronargs')}" for row in functions or []
+    )
+    for name, (arity, fragments) in required_functions.items():
+        definition = function_map.get((name, arity), "")
+        normalized_definition = definition.lower()
+        missing = [fragment for fragment in fragments if fragment.lower() not in normalized_definition]
+        if not definition or missing:
+            raise ValueError(
+                "Staging 133/134 reconciliation failed: function differs: "
+                + name + f"/{arity}; missing={missing or ['function definition']}; "
+                + "available=" + repr(available_signatures)
+            )
 
     triggers = api.query(
         "SELECT tgname, pg_get_triggerdef(oid) AS definition "
