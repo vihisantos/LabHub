@@ -75,6 +75,8 @@ export function AgendaView() {
   const [auditByReservation, setAuditByReservation] = useState<Record<string, LabReservationAudit[]>>({})
   const [auditLoading, setAuditLoading] = useState<Record<string, boolean>>({})
   const [week, setWeek] = useState(() => startOfWeek(linkedDate || new Date()))
+  const [monthCursor, setMonthCursor] = useState(() => new Date((linkedDate || new Date()).getFullYear(), (linkedDate || new Date()).getMonth(), 1))
+  const [waitlistOpen, setWaitlistOpen] = useState(false)
   const [visibleLabs, setVisibleLabs] = useState<LabId[]>(['LAB01', 'LAB02'])
   const [formOpen, setFormOpen] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -114,6 +116,12 @@ export function AgendaView() {
   const availableLabs = useMemo<LabId[]>(() => getWorkspaceLabIds(labCount), [labCount])
   const labLabel = (lab: LabId) => `Laboratório ${Number(lab.slice(3))}`
   const days = useMemo(() => getAgendaWeek(week), [week])
+  const monthDays = useMemo(() => {
+    const first = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1)
+    const gridStart = startOfWeek(first)
+    return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index))
+  }, [monthCursor])
+  const monthLabel = formatDate(monthCursor, { month: 'long', year: 'numeric' })
   const agendaDays = isMobile ? [days[mobileDayIndex]] : days
 
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
@@ -280,6 +288,7 @@ export function AgendaView() {
       setWaitlistEntries([])
       return
     }
+    if (!waitlistOpen) return
     let active = true
     let loaded = false
     let hasSubscribed = false
@@ -329,7 +338,7 @@ export function AgendaView() {
       active = false
       if (channel && db) void db.removeChannel(channel)
     }
-  }, [workspace?.id])
+  }, [workspace?.id, waitlistOpen])
 
   useEffect(() => {
     if (!workspace?.id) {
@@ -996,7 +1005,8 @@ export function AgendaView() {
         </section>
       )}
 
-      {waitlistEntries.length > 0 && (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Ocultar lista de espera' : 'Carregar lista de espera'}</button></div>
+      {waitlistOpen && waitlistEntries.length > 0 && (
         <section aria-label="Lista de espera" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Lista de espera</h2>
           <div style={{ display: 'grid', gap: 7 }}>
@@ -1019,7 +1029,36 @@ export function AgendaView() {
         </div>
       )}
 
-      <section style={{ border: '1px solid var(--border)', borderRadius: 16, background: 'var(--bg-card)', overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '250px minmax(0, 1fr)', gap: 14, alignItems: 'start' }}>
+        <aside aria-label="Calendário mensal" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 14, boxShadow: 'var(--shadow-card)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+            <button type="button" aria-label="Mês anterior" onClick={() => setMonthCursor((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))} style={iconButton}><ArrowLeft size={15} /></button>
+            <strong style={{ fontSize: 13, textTransform: 'capitalize' }}>{monthLabel}</strong>
+            <button type="button" aria-label="Próximo mês" onClick={() => setMonthCursor((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))} style={iconButton}><ArrowRight size={15} /></button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3, marginBottom: 5 }}>
+            {['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((day, index) => <span key={index} style={{ textAlign: 'center', fontSize: 10, fontWeight: 800, color: 'var(--text-muted)', padding: '5px 0' }}>{day}</span>)}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3 }}>
+            {monthDays.map((date) => {
+              const key = dateInputValue(date)
+              const selected = dateInputValue(date) >= dateInputValue(week) && dateInputValue(date) <= dateInputValue(addDays(week, 6))
+              const inMonth = date.getMonth() === monthCursor.getMonth()
+              const hasReservation = reservations.some((item) => dateInputValue(item.date) === key)
+              const hasMaintenance = maintenanceBlocks.some((block) => isBlockOnDate(block, date))
+              const today = key === dateInputValue(new Date())
+              return <button key={key} type="button" aria-label={`Selecionar ${formatDate(date, { day: '2-digit', month: 'long', year: 'numeric' })}`} aria-pressed={selected} onClick={() => { setWeek(startOfWeek(date)); setMonthCursor(new Date(date.getFullYear(), date.getMonth(), 1)); setMobileDayIndex((date.getDay() + 6) % 7) }} style={{ minWidth: 0, aspectRatio: '1', display: 'grid', placeItems: 'center', position: 'relative', border: today ? '1px solid var(--accent)' : '1px solid transparent', borderRadius: 8, background: selected ? 'var(--accent-soft)' : 'transparent', color: inMonth ? 'var(--text-primary)' : 'var(--text-muted)', opacity: inMonth ? 1 : .42, fontSize: 11, fontWeight: selected || today ? 850 : 550, cursor: 'pointer' }}>
+                {date.getDate()}
+                {(hasReservation || hasMaintenance) && <span style={{ position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 99, background: hasMaintenance ? '#d97706' : 'var(--accent)' }} />}
+              </button>
+            })}
+          </div>
+          <button type="button" onClick={() => { const today = new Date(); setMonthCursor(new Date(today.getFullYear(), today.getMonth(), 1)); setWeek(startOfWeek(today)); setMobileDayIndex((today.getDay() + 6) % 7) }} style={{ ...smallButton, width: '100%', marginTop: 12, color: 'var(--accent)' }}>Ir para hoje</button>
+          <div style={{ display: 'grid', gap: 6, marginTop: 12, fontSize: 10, color: 'var(--text-muted)' }}>
+            <span>• Ponto azul: reserva no dia</span><span>• Ponto laranja: manutenção</span>
+          </div>
+        </aside>
+        <section style={{ minWidth: 0, border: '1px solid var(--border)', borderRadius: 16, background: 'var(--bg-card)', overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '15px 18px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -1201,7 +1240,8 @@ export function AgendaView() {
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: '#8b5cf6' }} /> Reserva conjunta</span>
           <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--text-muted)' }}>Clique em um espaço livre para iniciar o formulário</span>
         </div>
-      </section>
+        </section>
+      </div>
 
       {formOpen && <div role="presentation" onClick={() => setFormOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 250, background: 'rgba(8, 12, 24, .58)', display: 'flex', justifyContent: 'flex-end' }}>
         <section role="dialog" aria-modal="true" aria-labelledby="agenda-form-title" onClick={(event) => event.stopPropagation()} style={{ width: 'min(540px, 100%)', height: '100%', overflowY: 'auto', background: 'var(--bg-card)', borderLeft: '1px solid var(--border)', boxShadow: 'var(--shadow-elevated)', padding: '24px' }}>
