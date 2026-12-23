@@ -164,6 +164,24 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
         definition = function_map.get((name, arity), "")
         normalized_definition = definition.lower()
         missing = [fragment for fragment in fragments if fragment.lower() not in normalized_definition]
+        if name == "reservelab_workspace_enabled" and (not definition or missing):
+            # Staging may have the 133/134 ledger and the reservation schema but
+            # be missing this function. Allow the forward repair migration to
+            # reach the apply stage only when the candidate contains the exact
+            # function contract; never waive the check for an arbitrary PR.
+            repair_path = ROOT / PREFIX / "135_restore_reservalab_workspace_enabled.sql"
+            repair_sql = repair_path.read_text(encoding="utf-8").lower() if repair_path.is_file() else ""
+            repair_fragments = (
+                "create or replace function public.reservalab_workspace_enabled(ws_id uuid)",
+                "returns boolean",
+                "from public.workspaces w",
+                "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservelab'",
+                "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
+                "revoke all privileges on function public.reservalab_workspace_enabled(uuid) from public",
+                "grant all privileges on function public.reservalab_workspace_enabled(uuid) to authenticated",
+            )
+            if repair_sql and all(fragment in repair_sql for fragment in repair_fragments):
+                continue
         if not definition or missing:
             raise ValueError(
                 "Staging 133/134 reconciliation failed: function differs: "
