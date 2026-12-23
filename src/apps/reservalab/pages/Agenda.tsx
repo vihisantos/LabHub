@@ -242,7 +242,20 @@ export function AgendaView() {
         } while (syncRequested && active)
       } catch (error) {
         console.error('Erro ao carregar agenda de laboratórios:', error)
-        if (active) setLoadError('Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.')
+        const dbError = error && typeof error === 'object'
+          ? error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
+          : null
+        const diagnostic = [
+          typeof dbError?.code === 'string' ? dbError.code : null,
+          typeof dbError?.message === 'string' ? dbError.message : error instanceof Error ? error.message : null,
+          typeof dbError?.details === 'string' ? dbError.details : null,
+          typeof dbError?.hint === 'string' ? dbError.hint : null,
+        ].filter(Boolean).join(' · ').slice(0, 240)
+        if (active) setLoadError(
+          diagnostic
+            ? `Não foi possível carregar as reservas desta unidade. Diagnóstico: ${diagnostic}`
+            : 'Não foi possível carregar as reservas desta unidade. Verifique conexão e permissões.',
+        )
       } finally {
         syncInFlight = false
         if (active) setLoading(false)
