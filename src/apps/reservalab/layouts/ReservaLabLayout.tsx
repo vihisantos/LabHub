@@ -26,7 +26,7 @@ export function ReservaLabLayout() {
     <>
       <BackgroundAI />
       <Navbar />
-      <main style={{ overflowX: 'hidden' }}>
+      <main style={{ position: 'relative', zIndex: 1, overflowX: 'hidden' }}>
         <Outlet />
       </main>
       <PushNotificationButton />
