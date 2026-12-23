@@ -244,6 +244,64 @@ function requireWorkspace(workspaceId?: string) {
   return id
 }
 
+type ReservationProfile = { id: string; name: string | null; avatar: string | null }
+
+const reservationProfileCache = new Map<string, { value: ReservationProfile; expiresAt: number }>()
+const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000
+const PROFILE_CACHE_MAX = 500
+
+/** Resolve responsáveis em lote, respeitando a RLS de profiles e evitando N+1. */
+async function hydrateReservationProfiles(rows: LabReservation[]): Promise<LabReservation[]> {
+  const ids = [...new Set(rows.map((row) => row.created_by).filter(Boolean))]
+  if (!ids.length) return rows
+
+  const now = Date.now()
+  const missing = ids.filter((id) => {
+    const cached = reservationProfileCache.get(id)
+    if (cached && cached.expiresAt > now) return false
+    if (cached) reservationProfileCache.delete(id)
+    return true
+  })
+
+  if (missing.length) {
+    try {
+      // Limita o tamanho do IN e faz uma consulta por lote, nunca uma por reserva.
+      for (let offset = 0; offset < missing.length; offset += 100) {
+        const batch = missing.slice(offset, offset + 100)
+        const { data, error } = await requireDb()
+          .from('profiles')
+          .select('id,name,avatar')
+          .in('id', batch)
+        if (error) throw error
+        for (const profile of (data ?? []) as ReservationProfile[]) {
+          if (!profile?.id) continue
+          reservationProfileCache.delete(profile.id)
+          reservationProfileCache.set(profile.id, { value: profile, expiresAt: now + PROFILE_CACHE_TTL_MS })
+        }
+      }
+    } catch (error) {
+      // Perfil é enriquecimento visual: uma falha de RLS/perfil não pode derrubar a agenda.
+      console.warn('Não foi possível carregar os perfis dos responsáveis pelas reservas:', error)
+    }
+  }
+
+  // Limite FIFO para impedir crescimento indefinido durante sessões longas.
+  while (reservationProfileCache.size > PROFILE_CACHE_MAX) {
+    const oldest = reservationProfileCache.keys().next().value
+    if (!oldest) break
+    reservationProfileCache.delete(oldest)
+  }
+
+  return rows.map((row) => {
+    const profile = reservationProfileCache.get(row.created_by)?.value
+    return {
+      ...row,
+      created_by_name: profile?.name ?? row.created_by_name ?? null,
+      created_by_avatar: profile?.avatar ?? row.created_by_avatar ?? null,
+    }
+  })
+}
+
 /** Leitura real da agenda. RLS aplica o isolamento da membership no workspace. */
 export async function fetchLabReservations(
   workspaceId: string | undefined,
@@ -270,7 +328,7 @@ export async function fetchLabReservations(
     if (error) throw error
     const page = (data ?? []) as LabReservation[]
     rows.push(...page)
-    if (page.length < pageSize) return rows
+    if (page.length < pageSize) return hydrateReservationProfiles(rows)
   }
 
   const { data: overflow, error: overflowError } = await db
@@ -284,7 +342,7 @@ export async function fetchLabReservations(
   if ((overflow ?? []).length > 0) {
     throw new Error('A consulta da agenda excedeu 2.000 reservas no período. Reduza o intervalo para carregar os dados com segurança.')
   }
-  return rows
+  return hydrateReservationProfiles(rows)
 }
 
 /** Criação: created_by é preenchido pelo DEFAULT auth.uid() no banco. */
