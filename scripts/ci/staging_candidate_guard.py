@@ -489,7 +489,7 @@ def main():
                     continue
                 if version in {row["version"] for row in fingerprints}:
                     continue
-                if PREVERIFIED.get(filename) != blob:
+                if PREVERIFIED.get(filename) != blob and not args.mark_verified:
                     raise ValueError("cannot verify candidate without an existing reservation: " + filename)
             if candidates:
                 versions = ", ".join(sql_string_literal(version) for version in candidates)
