@@ -110,7 +110,6 @@ def test_migration_135_catalog_verifier_reports_exact_security_mismatch(change, 
           AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
           AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
         $function$""",
-        "has_disabled_apps_gate": True,
         "anon_execute": False, "authenticated_execute": True,
     }
     row[change] = False if change != "anon_execute" else True
