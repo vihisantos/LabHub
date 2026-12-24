@@ -280,8 +280,8 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
     # PostgreSQL's deparser may vary whitespace around the JSONB existence
     # operator. Verify the expression structurally instead of raw substring.
     disabled_apps_gate = re.search(
-        r"coalesce\\s*\\(\\s*w\\.disabled_apps\\s*,\\s*'\\[\\]'\\s*::\\s*jsonb\\s*\\)"
-        r"\\s*\\?\\s*'reservalab'",
+        r"coalesce\s*\(\s*w\.disabled_apps\s*,\s*'\[\]'\s*::\s*jsonb\s*\)"
+        r"\s*\?\s*'reservalab'",
         definition,
     )
     if not disabled_apps_gate:
