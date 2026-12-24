@@ -60,7 +60,7 @@ def test_migrations_continua_automatico_sem_aprovacao_manual() -> None:
         "required_reviewers",
         "inputs.confirm",
     ):
-        assert proibido not in MIGRATIONS, f"gate manual indevido: {proibido}"
+        assert proibido not in MIGRATIONS + PRODUCTION_MIGRATIONS, f"gate manual indevido: {proibido}"
 
 
 def test_staging_pode_registrar_113_e_114_pelo_runner() -> None:
