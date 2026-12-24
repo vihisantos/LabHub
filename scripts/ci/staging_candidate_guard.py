@@ -62,7 +62,7 @@ RECONCILE_135 = {
         "blob_sha1": "e7b09067ff67570024db4f7d7cfb3ad109161a48",
     }
 }
-RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135}
+RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136}
 
 # Migration 136 predates the fingerprint ledger; adopt only after exact catalog proof.
 RECONCILE_136 = {"136": {"filename": "136_restore_reservalab_conflict_guard.sql", "blob_sha1": "7155cc1d7efca0ba110f3b35bfa7619c51de72a8"}}
@@ -607,6 +607,9 @@ def main():
             if version == "133":
                 fingerprint_state_ok = fingerprint_matches
             elif version == "136":
+                # 136 was applied before fingerprint reservation existed.
+                # Accept only no row or an exact row for the current SQL bytes;
+                # a different historical identity remains a hard collision.
                 fingerprint_state_ok = (
                     row is None or (
                         row.get("filename") == policy_entry["filename"]
@@ -615,11 +618,19 @@ def main():
                 )
             else:
                 fingerprint_state_ok = row is None or fingerprint_matches
-            if (
-                fingerprint_state_ok
-                and current.get(version) == (
+
+            if version == "136":
+                candidate_identity_ok = (
+                    current.get(version, (None, None))[0] == policy_entry["filename"]
+                )
+            else:
+                candidate_identity_ok = current.get(version) == (
                     policy_entry["filename"], policy_entry["current_sha256"]
                 )
+
+            if (
+                fingerprint_state_ok
+                and candidate_identity_ok
                 and applied_map.get(version) == policy_entry["filename"]
                 and candidates.get(version, (None, None, None))[2] == policy_entry["blob_sha1"]
             ):
