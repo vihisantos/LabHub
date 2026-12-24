@@ -290,7 +290,10 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
     if row.get("has_safe_search_path") is not True:
         failed.append("search_path_not_pinned_to_public")
     if missing_body:
-        failed.append("body_fragments=" + repr(missing_body))
+        failed.append(
+            "body_fragments=" + repr(missing_body)
+            + "; catalog_definition=" + repr(definition[:2000])
+        )
     if failed:
         raise ValueError(
             "Staging 135 reconciliation failed: " + "; ".join(failed)
