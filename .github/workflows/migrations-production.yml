@@ -1,0 +1,522 @@
+name: Migrations Production
+
+# Entrega automática após merge na main.
+# Este workflow é exclusivamente push-only: nunca executa no contexto de PR.
+# Assim, código controlado por uma PR não recebe credenciais administrativas
+# de Produção. O pipeline repete validação, Staging, release gate e apply.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  scope:
+    name: Determine migration validation scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.detect.outputs.required }}
+      staging_required: ${{ steps.detect.outputs.staging_required }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect database pipeline changes
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            echo "staging_required=true" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci scripts/tests .github/workflows/migrations.yml > "$RUNNER_TEMP/migration-changes.txt"
+            if [ -s "$RUNNER_TEMP/migration-changes.txt" ]; then
+              echo "required=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "required=false" >> "$GITHUB_OUTPUT"
+            fi
+
+            # Mudanças no workflow/testes exigem validação isolada, mas não
+            # devem tocar o banco compartilhado. Staging de PR só roda quando
+            # migrations, runner ou lógica operacional de CI realmente mudam.
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci ':(exclude)scripts/ci/desktop_scope.py' > "$RUNNER_TEMP/staging-changes.txt"
+            if [ -s "$RUNNER_TEMP/staging-changes.txt" ]; then
+              echo "staging_required=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "staging_required=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 1) validate — PR e main. Banco PostgreSQL 17 descartável, zero compartilhado.
+  # ─────────────────────────────────────────────────────────────────────────
+  validate:
+    name: Validate on disposable PostgreSQL 17
+    needs: scope
+    if: needs.scope.outputs.required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: migrations-validate-${{ github.ref }}
+      # Não cancelar a validação anterior quando a PR recebe novos commits:
+      # o cancelamento deixa o pre-merge-gate vermelho sem validar staging.
+      cancel-in-progress: false
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install validation dependencies
+        run: pip install requests python-dotenv pytest "psycopg[binary]" pyyaml
+
+      - name: Lint Python and YAML syntax
+        run: python -m compileall -q scripts/migrate.py scripts/migrate scripts/ci
+
+      - name: Security checks (workflow isolation and destructive guards)
+        working-directory: scripts
+        run: >-
+          python -m pytest
+          tests/test_ci_cd_pipeline.py
+          tests/test_workflow_security.py
+          tests/test_release_gate_concurrency.py
+          tests/test_staging_candidate_guard.py -q
+
+      - name: Migration validation (runner unit tests)
+        working-directory: scripts
+        run: python -m pytest tests/test_migrations.py tests/test_notification_scheduling.py tests/test_schema_migrations_lockdown.py -q
+
+      - name: Static TV station migration test (039)
+        run: python -m pytest api/tests/test_tv_station_migration.py -q
+
+      - name: Dry-run read-only on disposable database
+        working-directory: scripts
+        run: python ci/ci_dry_run_smoke.py
+
+      - name: Destructive/incompatible change analysis
+        working-directory: scripts
+        run: >-
+          python ci/analyze_migrations.py
+          --base-sha ${{ github.event.pull_request.base.sha || github.event.before }}
+          --head-sha ${{ github.sha }}
+
+      - name: Compatibility and integration checks (Supabase PostgreSQL 17)
+        working-directory: scripts
+        run: python ci/ci_migration_suite.py
+
+      - name: Report failing validation stage
+        if: failure()
+        run: echo "failing_stage=validate target=disposable commit=$GITHUB_SHA"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 2) stage-migrations — PR interna ou push na main, após validate.
+  # ─────────────────────────────────────────────────────────────────────────
+  stage-migrations:
+    name: Stage migrations (dry-run, apply, integration, health)
+    needs: [scope, validate]
+    if: needs.validate.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && needs.scope.outputs.staging_required == 'true' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: migrations-delivery
+      cancel-in-progress: false
+    outputs:
+      artifact_id: ${{ steps.staging_artifact.outputs.artifact-id }}
+      attestation_sha256: ${{ steps.attestation_hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install staging dependencies
+        run: pip install requests python-dotenv
+
+      - name: Mark stage start
+        run: |
+          echo "CURRENT_STAGE=confirm-staging-target" >> "$GITHUB_ENV"
+          echo "STAGE_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Confirm staging target
+        env:
+          SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
+        run: python scripts/ci/target_guard.py --target staging
+
+      - name: Mark stage dry-run
+        run: echo "CURRENT_STAGE=staging-dry-run" >> "$GITHUB_ENV"
+
+      - name: Staging dry-run (read-only, fail-closed)
+        env:
+          SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
+        run: >-
+          python scripts/migrate.py --target staging --dry-run
+          --json-output "$RUNNER_TEMP/staging-dry-run.json"
+
+      - name: Mark stage baseline verification
+        run: echo "CURRENT_STAGE=staging-baseline-history" >> "$GITHUB_ENV"
+
+      - name: Verify staging baseline, history and pending
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          path = os.path.join(os.environ["RUNNER_TEMP"], "staging-dry-run.json")
+          data = json.load(open(path, encoding="utf-8"))
+          valid_sources = {"database", "applied_migrations", "env"}
+          gaps = data.get("history_gaps") or []
+          unreconciled = [gap for gap in gaps if not gap.get("reconciled")]
+          ok = (
+              data.get("status") == "success"
+              and data.get("target") == "staging"
+              and (data.get("schema_migrations_exists") or data.get("baseline_source") in valid_sources)
+              and isinstance(data.get("pending"), list)
+              and isinstance(data.get("reconciliation_plan"), list)
+              and not unreconciled
+          )
+          if not ok:
+              print("[staging-gate] BLOCK: baseline/histórico/lacunas inválidos", file=sys.stderr)
+              if unreconciled:
+                  print(
+                      "[staging-gate] lacunas sem reconciliação autorizada: "
+                      + ", ".join(str(g.get("filename")) for g in unreconciled),
+                      file=sys.stderr,
+                  )
+              sys.exit(1)
+          if gaps:
+              print(
+                  "[staging-gate] lacunas detectadas e reconciliadas: "
+                  + ", ".join(str(g.get("filename")) for g in gaps)
+              )
+          print(
+              "[staging-gate] PASS baseline="
+              f"{data.get('baseline') or '(nenhum)'} origem={data.get('baseline_source')} "
+              f"pendentes={len(data['pending'])} "
+              f"reconciliacao={data.get('reconciliation_plan') or 'nenhuma'}"
+          )
+          PY
+
+      - name: Guard shared staging candidate identity
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python scripts/ci/staging_candidate_guard.py --base-sha "$BASE_SHA" --event "$GITHUB_EVENT_NAME"
+
+      - name: Mark stage apply
+        run: echo "CURRENT_STAGE=staging-apply" >> "$GITHUB_ENV"
+
+      - name: Apply pending migrations to Staging (pending only)
+        env:
+          SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
+        run: >-
+          python scripts/migrate.py --target staging
+          --json-output "$RUNNER_TEMP/staging-apply.json"
+
+      - name: Mark stage integration tests
+        run: echo "CURRENT_STAGE=staging-integration-tests" >> "$GITHUB_ENV"
+
+      - name: Staging integration tests
+        env:
+          SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
+        run: python scripts/ci/staging_integration_checks.py --phase integration
+
+      - name: Mark stage health checks
+        run: echo "CURRENT_STAGE=staging-health-checks" >> "$GITHUB_ENV"
+
+      - name: Staging health checks
+        env:
+          SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
+        run: python scripts/ci/staging_integration_checks.py --phase health
+
+      - name: Confirm all mandatory staging steps and attest
+        env:
+          STAGING_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
+        run: |
+          FINGERPRINT="$(printf '%s' "$STAGING_REF" | sha256sum | cut -c1-12)"
+          python scripts/ci/release_gate.py attest \
+            --output staging-release.json \
+            --dry-run-json "$RUNNER_TEMP/staging-dry-run.json" \
+            --apply-json "$RUNNER_TEMP/staging-apply.json" \
+            --commit-sha "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --workflow "$GITHUB_WORKFLOW" \
+            --project-ref-fingerprint "$FINGERPRINT" \
+            --duration-seconds "$(( $(date +%s) - STAGE_START ))" \
+            --tests-passed "${{ needs.validate.result == 'success' }}" \
+            --health-passed true
+
+      - name: Hash original staging attestation
+        id: attestation_hash
+        run: echo "sha256=$(sha256sum staging-release.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload staging release artifact
+        id: staging_artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: staging-release-${{ github.sha }}
+          path: staging-release.json
+          retention-days: 7
+
+      - name: Report failing staging stage
+        if: failure()
+        run: echo "failing_stage=${CURRENT_STAGE:-unknown} target=staging commit=$GITHUB_SHA"
+
+  release-gate:
+    name: Automatic release gate (staging -> production)
+    needs: [validate, stage-migrations]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: migrations-delivery
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install gate dependencies
+        run: pip install requests
+
+      - name: Download staging attestation
+        uses: actions/download-artifact@v8
+        with:
+          name: staging-release-${{ github.sha }}
+          path: .artifacts
+
+      - name: Verify same commit, same run, mandatory steps and freshness
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          python scripts/ci/release_gate.py verify
+          --attestation .artifacts/staging-release.json
+          --commit-sha "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --repo "$GITHUB_REPOSITORY"
+          --branch main
+
+      - name: Report failing gate stage
+        if: failure()
+        run: echo "failing_stage=release-gate commit=$GITHUB_SHA"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 4) production — depende EXPLICITAMENTE do gate automático de staging.
+  # ─────────────────────────────────────────────────────────────────────────
+  production:
+    name: Apply pending migrations to Production
+    needs: release-gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: migrations-delivery
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install production dependencies
+        run: pip install requests python-dotenv
+
+      # O artifact é relido aqui (não confiamos apenas no job de gate): a
+      # barreira final roda no mesmo runner que executa o apply em produção.
+      - name: Download staging attestation for final guard
+        uses: actions/download-artifact@v8
+        with:
+          name: staging-release-${{ github.sha }}
+          path: .artifacts
+
+      - name: Mark stage start
+        run: |
+          echo "CURRENT_STAGE=confirm-production-target" >> "$GITHUB_ENV"
+          echo "PROD_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Confirm production target
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+        run: python scripts/ci/target_guard.py --target production
+
+      - name: Production ReservaLab schema preflight (read-only)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+        run: python scripts/ci/production_reservalab_preflight.py
+
+      - name: Mark production dry-run
+        run: echo "CURRENT_STAGE=production-dry-run" >> "$GITHUB_ENV"
+
+      - name: Production dry-run (read-only, fail-closed)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+        run: >-
+          python scripts/migrate.py --target production --dry-run
+          --json-output "$RUNNER_TEMP/production-dry-run.json"
+
+      - name: Mark production baseline verification
+        run: echo "CURRENT_STAGE=production-baseline-history" >> "$GITHUB_ENV"
+
+      - name: Verify production baseline, history and pending
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          path = os.path.join(os.environ["RUNNER_TEMP"], "production-dry-run.json")
+          data = json.load(open(path, encoding="utf-8"))
+          valid_sources = {"database", "applied_migrations", "env"}
+          gaps = data.get("history_gaps") or []
+          ok = (
+              data.get("status") == "success"
+              and data.get("target") == "production"
+              and data.get("from_scratch") is False
+              and (data.get("schema_migrations_exists") or data.get("baseline_source") in valid_sources)
+              and isinstance(data.get("pending"), list)
+              # A recuperação 113/114 é exclusiva de staging. Produção não
+              # reconcilia lacunas: qualquer uma bloqueia a promoção.
+              and not gaps
+          )
+          if not ok:
+              print("[production-gate] BLOCK: baseline/histórico/lacunas inválidos", file=sys.stderr)
+              if gaps:
+                  print(
+                      "[production-gate] lacunas não autorizadas em produção: "
+                      + ", ".join(str(g.get("filename")) for g in gaps),
+                      file=sys.stderr,
+                  )
+              sys.exit(1)
+          print(
+              "[production-gate] PASS baseline="
+              f"{data.get('baseline') or '(nenhum)'} origem={data.get('baseline_source')} "
+              f"pendentes={len(data['pending'])}"
+          )
+          PY
+
+      - name: Mark pre-apply promotion guard
+        run: echo "CURRENT_STAGE=production-preapply-guard" >> "$GITHUB_ENV"
+
+      # Fail-closed: único lugar autorizado a preceder o apply. Qualquer erro
+      # de API, commit divergente ou run mais novo aborta antes de qualquer DDL.
+      - name: Re-verify run identity and main HEAD before apply
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          python scripts/ci/release_gate.py preapply
+          --attestation .artifacts/staging-release.json
+          --commit-sha "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --repo "$GITHUB_REPOSITORY"
+          --branch main
+
+      - name: Mark production apply
+        run: echo "CURRENT_STAGE=production-apply" >> "$GITHUB_ENV"
+
+      - name: Apply pending migrations (pending only)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+        run: >-
+          python scripts/migrate.py --target production
+          --json-output "$RUNNER_TEMP/production-apply.json"
+
+      - name: Mark final validation
+        run: echo "CURRENT_STAGE=production-final-validation" >> "$GITHUB_ENV"
+
+      - name: Final state validation (read-only)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+        run: >-
+          python scripts/migrate.py --target production --dry-run
+          --json-output "$RUNNER_TEMP/production-final.json"
+
+      - name: Observability summary (no credentials)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, time
+          temp = os.environ["RUNNER_TEMP"]
+          def load(name):
+              with open(os.path.join(temp, name), encoding="utf-8") as handle:
+                  return json.load(handle)
+          apply = load("production-apply.json")
+          final = load("production-final.json")
+          ref = os.environ.get("SUPABASE_PROJECT_REF", "")
+          fingerprint = hashlib.sha256(ref.encode()).hexdigest()[:12] if ref else "(ausente)"
+          summary = {
+              "status": "success" if not final.get("pending") else "failed",
+              "commit": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "target": "production",
+              "project_ref_fingerprint": fingerprint,
+              "pending_before": apply.get("pending", []),
+              "applied": apply.get("applied", []),
+              "pending_after": final.get("pending", []),
+              "baseline_source": apply.get("baseline_source"),
+              "tests_passed": True,
+              "failing_stage": "none",
+              "duration_seconds": int(time.time()) - int(os.environ["PROD_START"]),
+          }
+          print("[migrations] " + json.dumps(summary, sort_keys=True))
+          if summary["status"] != "success" or apply.get("pending") != apply.get("applied"):
+              raise SystemExit(1)
+          PY
+
+      - name: Report failing production stage
+        if: failure()
+        run: echo "failing_stage=${CURRENT_STAGE:-unknown} target=production commit=$GITHUB_SHA"
