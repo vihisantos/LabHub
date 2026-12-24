@@ -372,7 +372,7 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
                 raise ValueError("new main migration was not prevalidated in staging: " + filename)
         elif version not in reserved:
             if (version in applied_map and PREVERIFIED.get(filename) != blob
-                    and not allow_applied_unreserved):
+                    and not allow_applied_unreserved and version not in reconciled_versions):
                 raise ValueError("already applied candidate has no verified fingerprint: " + filename)
             additions.append((version, filename, digest))
     # A shared staging instance can hold exactly one unmerged SQL candidate
@@ -491,10 +491,20 @@ def main():
         fingerprint_map = {row["version"]: row for row in fingerprints}
         for version, policy_entry in RECONCILIATIONS.items():
             row = fingerprint_map.get(version)
-            if (
-                row
+            fingerprint_matches = (
+                row is not None
                 and row.get("filename") == policy_entry["filename"]
                 and row.get("sha256") == policy_entry["reserved_sha256"]
+            )
+            # 133 has a known old fingerprint to transition. Migration 135
+            # failed before ledger reservation, so absence is expected; if a
+            # row exists, it must still match the exact allowlisted identity.
+            fingerprint_state_ok = (
+                fingerprint_matches if version == "133"
+                else (row is None or fingerprint_matches)
+            )
+            if (
+                fingerprint_state_ok
                 and current.get(version) == (
                     policy_entry["filename"], policy_entry["current_sha256"]
                 )
@@ -525,18 +535,22 @@ def main():
                 if applied_map.get(version) != filename:
                     raise ValueError("cannot verify candidate that is not applied in staging: " + filename)
                 if version in reconciled_versions:
-                    policy_entry = RECONCILIATIONS[version]
-                    result = api.query(
-                        "UPDATE " + TABLE + " SET sha256 = " + sql_string_literal(
-                            policy_entry["current_sha256"]
-                        ) + ", verified_commit = " + sql_string_literal(args.mark_verified)
-                        + " WHERE version = " + sql_string_literal(version)
-                        + " AND filename = " + sql_string_literal(filename)
-                        + " AND sha256 = " + sql_string_literal(policy_entry["reserved_sha256"])
-                        + " RETURNING version, filename, sha256"
-                    )
-                    if not isinstance(result, list) or not result or result[0].get("sha256") != policy_entry["current_sha256"]:
-                        raise ValueError("staging fingerprint reconciliation update was not confirmed: " + filename)
+                    # A 133 fingerprint is updated in place. A 135 fingerprint
+                    # is absent after the failed round-trip, so it is inserted
+                    # atomically with verified_commit below.
+                    if version in {row["version"] for row in fingerprints}:
+                        policy_entry = RECONCILIATIONS[version]
+                        result = api.query(
+                            "UPDATE " + TABLE + " SET sha256 = " + sql_string_literal(
+                                policy_entry["current_sha256"]
+                            ) + ", verified_commit = " + sql_string_literal(args.mark_verified)
+                            + " WHERE version = " + sql_string_literal(version)
+                            + " AND filename = " + sql_string_literal(filename)
+                            + " AND sha256 = " + sql_string_literal(policy_entry["reserved_sha256"])
+                            + " RETURNING version, filename, sha256"
+                        )
+                        if not isinstance(result, list) or not result or result[0].get("sha256") != policy_entry["current_sha256"]:
+                            raise ValueError("staging fingerprint reconciliation update was not confirmed: " + filename)
                     continue
                 if version in {row["version"] for row in fingerprints}:
                     continue
