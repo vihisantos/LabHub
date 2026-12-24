@@ -34,6 +34,9 @@ def test_migration_135_reconciliation_is_exact_and_requires_catalog_attestation(
     applied = [{"version": "135", "filename": name}]
     fingerprints = [{"version": "135", "filename": name, "sha256": policy["reserved_sha256"]}]
     assert plan(candidates, current, applied, fingerprints, "pull_request", {"135"}) == []
+    # The actual failed round-trip left no ledger row; exact catalog proof is
+    # the only path that may adopt this already-applied candidate.
+    assert plan(candidates, current, applied, [], "pull_request", {"135"}) == [("135", name, policy["current_sha256"])]
     with pytest.raises(ValueError, match="fingerprint collision"):
         plan(candidates, current, applied, fingerprints, "pull_request")
     wrong = [dict(fingerprints[0], sha256="f" * 64)]
