@@ -131,20 +131,18 @@ def test_m02_pr_runs_validation_on_disposable_postgresql_17() -> None:
         assert required in runs
 
 
-def test_m03_pr_never_touches_production_and_staging_is_internal_only() -> None:
-    """m03: PR interna testa staging e consulta produção apenas em dry-run read-only."""
+def test_m03_pr_never_receives_production_credentials() -> None:
+    """m03: PR valida em Staging; credenciais de Produção só existem no push confiável da main."""
     stage = str(_job("stage-migrations").get("if", ""))
     assert "pull_request" in stage
     assert "github.event.pull_request.head.repo.full_name == github.repository" in stage
     assert "staging_candidate_guard.py" in str(_steps("stage-migrations"))
     for job_name in ("release-gate", "production"):
         assert "pull_request" not in str(_job(job_name).get("if", ""))
-    production_premerge = _job("production-premerge-dry-run")
-    assert "pull_request" in str(production_premerge.get("if", ""))
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in str(production_premerge.get("if", ""))
-    assert "--target production --dry-run" in str(_steps("production-premerge-dry-run"))
-    assert "Apply pending migrations" not in str(_steps("production-premerge-dry-run"))
-    assert "needs.production-premerge-dry-run.result" in str(_steps("premerge-gate"))
+    assert "production-premerge-dry-run" not in _workflow()["jobs"]
+    assert "SUPABASE_ACCESS_TOKEN" not in str(_workflow()["jobs"]["premerge-gate"])
+    assert "--target production --dry-run" in str(_steps("production"))
+    assert "Production ReservaLab schema preflight (read-only)" in str(_steps("production"))
     validate_text = str(_job("validate"))
     for secret in (
         "secrets.SUPABASE_STAGING_ACCESS_TOKEN",
@@ -166,8 +164,7 @@ def test_m04_mandatory_delivery_order_is_explicit() -> None:
     assert "needs.validate.result == 'success'" in stage_if
     assert set(_job("release-gate")["needs"]) == {"validate", "stage-migrations"}
     assert _job("production").get("needs") == "release-gate"
-    assert set(_job("production-premerge-dry-run").get("needs", [])) == {"scope", "validate"}
-    assert "production-premerge-dry-run" in _job("premerge-gate").get("needs", [])
+    assert "production-premerge-dry-run" not in _job("premerge-gate").get("needs", [])
 
     stage_order = [
         "Confirm staging target",
@@ -234,7 +231,7 @@ def test_production_reservalab_preflight_is_catalog_only_and_fail_closed() -> No
     missing_role["roles"] = {"global_tec": 0, "global_adm": 1}
     assert any("global role slug='tec'" in item for item in module.validate_snapshot(missing_role))
 
-    workflow_step = _step("production-premerge-dry-run", "Production ReservaLab schema preflight")
+    workflow_step = _step("production", "Production ReservaLab schema preflight")
     assert workflow_step["run"] == "python scripts/ci/production_reservalab_preflight.py"
     assert "SUPABASE_STAGING_" not in str(workflow_step.get("env", {}))
 
@@ -562,10 +559,9 @@ def test_release_gate_rejects_stale_runs(tmp_path, monkeypatch) -> None:
 
 def test_yaml_job_dependency_graph_is_exact() -> None:
     jobs = _workflow()["jobs"]
-    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "production-premerge-dry-run", "premerge-gate", "release-gate", "production"}
+    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "premerge-gate", "release-gate", "production"}
     assert jobs["validate"]["needs"] == "scope"
-    assert set(jobs["production-premerge-dry-run"]["needs"]) == {"scope", "validate"}
-    assert set(jobs["premerge-gate"]["needs"]) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "production-premerge-dry-run"}
+    assert set(jobs["premerge-gate"]["needs"]) == {"scope", "validate", "stage-migrations", "verify-staging-artifact"}
     assert jobs["verify-staging-artifact"]["needs"] == "stage-migrations"
     assert jobs["stage-migrations"]["needs"] == ["scope", "validate"]
     assert set(jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
@@ -788,9 +784,7 @@ def test_premerge_gate_cannot_pass_when_required_staging_is_skipped_or_failed():
     ):
         env = dict(os.environ, REQUIRED=required, STAGING_REQUIRED=staging_required,
                    VALIDATE_RESULT=validation, STAGING_RESULT=staging, ARTIFACT_RESULT=artifact,
-                   INTERNAL_PR=internal, SCOPE_RESULT=scope,
-                   PRODUCTION_REQUIRED=required,
-                   PRODUCTION_RESULT=("success" if required == "true" else "skipped"))
+                   INTERNAL_PR=internal, SCOPE_RESULT=scope)
         assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode == expected
 
 def test_pr_artifact_roundtrip_is_mandatory_and_fail_closed():
@@ -807,10 +801,7 @@ def test_pr_artifact_roundtrip_is_mandatory_and_fail_closed():
     assert _step_index("verify-staging-artifact", "Compare downloaded attestation") < _step_index("verify-staging-artifact", "Record successful PR staging verification")
     script = _step("premerge-gate", "Require real staging success")["run"]
     for artifact_result in ("failure", "skipped", "cancelled", ""):
-        env = dict(os.environ, REQUIRED="true", STAGING_REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT=artifact_result, INTERNAL_PR="true", SCOPE_RESULT="success", PRODUCTION_REQUIRED="true", PRODUCTION_RESULT="success")
-        assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode != 0
-    for production_result in ("failure", "skipped", "cancelled", ""):
-        env = dict(os.environ, REQUIRED="true", STAGING_REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT="success", INTERNAL_PR="true", SCOPE_RESULT="success", PRODUCTION_REQUIRED="true", PRODUCTION_RESULT=production_result)
+        env = dict(os.environ, REQUIRED="true", STAGING_REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT=artifact_result, INTERNAL_PR="true", SCOPE_RESULT="success")
         assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode != 0
 
 
