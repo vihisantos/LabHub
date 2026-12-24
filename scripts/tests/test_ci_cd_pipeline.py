@@ -33,6 +33,8 @@ from migrate.runner import _validate_baseline  # noqa: E402
 
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "migrations.yml"
 WORKFLOW_TEXT = WORKFLOW_PATH.read_text(encoding="utf-8")
+PRODUCTION_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "migrations-production.yml"
+PRODUCTION_WORKFLOW_TEXT = PRODUCTION_WORKFLOW_PATH.read_text(encoding="utf-8")
 CHECKS_SQL = ROOT / "supabase" / "migrations" / "tests" / "102_schema_migrations_lockdown_checks.sql"
 STAGING_HEALTH = SCRIPTS / "ci" / "staging_integration_checks.py"
 RELEASE_GATE = SCRIPTS / "ci" / "release_gate.py"
@@ -59,8 +61,16 @@ def _workflow() -> dict:
     return data
 
 
+def _production_workflow() -> dict:
+    data = yaml.load(PRODUCTION_WORKFLOW_TEXT, Loader=_WorkflowLoader)
+    assert isinstance(data, dict)
+    return data
+
+
 def _job(name: str) -> dict:
     jobs = _workflow()["jobs"]
+    if name not in jobs:
+        jobs = _production_workflow()["jobs"]
     assert name in jobs, f"job ausente: {name}"
     return jobs[name]
 
@@ -104,9 +114,10 @@ def _load_module(name: str, filename: str):
 
 def test_m01_merge_on_main_starts_delivery_without_manual_gate() -> None:
     """m01: merge na main dispara entrega autônoma, sem aprovação/dispatch."""
-    triggers = _workflow()["on"]
-    assert "main" in triggers["push"]["branches"]
+    triggers = _production_workflow()["on"]
+    assert triggers == {"push": {"branches": ["main"]}}
     assert "workflow_dispatch" not in triggers
+    assert "push" not in _workflow()["on"]
     for forbidden in (
         "MIGRATIONS_RELEASE_APPROVED",
         "MIGRATIONS_BACKUP_CONFIRMED",
@@ -131,14 +142,20 @@ def test_m02_pr_runs_validation_on_disposable_postgresql_17() -> None:
         assert required in runs
 
 
-def test_m03_pr_never_touches_production_and_staging_is_internal_only() -> None:
-    """m03: PR interna pode testar staging; produção permanece exclusiva da main."""
+def test_m03_pr_never_receives_production_credentials() -> None:
+    """m03: PR valida em Staging; credenciais de Produção só existem no push confiável da main."""
     stage = str(_job("stage-migrations").get("if", ""))
     assert "pull_request" in stage
     assert "github.event.pull_request.head.repo.full_name == github.repository" in stage
     assert "staging_candidate_guard.py" in str(_steps("stage-migrations"))
     for job_name in ("release-gate", "production"):
         assert "pull_request" not in str(_job(job_name).get("if", ""))
+    assert "production-premerge-dry-run" not in _workflow()["jobs"]
+    assert "SUPABASE_ACCESS_TOKEN" not in str(_workflow()["jobs"]["premerge-gate"])
+    assert "SUPABASE_ACCESS_TOKEN" not in WORKFLOW_TEXT
+    assert "--target production --dry-run" in str(_steps("production"))
+    assert "Production ReservaLab schema preflight (read-only)" in str(_steps("production"))
+    assert _production_workflow()["on"] == {"push": {"branches": ["main"]}}
     validate_text = str(_job("validate"))
     for secret in (
         "secrets.SUPABASE_STAGING_ACCESS_TOKEN",
@@ -160,6 +177,7 @@ def test_m04_mandatory_delivery_order_is_explicit() -> None:
     assert "needs.validate.result == 'success'" in stage_if
     assert set(_job("release-gate")["needs"]) == {"validate", "stage-migrations"}
     assert _job("production").get("needs") == "release-gate"
+    assert "production-premerge-dry-run" not in _job("premerge-gate").get("needs", [])
 
     stage_order = [
         "Confirm staging target",
@@ -184,6 +202,51 @@ def test_m04_mandatory_delivery_order_is_explicit() -> None:
     ]
     prod_indexes = [_step_index("production", part) for part in prod_order]
     assert prod_indexes == sorted(prod_indexes)
+
+
+def test_production_reservalab_preflight_is_catalog_only_and_fail_closed() -> None:
+    module = _load_module("production_reservalab_preflight_under_test", "production_reservalab_preflight.py")
+    snapshot = {
+        "relations": {
+            "lab_reservations": None,
+            "workspaces": "workspaces",
+            "profiles": "profiles",
+            "roles": "roles",
+            "role_permissions": "role_permissions",
+            "memberships": "memberships",
+            "membership_overrides": "membership_overrides",
+        },
+        "columns": [
+            {"table_name": table, "column_name": column, "udt_name": kind}
+            for (table, column), kind in module._REQUIRED_COLUMNS.items()
+        ],
+        "roles": {"global_tec": 1, "global_adm": 1},
+        "role_permission_unique": {"has_role_permission_unique": True},
+        "functions": {
+            "auth_uid": True,
+            "is_super_admin": True,
+            "user_belongs_to_workspace": True,
+            "notification_create_with_outbox": True,
+            "existing_manage_function_compatible": True,
+            "existing_workspace_function_compatible": True,
+            "existing_guard_function_compatible": True,
+            "existing_notification_function_compatible": True,
+        },
+        "database_roles": {"anon_role": 1, "authenticated_role": 1, "service_role": 1},
+    }
+    assert module.validate_snapshot(snapshot) == []
+
+    incompatible = dict(snapshot)
+    incompatible["relations"] = dict(snapshot["relations"], lab_reservations="lab_reservations")
+    assert any("already exists" in item for item in module.validate_snapshot(incompatible))
+
+    missing_role = dict(snapshot)
+    missing_role["roles"] = {"global_tec": 0, "global_adm": 1}
+    assert any("global role slug='tec'" in item for item in module.validate_snapshot(missing_role))
+
+    workflow_step = _step("production", "Production ReservaLab schema preflight")
+    assert workflow_step["run"] == "python scripts/ci/production_reservalab_preflight.py"
+    assert "SUPABASE_STAGING_" not in str(workflow_step.get("env", {}))
 
 
 def test_m05_any_mandatory_failure_blocks_production() -> None:
@@ -509,13 +572,16 @@ def test_release_gate_rejects_stale_runs(tmp_path, monkeypatch) -> None:
 
 def test_yaml_job_dependency_graph_is_exact() -> None:
     jobs = _workflow()["jobs"]
-    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "premerge-gate", "release-gate", "production"}
+    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "premerge-gate"}
     assert jobs["validate"]["needs"] == "scope"
     assert set(jobs["premerge-gate"]["needs"]) == {"scope", "validate", "stage-migrations", "verify-staging-artifact"}
+    production_jobs = _production_workflow()["jobs"]
+    assert set(production_jobs) == {"scope", "validate", "stage-migrations", "release-gate", "production"}
+    assert _production_workflow()["on"] == {"push": {"branches": ["main"]}}
     assert jobs["verify-staging-artifact"]["needs"] == "stage-migrations"
     assert jobs["stage-migrations"]["needs"] == ["scope", "validate"]
-    assert set(jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
-    assert jobs["production"]["needs"] == "release-gate"
+    assert set(production_jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
+    assert production_jobs["production"]["needs"] == "release-gate"
 
 
 def test_yaml_step_environments_have_exact_secret_mapping() -> None:
@@ -562,11 +628,13 @@ def test_yaml_production_has_final_preapply_guard() -> None:
 
 def test_yaml_has_no_manual_trigger_or_paid_environment_requirement() -> None:
     data = _workflow()
+    production_data = _production_workflow()
     assert "workflow_dispatch" not in data["on"]
-    for job in data["jobs"].values():
+    assert "workflow_dispatch" not in production_data["on"]
+    for job in list(data["jobs"].values()) + list(production_data["jobs"].values()):
         assert "environment" not in job
-    assert "SUPABASE_PRODUCTION_ENV_READY" not in WORKFLOW_TEXT
-    assert "outputs" not in data["jobs"].get("release-gate", {})
+    assert "SUPABASE_PRODUCTION_ENV_READY" not in WORKFLOW_TEXT + PRODUCTION_WORKFLOW_TEXT
+    assert "outputs" not in production_data["jobs"].get("release-gate", {})
 
 
 # ───────── 2) PUSH POSTERIOR NÃO DEIXA MIGRATIONS PENDENTES ────────────────
@@ -574,19 +642,19 @@ def test_yaml_has_no_manual_trigger_or_paid_environment_requirement() -> None:
 
 def test_yaml_push_to_main_has_no_paths_filter() -> None:
     """Todo push na main dispara a entrega, inclusive fora de migrations."""
-    triggers = _workflow()["on"]
+    triggers = _production_workflow()["on"]
     push = triggers["push"]
     assert "main" in push["branches"]
     assert "paths" not in push, "filtro paths deixaria o HEAD da main sem execução"
     # O check requerido sempre aparece; scope evita banco em PR sem SQL/runner.
-    assert "paths" not in triggers["pull_request"]
+    assert "pull_request" not in triggers
     assert "git diff" in str(_steps("scope"))
     assert "needs.scope.outputs.required" in str(_job("validate")["if"])
 
 
 def test_consecutive_pushes_resume_delivery_without_reapply() -> None:
     """Pushes consecutivos: nova execução retoma pendências, sem reaplicar."""
-    assert "paths" not in _workflow()["on"]["push"]
+    assert "paths" not in _production_workflow()["on"]["push"]
     for job_name in ("stage-migrations", "release-gate", "production"):
         concurrency = _job(job_name)["concurrency"]
         assert concurrency["group"] == "migrations-delivery"
@@ -689,7 +757,7 @@ def test_staging_gate_rejects_unreconciled_gaps() -> None:
 
 def test_production_gate_rejects_any_history_gap() -> None:
     gate = "\n".join(
-        line for line in WORKFLOW_TEXT.splitlines()
+        line for line in PRODUCTION_WORKFLOW_TEXT.splitlines()
         if any(marker in line for marker in (
             "production-gate", "lacunas não autorizadas", "history_gaps", "not gaps"
         ))
