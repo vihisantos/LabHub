@@ -440,6 +440,13 @@ jobs:
           BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
         run: python scripts/ci/target_guard.py --target production
 
+      - name: Production ReservaLab schema preflight (read-only)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+        run: python scripts/ci/production_reservalab_preflight.py
+
       - name: Production pre-merge dry-run (strictly read-only)
         env:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
