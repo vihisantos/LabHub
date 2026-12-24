@@ -628,11 +628,13 @@ def test_yaml_production_has_final_preapply_guard() -> None:
 
 def test_yaml_has_no_manual_trigger_or_paid_environment_requirement() -> None:
     data = _workflow()
+    production_data = _production_workflow()
     assert "workflow_dispatch" not in data["on"]
-    for job in data["jobs"].values():
+    assert "workflow_dispatch" not in production_data["on"]
+    for job in list(data["jobs"].values()) + list(production_data["jobs"].values()):
         assert "environment" not in job
-    assert "SUPABASE_PRODUCTION_ENV_READY" not in WORKFLOW_TEXT
-    assert "outputs" not in data["jobs"].get("release-gate", {})
+    assert "SUPABASE_PRODUCTION_ENV_READY" not in WORKFLOW_TEXT + PRODUCTION_WORKFLOW_TEXT
+    assert "outputs" not in production_data["jobs"].get("release-gate", {})
 
 
 # ───────── 2) PUSH POSTERIOR NÃO DEIXA MIGRATIONS PENDENTES ────────────────
@@ -645,7 +647,7 @@ def test_yaml_push_to_main_has_no_paths_filter() -> None:
     assert "main" in push["branches"]
     assert "paths" not in push, "filtro paths deixaria o HEAD da main sem execução"
     # O check requerido sempre aparece; scope evita banco em PR sem SQL/runner.
-    assert "paths" not in triggers["pull_request"]
+    assert "pull_request" not in triggers
     assert "git diff" in str(_steps("scope"))
     assert "needs.scope.outputs.required" in str(_job("validate")["if"])
 
