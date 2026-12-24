@@ -74,6 +74,7 @@ def test_migration_135_catalog_verifier_accepts_exact_function_contract():
           AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
           AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
         $function$""",
+        "has_disabled_apps_gate": True,
         "anon_execute": False,
         "authenticated_execute": True,
     }
