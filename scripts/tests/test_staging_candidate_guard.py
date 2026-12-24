@@ -71,7 +71,7 @@ def test_migration_135_catalog_verifier_accepts_exact_function_contract():
         SET search_path TO 'public' AS $function$
         SELECT EXISTS (SELECT 1 FROM public.workspaces w
           WHERE w.id = ws_id
-          AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
+          AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservelab')
           AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
         $function$""",
         "anon_execute": False,
@@ -107,7 +107,7 @@ def test_migration_135_catalog_verifier_reports_exact_security_mismatch(change, 
         SET search_path TO 'public' AS $function$
         SELECT EXISTS (SELECT 1 FROM public.workspaces w
           WHERE w.id = ws_id
-          AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
+          AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservelab')
           AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
         $function$""",
         "anon_execute": False, "authenticated_execute": True,
