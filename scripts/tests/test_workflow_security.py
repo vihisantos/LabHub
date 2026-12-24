@@ -1,8 +1,8 @@
 """Validação estática da separação de credenciais no workflow de migrations.
 
 Adaptado dos testes de segurança da PR #483 para o desenho final: aqui não existe
-``workflow_dispatch``. PR interna valida staging, produção só após merge.
-``scope -> validate -> stage-migrations -> premerge-gate``; main mantém release-gate.
+``workflow_dispatch``. PR interna valida Staging e consulta Produção somente em dry-run read-only.
+``scope -> validate -> staging + production-premerge-dry-run -> premerge-gate``; main mantém release-gate.
 """
 from __future__ import annotations
 
@@ -113,7 +113,18 @@ def test_pull_requests_cannot_apply_to_production() -> None:
     assert "github.event.pull_request.head.repo.full_name == github.repository" in stage
     assert "staging_candidate_guard.py" in stage
     assert "secrets.SUPABASE_ACCESS_TOKEN" not in stage
+    production_premerge = _job_block("production-premerge-dry-run")
+    assert "github.event_name == 'pull_request'" in production_premerge
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in production_premerge
+    assert "--target production --dry-run" in production_premerge
+    assert "SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}" in production_premerge
+    assert "SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}" in production_premerge
+    assert "SUPABASE_STAGING_" not in production_premerge
+    assert "Apply pending migrations" not in production_premerge
     gate = _job_block("premerge-gate")
+    assert "production-premerge-dry-run" in gate
+    assert "PRODUCTION_RESULT" in gate
+    assert 'test "$PRODUCTION_RESULT" = success' in gate
     assert "always()" in gate
     assert 'test "$STAGING_RESULT" = success' in gate
     assert 'test "$ARTIFACT_RESULT" = success' in gate
