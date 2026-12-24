@@ -273,7 +273,7 @@ def candidate_files(base_sha: str) -> tuple[dict[str, tuple[str, str, str]], dic
     return candidates, current
 
 
-def plan(candidates, current, applied, fingerprints, event, reconciled_versions=None):
+def plan(candidates, current, applied, fingerprints, event, reconciled_versions=None, *, allow_applied_unreserved=False):
     """Pure guard: no writes before all identities have been checked."""
     if event not in ('pull_request', 'push'):
         raise ValueError('invalid event')
@@ -325,7 +325,8 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
                     or version not in verified):
                 raise ValueError("new main migration was not prevalidated in staging: " + filename)
         elif version not in reserved:
-            if version in applied_map and PREVERIFIED.get(filename) != blob:
+            if (version in applied_map and PREVERIFIED.get(filename) != blob
+                    and not allow_applied_unreserved):
                 raise ValueError("already applied candidate has no verified fingerprint: " + filename)
             additions.append((version, filename, digest))
     # A shared staging instance can hold exactly one unmerged SQL candidate
@@ -458,7 +459,8 @@ def main():
                 reconciled_versions.add(version)
 
         additions = plan(
-            candidates, current, applied, fingerprints, args.event, reconciled_versions
+            candidates, current, applied, fingerprints, args.event, reconciled_versions,
+            allow_applied_unreserved=bool(args.mark_verified),
         )
         if args.mark_verified:
             applied_map = {row["version"]: row["filename"] for row in applied}
