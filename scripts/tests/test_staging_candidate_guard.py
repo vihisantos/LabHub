@@ -31,6 +31,32 @@ def test_manual_122_exact_preverified_blob_only():
         plan({"122": (NAME, DIGEST, "f" * 40)}, CURRENT, APPLIED, [], "pull_request")
 
 
+
+def test_roundtrip_can_adopt_only_exact_already_applied_unreserved_candidate():
+    name = "135_restore_reservalab_workspace_enabled.sql"
+    digest = "d" * 64
+    blob = "e" * 40
+    candidates = {"135": (name, digest, blob)}
+    current = {"135": (name, digest)}
+    applied = [{"version": "135", "filename": name}]
+
+    # Ordinary PR validation remains fail-closed: no arbitrary adoption.
+    with pytest.raises(ValueError, match="no verified fingerprint"):
+        plan(candidates, current, applied, [], "pull_request")
+
+    # Only the post-artifact-round-trip verification path opts into adoption.
+    assert plan(
+        candidates, current, applied, [], "pull_request",
+        allow_applied_unreserved=True,
+    ) == [("135", name, digest)]
+
+    # It still cannot adopt a candidate that is not recorded as applied.
+    with pytest.raises(ValueError, match="already applied candidate"):
+        plan(
+            candidates, current, APPLIED_BASE, [], "pull_request",
+            allow_applied_unreserved=True,
+        )
+
 def test_manual_132_exact_preverified_blob_only():
     name = "132_halloween_seasonal_theme.sql"
     digest = "e" * 64
