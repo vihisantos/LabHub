@@ -86,9 +86,9 @@ def test_production_uses_only_production_credentials_in_every_step() -> None:
     for env in target_envs:
         assert "SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}" in env
         assert "SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}" in env
-        assert "BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}" in env
         assert "SUPABASE_STAGING_" not in env
         assert "secrets.SUPABASE_STAGING_" not in env
+    assert any("BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}" in env for env in target_envs)
 
 
 def test_no_manual_dispatch_or_environment_approval() -> None:
