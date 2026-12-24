@@ -383,7 +383,15 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
         and (version not in verified or applied_map.get(version) != current[version][0])
         for version in candidates
     ):
-        raise ValueError("staging has an unmerged candidate; promote it before adding migrations")
+        # The one-time 135 reconciliation proves that this exact PR batch was
+        # already applied before its artifact round-trip could attest it. Do
+        # not let that exception append a new/unapplied migration.
+        batch_already_applied = bool(reconciled_versions) and all(
+            applied_map.get(version) == current[version][0]
+            for version in candidates
+        )
+        if not batch_already_applied:
+            raise ValueError("staging has an unmerged candidate; promote it before adding migrations")
     return additions
 
 
