@@ -114,9 +114,10 @@ def _load_module(name: str, filename: str):
 
 def test_m01_merge_on_main_starts_delivery_without_manual_gate() -> None:
     """m01: merge na main dispara entrega autônoma, sem aprovação/dispatch."""
-    triggers = _workflow()["on"]
-    assert "main" in triggers["push"]["branches"]
+    triggers = _production_workflow()["on"]
+    assert triggers == {"push": {"branches": ["main"]}}
     assert "workflow_dispatch" not in triggers
+    assert "push" not in _workflow()["on"]
     for forbidden in (
         "MIGRATIONS_RELEASE_APPROVED",
         "MIGRATIONS_BACKUP_CONFIRMED",
@@ -579,8 +580,8 @@ def test_yaml_job_dependency_graph_is_exact() -> None:
     assert _production_workflow()["on"] == {"push": {"branches": ["main"]}}
     assert jobs["verify-staging-artifact"]["needs"] == "stage-migrations"
     assert jobs["stage-migrations"]["needs"] == ["scope", "validate"]
-    assert set(jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
-    assert jobs["production"]["needs"] == "release-gate"
+    assert set(production_jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
+    assert production_jobs["production"]["needs"] == "release-gate"
 
 
 def test_yaml_step_environments_have_exact_secret_mapping() -> None:
