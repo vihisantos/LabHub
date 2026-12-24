@@ -260,6 +260,9 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "p.provolatile = 's' AS is_stable, p.prosecdef AS is_security_definer, "
         "COALESCE(p.proconfig @> ARRAY['search_path=public']::text[], false) AS has_safe_search_path, "
         "pg_get_functiondef(p.oid) AS definition, "
+        "position('coalesce(w.disabled_apps,''[]''::jsonb)?''reservalab''' "
+        "in regexp_replace(lower(pg_get_functiondef(p.oid)), '\\s+', '', 'g')) > 0 "
+        "AS has_disabled_apps_gate, "
         "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
         "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute "
         "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
@@ -277,14 +280,9 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
     )
     missing_body = [fragment for fragment in required if fragment not in definition]
-    # PostgreSQL's deparser may vary whitespace around the JSONB existence
-    # operator. Verify the expression structurally instead of raw substring.
-    disabled_apps_gate = re.search(
-        r"coalesce\s*\(\s*w\.disabled_apps\s*,\s*'\[\]'\s*::\s*jsonb\s*\)"
-        r"\s*\?\s*'reservalab'",
-        definition,
-    )
-    if not disabled_apps_gate:
+    # Evaluate the exact JSONB existence expression inside PostgreSQL.
+    # This avoids Management API serialization/deparser differences.
+    if row.get("has_disabled_apps_gate") is not True:
         missing_body.append("workspace_disabled_apps_gate")
     failed = []
     if int(row.get("pronargs", -1)) != 1:

@@ -81,6 +81,8 @@ def test_migration_135_catalog_verifier_accepts_exact_function_contract():
         def query(self, sql):
             assert "has_safe_search_path" in sql
             assert "proconfig @>" in sql
+            assert "has_disabled_apps_gate" in sql
+            assert "regexp_replace(lower(pg_get_functiondef" in sql
             return [row]
     guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
 
@@ -107,6 +109,7 @@ def test_migration_135_catalog_verifier_reports_exact_security_mismatch(change, 
           AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
           AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
         $function$""",
+        "has_disabled_apps_gate": True,
         "anon_execute": False, "authenticated_execute": True,
     }
     row[change] = False if change != "anon_execute" else True
