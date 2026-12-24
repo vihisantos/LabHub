@@ -260,9 +260,6 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "p.provolatile = 's' AS is_stable, p.prosecdef AS is_security_definer, "
         "COALESCE(p.proconfig @> ARRAY['search_path=public']::text[], false) AS has_safe_search_path, "
         "pg_get_functiondef(p.oid) AS definition, "
-        "strpos(translate(lower(pg_get_functiondef(p.oid)), E' \\t\\n\\r', ''), "
-        "$gate$coalesce(w.disabled_apps,'[]'::jsonb)?'reservalab'$gate$) > 0 "
-        "AS has_disabled_apps_gate, "
         "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
         "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute "
         "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
@@ -277,6 +274,7 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "create or replace function public.reservalab_workspace_enabled(ws_id uuid)",
         "returns boolean", "language sql", "stable", "security definer",
         "from public.workspaces w", "where w.id = ws_id",
+        "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservalab'",
         "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
     )
     missing_body = [fragment for fragment in required if fragment not in definition]
