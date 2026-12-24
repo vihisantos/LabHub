@@ -132,13 +132,19 @@ def test_m02_pr_runs_validation_on_disposable_postgresql_17() -> None:
 
 
 def test_m03_pr_never_touches_production_and_staging_is_internal_only() -> None:
-    """m03: PR interna pode testar staging; produção permanece exclusiva da main."""
+    """m03: PR interna testa staging e consulta produção apenas em dry-run read-only."""
     stage = str(_job("stage-migrations").get("if", ""))
     assert "pull_request" in stage
     assert "github.event.pull_request.head.repo.full_name == github.repository" in stage
     assert "staging_candidate_guard.py" in str(_steps("stage-migrations"))
     for job_name in ("release-gate", "production"):
         assert "pull_request" not in str(_job(job_name).get("if", ""))
+    production_premerge = _job("production-premerge-dry-run")
+    assert "pull_request" in str(production_premerge.get("if", ""))
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in str(production_premerge.get("if", ""))
+    assert "--target production --dry-run" in str(_steps("production-premerge-dry-run"))
+    assert "Apply pending migrations" not in str(_steps("production-premerge-dry-run"))
+    assert "needs.production-premerge-dry-run.result" in str(_steps("premerge-gate"))
     validate_text = str(_job("validate"))
     for secret in (
         "secrets.SUPABASE_STAGING_ACCESS_TOKEN",
@@ -160,6 +166,8 @@ def test_m04_mandatory_delivery_order_is_explicit() -> None:
     assert "needs.validate.result == 'success'" in stage_if
     assert set(_job("release-gate")["needs"]) == {"validate", "stage-migrations"}
     assert _job("production").get("needs") == "release-gate"
+    assert set(_job("production-premerge-dry-run").get("needs", [])) == {"scope", "validate"}
+    assert "production-premerge-dry-run" in _job("premerge-gate").get("needs", [])
 
     stage_order = [
         "Confirm staging target",
