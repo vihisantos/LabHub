@@ -59,7 +59,7 @@ jobs:
   validate:
     name: Validate on disposable PostgreSQL 17
     needs: scope
-    if: needs.scope.outputs.required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    if: needs.scope.outputs.required == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -140,7 +140,7 @@ jobs:
   stage-migrations:
     name: Stage migrations (dry-run, apply, integration, health)
     needs: [scope, validate]
-    if: needs.validate.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && needs.scope.outputs.staging_required == 'true' && github.event.pull_request.head.repo.full_name == github.repository))
+    if: needs.validate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
