@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { CalendarDays } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
 import { icons } from '../../../lib/icons'
@@ -11,6 +12,7 @@ interface NavbarProps {
 
 const tabs = [
   { id: 'dashboard', label: 'Dashboard', icon: icons.nav.dashboard },
+  { id: 'agenda', label: 'Agenda', icon: CalendarDays },
   { id: 'reservas', label: 'Reservas', icon: icons.ui.clock },
   { id: 'tablets', label: 'Tablets', icon: icons.nav.pcs },
 ]
@@ -31,11 +33,11 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
 
   const currentPath = location.pathname
   const isRoot = currentPath === '/reservalab' || currentPath === '/reservalab/'
-  const activeTab = isRoot ? 'reservas' : (currentPath.split('/').pop() || '')
+  const activeTab = isRoot ? 'agenda' : (currentPath.split('/').pop() || '')
   const displayTab = hoveredTab ?? activeTab
 
   const handleNavigate = (tabId: string) => {
-    if (tabId === 'reservas') {
+    if (tabId === 'agenda') {
       navigate('/reservalab')
     } else {
       navigate(`/reservalab/${tabId}`)

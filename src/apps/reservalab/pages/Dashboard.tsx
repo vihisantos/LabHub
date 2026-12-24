@@ -10,66 +10,185 @@ import { StatsCard } from '../components/StatsCard'
 import { ChartContainer } from '../components/ChartContainer'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { normalizeLabName } from '../utils/labUtils'
+import { getWorkspaceLabIds } from '../utils/agendaCalendar'
 import { parseHorario } from '../utils/timeUtils'
-import { fetchReservas } from '../services/api'
 import { fetchTabletReservas } from '../services/supabase'
-import type { LaboratorioReserva, ReservasAPIResponse, TabletReserva } from '../types'
+import { fetchLabReservations, type LabReservation } from '../services/labReservations'
+import { defaultDb } from '../../../lib/supabase'
+import type { LaboratorioReserva, LabReservationsDashboardData, TabletReserva } from '../types'
 
 export function DashboardView() {
   const isMobile = useIsMobile()
   const { workspace } = useWorkspace()
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })
 
-  const [data, setData] = useState<ReservasAPIResponse>({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
+  const [labRows, setLabRows] = useState<LabReservation[]>([])
+  const [labLoadError, setLabLoadError] = useState(false)
   const [tabletReservas, setTabletReservas] = useState<TabletReserva[]>([])
   const [tabletSemana, setTabletSemana] = useState<TabletReserva[]>([])
   const [tabletsLoaded, setTabletsLoaded] = useState(false)
 
   useEffect(() => {
     let mounted = true
-    let inFlight = false
-    const fetchAll = async () => {
-      if (inFlight) return
-      inFlight = true
+    let tabletInFlight = false
+    let labSyncInFlight = false
+    let labSyncAgain = false
+    let labLoaded = false
+    let hasSubscribed = false
+    const bufferedLabEvents = new Map<string, LabReservation | null>()
+
+    const applyLabEvent = (row: LabReservation | null, id: string) => {
+      const today = new Date(); today.setHours(0, 0, 0, 0)
+      const weekStart = new Date(today)
+      weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+      const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
+      const key = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+      const inside = !!row && ['ativa', 'pendente'].includes(row.status) && row.data >= key(weekStart) && row.data <= key(weekEnd)
+      setLabRows((current) => {
+        const withoutChanged = current.filter((item) => item.id !== id)
+        return inside && row ? [...withoutChanged, row] : withoutChanged
+      })
+    }
+
+    const syncLabRows = async () => {
+      if (!workspace?.id) {
+        setLabRows([])
+        setLabLoadError(false)
+        labLoaded = true
+        return
+      }
+      if (labSyncInFlight) {
+        labSyncAgain = true
+        return
+      }
+      labSyncInFlight = true
       try {
-        const [res, rows] = await Promise.all([
-          fetchReservas(workspace?.slug).catch(() => ({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })),
-          fetchTabletReservas(new Date(), new Date(Date.now() + 7 * 86400000), workspace?.id).catch(() => [] as TabletReserva[]),
-        ])
-        if (!mounted) return
-        setData(res as ReservasAPIResponse)
-        const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
-        const amanha = new Date(hoje); amanha.setDate(amanha.getDate() + 1)
-        setTabletReservas(rows.filter((r) => { const d = new Date(r.horario_inicio); return d >= hoje && d < amanha }))
-        setTabletSemana(rows)
-        setTabletsLoaded(true)
-      } catch {
-        if (mounted) setTabletsLoaded(true)
+        do {
+          labSyncAgain = false
+          labLoaded = false
+          const today = new Date(); today.setHours(0, 0, 0, 0)
+          const weekStart = new Date(today)
+          weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+          const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6)
+          const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+          const rows = await fetchLabReservations(workspace.id, dateKey(weekStart), dateKey(weekEnd))
+          if (!mounted) return
+          setLabRows(rows.filter((item) => item.status === 'ativa' || item.status === 'pendente'))
+          setLabLoadError(false)
+          labLoaded = true
+          bufferedLabEvents.forEach((row, id) => applyLabEvent(row, id))
+          bufferedLabEvents.clear()
+        } while (labSyncAgain && mounted)
+      } catch (error) {
+        console.error('Erro ao carregar reservas de laboratório no dashboard:', error)
+        if (mounted) setLabLoadError(true)
       } finally {
-        inFlight = false
+        labSyncInFlight = false
+        if (labSyncAgain && mounted) void syncLabRows()
       }
     }
-    void fetchAll()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void fetchAll()
+
+    const fetchTabletData = async () => {
+      if (tabletInFlight || !workspace?.id) return
+      tabletInFlight = true
+      try {
+        const now = new Date()
+        const today = new Date(now); today.setHours(0, 0, 0, 0)
+        const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setMilliseconds(-1)
+        const weekStart = new Date(today)
+        weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
+        const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6); weekEnd.setHours(23, 59, 59, 999)
+        const rows = await fetchTabletReservas(weekStart, weekEnd, workspace.id)
+        if (!mounted) return
+        setTabletReservas(rows.filter((r) => {
+          const date = new Date(r.horario_inicio)
+          return date >= today && date < tomorrow
+        }))
+        setTabletSemana(rows)
+        setTabletsLoaded(true)
+      } catch (error) {
+        console.error('Erro ao atualizar reservas de tablets:', error)
+        if (mounted) setTabletsLoaded(true)
+      } finally {
+        tabletInFlight = false
+      }
     }
-    const interval = setInterval(onVisible, 15000)
-    document.addEventListener('visibilitychange', onVisible)
+
+    const db = defaultDb
+    const channel = db && workspace?.id
+      ? db.channel(`lab-dashboard:${workspace.id}`)
+          .on('postgres_changes', {
+            event: '*', schema: 'public', table: 'lab_reservations',
+            filter: `workspace_id=eq.${workspace.id}`,
+          }, (payload) => {
+            if (!mounted) return
+            const next = payload.new as LabReservation | undefined
+            const previous = payload.old as Partial<LabReservation> | undefined
+            const changedId = String(next?.id || previous?.id || '')
+            if (!changedId) return
+            if (!labLoaded) {
+              bufferedLabEvents.set(changedId, next || null)
+              return
+            }
+            applyLabEvent(next || null, changedId)
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              if (hasSubscribed && labLoaded) void syncLabRows()
+              hasSubscribed = true
+            }
+          })
+      : null
+
+    // A inscrição começa antes da carga inicial: eventos concorrentes ficam em buffer.
+    void syncLabRows()
+    void fetchTabletData()
+    const tabletInterval = window.setInterval(() => { void fetchTabletData() }, 60000)
+
     return () => {
       mounted = false
-      clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(tabletInterval)
+      if (channel && db) void db.removeChannel(channel)
     }
-    // Re-busca quando o workspace (campus) muda — antes a closure ficava com o valor antigo
-  }, [workspace?.slug, workspace?.id])
+  }, [workspace?.id])
+
+  const dateKey = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  const todayKey = dateKey(new Date())
+  const toLegacyReservation = (row: LabReservation): LaboratorioReserva => {
+    const [year, month, day] = row.data.slice(0, 10).split('-').map(Number)
+    return {
+      horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
+      responsavel: row.professor,
+      observacao: row.finalidade,
+      reserva_feita_por: row.created_by,
+      alunos: row.alunos ?? 0,
+      labs: row.labs,
+      lab: row.labs[0] ?? '',
+      data: String(day).padStart(2, '0') + '/' + String(month).padStart(2, '0') + '/' + year,
+    }
+  }
+  const weekReservations = labRows.map(toLegacyReservation)
+  const todayReservations = labRows.filter((row) => row.data.slice(0, 10) === todayKey)
+  const configuredLabs = getWorkspaceLabIds(workspace?.lab_count)
+  const lab1TodayRows = todayReservations.filter((row) => row.labs.includes('LAB01')).map(toLegacyReservation)
+  const lab2TodayRows = todayReservations.filter((row) => row.labs.includes('LAB02')).map(toLegacyReservation)
+  const data: LabReservationsDashboardData = {
+    lab1_reservas: lab1TodayRows,
+    lab2_reservas: lab2TodayRows,
+    lab_reservas: Object.fromEntries(configuredLabs.map((lab) => {
+      return [lab, todayReservations.filter((row) => row.labs.includes(lab)).map(toLegacyReservation)]
+    })),
+    labs: configuredLabs,
+    reservas_semana: weekReservations,
+  }
 
   const lab1Today = data?.lab1_reservas?.length || 0
   const lab2Today = data?.lab2_reservas?.length || 0
-  const reservasToday = lab1Today + lab2Today
+  const reservasToday = todayReservations.length
   const totalWeek = data?.reservas_semana?.length || 0
 
-  // Labs do workspace (lab_count configurável) — fallback legado LAB01/LAB02
-  const labsDisponiveis = data.labs?.length ? data.labs : ['LAB01', 'LAB02']
+  // Inventário de laboratórios configurado individualmente no workspace.
+  const labsDisponiveis = data.labs?.length ? data.labs : configuredLabs
 
   const reservasSemanaPorLab = (lab: string) =>
     data.reservas_semana?.filter((r) => r.labs?.includes(lab) || normalizeLabName(r.lab) === lab).length || 0
@@ -79,8 +198,8 @@ export function DashboardView() {
     (lab === 'LAB01' ? lab1Today : lab === 'LAB02' ? lab2Today : 0)
 
   // ── Ocupação da semana por lab (horas reservadas / horas disponíveis) ──
-  // Janela de 7 dias × 15h de funcionamento (7h–22h) = 105h por lab
-  const HORAS_SEMANA = 7 * 15
+  // Janela de 7 dias × 13h de funcionamento (7h–20h) = 91h por laboratório.
+  const HORAS_SEMANA = 7 * 13
   const OCC_COLORS = ['var(--accent)', '#f59e0b', '#10b981', '#ef4444', '#0ea5e9', '#8b5cf6', '#ec4899', '#84cc16', '#f97316', '#14b8a6']
   const labOccupancy = labsDisponiveis.map((lab) => {
     const horas = (data.reservas_semana || [])
@@ -92,8 +211,9 @@ export function DashboardView() {
       }, 0)
     return {
       lab,
-      label: `Lab ${lab.replace(/^LAB/, '')}`,
+      label: `Lab ${String(Number(lab.replace(/^LAB/, '')))}`,
       horas: Math.round(horas * 10) / 10,
+      ociosas: Math.max(0, Math.round((HORAS_SEMANA - horas) * 10) / 10),
       pct: Math.min(100, Math.round((horas / HORAS_SEMANA) * 100)),
     }
   })
@@ -108,7 +228,7 @@ export function DashboardView() {
       const date = new Date(y, m - 1, d)
       return weekDaysMap[date.getDay()] === day
     }) || []
-    // Uma série por lab do workspace (dinâmico por lab_count) + Tablets
+    // Uma série por laboratório (Lab 1 e Lab 2) + Tablets
     const byLab: Record<string, number | string> = {}
     for (const lab of labsDisponiveis) {
       byLab[lab] = dayReservas.filter((r) => r.labs?.includes(lab) || normalizeLabName(r.lab) === lab).length
@@ -120,23 +240,26 @@ export function DashboardView() {
     return { name: day, ...byLab }
   })
 
-  const allReservas = [
-    ...(data.lab1_reservas?.map((r) => ({ ...r, lab: 'Lab01' })) || []),
-    ...(data.lab2_reservas?.map((r) => ({ ...r, lab: 'Lab02' })) || []),
-  ]
+  const allReservas = weekReservations.map((r) => ({ ...r, lab: r.labs[0] ?? '' }))
 
-  const timeDistributionData = Array.from({ length: 24 }, (_, i) => {
-    const hour = i
-    const labCount = allReservas.filter((r) => {
-      if (!r.horario) return false
-      const match = String(r.horario).match(/(\d{1,2})/)
-      return match && parseInt(match[1]) === hour
+  const timeDistributionData = Array.from({ length: 13 }, (_, index) => {
+    const hour = index + 7
+    const slotStart = hour * 60
+    const slotEnd = (hour + 1) * 60
+    const labCount = allReservas.filter((reservation) => {
+      const parsed = parseHorario(reservation.horario)
+      return parsed.inicio !== null && parsed.fim !== null
+        && parsed.inicio < slotEnd && parsed.fim > slotStart
     }).length
-    const tabletCount = tabletReservas.filter((r) => new Date(r.horario_inicio).getHours() === hour).length
+    const tabletCount = tabletSemana.filter((reservation) => {
+      const start = new Date(reservation.horario_inicio)
+      const end = new Date(reservation.horario_fim)
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false
+      const startMinute = start.getHours() * 60 + start.getMinutes()
+      const endMinute = end.getHours() * 60 + end.getMinutes()
+      return startMinute < slotEnd && endMinute > slotStart
+    }).length
     return { time: `${hour}h`, ocupacao: labCount + tabletCount }
-  }).filter((item) => {
-    const hour = parseInt(item.time)
-    return hour >= 7 && hour <= 22
   })
 
   const totalAlunos = data.reservas_semana?.reduce((sum, r) => sum + (parseInt(String(r.alunos)) || 0), 0) || 0
@@ -154,9 +277,9 @@ export function DashboardView() {
     return agoraMin >= p.inicio && (p.fim === null || agoraMin < p.fim)
   }
 
-  const lab1Now = data.lab1_reservas?.filter((r) => isHoraAtiva(r.horario, new Date())).length || 0
-  const lab2Now = data.lab2_reservas?.filter((r) => isHoraAtiva(r.horario, new Date())).length || 0
-  const isLabHours = currentHour >= 7 && currentHour <= 22
+  const labNowCounts = labsDisponiveis.map((lab) => ({ lab, count: (data.lab_reservas?.[lab] as LaboratorioReserva[] | undefined)?.filter((r) => isHoraAtiva(r.horario, new Date())).length ?? 0 }))
+  const totalLabsNow = labNowCounts.reduce((sum, item) => sum + item.count, 0)
+  const isLabHours = currentHour >= 7 && currentHour <= 20
 
   const tabletHoje = tabletReservas.length
   const tabletAgoraList = tabletReservas.filter((r) => {
@@ -168,21 +291,21 @@ export function DashboardView() {
   const tabletAgora = tabletAgoraList.length
   const tabletUnidadesAgora = tabletAgoraList.reduce((sum, r) => sum + (r.quantidade_tablets || 1), 0)
 
-  const totalGeralNow = lab1Now + lab2Now + tabletAgora
-  const maxNow = Math.max(lab1Now, lab2Now, 1)
+  const totalGeralNow = totalLabsNow + tabletAgora
+  const maxNow = Math.max(...labNowCounts.map((item) => item.count), 1)
 
   const statsCards = [
     {
       title: 'Reservas Hoje',
       value: reservasToday,
-      subtitle: labsDisponiveis.map((lab) => `${lab.replace(/^LAB/, 'Lab ')}: ${reservasHojePorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletHoje}` : ''),
+      subtitle: labsDisponiveis.map((lab) => `Lab ${String(Number(lab.replace(/^LAB/, '')))}: ${reservasHojePorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletHoje}` : ''),
       icon: <Users size={20} color="var(--accent)" />,
       color: 'var(--accent)',
     },
     {
       title: 'Total da Semana',
       value: totalWeek,
-      subtitle: labsDisponiveis.map((lab) => `${lab.replace(/^LAB/, 'Lab ')}: ${reservasSemanaPorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletSemana.length}` : ''),
+      subtitle: labsDisponiveis.map((lab) => `Lab ${String(Number(lab.replace(/^LAB/, '')))}: ${reservasSemanaPorLab(lab)}`).join(' • ') + (tabletsLoaded ? ` • Tablet: ${tabletSemana.length}` : ''),
       icon: <BookOpen size={20} color="#0ea5e9" />,
       color: '#0ea5e9',
     },
@@ -196,7 +319,7 @@ export function DashboardView() {
     {
       title: 'Horário Pico',
       value: peakHourData.time,
-      subtitle: `${peakHourData.ocupacao} reservas simultâneas`,
+      subtitle: `${peakHourData.ocupacao} reservas ocupando esse horário na semana`,
       icon: <Clock size={20} color="#f59e0b" />,
       color: '#f59e0b',
     },
@@ -251,6 +374,8 @@ export function DashboardView() {
         </div>
       </div>
 
+      {labLoadError && <div role="alert" style={{ marginBottom: 16, padding: 12, borderRadius: 10, border: '1px solid #f59e0b55', color: 'var(--text-muted)', fontSize: 12 }}>Não foi possível carregar as reservas de laboratório. Os indicadores podem estar incompletos.</div>}
+
       {/* Stats Grid */}
       <div style={{
         display: 'grid',
@@ -289,16 +414,17 @@ export function DashboardView() {
             </div>
           </ChartContainer>
 
-          <ChartContainer title="Ocupação da Semana" subtitle="Horas reservadas vs. disponíveis (7h–22h)" isMobile={isMobile}>
+          <ChartContainer title="Ocupação da Semana" subtitle="Horas reservadas vs. disponíveis (7h–20h)" isMobile={isMobile}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', padding: '0.25rem 0' }}>
               {labOccupancy.map((o, i) => (
                 <div key={o.lab}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
                     <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{o.label}</span>
                     <span style={{ fontSize: '0.8rem', fontWeight: 700, color: OCC_COLORS[i % OCC_COLORS.length] }}>
-                      {o.pct}%{o.horas > 0 ? ` · ${o.horas}h` : ''}
+                      {o.pct}%{o.horas > 0 ? ` · ${o.horas}h ocupadas` : ''}
                     </span>
                   </div>
+                  <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginBottom: '0.3rem' }}>{o.ociosas}h ociosas no período</p>
                   <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
                     <motion.div
                       initial={{ width: 0 }}
@@ -315,7 +441,7 @@ export function DashboardView() {
             </div>
           </ChartContainer>
 
-          <ChartContainer title="Distribuição por Horário" subtitle="Horários mais solicitados" isMobile={isMobile}>
+          <ChartContainer title="Distribuição por Horário" subtitle="Reservas que ocupam cada faixa na semana" isMobile={isMobile}>
             <div style={{ height: isMobile ? '140px' : '200px', width: '100%', marginBottom: isMobile ? '0.5rem' : '1.5rem' }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={timeDistributionData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
@@ -373,37 +499,24 @@ export function DashboardView() {
           {totalGeralNow > 0 ? (
             <>
               {isLabHours && (
-                <>
-                  <div style={{ marginBottom: '1.25rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Lab 01</span>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--accent)' }}>{lab1Now}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', marginBottom: '1.25rem' }}>
+                  {labNowCounts.map(({ lab, count }, index) => (
+                    <div key={lab}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                        <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>{'Lab ' + (index + 1)}</span>
+                        <span style={{ fontSize: '0.875rem', fontWeight: 700, color: index === 0 ? 'var(--accent)' : OCC_COLORS[index % OCC_COLORS.length] }}>{count}</span>
+                      </div>
+                      <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${(count / maxNow) * 100}%` }}
+                          transition={{ duration: 0.8, delay: 0.35 + index * 0.08, ease: 'easeOut' }}
+                          style={{ height: '100%', borderRadius: '4px', background: index === 0 ? 'var(--accent)' : OCC_COLORS[index % OCC_COLORS.length] }}
+                        />
+                      </div>
                     </div>
-                    <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(lab1Now / maxNow) * 100}%` }}
-                        transition={{ duration: 0.8, delay: 0.4, ease: 'easeOut' }}
-                        style={{ height: '100%', borderRadius: '4px', background: 'linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7c3aed))' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ marginBottom: '1.25rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Lab 02</span>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#f59e0b' }}>{lab2Now}</span>
-                    </div>
-                    <div style={{ width: '100%', height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(lab2Now / maxNow) * 100}%` }}
-                        transition={{ duration: 0.8, delay: 0.5, ease: 'easeOut' }}
-                        style={{ height: '100%', borderRadius: '4px', background: 'linear-gradient(90deg, #f59e0b, #f97316)' }}
-                      />
-                    </div>
-                  </div>
-                </>
+                  ))}
+                </div>
               )}
 
               {tabletAgora > 0 && (
@@ -442,7 +555,7 @@ export function DashboardView() {
                 <div style={{ display: 'flex', gap: '16px', textAlign: 'right' }}>
                   <div>
                     <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                      {lab1Now + lab2Now}
+                      {totalLabsNow}
                     </span>
                     <span style={{ fontSize: '0.65rem', fontWeight: 500, color: 'var(--text-muted)', marginLeft: '4px' }}>labs</span>
                   </div>

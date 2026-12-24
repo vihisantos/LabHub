@@ -28,18 +28,18 @@ describe('workspaceStore.matches — zero-trust isolation', () => {
 
     it('vê apenas itens do workspace ativo', () => {
       workspaceStore.set(null, false, [WS_A])
-      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', spreadsheet_url: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
+      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
       expect(workspaceStore.matches(makeItem(WS_A))).toBe(true)
       expect(workspaceStore.matches(makeItem(WS_B))).toBe(false)
     })
 
     it('NÃO vê itens com workspace_id null', () => {
-      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', spreadsheet_url: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
+      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
       expect(workspaceStore.matches(makeItem(null))).toBe(false)
     })
 
     it('NÃO vê itens com workspace_id vazio', () => {
-      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', spreadsheet_url: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
+      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
       expect(workspaceStore.matches(makeItem(''))).toBe(false)
     })
 
@@ -62,7 +62,7 @@ describe('workspaceStore.matches — zero-trust isolation', () => {
     })
 
     it('com workspace ativo vê apenas o workspace ativo', () => {
-      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', spreadsheet_url: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, true, [WS_A, WS_B])
+      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, true, [WS_A, WS_B])
       expect(workspaceStore.matches(makeItem(WS_A))).toBe(true)
       expect(workspaceStore.matches(makeItem(WS_B))).toBe(false)
       expect(workspaceStore.matches(makeItem(null))).toBe(false)
@@ -71,7 +71,7 @@ describe('workspaceStore.matches — zero-trust isolation', () => {
 
   describe('filter', () => {
     it('filtra array corretamente pelo workspace ativo', () => {
-      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', spreadsheet_url: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
+      workspaceStore.set({ id: WS_A, name: '', slug: '', location: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }, false, [WS_A])
       const items = [
         { id: '1', workspace_id: WS_A },
         { id: '2', workspace_id: WS_B },

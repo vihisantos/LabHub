@@ -23,9 +23,9 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
     name: 'Campus A',
     slug: 'campus-a',
     location: 'São Paulo',
-    spreadsheet_url: '',
     color: '',
     disabled_apps: [],
+    lab_count: 2,
     created_at: '',
     updated_at: '',
     ...overrides,
@@ -50,9 +50,7 @@ describe('WorkspaceSettingsModal', () => {
         workspace={makeWorkspace({
           name: 'Campus B',
           location: 'Santana',
-          spreadsheet_url: 'https://sharepoint/x.xlsx',
-          lab_count: 6,
-          color: '#ec4899',
+                color: '#ec4899',
         })}
         open
         onClose={() => {}}
@@ -61,10 +59,7 @@ describe('WorkspaceSettingsModal', () => {
 
     expect(screen.getByPlaceholderText('Ex: Anhembi Piracicaba')).toHaveValue('Campus B')
     expect(screen.getByPlaceholderText('Ex: Piracicaba, SP')).toHaveValue('Santana')
-    expect(
-      screen.getByPlaceholderText('https://anhembi.sharepoint.com/.../planilha.xlsx'),
-    ).toHaveValue('https://sharepoint/x.xlsx')
-    expect(screen.getByRole('spinbutton')).toHaveValue(6)
+    expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(2)
   })
 
   it('preenche os dados do workspace ao abrir depois de montado (modal sempre montado no WorkspaceGate)', async () => {
@@ -86,17 +81,25 @@ describe('WorkspaceSettingsModal', () => {
       expect(mockUpdate).toHaveBeenCalledWith('ws-1', {
         name: 'Campus A',
         location: 'Piracicaba',
-        spreadsheet_url: '',
-        lab_count: 2,
         color: '',
+        lab_count: 2,
       })
     })
+  })
+
+  it('salva a quantidade de laboratórios junto das configurações do workspace', async () => {
+    render(<WorkspaceSettingsModal workspace={makeWorkspace({ lab_count: 2 })} open onClose={() => {}} />)
+    expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(2)
+    fireEvent.change(screen.getByLabelText('Quantidade de laboratórios do campus'), { target: { value: '4' } })
+    expect(screen.getByLabelText('Quantidade de laboratórios do campus')).toHaveValue(4)
+    fireEvent.click(screen.getByText('Salvar'))
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('ws-1', expect.objectContaining({ lab_count: 4 })))
   })
 
   it('reflete os dados de outro workspace ao trocar de seleção', () => {
     const { rerender } = render(
       <WorkspaceSettingsModal
-        workspace={makeWorkspace({ id: 'ws-1', name: 'Campus A', lab_count: 4 })}
+        workspace={makeWorkspace({ id: 'ws-1', name: 'Campus A' })}
         open
         onClose={() => {}}
       />,
@@ -104,13 +107,12 @@ describe('WorkspaceSettingsModal', () => {
 
     rerender(
       <WorkspaceSettingsModal
-        workspace={makeWorkspace({ id: 'ws-2', name: 'Campus B', lab_count: 12 })}
+        workspace={makeWorkspace({ id: 'ws-2', name: 'Campus B' })}
         open
         onClose={() => {}}
       />,
     )
 
     expect(screen.getByPlaceholderText('Ex: Anhembi Piracicaba')).toHaveValue('Campus B')
-    expect(screen.getByRole('spinbutton')).toHaveValue(12)
   })
 })

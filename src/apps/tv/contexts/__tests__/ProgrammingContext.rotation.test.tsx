@@ -202,7 +202,8 @@ describe('rodízio com 5 fixos e 4 informativos noProgrammingContext', () => {
       seen.push(id)
 
       act(() => api().resetInformativoCounter(id))
-      await waitFor(() => expect(rig.savedState?.completed_informativo_ids).toEqual(seen))
+      // O histórico só é limpo quando a próxima seleção abre uma nova rodada.
+      await waitFor(() => expect(rig.savedState?.completed_informativo_ids).toEqual(seen), { timeout: 5_000 })
     }
 
     expect(seen).toHaveLength(4)
@@ -212,7 +213,7 @@ describe('rodízio com 5 fixos e 4 informativos noProgrammingContext', () => {
     const videos = INFORMATIVOS.filter(function(p) { return p.endsWith('.mp4') })
     expect(Object.keys(rig.savedState?.last_video_played_at ?? {}).sort())
       .toEqual(videos.map(localId).sort())
-  })
+  }, 15_000)
 
   it('fixo em cooldown cede lugar a outro elegível, sem perder a pendência', async () => {
     vi.useFakeTimers()

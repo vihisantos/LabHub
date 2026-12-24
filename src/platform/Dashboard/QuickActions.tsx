@@ -13,6 +13,7 @@ type QuickAction = {
   appId: string | null
   /** Ação só aparece se este app não estiver desabilitado no workspace. */
   requiresAppId?: string
+  openReservation?: boolean
 }
 
 const actions: QuickAction[] = [
@@ -29,6 +30,14 @@ const actions: QuickAction[] = [
     route: '/reservalab',
     color: '#6366f1',
     appId: 'reservalab',
+  },
+  {
+    label: 'Nova Reserva',
+    icon: <icons.ui.calendar size={18} />,
+    route: '/reservalab',
+    color: '#0d9488',
+    appId: 'reservalab',
+    openReservation: true,
   },
   {
     label: 'PC Care',
@@ -70,7 +79,7 @@ export function QuickActions() {
           <button
             key={action.label}
             type="button"
-            onClick={() => navigate(action.route)}
+            onClick={() => action.openReservation ? navigate(action.route, { state: { openReservationForm: true } }) : navigate(action.route)}
             className="grinch-corner-card grinch-quick-action-card flex flex-col items-center gap-2 rounded-xl bg-quick-card p-3 shadow-[var(--shadow-card)] transition-all hover:shadow-[var(--shadow-elevated)] active:scale-[0.97]"
           >
             <div

@@ -3,11 +3,9 @@ export interface Workspace {
   name: string
   slug: string
   location: string
-  spreadsheet_url: string
-  /** Quantidade de labs do campus (ReservaLab) — padrão 2 */
-  lab_count?: number
   color?: string
   disabled_apps?: string[]
+  lab_count?: number
   created_at: string
   updated_at: string
 }

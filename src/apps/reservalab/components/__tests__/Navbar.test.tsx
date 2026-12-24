@@ -31,6 +31,7 @@ describe('Navbar', () => {
   it('renderiza desktop nav com tabs', () => {
     renderNavbar()
     expect(screen.getByText('Dashboard')).toBeInTheDocument()
+    expect(screen.getByText('Agenda')).toBeInTheDocument()
     expect(screen.getByText('Reservas')).toBeInTheDocument()
     expect(screen.getByText('Tablets')).toBeInTheDocument()
   })
@@ -78,9 +79,10 @@ describe('Navbar', () => {
     expect(screen.getByText('Tablets')).toBeInTheDocument()
   })
 
-  it('desktop: destaca somente Reservas na raiz /reservalab', () => {
+  it('desktop: destaca somente Agenda na raiz /reservalab', () => {
     renderNavbar('/reservalab')
-    expect(desktopActive('Reservas')).toBe(true)
+    expect(desktopActive('Agenda')).toBe(true)
+    expect(desktopActive('Reservas')).toBe(false)
     expect(desktopActive('Dashboard')).toBe(false)
     expect(desktopActive('Tablets')).toBe(false)
   })

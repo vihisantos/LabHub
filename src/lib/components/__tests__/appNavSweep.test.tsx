@@ -186,7 +186,7 @@ describe('varredura de rotas — aba ativa', () => {
   it('ReservaLab: aba ativa correta em todas as rotas (mobile e desktop)', () => {
     mockUseIsMobile.mockReturnValue(true)
     runSweep(<ReservaLabNavbar />, [
-      ['/reservalab', 'Reservas'],
+      ['/reservalab', 'Agenda'],
       ['/reservalab/dashboard', 'Dashboard'],
       ['/reservalab/tablets', 'Tablets'],
       ['/reservalab/reservas', 'Reservas'],
@@ -194,7 +194,7 @@ describe('varredura de rotas — aba ativa', () => {
 
     mockUseIsMobile.mockReturnValue(false)
     runSweep(<ReservaLabNavbar />, [
-      ['/reservalab', 'Reservas'],
+      ['/reservalab', 'Agenda'],
       ['/reservalab/dashboard', 'Dashboard'],
       ['/reservalab/tablets', 'Tablets'],
     ], activeReservaLabTabTexts)

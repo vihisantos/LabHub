@@ -36,6 +36,8 @@ describe('Cargo Coordenador Multiunidade (role-coordinator)', () => {
 
   it('resolveRoleId aceita coordinator novo e legado sem quebrar regressões', () => {
     expect(resolveRoleId('coordinator')).toBe('role-coordinator')
+    expect(resolveRoleId('apoio_academico')).toBe('role-apoio-academico')
+    expect(resolveRoleId('role-apoio-academico')).toBe('role-apoio-academico')
     expect(resolveRoleId('role-coordinator')).toBe('role-coordinator')
     expect(resolveRoleId('lider')).toBe('role-lider')
     expect(resolveRoleId('role-lider')).toBe('role-lider')
@@ -56,7 +58,7 @@ describe('Cargo Coordenador Multiunidade (role-coordinator)', () => {
     expect(permissionService.getById('role-coordinator')?.name).toBe('Coordenador Multiunidade')
 
     permissionService.migrate()
-    expect(permissionService.getAll()).toHaveLength(4)
+    expect(permissionService.getAll()).toHaveLength(5)
   })
 
   it('a matriz RBAC2 dá read nos módulos do workspace do coordenador', () => {

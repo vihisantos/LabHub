@@ -13,9 +13,9 @@ API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' /
 
 @pytest.fixture(scope='session')
 def push_module():
-    spec = importlib.util.spec_from_file_location('reservalab_api', API_FILE)
+    spec = importlib.util.spec_from_file_location('reservelab_api', API_FILE)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_api'] = mod
+    sys.modules['reservelab_api'] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -224,83 +224,22 @@ def test_push_advance_minutes_default_30(push_module, monkeypatch):
     assert push_module._push_advance_minutes() == 10
 
 
-def test_workspaces_with_spreadsheet_sem_supabase_retorna_vazio(push_module, monkeypatch):
-    """Sem Supabase configurado, não há como escopar por campus → [] (fallback)."""
-    monkeypatch.setattr(push_module, '_SUPABASE_URL', '')
-    monkeypatch.setattr(push_module, '_SUPABASE_SERVICE_KEY', '')
-    assert push_module._workspaces_with_spreadsheet() == []
-
-
-def test_push_check_reserva_de_lab_mira_so_o_campus(push_module, monkeypatch):
-    """Reserva de lab de um campus deve mirar apenas os assinantes daquele
-    workspace — não vazar para campi vizinhos."""
+def test_push_check_nao_consulta_planilha_ou_envia_lembrete_de_lab(push_module, monkeypatch):
     from datetime import date, datetime
+    from unittest.mock import Mock
 
-    class CampusRedis(FakeRedis):
-        def __init__(self):
-            # Uma inscrição válida qualquer: basta sinalizar que há assinantes
-            # para o core do cron seguir em frente com o direcionamento.
-            super().__init__({json.dumps({'endpoint': 'https://push.example/x'})})
-
-    class Resp:
-        ok = True
-
-        def __init__(self, payload):
-            self._payload = payload
-
-        def json(self):
-            return self._payload
-
-    def fake_get(url, **kwargs):
-        if 'select=id,slug,spreadsheet_url' in url:
-            return Resp([{'id': 'ws-a', 'slug': 'campus-a', 'spreadsheet_url': 'https://share.example/a.xlsx'}])
-        if 'select=lab_count' in url:
-            return Resp([{'lab_count': 2}])
-        raise AssertionError(f'URL inesperada: {url}')
-
-    class CampusRequests:
-        @staticmethod
-        def get(url, **kwargs):
-            return fake_get(url, **kwargs)
-
-    monkeypatch.setattr(push_module, 'redis', CampusRedis())
-    monkeypatch.setattr(push_module, 'requests', CampusRequests())
-    monkeypatch.setattr(push_module, '_SUPABASE_URL', 'https://test.supabase.co')
-    monkeypatch.setattr(push_module, '_SUPABASE_SERVICE_KEY', 'test-service-key')
-    monkeypatch.delenv('SUPABASE_URL', raising=False)
-    monkeypatch.delenv('SUPABASE_SERVICE_KEY', raising=False)
+    monkeypatch.setattr(push_module, '_push_store_ready', lambda: True)
     monkeypatch.setattr(push_module, 'get_today_sp', lambda: date(2026, 9, 11))
     monkeypatch.setattr(push_module, 'get_now_sp', lambda: datetime(2026, 9, 11, 7, 20))
+    monkeypatch.delenv('SUPABASE_URL', raising=False)
+    monkeypatch.delenv('SUPABASE_SERVICE_KEY', raising=False)
 
-    reserva = {
-        'lab': 'LAB01', 'labs': ['LAB01'], 'horario': '07h30 às 09h20',
-        'responsavel': 'Prof. A', 'observacao': 'Matemática', 'alunos': '30',
-        'data': '11/09/2026',
-    }
-    monkeypatch.setattr(push_module, 'get_reservas', lambda *a, **k: ([dict(reserva)], []))
-
-    campus_sub = {'key': 'k', 'endpoint': 'https://push.example/a', 'keys': {}, 'user': {'id': 'u-a'}}
-    calls = []
-
-    def fake_target_subs(**kw):
-        calls.append(kw)
-        return [campus_sub] if kw.get('workspace_id') == 'ws-a' else []
-
-    monkeypatch.setattr(push_module, '_target_subs', fake_target_subs)
-    sent = []
-    monkeypatch.setattr(
-        push_module, 'push_notify',
-        lambda sub, title, body, **kwargs: (
-            sent.append((sub['user']['id'], title, body)) or push_module.PUSH_ACCEPTED
-        ),
-    )
-
+    target = Mock(side_effect=AssertionError('nenhum lembrete de laboratório deve ser direcionado'))
+    monkeypatch.setattr(push_module, '_target_subs', target)
     result = push_module._internal_push_check()
 
-    assert result['sent'] == 1
-    assert [s[0] for s in sent] == ['u-a']
-    assert any(c.get('workspace_id') == 'ws-a' for c in calls)
-
+    assert result == {'checked': True, 'queued': 0, 'sent': 0}
+    target.assert_not_called()
 
 def test_target_subs_filtra_por_workspace(push_module, monkeypatch):
     """Alerta de tablets de um campus só chega para quem tem acesso àquele workspace.
@@ -311,8 +250,8 @@ def test_target_subs_filtra_por_workspace(push_module, monkeypatch):
     membro de B não recebe o alerta de A.
     """
     admin = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'adm', 'is_super_admin': True, 'workspace_ids': [], 'apps': {}, 'notify_settings': {}}
-    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservalab': False}, 'notify_settings': {}}
-    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservelab': False}, 'notify_settings': {}}
+    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': [], 'apps': {'reservelab': True}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(admin), ensure_ascii=False),
@@ -325,7 +264,7 @@ def test_target_subs_filtra_por_workspace(push_module, monkeypatch):
         '33333333-3333-4333-8333-333333333333': {'b': 'role-tec'},
     }, {'role-tec': {'reservelab.tablet.reserve'}})
 
-    out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='full')
+    out = push_module._target_subs(module='reservelab', workspace_id='a', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
     # Admin absoluto vê todos; tech do campus B fica de fora (mesmo com apps True)
@@ -338,7 +277,7 @@ def test_target_subs_workspace_resolvido_por_memberships(push_module, monkeypatc
     O `workspace_ids` do snapshot aponta para 'stale'; a membership ativa
     resolve 'a' — e sem membership no workspace pedido, ninguém é selecionado.
     """
-    tech = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['stale'], 'apps': {'reservalab': True}, 'notify_settings': {}}
+    tech = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['stale'], 'apps': {'reservelab': True}, 'notify_settings': {}}
 
     fake = FakeRedis({json.dumps(_push_sub(tech), ensure_ascii=False)})
     monkeypatch.setattr(push_module, 'redis', fake)
@@ -346,10 +285,10 @@ def test_target_subs_workspace_resolvido_por_memberships(push_module, monkeypatc
         '22222222-2222-4222-8222-222222222222': {'a': 'role-tec'},
     }, {'role-tec': {'reservelab.tablet.reserve'}})
 
-    out = push_module._target_subs(module='reservalab', workspace_id='a', min_level='full')
+    out = push_module._target_subs(module='reservelab', workspace_id='a', min_level='full')
     assert [s['user']['id'] for s in out] == ['22222222-2222-4222-8222-222222222222']
 
-    out = push_module._target_subs(module='reservalab', workspace_id='stale', min_level='full')
+    out = push_module._target_subs(module='reservelab', workspace_id='stale', min_level='full')
     assert out == []
 
 
@@ -412,8 +351,8 @@ def _mock_rbac(push_module, monkeypatch, memberships, role_actions, overrides=No
 def test_target_subs_sem_workspace_atinge_todos(push_module, monkeypatch):
     """Push de tablets sem workspace_id mantém o comportamento legado: todos os
     assinantes ELEGÍVEIS do módulo (membership + Action resolvidas) recebem."""
-    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': True}, 'notify_settings': {}}
-    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['b'], 'apps': {'reservalab': False}, 'notify_settings': {}}
+    tech_a = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+    tech_b = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['b'], 'apps': {'reservelab': False}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(tech_a), ensure_ascii=False),
@@ -425,10 +364,10 @@ def test_target_subs_sem_workspace_atinge_todos(push_module, monkeypatch):
         '33333333-3333-4333-8333-333333333333': {'b': 'role-tec'},
     }, {'role-tec': {'reservelab.tablet.reserve'}})
 
-    out = push_module._target_subs(module='reservalab', min_level='full')
+    out = push_module._target_subs(module='reservelab', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
-    # O `apps.reservalab: False` do tech_b NÃO exclui — quem decide é a Action
+    # O `apps.reservelab: False` do tech_b NÃO exclui — quem decide é a Action
     assert ids == ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333']
 
 
@@ -441,8 +380,8 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
     Usuário com membership mas SEM Action (ex.: role sem reservelab) ainda
     assina o push, mas não recebe o alerta deste app.
     """
-    com_action = {'id': '44444444-4444-4444-8444-444444444444', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
-    sem_action = {'id': '55555555-5555-4555-8555-555555555555', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': 'full'}, 'notify_settings': {}}
+    com_action = {'id': '44444444-4444-4444-8444-444444444444', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
+    sem_action = {'id': '55555555-5555-4555-8555-555555555555', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': 'full'}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(com_action), ensure_ascii=False),
@@ -454,17 +393,69 @@ def test_target_subs_requer_membership_e_action(push_module, monkeypatch):
         '55555555-5555-4555-8555-555555555555': {'a': 'role-vis'},
     }, {'role-tec': {'reservelab.tablet.reserve'}, 'role-vis': {'ticket.view'}})
 
-    out = push_module._target_subs(module='reservalab', min_level='full')
+    out = push_module._target_subs(module='reservelab', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
-    # O `apps: {'reservalab': 'full'}` no payload NÃO basta: sem Action, fica fora
+    # O `apps: {'reservelab': 'full'}` no payload NÃO basta: sem Action, fica fora
     assert ids == ['44444444-4444-4444-8444-444444444444']
+
+
+
+
+def test_target_subs_lab_requires_lab_specific_action(push_module, monkeypatch):
+    """Push de laboratório exige reserve/manage de laboratório, não Action de tablets."""
+    tech = {'id': '11111111-1111-4111-8111-111111111111', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+    adm = {'id': '22222222-2222-4222-8222-222222222222', 'role': 'adm', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+    tablet_only = {'id': '33333333-3333-4333-8333-333333333333', 'role': 'tech', 'is_super_admin': False, 'workspace_ids': ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'apps': {'reservelab': True}, 'notify_settings': {}}
+
+    fake = FakeRedis({
+        json.dumps(_push_sub(tech), ensure_ascii=False),
+        json.dumps(_push_sub(adm), ensure_ascii=False),
+        json.dumps(_push_sub(tablet_only), ensure_ascii=False),
+    })
+    monkeypatch.setattr(push_module, 'redis', fake)
+    _mock_rbac(push_module, monkeypatch, {
+        '11111111-1111-4111-8111-111111111111': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tec'},
+        '22222222-2222-4222-8222-222222222222': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-adm'},
+        '33333333-3333-4333-8333-333333333333': {'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 'role-tablet'},
+    }, {
+        'role-tec': {'reservelab.lab.reserve'},
+        'role-adm': {'reservelab.lab.manage'},
+        'role-tablet': {'reservelab.tablet.reserve'},
+    })
+
+    subs = push_module._get_subs()
+    assert len(subs) == 3
+    rbac = push_module._resolve_batch_rbac(subs)
+    assert set(rbac) == {
+        '11111111-1111-4111-8111-111111111111',
+        '22222222-2222-4222-8222-222222222222',
+        '33333333-3333-4333-8333-333333333333',
+    }
+    role_members = rbac
+    role_ids = {m['role_id'] for memberships in role_members.values() for m in memberships.values()}
+    resolved_actions = push_module._resolve_batch_role_permissions(role_ids)
+    resolved_overrides = push_module._resolve_batch_overrides({
+        m['membership_id'] for memberships in role_members.values() for m in memberships.values()
+    })
+    assert resolved_actions.get('role-tec') == {'reservelab.lab.reserve'}
+    assert resolved_actions.get('role-adm') == {'reservelab.lab.manage'}
+    assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['role_id'] == 'role-tec'
+    assert role_members[tech['id']]['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']['membership_id']
+    assert 'lab' in push_module._MODULE_PUSH_ACTIONS['reservelab']
+    assert push_module._module_action_ok(
+        tech, 'reservelab', 'lab', role_members, resolved_actions, resolved_overrides,
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    )
+    out = push_module._target_subs(module='reservelab', workspace_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', min_level='lab')
+    ids = sorted(s['user']['id'] for s in out)
+    assert ids == ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
 
 
 def test_target_subs_super_admin_sempre_recebe(push_module, monkeypatch):
     """Super admin recebe o push de reservas mesmo sem membership/Action resolvida."""
     admin = {'id': 'u-admin', 'role': 'coordinator', 'is_super_admin': True, 'workspace_ids': [], 'apps': {}, 'notify_settings': {}}
-    read = {'id': 'u-read', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservalab': 'read'}, 'notify_settings': {}}
+    read = {'id': 'u-read', 'role': 'viewer', 'is_super_admin': False, 'workspace_ids': ['a'], 'apps': {'reservelab': 'read'}, 'notify_settings': {}}
 
     fake = FakeRedis({
         json.dumps(_push_sub(admin), ensure_ascii=False),
@@ -473,7 +464,7 @@ def test_target_subs_super_admin_sempre_recebe(push_module, monkeypatch):
     monkeypatch.setattr(push_module, 'redis', fake)
     _mock_rbac(push_module, monkeypatch, {}, {})
 
-    out = push_module._target_subs(module='reservalab', min_level='full')
+    out = push_module._target_subs(module='reservelab', min_level='full')
     ids = sorted(s['user']['id'] for s in out)
 
     assert ids == ['u-admin']
@@ -499,73 +490,90 @@ def test_target_subs_modulo_sem_criterio_somente_super_admin(push_module, monkey
     assert ids == ['u-admin']
 
 
-def test_periodic_reservations_require_campus_and_durable_queue(push_module, monkeypatch):
+def test_periodic_reservations_only_queues_tablets_without_spreadsheet_reader(push_module, monkeypatch):
+    from unittest.mock import Mock
+    from zoneinfo import ZoneInfo
+    from datetime import date, datetime
+
+    monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
+    monkeypatch.setattr(push_module, "get_today_sp", lambda: date(2026, 11, 24))
+    monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")))
+    monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
+    tablet_response = Mock(ok=True)
+    tablet_response.json.return_value = [
+        {"id": "tablet-1", "workspace_id": "ws-a", "horario_inicio": "2026-11-24T13:30:00Z", "finalidade": ""},
+    ]
+    lab_response = Mock(ok=True)
+    lab_response.json.return_value = []
+    get = Mock(return_value=tablet_response)
+    post = Mock(return_value=lab_response)
+    monkeypatch.setattr(push_module.requests, "get", get)
+    monkeypatch.setattr(push_module.requests, "post", post)
+    queue = Mock(return_value="queued")
+    monkeypatch.setattr(push_module, "_queue_push_event", queue)
+
+    result = push_module._internal_push_check(strict_scope=True)
+
+    assert result == {"checked": True, "queued": 1, "sent": 0}
+    assert queue.call_count == 1
+    assert queue.call_args.kwargs["reservation_id"] == "tablet-1"
+    assert queue.call_args.kwargs["workspace_id"] == "ws-a"
+    assert queue.call_args.kwargs["context"] == "tablet"
+    assert get.call_count == 1
+    assert post.call_count == 1
+
+def test_periodic_lab_reminder_is_targeted_to_requester_and_uses_versioned_outbox(push_module, monkeypatch):
     from datetime import date, datetime
     from unittest.mock import Mock
     from zoneinfo import ZoneInfo
 
     monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
-    monkeypatch.setattr(push_module, "_workspaces_with_spreadsheet", lambda: [
-        {"id": "ws-a", "slug": "campus-a", "spreadsheet_url": "https://example.com/a.xlsx"},
-    ])
-    monkeypatch.setattr(push_module, "_get_workspace_lab_count", lambda _: 2)
+    monkeypatch.setattr(push_module, "_push_advance_minutes", lambda: 30)
     monkeypatch.setattr(push_module, "get_today_sp", lambda: date(2026, 11, 24))
     monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")))
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
-    monkeypatch.setattr(push_module, "_parse_spreadsheet", lambda *a, **k: ([{
-        "reservation_id": "lab-reservation-a", "data": "24/11/2026", "lab": "LAB01", "horario": "10h30 às 12h00",
-        "responsavel": "Professor", "observacao": "",
-    }], []))
-    response = Mock(ok=True)
-    response.json.return_value = [
-        {"id": "tablet-1", "workspace_id": "ws-a", "horario_inicio": "2026-11-24T13:30:00Z", "finalidade": ""},
-        {"id": "tablet-unscoped", "workspace_id": None, "horario_inicio": "2026-11-24T13:30:00Z", "finalidade": ""},
-    ]
-    get = Mock(return_value=response)
+
+    tablet_response = Mock(ok=True)
+    tablet_response.json.return_value = []
+    lab_response = Mock(ok=True)
+    lab_response.json.return_value = [{
+        "id": "lab-reservation-1",
+        "workspace_id": "ws-a",
+        "created_by": "tech-a",
+        "professor": "Prof. Ana",
+        "assunto": "Aula de redes",
+        "data": "2026-11-24",
+        "horario_inicio": "10:20:00",
+        "labs": ["LAB01"],
+        "status": "ativa",
+        "updated_at": "2026-11-24T09:00:00+00:00",
+    }]
+    get = Mock(return_value=tablet_response)
+    post = Mock(return_value=lab_response)
     monkeypatch.setattr(push_module.requests, "get", get)
+    monkeypatch.setattr(push_module.requests, "post", post)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
-    legacy = Mock(side_effect=AssertionError("periodic path cannot send legacy Push"))
-    monkeypatch.setattr(push_module, "_push_notify_subs_dedup", legacy)
 
     result = push_module._internal_push_check(strict_scope=True)
-    assert result["queued"] == 2
-    assert result["failures"] == 1
-    assert result["error"]
-    for call in queue.call_args_list:
-        assert call.kwargs["workspace_id"] == "ws-a"
-        assert call.kwargs["min_level"] == "full"
-        assert call.kwargs["expires_at"] == "2026-11-24T10:30:00-03:00"
-        assert call.kwargs["persist_inapp"] is True
-        assert call.kwargs["reservation_id"]
-    ids = [call.args[0] for call in queue.call_args_list]
-    assert "%2B" not in get.call_args.args[0]  # local timestamps have negative UTC offset
 
-    queue.reset_mock()
-    queue.return_value = "duplicate"
-    assert push_module._internal_push_check(strict_scope=True)["queued"] == 0
-    assert [call.args[0] for call in queue.call_args_list] == ids
-
-    queue.reset_mock()
-    queue.return_value = None
-    result = push_module._internal_push_check(strict_scope=True)
-    assert result["queued"] == 0
-    assert result["failures"] == 3
-    legacy.assert_not_called()
-
-
-def test_periodic_never_uses_global_spreadsheet_fallback(push_module, monkeypatch):
-    from unittest.mock import Mock
-    monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
-    monkeypatch.setattr(push_module, "_workspaces_with_spreadsheet", lambda: [])
-    global_sheet = Mock(side_effect=AssertionError("unscoped fallback forbidden"))
-    monkeypatch.setattr(push_module, "get_reservas", global_sheet)
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
-    result = push_module._internal_push_check(strict_scope=True)
-    assert result["error"]
-    global_sheet.assert_not_called()
+    assert result == {"checked": True, "queued": 1, "sent": 0}
+    queue.assert_called_once()
+    args, kwargs = queue.call_args
+    assert kwargs["module"] == "reservelab"
+    assert kwargs["workspace_id"] == "ws-a"
+    assert kwargs["user_id"] == "tech-a"
+    assert kwargs["min_level"] == "lab"
+    assert kwargs["context"] == "lab-reserva"
+    assert kwargs["reservation_id"] == "lab-reservation-1"
+    assert kwargs["reservation_status"] == "ativa"
+    assert kwargs["updated_at"] == "2026-11-24T09:00:00+00:00"
+    assert kwargs["url"] == "/reservalab?reservationId=lab-reservation-1&date=2026-11-24"
+    assert kwargs["persist_inapp"] is True
+    assert kwargs["expires_at"] == "2026-11-24T10:20:00-03:00"
+    assert post.call_args.kwargs["json"] == {"p_from": "2026-11-24T10:00:00-03:00", "p_to": "2026-11-24T10:30:00-03:00"}
 
 
 def test_periodic_approval_persists_bell_and_push_atomically(push_module, monkeypatch):
@@ -600,50 +608,38 @@ def test_periodic_approval_persists_bell_and_push_atomically(push_module, monkey
     legacy.assert_not_called()
 
 
-def test_periodic_reservations_cross_midnight_without_scanning_full_tablet_day(push_module, monkeypatch):
+def test_periodic_cross_midnight_continua_enfileirando_tablet_sem_labs(push_module, monkeypatch):
     from datetime import date, datetime
     from unittest.mock import Mock
     from zoneinfo import ZoneInfo
 
     monkeypatch.setattr(push_module, "_push_store_ready", lambda: True)
-    monkeypatch.setattr(push_module, "_workspaces_with_spreadsheet", lambda: [
-        {"id": "ws-a", "slug": "campus-a", "spreadsheet_url": "https://example.test/a.xlsx"},
-    ])
-    monkeypatch.setattr(push_module, "_get_workspace_lab_count", lambda _: 2)
     monkeypatch.setattr(push_module, "_push_advance_minutes", lambda: 30)
     monkeypatch.setattr(push_module, "get_today_sp", lambda: date(2026, 11, 24))
     monkeypatch.setattr(push_module, "get_now_sp", lambda: datetime(2026, 11, 24, 23, 50, tzinfo=ZoneInfo("America/Sao_Paulo")))
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-only")
-    monkeypatch.setattr(push_module, "_parse_spreadsheet", lambda *a, **k: ([], [
-        {"reservation_id": "next-day", "data": date(2026, 11, 25), "lab": "LAB01",
-         "horario": "00h10 às 01h00", "responsavel": "QA", "observacao": None},
-        {"reservation_id": "too-late", "data": date(2026, 11, 25), "lab": "LAB02",
-         "horario": "01h00 às 02h00", "responsavel": "QA"},
-    ]))
-    response = Mock(ok=True)
-    response.json.return_value = [
+    tablet_response = Mock(ok=True)
+    tablet_response.json.return_value = [
         {"id": "tablet-next-day", "workspace_id": "ws-a", "horario_inicio": "2026-11-25T03:10:00Z"},
     ]
-    get = Mock(return_value=response)
+    lab_response = Mock(ok=True)
+    lab_response.json.return_value = []
+    get = Mock(return_value=tablet_response)
+    post = Mock(return_value=lab_response)
     monkeypatch.setattr(push_module.requests, "get", get)
+    monkeypatch.setattr(push_module.requests, "post", post)
     queue = Mock(return_value="queued")
     monkeypatch.setattr(push_module, "_queue_push_event", queue)
+
     result = push_module._internal_push_check(strict_scope=True)
-    assert result == {"checked": True, "queued": 2, "sent": 0}
-    assert {call.kwargs["reservation_id"] for call in queue.call_args_list} == {"next-day", "tablet-next-day"}
-    assert all(call.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00" for call in queue.call_args_list)
+
+    assert result == {"checked": True, "queued": 1, "sent": 0}
+    assert queue.call_count == 1
+    assert queue.call_args.kwargs["reservation_id"] == "tablet-next-day"
+    assert queue.call_args.kwargs["expires_at"] == "2026-11-25T00:10:00-03:00"
     assert "horario_inicio=gte.2026-11-24T23%3A50" in get.call_args.args[0]
     assert "horario_inicio=lte.2026-11-25T00%3A20" in get.call_args.args[0]
-
-
-def test_strict_spreadsheet_distinguishes_fetch_failure_from_empty(push_module, monkeypatch):
-    monkeypatch.setattr(push_module, "_ext_validate_source_url", lambda *_: True)
-    monkeypatch.setattr(push_module, "_ext_fetch_source_bytes", lambda *a, **k: (None, "timeout"))
-    with pytest.raises(RuntimeError, match="spreadsheet unavailable"):
-        push_module._parse_spreadsheet("https://example.test/a.xlsx", strict=True)
-    assert push_module._parse_spreadsheet("https://example.test/a.xlsx") == ([], [])
-
 
 def test_push_override_failure_never_falls_back_to_role(push_module, monkeypatch):
     from unittest.mock import Mock

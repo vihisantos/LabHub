@@ -1,5 +1,5 @@
 -- Restore the ReservaLab workspace feature gate.
--- Staging history is already at migration 134, but the function created by
+-- Staging history may already contain migration 134, but the function created by
 -- migration 133 is absent from pg_proc. Keep 133/134 immutable and repair
 -- the missing database object with a forward-only migration.
 

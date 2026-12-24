@@ -1,40 +1,53 @@
-import sys, os, re, secrets, hashlib, json, ipaddress, time, functools, math, hmac, base64, uuid
+import sys, os, re, secrets, hashlib, json, ipaddress, time, functools, math, hmac, base64, uuid, importlib.util
 from datetime import datetime, timedelta, timezone, date
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs, quote, unquote
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')))
-from app import (
-    app,
-    _SUPABASE_URL,
-    _SUPABASE_SERVICE_KEY,
-    _supabase_headers,
-    _target_subs,
-    _push_notify_subs_dedup,
-    _MODULE_PUSH_ACTIONS,
-    _queue_push_event,
-    _internal_push_check,
-    _parse_spreadsheet,
-    _check_pending_users,
-    push_notify,
-    _push_outcome,
-    PUSH_ACCEPTED,
-    PUSH_REJECTED,
-    PUSH_UNKNOWN,
-    redis,
-    logger,
+_RESERVALAB_API_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')
+)
+sys.path.insert(0, _RESERVALAB_API_DIR)
+
+# O nome legado `app` é parte do contrato: root API e ReservaLab compartilham
+# a mesma instância Flask. Carregamos o arquivo correto explicitamente para não
+# reutilizar por engano outro app.py que já esteja em sys.modules.
+_RESERVALAB_API_NAME = 'app'
+_RESERVALAB_API_FILE = os.path.join(_RESERVALAB_API_DIR, 'app.py')
+_reservalab_api = sys.modules.get(_RESERVALAB_API_NAME)
+if (
+    _reservalab_api is None
+    or os.path.abspath(getattr(_reservalab_api, '__file__', '')) != os.path.abspath(_RESERVALAB_API_FILE)
+):
+    _reservalab_spec = importlib.util.spec_from_file_location(
+        _RESERVALAB_API_NAME, _RESERVALAB_API_FILE
+    )
+    if _reservalab_spec is None or _reservalab_spec.loader is None:
+        raise ImportError('Não foi possível carregar a API do ReservaLab')
+    _reservalab_api = importlib.util.module_from_spec(_reservalab_spec)
+    sys.modules[_RESERVALAB_API_NAME] = _reservalab_api
+    _reservalab_spec.loader.exec_module(_reservalab_api)
+
+for _reservalab_export in (
+    'app', '_SUPABASE_URL', '_SUPABASE_SERVICE_KEY', '_supabase_headers',
+    '_target_subs', '_push_notify_subs_dedup', '_MODULE_PUSH_ACTIONS',
+    '_queue_push_event', '_internal_push_check', '_check_pending_users',
+    'push_notify', '_push_outcome', 'PUSH_ACCEPTED', 'PUSH_REJECTED',
+    'PUSH_UNKNOWN', 'redis', 'logger', '_REJECTABLE_STATUS',
+    '_REJECTED_STATUS', '_REJECT_BAN_DURATION', '_auth_admin_ban',
+    '_profiles_patch', '_log_rejection_audit',
+):
+    globals()[_reservalab_export] = getattr(_reservalab_api, _reservalab_export)
+
+# Vercel's Python builder requires a statically visible top-level WSGI export.
+app = _reservalab_api.app
+from core.security.external_sources import (
     _is_safe_url,
-    # #193: helpers genéricos de fetch externo endurecido (SSRF), compartilhados
-    # com o módulo legado deste arquivo. A dependência fica na direção que já
-    # existia (api → reservalab); o inverso criaria import circular.
     _ext_validate_source_url,
     _ext_fetch_source_bytes,
-    _cache_path,
-    _REJECTABLE_STATUS,
-    _REJECTED_STATUS,
-    _REJECT_BAN_DURATION,
-    _auth_admin_ban,
-    _profiles_patch,
-    _log_rejection_audit,
+    EXT_SOURCE_MAX_URL_LEN,
+    EXT_SOURCE_MAX_BYTES,
+    EXT_SOURCE_TIMEOUT,
+    EXT_SOURCE_MAX_REDIRECTS,
 )
 from core.security.auth import (
     require_auth,
@@ -686,12 +699,11 @@ def require_module(workspace, module_id):
     return None
 
 
-# Helpers SSRF compartilhados com ReservaLab; a rota de fonte externa da antiga TV Web foi removida.
-# Mantemos os wrappers/limites para paridade de validação e compatibilidade entre os dois módulos.
-TV_SOURCE_MAX_URL_LEN = 2048
-TV_SOURCE_MAX_BYTES = 8 * 1024 * 1024
-TV_SOURCE_TIMEOUT = (10, 30)
-TV_SOURCE_MAX_REDIRECTS = 3
+# Wrappers de compatibilidade da TV usam os limites definidos no Core.
+TV_SOURCE_MAX_URL_LEN = EXT_SOURCE_MAX_URL_LEN
+TV_SOURCE_MAX_BYTES = EXT_SOURCE_MAX_BYTES
+TV_SOURCE_TIMEOUT = EXT_SOURCE_TIMEOUT
+TV_SOURCE_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 
 
 def _tv_validate_source_url(url):
@@ -2786,6 +2798,169 @@ def chamados_reports():
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Solicitações públicas de reserva do ReservaLab (validação manual pelo NSA)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@_route_once('/api/public/reservalab/workspaces', methods=['GET'])
+def public_reservalab_workspaces():
+    if not _require_supabase():
+        return jsonify({'error': 'Supabase não configurado.'}), 503
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?select=id,name,lab_count,disabled_apps&order=name',
+            headers=_supabase_headers(), timeout=10,
+        )
+        if not resp.ok:
+            return jsonify({'error': 'Não foi possível listar as unidades.'}), 502
+        rows = [
+            {'id': row['id'], 'name': row['name'], 'lab_count': int(row.get('lab_count') or 0)}
+            for row in (resp.json() or [])
+            if 'reservelab' not in (row.get('disabled_apps') or []) and int(row.get('lab_count') or 0) > 0
+        ]
+        return jsonify({'workspaces': rows})
+    except Exception as exc:
+        logger.warning('Falha ao listar unidades públicas ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível listar as unidades.'}), 503
+
+
+@_route_once('/api/public/reservalab/context', methods=['GET'])
+def public_reservalab_context():
+    workspace_id = (request.args.get('workspace_id') or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', workspace_id):
+        return jsonify({'error': 'Selecione uma unidade válida.'}), 400
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,name,lab_count,disabled_apps',
+            headers=_supabase_headers(), timeout=10,
+        )
+        rows = resp.json() if resp.ok else []
+        if not rows:
+            return jsonify({'error': 'Unidade não encontrada.'}), 404
+        if 'reservelab' in (rows[0].get('disabled_apps') or []) or int(rows[0].get('lab_count') or 0) < 1:
+            return jsonify({'error': 'ReservaLab não está disponível nesta unidade.'}), 403
+        return jsonify({'workspace': {'id': rows[0]['id'], 'name': rows[0]['name'], 'lab_count': rows[0].get('lab_count') or 0},
+                        'form_issued_at_signed': _sign_form_issued(workspace_id, int(time.time()))})
+    except Exception as exc:
+        logger.warning('Falha ao carregar contexto público ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível carregar a unidade.'}), 503
+
+
+@_route_once('/api/public/reservalab/requests', methods=['POST'])
+def public_reservalab_request_create():
+    body = request.get_json(silent=True) or {}
+    workspace_id = str(body.get('workspace_id') or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', workspace_id):
+        return jsonify({'error': 'Unidade inválida.'}), 400
+    if (body.get('website') or '').strip():
+        return jsonify({'status': 'ok'}), 200
+    issued = _verify_form_issued(workspace_id, body.get('form_issued_at_signed'))
+    if issued is None or time.time() - issued < 2:
+        return jsonify({'error': 'Aguarde alguns segundos e tente novamente.'}), 400
+    if not _check_rate_limit(f'labresreq:ip:{workspace_id}:{_get_client_ip()}', max_requests=8, window_seconds=3600):
+        return jsonify({'error': 'Muitas solicitações. Tente novamente mais tarde.'}), 429
+
+    def clean(key, limit, required=True):
+        value = body.get(key)
+        value = value.strip() if isinstance(value, str) else ''
+        if required and not value:
+            raise ValueError(key)
+        if len(value) > limit:
+            raise ValueError(key)
+        return value
+
+    try:
+        name = clean('requester_name', 120)
+        email = clean('requester_email', 254).lower()
+        professor = clean('professor', 120)
+        assunto = clean('assunto', 160)
+        finalidade = clean('finalidade', 2000)
+        observacoes = clean('observacoes', 2000, False)
+        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+            raise ValueError('email')
+        data_value = clean('data', 10)
+        requested_date = date.fromisoformat(data_value)
+        today_sp = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+        if requested_date < today_sp:
+            raise ValueError('data')
+        start = clean('horario_inicio', 5)
+        end = clean('horario_fim', 5)
+        start_time = datetime.strptime(start, '%H:%M').time()
+        end_time = datetime.strptime(end, '%H:%M').time()
+        if start_time < datetime.strptime('07:00', '%H:%M').time() or end_time > datetime.strptime('20:00', '%H:%M').time() or end_time <= start_time:
+            raise ValueError('horario')
+        if requested_date == today_sp and start_time <= datetime.now(ZoneInfo('America/Sao_Paulo')).time().replace(tzinfo=None):
+            raise ValueError('horario_passado')
+        labs = body.get('labs')
+        if not isinstance(labs, list) or not 1 <= len(labs) <= 2 or len(set(labs)) != len(labs) or any(not re.fullmatch(r'LAB[0-9]{2}', str(x)) for x in labs):
+            raise ValueError('labs')
+        alunos = body.get('alunos')
+        if alunos in ('', None): alunos = None
+        else:
+            alunos = int(alunos)
+            if not 1 <= alunos <= 200: raise ValueError('alunos')
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({'error': 'Confira os campos, a data, os horários e os laboratórios.'}), 400
+
+    try:
+        workspace_resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,lab_count,disabled_apps',
+            headers=_supabase_headers(), timeout=10,
+        )
+        workspace_rows = workspace_resp.json() if workspace_resp.ok else []
+        if not workspace_rows:
+            return jsonify({'error': 'Unidade não encontrada.'}), 404
+        if 'reservelab' in (workspace_rows[0].get('disabled_apps') or []):
+            return jsonify({'error': 'ReservaLab não está disponível nesta unidade.'}), 403
+        lab_count = int(workspace_rows[0].get('lab_count') or 0)
+        if any(int(lab[3:]) > lab_count for lab in labs):
+            return jsonify({'error': 'Um dos laboratórios não está disponível nesta unidade.'}), 400
+
+        tracking_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
+        payload = {
+            'workspace_id': workspace_id, 'tracking_token_hash': token_hash,
+            'requester_name': name, 'requester_email': email, 'professor': professor,
+            'assunto': assunto, 'finalidade': finalidade, 'observacoes': observacoes,
+            'alunos': alunos, 'data': data_value, 'horario_inicio': start,
+            'horario_fim': end, 'labs': labs, 'status': 'pendente',
+        }
+        created = requests.post(
+            f'{_SUPABASE_URL}/rest/v1/lab_reservation_requests',
+            headers={**_supabase_headers(), 'Prefer': 'return=representation'},
+            json=payload, timeout=10,
+        )
+        if not created.ok:
+            logger.error('Falha ao registrar solicitação pública ReservaLab: %s', created.text[:500])
+            return jsonify({'error': 'Não foi possível registrar a solicitação. Tente novamente.'}), 503
+        row = (created.json() or [{}])[0]
+        return jsonify({'request_id': row.get('id'), 'tracking_token': tracking_token, 'status': 'pendente'}), 201
+    except Exception as exc:
+        logger.error('Erro ao criar solicitação pública ReservaLab: %s', exc)
+        return jsonify({'error': 'Serviço temporariamente indisponível.'}), 503
+
+
+@_route_once('/api/public/reservalab/requests/status', methods=['GET'])
+def public_reservalab_request_status():
+    tracking_token = request.headers.get('X-Reservation-Tracking-Token', '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', tracking_token or ''):
+        return jsonify({'error': 'Solicitação não encontrada.'}), 404
+    token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/lab_reservation_requests?tracking_token_hash=eq.{token_hash}'
+            '&select=id,requester_name,professor,assunto,data,horario_inicio,horario_fim,labs,status,rejection_reason,created_at,decided_at',
+            headers=_supabase_headers(), timeout=10,
+        )
+        rows = resp.json() if resp.ok else []
+        if not rows:
+            return jsonify({'error': 'Solicitação não encontrada.'}), 404
+        return jsonify({'request': rows[0]})
+    except Exception as exc:
+        logger.warning('Falha ao consultar solicitação pública ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível consultar a solicitação.'}), 503
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Endpoints públicos do chamado (acesso do professor via tracking token)
 # ──────────────────────────────────────────────────────────────────────────────
 #
@@ -4473,7 +4648,7 @@ def chamados_reminders_check():
 def _safe_push_action_url(value) -> bool:
     """Aceita rotas internas do PWA sem afrouxar proteção de URLs externas.
 
-    `_is_safe_url` do ReservaLab foi feito para fetch externo e exige
+    `_is_safe_url` do Core é usado para validar fetch externo e exige
     http(s) absoluto. Links do PWA são root-relative, como /chamados/tickets/id.
     """
     if not isinstance(value, str) or not value:
@@ -4538,8 +4713,8 @@ def _created_push_still_actionable(action_url, workspace_id):
 
 # Only these explicitly opted-in operational events can populate the bell.
 _PERIODIC_BELL_LEVELS = {
-    ('reservalab', 'tablet'): 'full',
-    ('reservalab', 'lab-reserva'): 'full',
+    ('reservelab', 'tablet'): 'full',
+    ('reservelab', 'lab-reserva'): 'lab',
     ('stock', 'overdue'): None,
     ('stock', 'stock-expiry'): None,
     ('pc-care', 'pcare-part'): None,
@@ -4554,13 +4729,18 @@ def _persist_periodic_bell(event_id, payload, title, message, action_url):
         raise ValueError('invalid periodic bell scope')
     # The existing outbox owns delivery. This INSERT must NOT create a
     # second outbox event. Stable ID + conflict ignore makes retry idempotent.
+    target_user = payload.get('target_user_id')
+    targeted_lab_reminder = module == 'reservelab' and context == 'lab-reserva' and target_user
     row = {
         'id': f'periodic:{module}:{context}:{event_id}',
         'title': title, 'body': message, 'module': module,
-        'workspace_id': workspace, 'audience': 'workspace',
+        'workspace_id': workspace,
+        'audience': 'user' if targeted_lab_reminder else 'workspace',
         'type': 'maintenance' if module == 'pc-care' else ('asset' if module == 'stock' else 'system'),
         'severity': 'warning', 'action_url': action_url,
     }
+    if targeted_lab_reminder:
+        row['target_user_id'] = str(target_user)
     if not _require_supabase():
         raise RuntimeError('bell database unavailable')
     response = requests.post(
@@ -4621,6 +4801,8 @@ def _periodic_bell_authorizer(user_id):
         pair = (parts[1], parts[2])
         if pair not in _PERIODIC_BELL_LEVELS:
             return False
+        if row.get('audience') == 'user' and str(row.get('target_user_id') or '') != str(user_id):
+            return False
         member = memberships.get(str(row.get('workspace_id')))
         if not member:
             return False
@@ -4632,40 +4814,135 @@ def _periodic_bell_authorizer(user_id):
     return allowed
 
 
-def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None):
-    """Fresh per-campus source read; never substitute the global spreadsheet.
-    Reuse a successful snapshot for at most 30s within this worker batch only.
-    An unavailable/invalid source is a retry, not a confirmed cancellation.
+def _lab_reservation_event_current(workspace_id, reservation_id, expected_status, expected_updated_at):
+    """Descarta Push obsoleto se a reserva foi alterada após o evento entrar no outbox."""
+    try:
+        workspace_uuid = str(uuid.UUID(str(workspace_id)))
+        reservation_uuid = str(uuid.UUID(str(reservation_id)))
+        expected = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+        if expected.tzinfo is None:
+            raise ValueError('timezone required')
+        expected = expected.astimezone(timezone.utc)
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('invalid lab reservation event identity') from exc
+    if not _require_supabase():
+        raise RuntimeError('lab reservation event revalidation unavailable')
+    response = requests.get(
+        f'{_SUPABASE_URL}/rest/v1/lab_reservations',
+        params={
+            'id': f'eq.{reservation_uuid}',
+            'workspace_id': f'eq.{workspace_uuid}',
+            'select': 'id,status,updated_at',
+        },
+        headers=_supabase_headers(), timeout=8,
+    )
+    if not response.ok:
+        raise RuntimeError('lab reservation event revalidation failed')
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) > 1:
+        raise RuntimeError('invalid lab reservation event response')
+    if not rows:
+        return False
+    row = rows[0]
+    if str(row.get('id')) != reservation_uuid or str(row.get('status')) != str(expected_status):
+        return False
+    try:
+        actual = datetime.fromisoformat(str(row['updated_at']).replace('Z', '+00:00'))
+        if actual.tzinfo is None:
+            raise ValueError('timezone required')
+        actual = actual.astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('invalid current lab reservation timestamp') from exc
+    return abs((actual - expected).total_seconds()) <= 1
+
+
+def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None, expected_updated_at=None):
+    """Revalida somente as reservas do dia do lembrete, sem fallback de planilha.
+
+    O snapshot é limitado por workspace/dia e dura no máximo 30s. A versão
+    updated_at também invalida eventos quando os detalhes mudam sem reagendamento.
     """
-    if not workspace_id or not reservation_id:
-        raise ValueError('lab reminder missing identity or scope')
-    cached = snapshots.get(workspace_id) if snapshots is not None else None
+    if not workspace_id or not reservation_id or not expires_at:
+        raise ValueError('lab reminder missing identity, scope or start time')
+    try:
+        campus_tz = ZoneInfo('America/Sao_Paulo')
+        expected = datetime.fromisoformat(str(expires_at).replace('Z', '+00:00'))
+        if expected.tzinfo is None:
+            expected = expected.replace(tzinfo=campus_tz)
+        else:
+            expected = expected.astimezone(campus_tz)
+    except (TypeError, ValueError) as exc:
+        raise ValueError('invalid lab reservation reminder start time') from exc
+
+    reminder_day = expected.date().isoformat()
+    snapshot_key = f'{workspace_id}:{reminder_day}'
+    cached = snapshots.get(snapshot_key) if snapshots is not None else None
     if cached is not None and time.monotonic() - cached[0] <= 30:
-        rows = cached[1]
+        rows_by_id = cached[1]
     else:
         if not _require_supabase():
             raise RuntimeError('lab revalidation unavailable')
         response = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces',
-            params={'id': f'eq.{workspace_id}', 'select': 'id,spreadsheet_url,lab_count'},
+            f'{_SUPABASE_URL}/rest/v1/lab_reservations',
+            params={
+                'workspace_id': f'eq.{workspace_id}',
+                'data': f'eq.{reminder_day}',
+                'status': 'eq.ativa',
+                'select': 'id,data,horario_inicio,updated_at',
+            },
             headers=_supabase_headers(), timeout=8,
         )
         if not response.ok:
-            raise RuntimeError('lab workspace revalidation failed')
-        workspaces = response.json()
-        if not isinstance(workspaces, list):
-            raise RuntimeError('invalid lab workspace response')
-        if not workspaces or not workspaces[0].get('spreadsheet_url'):
-            return False
-        workspace = workspaces[0]
-        today, upcoming = _parse_spreadsheet(
-            workspace['spreadsheet_url'], lab_count=int(workspace.get('lab_count') or 2), strict=True,
-        )
-        rows = [*today, *upcoming]
+            raise RuntimeError('lab reservation revalidation failed')
+        rows = response.json()
+        if not isinstance(rows, list):
+            raise RuntimeError('invalid lab reservation response')
+        rows_by_id = {str(row.get('id')): row for row in rows if row.get('id')}
         if snapshots is not None:
-            snapshots[workspace_id] = (time.monotonic(), rows)
-    # reservation_id covers date, time, lab(s), professor and booker.
-    return any(str(row.get('reservation_id') or '') == str(reservation_id) for row in rows)
+            snapshots[snapshot_key] = (time.monotonic(), rows_by_id)
+
+    row = rows_by_id.get(str(reservation_id))
+    if not row:
+        return False
+    try:
+        actual = datetime.fromisoformat(
+            str(row['data'])[:10] + 'T' + str(row['horario_inicio'])[:8]
+        ).replace(tzinfo=campus_tz)
+        if abs((actual - expected).total_seconds()) > 60:
+            return False
+        if expected_updated_at:
+            expected_version = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+            actual_version = datetime.fromisoformat(str(row.get('updated_at') or '').replace('Z', '+00:00'))
+            if expected_version.tzinfo is None or actual_version.tzinfo is None:
+                raise ValueError('timezone required')
+            if abs((actual_version.astimezone(timezone.utc) - expected_version.astimezone(timezone.utc)).total_seconds()) > 1:
+                return False
+        return True
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('invalid lab reservation reminder identity') from exc
+
+
+def _lab_waitlist_event_current(workspace_id, waitlist_id):
+    """Confirma no Postgres que o intervalo da lista de espera continua livre."""
+    try:
+        workspace_uuid = str(uuid.UUID(str(workspace_id)))
+        waitlist_uuid = str(uuid.UUID(str(waitlist_id)))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('invalid lab waitlist event identity') from exc
+    if not _require_supabase():
+        raise RuntimeError('lab waitlist revalidation unavailable')
+    response = requests.post(
+        f'{_SUPABASE_URL}/rest/v1/rpc/lab_waitlist_event_is_current',
+        headers=_supabase_headers(),
+        json={'p_workspace_id': workspace_uuid, 'p_waitlist_id': waitlist_uuid},
+        timeout=8,
+    )
+    if not response.ok:
+        raise RuntimeError('lab waitlist revalidation failed')
+    result = response.json()
+    if not isinstance(result, bool):
+        raise RuntimeError('invalid lab waitlist revalidation response')
+    return result
 
 
 def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
@@ -4675,7 +4952,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
 
     title = str(payload.get('title') or 'LabHub')[:160]
     message = str(payload.get('body') or '')[:2000]
-    module = payload.get('module') or None
+    module = str(payload.get('module') or '').strip().lower() or None
     workspace_id = payload.get('workspace_id') or None
     user_id = payload.get('target_user_id') or None
     role = payload.get('target_role') or None
@@ -4706,7 +4983,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if datetime.now(timezone.utc) >= expires_at:
             return True  # obsolete reservation: do not deliver after its start
 
-    if module == 'reservalab' and context == 'tablet' and payload.get('reservation_id'):
+    if module == 'reservelab' and context == 'tablet' and payload.get('reservation_id'):
         # A queued tablet reminder must not outlive a cancellation, reschedule
         # or campus transfer. A failed read leaves the event available for retry.
         try:
@@ -4736,17 +5013,35 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if current_start != expires_at:
             return True
 
-    if module == 'reservalab' and context == 'lab-reserva' and payload.get('reservation_id'):
+    if module == 'reservelab' and context == 'lab-waitlist-available':
+        if not payload.get('waitlist_id'):
+            raise ValueError('waitlist notification missing identity')
+        if not _lab_waitlist_event_current(workspace_id, payload['waitlist_id']):
+            logger.info('[notifications] aviso de lista de espera obsoleto descartado: %s', event_id)
+            return True
+
+    if module == 'reservelab' and context == 'lab-reserva' and payload.get('reservation_id'):
         if not payload.get('expires_at'):
             raise ValueError('lab reminder missing start time')
-        if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots):
+        if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots, expected_updated_at=payload.get('updated_at')):
             return True
         # Source reads can take time; recheck before publishing the reminder.
         if datetime.now(timezone.utc) >= expires_at:
             return True
 
-    # Preserve the operational recipient restriction of the legacy reminder.
-    if module == 'reservalab' and context in ('lab-reserva', 'tablet'):
+    if module == 'reservelab' and context in ('lab-created', 'lab-updated'):
+        if not _lab_reservation_event_current(
+            workspace_id,
+            payload.get('reservation_id'),
+            payload.get('reservation_status'),
+            payload.get('updated_at'),
+        ):
+            return True
+
+    # Lab operations are delivered only to users with full ReservaLab access.
+    if module == 'reservelab' and context in ('lab-reserva', 'lab-created', 'lab-updated'):
+        min_level = 'lab'
+    elif module == 'reservelab' and context == 'tablet':
         min_level = 'full'
 
     if module == 'auth' and context == 'pending-user':
@@ -4784,14 +5079,15 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         eligible_admins = None
 
     targeting_module = module
-    if module and module not in _MODULE_PUSH_ACTIONS:
+    known_push_modules = {'chamados', 'reservelab', 'stock', 'pc-care', 'tv'}
+    if module and module not in known_push_modules:
         # Eventos de autenticação/aprovação são direcionados ao usuário e não
         # dependem de Action de um módulo de produto. Outros módulos sem regra
         # RBAC cadastrada falham fechados em vez de virar broadcast.
         if user_id or target_super_admin is True:
             targeting_module = None
         else:
-            raise ValueError('módulo sem política RBAC de Push')
+            raise ValueError(f'módulo sem política RBAC de Push: {module!r}; disponíveis={sorted(_MODULE_PUSH_ACTIONS)}')
     strict_stock_movement = module == 'stock' and context in ('stock-loan', 'stock-return')
     if strict_stock_movement and not workspace_id:
         raise ValueError('movimento de estoque sem campus')
@@ -5018,10 +5314,10 @@ def notifications_qstash_tick():
                 results[inventory_kind] = {'error': 'check failed'}
         try:
             outcome = _internal_push_check(strict_scope=True)
-            results['reservalab'] = outcome if isinstance(outcome, dict) else {'error': 'invalid result'}
+            results['reservelab'] = outcome if isinstance(outcome, dict) else {'error': 'invalid result'}
         except Exception as exc:
             logger.warning('[notifications] reservation periodic failed: %s', type(exc).__name__)
-            results['reservalab'] = {'error': 'check failed'}
+            results['reservelab'] = {'error': 'check failed'}
         queued = sum(int(result.get('queued') or 0) for result in results.values())
         delivery, code = ({'status': 'not_needed'}, 200)
         if queued:

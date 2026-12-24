@@ -1,10 +1,8 @@
-import time
 from functools import wraps
 import json
 import hmac
 from flask import jsonify, request, g
-from openpyxl import load_workbook
-from datetime import date, timedelta, datetime, timezone, time as datetime_time
+from datetime import date, timedelta, datetime, timezone
 
 import os
 import sys
@@ -14,12 +12,8 @@ import re
 import hashlib
 import secrets
 import uuid
-import ipaddress
-import socket
-import tempfile
 from zoneinfo import ZoneInfo
-from urllib.parse import quote, urlparse, urljoin
-from io import BytesIO
+from urllib.parse import quote
 from dotenv import load_dotenv
 from pywebpush import webpush, WebPushException
 
@@ -50,16 +44,7 @@ from notification_tick import (
     periodic_heartbeat_age,
     PERIODIC_HEARTBEAT_MAX_AGE_SECONDS,
 )
-from spreadsheet_time import parse_horario_inicio, parse_horario_fim
-from reservation_identity import reservation_key as _reservation_key
-from reservalab_serialization import DateEncoder, excel_time_to_text as _excel_time_to_text
-from spreadsheet_policies import (
-    safe_url_for_log as _safe_url_for_log,
-    is_spreadsheet_link_access_error as _is_spreadsheet_link_access_error,
-    is_spreadsheet_login_response as _is_spreadsheet_login_response,
-    spreadsheet_status_key as _spreadsheet_status_key,
-    spreadsheet_alert_key as _spreadsheet_alert_key,
-)
+
 
 # Detecta caminho correto quando rodando de exe
 if getattr(sys, 'frozen', False):
@@ -105,93 +90,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 for h in logger.handlers:
     h.setFormatter(JSONFormatter())
-
-CACHE_TTL = 60  # segundos
-
-def _cache_key_for(workspace_slug=None):
-    """Chave de cache por workspace — cada campus tem sua própria planilha/cache."""
-    return f"reservas_{workspace_slug or 'default'}"
-
-
-def _cache_path(cache_key):
-    """Caminho do cache em arquivo (fallback quando Redis não está configurado).
-
-    Usa um hash do cache_key no nome do arquivo: o cache_key deriva de dados
-    externos (workspace_slug da query string) e nunca deve virar caminho de
-    arquivo direto (proteção contra path traversal / injection).
-    """
-    if not isinstance(cache_key, str) or not cache_key:
-        raise ValueError("Invalid cache key")
-    safe = hashlib.sha256(cache_key.encode('utf-8')).hexdigest()[:24]
-    filename = f'.cache_{safe}.json'
-    # Garante que o nome seja estritamente um basename simples
-    filename = os.path.basename(filename)
-    base_dir = os.path.abspath('/tmp' if os.environ.get('VERCEL') else BASE_DIR)
-    target = os.path.abspath(os.path.join(base_dir, filename))
-    # Defesa em profundidade: garante confinamento estrito dentro de base_dir
-    if os.path.commonpath([base_dir, target]) != base_dir:
-        raise ValueError("Invalid cache path")
-    return target
-
-
-def get_cached_reservas(cache_key):
-    """Lê o cache por chave. Redis (Upstash) primeiro; arquivo local como fallback."""
-    if redis:
-        try:
-            raw = redis.get(f'cache:{cache_key}')
-            if raw:
-                cache = json.loads(raw) if isinstance(raw, str) else raw
-                if cache and time.time() - cache.get('timestamp', 0) < CACHE_TTL:
-                    return cache.get('data')
-        except Exception as e:
-            logger.error(f"Erro ao ler cache Redis: {e}")
-    try:
-        path = _cache_path(cache_key)
-        if os.path.exists(path):
-            with open(path, 'r', encoding='utf-8') as f:
-                cache = json.load(f)
-            if time.time() - cache.get('timestamp', 0) < CACHE_TTL:
-                return cache.get('data')
-    except Exception as e:
-        logger.error(f"Erro ao ler cache em arquivo: {e}")
-    return None
-
-
-def set_cached_reservas(cache_key, data):
-    """Grava JSON válido no Redis e substitui o arquivo de forma atômica."""
-    payload = {'data': data, 'timestamp': time.time()}
-    # Serializar ANTES de escrever evita sobrescrever o cache com JSON parcial.
-    try:
-        serialized = json.dumps(payload, cls=DateEncoder)
-    except (TypeError, ValueError) as exc:
-        logger.error("Erro ao serializar cache de reservas: %s", exc)
-        return
-    if redis:
-        try:
-            redis.set(f'cache:{cache_key}', serialized, ex=CACHE_TTL)
-        except Exception as e:
-            logger.error(f"Erro ao salvar cache Redis: {e}")
-
-    temp_path = None
-    try:
-        cache_path = _cache_path(cache_key)
-        # Mesmo diretório: os.replace() é atômico e não expõe escrita incompleta.
-        with tempfile.NamedTemporaryFile(
-            mode='w', encoding='utf-8', dir=os.path.dirname(cache_path),
-            prefix='.cache_', suffix='.tmp', delete=False,
-        ) as temp_file:
-            temp_path = temp_file.name
-            temp_file.write(serialized)
-        os.replace(temp_path, cache_path)
-        temp_path = None
-    except Exception as e:
-        logger.error("Erro ao salvar cache em arquivo: %s", e)
-    finally:
-        if temp_path:
-            try:
-                os.unlink(temp_path)
-            except OSError:
-                pass
 
 app = create_app(__name__)
 
@@ -303,666 +201,22 @@ def _push_store_ready():
     return pg_store.is_configured()
 
 
-ARQUIVO_URL = os.environ.get('SHAREPOINT_URL', '')
-if not ARQUIVO_URL:
-    logger.warning("URL da planilha no .env nao configurada — usando URLs por workspace")
-
 _SUPABASE_URL = os.environ.get('SUPABASE_URL', '')
 _SUPABASE_SERVICE_KEY = os.environ.get('SUPABASE_SERVICE_KEY', '')
 
-def _get_workspace_spreadsheet_url(workspace_slug):
-    """Busca a spreadsheet_url de um workspace no Supabase."""
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return None
-    try:
-        headers = {'apikey': _SUPABASE_SERVICE_KEY, 'Authorization': f'Bearer {_SUPABASE_SERVICE_KEY}'}
-        url = (
-            f"{_SUPABASE_URL}/rest/v1/workspaces"
-            f"?select=spreadsheet_url"
-            f"&slug=eq.{quote(workspace_slug)}"
-        )
-        resp = requests.get(url, headers=headers, timeout=10)
-        if resp.ok and resp.json():
-            return resp.json()[0].get('spreadsheet_url') or None
-    except Exception as e:
-        logger.error(f"Erro ao buscar URL do workspace '{workspace_slug}': {e}")
-    return None
-
-def _extract_labs(raw_lab, lab_count):
-    """Normaliza a coluna 'Lab' da planilha em ['LAB01', 'LAB03', ...].
-
-    Entende "Lab 01 e 02", "LAB 1", "01/02" etc. e limita aos labs existentes
-    no campus (lab_count). Números fora da faixa (ex.: "Lab 10" num campus de
-    2 labs) são ignorados.
-    """
-    lab_list = []
-    partes = re.split(r'\s*(?:e|,|&|\+|/| ou | - )\s*', raw_lab, flags=re.IGNORECASE)
-    for parte in partes:
-        p = parte.strip()
-        m = re.search(r'lab\s*0?(\d+)', p, re.IGNORECASE)
-        numero = int(m.group(1)) if m else None
-        if numero is None:
-            m2 = re.match(r'0*(\d+)$', p)
-            numero = int(m2.group(1)) if m2 else None
-        if numero and 1 <= numero <= lab_count:
-            nome = f'LAB{numero:02d}'
-            if nome not in lab_list:
-                lab_list.append(nome)
-    return lab_list
-
-
-def _ensure_workspaces_lab_count():
-    """Não executa DDL em runtime.
-
-    A criação e a evolução do schema são responsabilidade das migrations
-    versionadas do Supabase (000_bootstrap_baseline.sql linha 56 e
-    028_authorization_consolidation.sql linha 83). Esta função é mantida como
-    no-op por compatibilidade com chamadores existentes.
-    """
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return
-    logger.info("pg_sql lab_count: pulado (DDL coberto pelas migrations 000/028)")
-
-
-def _get_workspace_lab_count(workspace_slug):
-    """Busca a quantidade de labs de um workspace (padrão 2).
-
-    Não executa DDL nem tenta inicializar o schema em tempo de execução.
-    """
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return 2
-    try:
-        headers = {'apikey': _SUPABASE_SERVICE_KEY, 'Authorization': f'Bearer {_SUPABASE_SERVICE_KEY}'}
-        url = (
-            f"{_SUPABASE_URL}/rest/v1/workspaces"
-            f"?select=lab_count"
-            f"&slug=eq.{quote(workspace_slug)}"
-        )
-        resp = requests.get(url, headers=headers, timeout=10)
-        if resp.ok and resp.json():
-            return int(resp.json()[0].get('lab_count') or 2)
-    except Exception as e:
-        logger.error(f"Erro ao buscar lab_count do workspace '{workspace_slug}': {e}")
-    return 2
-
-
-def _is_safe_url(url):
-    """Bloqueia URLs que possam apontar para endereços internos (proteção SSRF).
-
-    Aceita apenas http/https e rejeita IPs privados/loopback/link-local/reservados
-    (ex.: 10.x, 192.168.x, 169.254.169.254 de metadata da cloud).
-    """
-    if not url:
-        return False
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme not in ('http', 'https'):
-            return False
-        host = (parsed.hostname or '').lower()
-        if not host:
-            return False
-        if host in ('localhost', '127.0.0.1', '::1') or host.endswith('.local'):
-            return False
-        try:
-            ip = ipaddress.ip_address(host)
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-                return False
-        except ValueError:
-            pass  # hostname (não-IP): aceito — a validação cobre IPs literais e localhost
-    except Exception:
-        return False
-    return True
-
-
-# ── Fetch externo endurecido (#193) ────────────────────────────────────────────
-#
-# Havia aqui um `requests.get(spreadsheet_url, timeout=30)` que confiava em
-# `_is_safe_url` sozinho. Três furos, todos reais:
-#
-#   1. `_is_safe_url` valida o HOSTNAME LITERAL, não o IP resolvido. Um domínio
-#      público apontado para 10.x/127.0.0.1 passava inteiro — o bypass clássico
-#      de SSRF por DNS.
-#   2. `requests.get` segue redirects sozinho. `https://dominio-ok/...` podia
-#      responder `302 → http://127.0.0.1/...` e o `requests` obedeceria, sem
-#      revalidar nada.
-#   3. `response.content` lia o corpo inteiro em memória, sem teto. A URL vem da
-#      configuração do workspace, então um servidor apontado por ela podia
-#      alocar o processo.
-#
-# As helpers abaixo são o padrão endurecido, e é o MESMO código que a TV já usa
-# (`api/app.py` delega para cá — o módulo legado é importado por aquele, então a
-# dependência fica na direção que já existe e não nasce circular). Cada chamador
-# passa seus próprios limites.
-#
-# Por que genérico e não uma cópia local: duas implementações de proteção SSRF
-# divergem, e a que diverge é a que esquece de um hop de redirect. Uma só
-# implementação significa que o que a TV prova vale para o ReservaLab por
-# construção, não por semelhança de texto.
-
-EXT_SOURCE_MAX_URL_LEN = 2048
-EXT_SOURCE_MAX_BYTES = 8 * 1024 * 1024  # 8 MB
-EXT_SOURCE_TIMEOUT = (10, 30)  # (conexão, leitura)
-EXT_SOURCE_MAX_REDIRECTS = 3
-
-
-def _ext_validate_source_url(url, max_url_len=EXT_SOURCE_MAX_URL_LEN):
-    """Valida URL de fonte externa com proteção SSRF em profundidade.
-
-    Camadas: string/tamanho → HTTPS only → `_is_safe_url` (bloqueia localhost,
-    IPs literais privados/loopback/link-local/reservados e esquemas não-HTTP) →
-    resolução DNS validando **TODOS** os IPs retornados.
-
-    Validar todos, e não só o primeiro, é o ponto: `getaddrinfo` pode devolver
-    uma resposta com um endereço público e outro privado, e o `requests` pode
-    escolher qualquer um dos dois na hora de conectar.
-    """
-    if not isinstance(url, str) or not url or len(url) > max_url_len:
-        return False
-    try:
-        parsed = urlparse(url)
-    except Exception:
-        return False
-    if parsed.scheme != 'https':
-        return False
-    if not _is_safe_url(url):
-        return False
-    host = (parsed.hostname or '').lower()
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except Exception:
-        return False
-    if not infos:
-        return False
-    for info in infos:
-        addr = info[4][0]
-        try:
-            ip = ipaddress.ip_address(addr.split('%')[0])
-        except ValueError:
-            return False
-        if ip.is_private or ip.is_loopback or ip.is_link_local \
-                or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
-            return False
-    return True
-
-
-def _ext_fetch_source_bytes(url, max_bytes=EXT_SOURCE_MAX_BYTES,
-                            timeout=EXT_SOURCE_TIMEOUT,
-                            max_redirects=EXT_SOURCE_MAX_REDIRECTS):
-    """Baixa bytes de fonte externa revalidando a SSRF a cada hop de redirect.
-
-    Retorna `(bytes | None, erro | None)`. O erro é uma mensagem CURTA e já
-    sanitizada: nada de URL resolvida, DNS, header ou exceção original. Quem
-    chama registra o detalhe técnico no log; a resposta HTTP continua genérica.
-
-    ── DNS rebinding / TOCTOU: limitação CONHECIDA e AVALIADA (#193) ───────────
-
-    A sequência real é:
-
-        getaddrinfo(host)  →  valida TODOS os IPs  →  requests.get(hostname)
-                                                          ↓
-                                            urllib3 chama create_connection
-                                            → getaddrinfo DE NOVO
-
-    A validação e a conexão usam **resoluções diferentes**. Um autoritativo DNS
-    sob controle do atacante pode responder IP público na primeira e `127.0.0.1`
-    na segunda. A janela existe e NÃO é fechada por este código. Dizê-lo de outro
-    jeito seria afirmar uma garantia que não existe.
-
-    **Por que a Opção B (pinning) não foi implementada aqui:** ela não é uma
-    troca de parâmetro, é uma troca de transporte. Verificado nesta base
-    (requests 2.32.3 / urllib3 2.7.0):
-
-      · `urllib3.HTTPSConnectionPool` NÃO aceita `server_hostname` — só
-        `host`, `assert_hostname` e `assert_fingerprint`;
-      · `HTTPSConnection.connect()` usa `server_hostname = self.host`, e o pool
-        vem construído com `host = <IP pinado>`;
-      · logo, via `requests` daria verificação de certificado CORRETA
-        (`assert_hostname`) com **SNI errado** (o IP, não o hostname), e um CDN ou
-        SharePoint rejeita ou roteia para o vhost errado;
-      · pinning correto exige construir a `HTTPSConnection` com
-        `server_hostname` — ou seja, usar `urllib3` direto e reimplementar
-        aqui o streaming com teto, os timeouts por fase e o manual de redirect.
-
-    Isso reescreveria o transporte de um helper compartilhado com a TV, cujos 42
-    testes montam o `requests` falso. Fazer isso só para marcar a caixa seria
-    trocar um risco estreito e bem compreendido por um risco largo de regressão,
-    sem fechar o problema.
-
-    **Por que o risco residual é aceitável NESTE modelo de ameaça:**
-
-    1. A URL é resolvida da configuração do workspace (ou do env global), não de
-       entrada do request. Chegar a este ponto exige já controlar a
-       configuração — ou controlar o DNS do host legitimamente configurado.
-    2. Quem controla o DNS desse host já controla os BYTES que o servidor vai
-       receber e parsear. O pinning não muda isso: não acrescenta capacidade
-       nenhuma a quem já escolhe o conteúdo.
-    3. O corpo baixado **nunca é devolvido a quem chamou**: vai para `openpyxl` e
-       vira linhas de reserva ou é descartado. Não há primitiva de leitura — o
-       atacante do DNS não obtém a resposta da rede interna, nem por timing, porque
-       o endpoint devolve as reservas, não o corpo.
-
-    O item 3 é a premissa que sustenta tudo, e a que mais facilmente se corrói
-    sem ninguém perceber. Se um dia algum caminho devolver ou
-    ecoar o corpo baixado, o SSRF vira primitiva de leitura e ESTA avaliação
-    deixa de valer. `test_sem_primitiva_de_leitura_na_planilha` fixa essa
-    invariável para que a premissa não se perca em silêncio.
-    """
-    session = requests.Session()
-    current = url
-    for _hop in range(max_redirects + 1):
-        if not _ext_validate_source_url(current):
-            return None, 'URL inválida ou não permitida (proteção SSRF)'
-        try:
-            resp = session.get(
-                current, timeout=timeout, allow_redirects=False, stream=True,
-            )
-        except requests.exceptions.Timeout:
-            return None, 'Tempo esgotado ao contatar a fonte'
-        except requests.exceptions.RequestException as exc:
-            # Só o NOME da classe: a mensagem original carrega host, porta e
-            # às vezes credencial na query string.
-            return None, f'Falha de rede ({exc.__class__.__name__})'
-        if resp.status_code in (301, 302, 303, 307, 308):
-            loc = resp.headers.get('Location', '')
-            resp.close()
-            if not loc:
-                return None, 'Redirect sem destino'
-            try:
-                current = urljoin(current, loc)
-            except Exception:
-                return None, 'Redirect inválido'
-            continue
-        if not resp.ok:
-            resp.close()
-            return None, f'A fonte respondeu HTTP {resp.status_code}'
-        chunks, total = [], 0
-        try:
-            for chunk in resp.iter_content(64 * 1024):
-                total += len(chunk)
-                if total > max_bytes:
-                    return None, 'Arquivo maior que o limite permitido'
-                chunks.append(chunk)
-        except requests.exceptions.Timeout:
-            return None, 'Tempo esgotado ao ler a fonte'
-        except requests.exceptions.RequestException as exc:
-            return None, f'Falha de rede ({exc.__class__.__name__})'
-        finally:
-            resp.close()
-        return b''.join(chunks), None
-    return None, 'Excesso de redirects'
-
-
-# Limites da planilha de reservas. Mesmos valores da TV porque a fonte é do
-# mesmo tipo (uma planilha XLSX); ficam nomeados aqui para que divergir, se
-# algum dia, seja uma decisão visível e não um número trocado em silêncio.
-SPREADSHEET_MAX_URL_LEN = EXT_SOURCE_MAX_URL_LEN
-SPREADSHEET_MAX_BYTES = EXT_SOURCE_MAX_BYTES  # 8 MB
-SPREADSHEET_TIMEOUT = EXT_SOURCE_TIMEOUT  # (10, 30)
-SPREADSHEET_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
-
-
-# ── Log sem segredo (#193) ───────────────────────────────────────────────────
-#
-# A URL da planilha é, com frequência, uma URL ASSINADA: o link de
-# compartilhamento do SharePoint/OneDrive/Drive carrega o token em `?share=…`,
-# `?sig=…` ou no próprio path (`/d/<id>/view`). Escrever a URL inteira no log
-# deposita a credencial num sistema que costuma ter retenção longa, backup e
-# acesso mais amplo que a aplicação — e o log passa a ser um destino de vazamento
-# com vida útil maior que o do bug.
-#
-# O que o diagnóstico realmente precisa saber é *qual* host recusou, se é o
-# esperado, e se o erro foi de DNS, redirect ou tamanho. Nada disso exige query
-# string, fragmento, userinfo ou path.
-#
-# Por que o PATH também é descartado, e não só query/fragment: em link de
-# compartilhamento o identificador opaco frequently vai no path
-# (`…/download.aspx?share=` é comum, mas `…/d/<id>` e `/_layouts/15/Doc.aspx?s=`
-# também existem). Preservar o path seria guardar o segredo comProbability alta.
-# Host + porta sozinhos bastam para diagnosticar, e não são segredo.
-
-_SPREADSHEET_LINK_ERRORS = {}
-_SPREADSHEET_LINK_SUCCESSES = set()
-_SPREADSHEET_WORKSPACE_STATUS_KEYS = {}
-_SPREADSHEET_ALERT_ACTIVE = set()
-
-
-def _clear_spreadsheet_link_alert(workspace_slug):
-    key = _spreadsheet_alert_key(workspace_slug)
-    _SPREADSHEET_ALERT_ACTIVE.discard(key)
-    if redis:
-        try:
-            redis.delete(key)
-        except Exception:
-            pass
-
-
-def _notify_super_admin_spreadsheet_link(workspace_slug, access_error):
-    """Emite um único alerta por incidente de acesso, somente para super admin."""
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return
-    key = _spreadsheet_alert_key(workspace_slug)
-    claimed = False
-    if redis:
-        try:
-            result = redis.set(key, '1', nx=True)
-            claimed = result in (True, 'OK', 'ok', 1)
-        except Exception:
-            claimed = key not in _SPREADSHEET_ALERT_ACTIVE
-            _SPREADSHEET_ALERT_ACTIVE.add(key)
-    else:
-        claimed = key not in _SPREADSHEET_ALERT_ACTIVE
-        _SPREADSHEET_ALERT_ACTIVE.add(key)
-    if not claimed:
-        return
-
-    workspace_label = str(workspace_slug or 'padrão')
-    notification_id = str(uuid.uuid4())
-    payload = {
-        'id': notification_id,
-        'workspace_id': None,
-        'title': 'ReservaLab: link da planilha precisa ser verificado',
-        'body': (
-            f'A planilha de reservas do workspace "{workspace_label}" está inacessível '
-            f'({access_error}). Verifique se o link do SharePoint expirou ou perdeu '
-            'permissão; gere um novo link e atualize a configuração do workspace.'
-        ),
-        'type': 'sync',
-        'severity': 'critical',
-        'module': 'reservalab',
-        'audience': 'role',
-        'target_role': None,
-        'target_super_admin': True,
-        'target_user_id': None,
-        'action_url': '/admin/workspaces',
-    }
-    try:
-        response = requests.post(
-            f'{_SUPABASE_URL}/rest/v1/app_notifications',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=payload,
-            timeout=10,
-        )
-        if not response.ok:
-            _clear_spreadsheet_link_alert(workspace_slug)
-            logger.error(
-                'Falha ao persistir alerta de link do ReservaLab (HTTP %s)',
-                response.status_code,
-            )
-    except Exception:
-        _clear_spreadsheet_link_alert(workspace_slug)
-        logger.error('Falha ao persistir alerta de link do ReservaLab')
-
-
-def _parse_spreadsheet(spreadsheet_url, lab_count=2, *, strict=False):
-    """Baixa e parseia uma planilha Excel, retornando (reservas_hoje, reservas_semana)."""
-    wb = None
-    reservas_hoje = []
-    reservas_semana = []
-    status_key = _spreadsheet_status_key(spreadsheet_url)
-    _SPREADSHEET_LINK_SUCCESSES.discard(status_key)
-    if not spreadsheet_url:
-        if strict:
-            raise RuntimeError('reservation spreadsheet unavailable or invalid')
-        return reservas_hoje, reservas_semana
-    # Só a representação segura: a URL original pode carregar token de
-    # compartilhamento, e este log é sobre a RECUSA, não sobre a credencial.
-    origem = _safe_url_for_log(spreadsheet_url)
-    if not _ext_validate_source_url(spreadsheet_url, SPREADSHEET_MAX_URL_LEN):
-        logger.error("URL da planilha rejeitada (proteção SSRF): %s", origem)
-        if strict:
-            raise RuntimeError('reservation spreadsheet unavailable or invalid')
-        return reservas_hoje, reservas_semana
-    logger.info("Baixando planilha de %s", origem)
-    content, fetch_error = _ext_fetch_source_bytes(
-        spreadsheet_url,
-        max_bytes=SPREADSHEET_MAX_BYTES,
-        timeout=(4, 6) if strict else SPREADSHEET_TIMEOUT,
-        max_redirects=SPREADSHEET_MAX_REDIRECTS,
-    )
-    if fetch_error:
-        # O detalhe técnico fica no log; o contrato de retorno é lista vazia, como
-        # antes. `origem` já é a forma sanitizada — a URL crua nunca entra aqui.
-        logger.error("Falha ao baixar a planilha de %s (%s)", origem, fetch_error)
-        if _is_spreadsheet_link_access_error(fetch_error):
-            status_match = re.search(r'HTTP (401|403|404)\b', str(fetch_error))
-            _SPREADSHEET_LINK_ERRORS[status_key] = f'HTTP {status_match.group(1)}'
-        if strict:
-            raise RuntimeError('reservation spreadsheet unavailable or invalid')
-        return reservas_hoje, reservas_semana
-    # Daqui para baixo é o parser de antes, byte a byte: o `try` externo continua
-    # sendo a rede de segurança do laço de linhas.
-    try:
-        try:
-            # read_only + data_only: lê só os valores (sem fórmulas/render), bem mais rápido
-            # SharePoint pode devolver HTML com HTTP 200 quando exige autenticação.
-            # Bytes inválidos genéricos não provam que o link expirou.
-            # Nunca registrar o corpo nem a URL completa, que pode conter token.
-            if not content.startswith(b'PK'):
-                logger.error("A fonte não retornou um XLSX válido: %s", origem)
-                if _is_spreadsheet_login_response(content):
-                    _SPREADSHEET_LINK_ERRORS[status_key] = (
-                        'resposta HTML inesperada (possível autenticação ou link de compartilhamento)'
-                    )
-                else:
-                    _SPREADSHEET_LINK_ERRORS.pop(status_key, None)
-                if strict:
-                    raise RuntimeError('reservation spreadsheet unavailable or invalid')
-                return reservas_hoje, reservas_semana
-            wb = load_workbook(BytesIO(content), read_only=True, data_only=True)
-            logger.info("Planilha carregada!")
-            _SPREADSHEET_LINK_ERRORS.pop(status_key, None)
-            _SPREADSHEET_LINK_SUCCESSES.add(status_key)
-        except Exception as e:
-            logger.error(f"Erro ao carregar planilha: {e}")
-            if strict:
-                raise RuntimeError('reservation spreadsheet unavailable or invalid')
-            return reservas_hoje, reservas_semana
-        try:
-            ws = wb['RESERVA LAB. INFORMÁTICA']
-        except KeyError:
-            logger.error("Aba 'RESERVA LAB. INFORMÁTICA' não encontrada")
-            if strict:
-                raise RuntimeError('reservation spreadsheet unavailable or invalid')
-            return reservas_hoje, reservas_semana
-        hoje = get_today_sp()
-        # Janela do calendário exibido no app: próximos 30 dias (antes eram 7).
-        fim_janela = hoje + timedelta(days=30)
-        for row in ws.iter_rows(min_row=2, values_only=True):
-            try:
-                reserva_feita_por = row[0]
-                professor_resp = row[1]
-                email = row[2]
-                data_reserva = row[3]
-                horario = row[4]
-                # openpyxl entrega células formatadas como hora em datetime.time;
-                # manter o objeto na resposta causava HTTP 500 ao montar o JSON.
-                if isinstance(horario, datetime_time):
-                    horario = _excel_time_to_text(horario)
-                alunos = row[5]
-                obs = row[6]
-                lab = row[8]
-                if data_reserva is None:
-                    continue
-                data = None
-                if hasattr(data_reserva, 'date'):
-                    try:
-                        data = data_reserva.date()
-                    except:
-                        pass
-                if data is None and isinstance(data_reserva, str):
-                    for fmt in ['%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y']:
-                        try:
-                            data = datetime.strptime(data_reserva, fmt).date()
-                            break
-                        except:
-                            continue
-                if data is None:
-                    continue
-                lab_normalizado = re.sub(r'\s+', ' ', str(lab)).strip() if lab else ''
-                lab_list = _extract_labs(lab_normalizado, lab_count)
-                horario_inicio = parse_horario_inicio(horario)
-                horario_fim = parse_horario_fim(horario)
-                reserva = {
-                    'responsavel': professor_resp,
-                    'email': email,
-                    'horario': horario,
-                    'alunos': alunos,
-                    'observacao': obs,
-                    'lab': lab,
-                    'labs': lab_list,
-                    'data': data,
-                    'reserva_feita_por': reserva_feita_por,
-                    'origem': 'planilha',
-                    # Horário local do campus (America/Sao_Paulo), minutos desde meia-noite.
-                    'horario_inicio': horario_inicio,
-                    'horario_fim': horario_fim,
-                    # Identificador determinístico da reserva (sem ID estável na planilha).
-                    'reservation_id': _reservation_key(data, lab_list, horario, professor_resp,
-                                                       email, reserva_feita_por,
-                                                       horario_inicio, horario_fim),
-                }
-                if data == hoje:
-                    reservas_hoje.append(reserva)
-                elif hoje < data <= fim_janela:
-                    reservas_semana.append(reserva)
-            except Exception as e:
-                logger.warning(f"Erro processando linha: {e}")
-                if strict:
-                    raise RuntimeError('reservation spreadsheet row invalid') from e
-                continue
-    except Exception as e:
-        logger.error(f"Erro ao processar planilha: {e}")
-        if strict:
-            raise RuntimeError('reservation spreadsheet parse failed') from e
-    finally:
-        if wb is not None:
-            wb.close()
-    return reservas_hoje, reservas_semana
-
-_UNSET = object()
-
-
-def _resolve_spreadsheet_url(workspace_slug):
-    """Resolve a planilha de um campus. Retorna (url, origem).
-
-    origem: 'workspace' (planilha própria do campus) | 'fallback' (global do env)
-            | 'missing' (nenhuma configurada).
-    """
-    if workspace_slug:
-        url = _get_workspace_spreadsheet_url(workspace_slug)
-        if url:
-            return url, 'workspace'
-    if ARQUIVO_URL:
-        return ARQUIVO_URL, 'fallback'
-    return None, 'missing'
-
-
-def get_reservas(workspace_slug=None, spreadsheet_url=_UNSET, lab_count=2):
-    cache_key = _cache_key_for(workspace_slug)
-    # Cache por workspace: cada campus tem sua própria planilha e não pode
-    # receber o cache de outro campus (nem do fallback global).
-    cached = get_cached_reservas(cache_key)
-    if cached:
-        status_key = _SPREADSHEET_WORKSPACE_STATUS_KEYS.get(str(workspace_slug or 'default'))
-        link_error = _SPREADSHEET_LINK_ERRORS.get(status_key)
-        if link_error:
-            _notify_super_admin_spreadsheet_link(workspace_slug, link_error)
-        return cached
-    
-    if spreadsheet_url is _UNSET:
-        spreadsheet_url, _ = _resolve_spreadsheet_url(workspace_slug)
-    
-    if spreadsheet_url and workspace_slug:
-        logger.info(f"Usando planilha do workspace '{workspace_slug}'")
-    
-    reservas_hoje, reservas_semana = _parse_spreadsheet(spreadsheet_url, lab_count=lab_count)
-    status_key = _spreadsheet_status_key(spreadsheet_url)
-    _SPREADSHEET_WORKSPACE_STATUS_KEYS[str(workspace_slug or 'default')] = status_key
-    link_error = _SPREADSHEET_LINK_ERRORS.get(status_key)
-    if link_error:
-        _notify_super_admin_spreadsheet_link(workspace_slug, link_error)
-    if status_key in _SPREADSHEET_LINK_SUCCESSES:
-        _clear_spreadsheet_link_alert(workspace_slug)
-        _SPREADSHEET_LINK_SUCCESSES.discard(status_key)
-    
-    logger.info(f"Planilha[{cache_key}]: {len(reservas_hoje)} hoje, {len(reservas_semana)} semana")
-    result = (reservas_hoje, reservas_semana)
-    set_cached_reservas(cache_key, result)
-    return result
 
 @app.route('/api/reservas', methods=['GET'])
 def api_reservas():
-    try:
-        workspace_slug = request.args.get('workspace')
-        spreadsheet_url, spreadsheet_source = _resolve_spreadsheet_url(workspace_slug)
-        lab_count = _get_workspace_lab_count(workspace_slug) if workspace_slug else 2
-        reservas_hoje, reservas_semana = get_reservas(workspace_slug, spreadsheet_url=spreadsheet_url, lab_count=lab_count)
-        
-        for r in reservas_hoje:
-            if isinstance(r.get('data'), (date, datetime)):
-                r['data'] = r['data'].strftime('%d/%m/%Y')
-        
-        for r in reservas_semana:
-            if isinstance(r.get('data'), (date, datetime)):
-                r['data'] = r['data'].strftime('%d/%m/%Y')
-
-        lab1 = [r for r in reservas_hoje if 'LAB01' in r.get('labs', [])]
-        lab2 = [r for r in reservas_hoje if 'LAB02' in r.get('labs', [])]
-        lab_reservas = {}
-        for r in reservas_hoje:
-            for lab in r.get('labs', []):
-                lab_reservas.setdefault(lab, []).append(r)
-        labs_ordenados = sorted(lab_reservas.keys(), key=lambda x: int(re.sub(r'\D', '', x) or 0))
-        
-        meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
-                 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
-        hoje = get_today_sp()
-        data_formatada = f"{hoje.day:02d} de {meses[hoje.month-1]} de {hoje.year}"
-        
-        cache_info = {}
-        cache_path = _cache_path(_cache_key_for(workspace_slug))
-        if os.path.exists(cache_path):
-            try:
-                with open(cache_path, 'r', encoding='utf-8') as f:
-                    cache_data = json.load(f)
-                    cache_info = {'timestamp': cache_data.get('timestamp', 0)}
-            except Exception:
-                pass
-
-        return jsonify({
-            'lab1_reservas': lab1,
-            'lab2_reservas': lab2,
-            'lab_reservas': lab_reservas,
-            'labs': labs_ordenados,
-            'lab_count': lab_count,
-            'reservas_semana': reservas_semana,
-            'data': data_formatada,
-            'cache_info': cache_info,
-            'spreadsheet': spreadsheet_source
-        })
-    except Exception as e:
-        logger.error("Erro na rota api_reservas: %s", e)
-        return jsonify({'error': 'Erro ao processar reservas'}), 500
+    """Retired endpoint: lab reservations are read from Supabase by workspace."""
+    return jsonify({
+        'error': 'legacy_reservas_endpoint_retired',
+        'message': 'Use a tabela lab_reservations do Supabase. A leitura por planilha foi removida.',
+        'source': 'supabase',
+    }), 410
 
 @app.route('/api/health')
 def health():
-    cache_data = None
-    path = _cache_path(_cache_key_for())
-    if os.path.exists(path):
-        try:
-            with open(path, 'r', encoding='utf-8') as f:
-                cache_data = json.load(f)
-        except Exception:
-            pass
-    return jsonify({
-        'status': 'ok',
-        'cache': {
-            'ativo': True,
-            'ttl': CACHE_TTL,
-            'timestamp': cache_data.get('timestamp', 0) if cache_data else 0
-        },
-        'url_configurada': bool(ARQUIVO_URL)
-    })
+    return jsonify({'status': 'ok', 'reservas_lab_source': 'supabase', 'reservas_lab_table': 'lab_reservations'})
 
 # ─── Push Notifications ──────────────────────────────────────────
 
@@ -1523,7 +777,7 @@ def _queue_push_event(
     event_id, title, body, *, module, workspace_id=None, user_id=None,
     role=None, min_level=None, target_super_admin=None, url='/', ttl=86400,
     context=None, actions=None, expires_at=None, reservation_id=None, persist_inapp=False,
-    exclude_user_id=None, inventory_id=None,
+    exclude_user_id=None, inventory_id=None, reservation_status=None, updated_at=None,
 ):
     """Registra evento Push no outbox; None indica fallback legado seguro."""
     if not pg_store.is_configured():
@@ -1548,6 +802,10 @@ def _queue_push_event(
         payload['expires_at'] = expires_at
     if reservation_id is not None:
         payload['reservation_id'] = str(reservation_id)
+    if reservation_status is not None:
+        payload['reservation_status'] = str(reservation_status)
+    if updated_at is not None:
+        payload['updated_at'] = str(updated_at)
     if persist_inapp:
         payload['persist_inapp'] = True
     if inventory_id is not None:
@@ -1703,8 +961,9 @@ _MODULE_PUSH_ACTIONS = {
         # novo chamado e cobranças por falta de técnico.
         'claim': frozenset({'ticket.claim'}),
     },
-    'reservalab': {
+    'reservelab': {
         'full': frozenset({'reservelab.tablet.reserve', 'reservelab.tablet.cancel'}),
+        'lab': frozenset({'reservelab.lab.reserve', 'reservelab.lab.manage'}),
     },
     'stock': {
         None: frozenset({
@@ -1863,43 +1122,41 @@ def _resolve_batch_overrides(membership_ids, *, strict=False):
 
 
 def _module_action_ok(u, module, min_level, rbac_members, role_actions, overrides, workspace_id=None):
-    """Tem Action do módulo numa membership ativa (resolução no servidor)?
-
-    - super admin ⇒ True (bypass preservado);
-    - módulo ou nível sem critério cadastrado ⇒ False (fail-closed);
-    - com workspace_id, a Action é exigida NAQUELE workspace; sem workspace_id,
-      qualquer membership ativa do usuário conta.
-    """
-    # Alertas de chamado sem responsável são destinados a quem tem a Action
-    # ticket.claim no campus, não a administradores só pelo bypass global.
-    # O bypass do super admin permanece intacto nos outros canais/módulos.
+    """Tem Action do módulo numa membership ativa no workspace solicitado."""
     if u.get('is_super_admin') and not (module == 'chamados' and min_level == 'claim'):
         return True
-    criteria = _MODULE_PUSH_ACTIONS.get(module)
-    actions = (criteria or {}).get(min_level) if criteria else None
+
+    module_key = str(module or '').strip().lower()
+    criteria = _MODULE_PUSH_ACTIONS.get(module_key)
+    actions = set((criteria or {}).get(min_level) or ())
     if not actions:
         return False
+
     uid = str(u.get('id') or '')
     user_ws = rbac_members.get(uid) or {}
     if workspace_id:
-        memberships = {}
-        if workspace_id in user_ws:
-            memberships[workspace_id] = user_ws[workspace_id]
+        membership = next(
+            (value for key, value in user_ws.items() if str(key) == str(workspace_id)),
+            None,
+        )
+        memberships = [membership] if membership else []
     else:
-        memberships = user_ws
-    for mem in memberships.values():
-        if not mem:
+        memberships = list(user_ws.values())
+
+    for mem in memberships:
+        if not isinstance(mem, dict):
             continue
-        role_id = mem.get('role_id')
-        base = role_actions.get(role_id, set()) if role_id else set()
-        override_map = overrides.get(mem.get('membership_id') or '', {})
+        role_id = str(mem.get('role_id') or '')
+        base_actions = set(role_actions.get(role_id) or ()) if role_id else set()
+        membership_id = str(mem.get('membership_id') or '')
+        override_map = overrides.get(membership_id, {})
+        if not isinstance(override_map, dict):
+            continue
         for action in actions:
             effect = override_map.get(action)
             if effect == 'deny':
                 continue
-            if effect == 'allow':
-                return True
-            if action in base:
+            if effect == 'allow' or action in base_actions:
                 return True
     return False
 
@@ -1917,6 +1174,7 @@ def _target_subs(module=None, workspace_id=None, user_id=None, role=None, *, min
     - user_id/role: filtros operacionais preservados (destinatário direto).
     - notify_settings: mudo global e canal `push` por app são respeitados.
     """
+    module = str(module or '').strip().lower() or None
     # Alertas operacionais de chamados (abertura, cobrança, assunção e
     # atribuição) nunca atravessam campi, inclusive para super admins.
     # Avisos pessoais ao professor continuam fora desta regra.
@@ -2287,36 +1545,8 @@ def _push_dedup_seconds() -> int:
         return 7200
 
 
-def _workspaces_with_spreadsheet():
-    """Workspaces com planilha própria configurada (id, slug, spreadsheet_url).
-
-    Usado para direcionar o alerta de reserva de lab apenas aos assinantes do
-    campus. Retorna [] se o Supabase não estiver configurado ou a consulta
-    falhar — nesse caso o check usa o fallback legado da planilha global.
-    """
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return []
-    try:
-        headers = {'apikey': _SUPABASE_SERVICE_KEY, 'Authorization': f'Bearer {_SUPABASE_SERVICE_KEY}'}
-        url = (
-            f"{_SUPABASE_URL}/rest/v1/workspaces"
-            f"?select=id,slug,spreadsheet_url"
-            f"&spreadsheet_url=not.is.null"
-        )
-        resp = requests.get(url, headers=headers, timeout=10)
-        if resp.ok and isinstance(resp.json(), list):
-            return [
-                {'id': w.get('id'), 'slug': w.get('slug'), 'spreadsheet_url': w.get('spreadsheet_url')}
-                for w in resp.json()
-                if w.get('id') and w.get('slug') and w.get('spreadsheet_url')
-            ]
-    except Exception as e:
-        logger.error("Erro ao listar workspaces com planilha: %s", e)
-    return []
-
-
 def _internal_push_check(*, strict_scope=False):
-    """Core logic for push check — reservas + tablets. Returns dict."""
+    """Core logic for tablet and lab reservation reminders. Returns dict."""
     if not _push_store_ready():
         return {'error': 'Push store not configured'}
     try:
@@ -2324,132 +1554,12 @@ def _internal_push_check(*, strict_scope=False):
         window_start = get_now_sp()
         window_end = window_start + timedelta(minutes=_push_advance_minutes())
 
-        # Reserva de lab: a planilha é POR CAMPUS. Quando há workspaces com
-        # planilha própria, agrega as reservas de hoje de cada campus. O
-        # targeting de Push é resolvido pelo worker no momento da entrega.
-        # Sem nenhum workspace
-        # configurado, mantém o fallback legado da planilha global.
-        reservas_hoje = []
+        # A agenda sincroniza por Realtime; este worker consulta somente a
+        # janela próxima para gerar lembretes pontuais de tablets e laboratórios.
         errors = 0
-        _lab_workspaces = _workspaces_with_spreadsheet()
-        if _lab_workspaces:
-            def read_campus(_ws):
-                _lab_count = _get_workspace_lab_count(_ws['slug'])
-                if strict_scope:
-                    current, upcoming = _parse_spreadsheet(_ws['spreadsheet_url'], lab_count=_lab_count, strict=True)
-                    if window_end.date() != today:
-                        current = [*current, *upcoming]
-                else:
-                    current, _ = get_reservas(_ws['slug'], spreadsheet_url=_ws['spreadsheet_url'], lab_count=_lab_count)
-                return [{**r, '_scope': _ws['id']} for r in current]
-
-            if strict_scope:
-                # Independent source reads, bounded concurrency; do not let a
-                # single slow campus serialize all other campus downloads.
-                from concurrent.futures import ThreadPoolExecutor, as_completed
-                with ThreadPoolExecutor(max_workers=3) as pool:
-                    futures = {pool.submit(read_campus, ws): ws for ws in _lab_workspaces}
-                    for future in as_completed(futures):
-                        try:
-                            reservas_hoje.extend(future.result())
-                        except Exception as exc:
-                            errors += 1
-                            logger.warning("Push check: campus source failed: %s", type(exc).__name__)
-            else:
-                for ws in _lab_workspaces:
-                    try:
-                        reservas_hoje.extend(read_campus(ws))
-                    except Exception as exc:
-                        errors += 1
-                        logger.warning("Push check: campus source failed: %s", type(exc).__name__)
-        elif not strict_scope:
-            reservas_hoje, _ = get_reservas()
-        else:
-            # A global fallback could disclose campus-specific reservation data.
-            errors += 1
-
-        agora = get_now_sp()
-        agora_min = agora.hour * 60 + agora.minute
-        limite_min = agora_min + _push_advance_minutes()
-
         sent = 0
         queued = 0
-        
-        for r in reservas_hoje:
-            data_reserva = r.get('data')
-            if isinstance(data_reserva, str):
-                try:
-                    data_reserva = datetime.strptime(data_reserva, '%d/%m/%Y').date()
-                except:
-                    continue
-            if isinstance(data_reserva, datetime):
-                data_reserva = data_reserva.date()
-            if not isinstance(data_reserva, date):
-                continue
-            if not strict_scope and data_reserva != today:
-                continue
-            
-            inicio = parse_horario_inicio(r.get('horario', ''))
-            if inicio is None:
-                continue
-            
-            reservation_start = datetime.combine(data_reserva, datetime.min.time(), tzinfo=ZoneInfo('America/Sao_Paulo')) + timedelta(minutes=inicio)
-            eligible = (window_start < reservation_start <= window_end) if strict_scope else (agora_min <= inicio <= limite_min)
-            if eligible:
-                if strict_scope and not r.get('_scope'):
-                    errors += 1
-                    continue
-                expires_at = reservation_start.isoformat()
-                reserva_data_key = (
-                    data_reserva.isoformat() if hasattr(data_reserva, 'isoformat')
-                    else str(data_reserva)
-                )
-                notify_id = hashlib.md5(
-                    f"{r.get('_scope') or ''}|{reserva_data_key}|{r['lab']}|"
-                    f"{r['horario']}|{r.get('responsavel','')}".encode()
-                ).hexdigest()
 
-                if strict_scope:
-                    reservation_id = r.get('reservation_id')
-                    if not reservation_id:
-                        errors += 1
-                        continue
-                    notify_id = hashlib.md5(f"lab-reserva|{r['_scope']}|{reservation_id}".encode()).hexdigest()
-                title = f"{' '.join(r.get('labs', [r.get('lab', 'Lab')]))}"
-                alunos = r.get('alunos', '')
-                evento = str(r.get('observacao') or '').strip()
-                body = f"{r['horario']} — {r.get('responsavel', 'Professor') or 'Sem professor'}"
-                if evento:
-                    body += f" — {evento}"
-                if alunos:
-                    body += f" — {alunos} alunos"
-                
-                queue_status = _queue_push_event(
-                    notify_id, title, body, module='reservalab',
-                    workspace_id=r.get('_scope') or None, min_level='full',
-                    ttl=_push_dedup_seconds(), context='lab-reserva',
-                    **({'expires_at': expires_at, 'reservation_id': reservation_id, 'persist_inapp': True} if strict_scope else {}),
-                )
-                if queue_status == 'queued':
-                    queued += 1
-                elif queue_status is None and strict_scope:
-                    errors += 1
-                elif queue_status is None:
-                    accepted, rejected, unknown, skipped, dedup_failed = _push_notify_subs_dedup(
-                        _target_subs(
-                            module='reservalab',
-                            workspace_id=r.get('_scope') or None,
-                            min_level='full',
-                        ), notify_id, _push_dedup_seconds(), title, body,
-                        workspace_id=r.get('_scope') or None, context='lab-reserva',
-                    )
-                    sent += accepted
-                    if rejected or unknown or skipped or dedup_failed:
-                        logger.info(
-                            "Push legado não confirmado para %s: rejected=%s unknown=%s skipped=%s "
-                            "dedup_failed=%s", title, rejected, unknown, skipped, dedup_failed,
-                        )
-        
         # ─── Push para reservas de tablets ──────────────────────────
         supabase_url = os.environ.get('SUPABASE_URL', '')
         supabase_key = os.environ.get('SUPABASE_SERVICE_KEY', '')
@@ -2482,7 +1592,7 @@ def _internal_push_check(*, strict_scope=False):
                     agora = get_now_sp()
                     agora_min = agora.hour * 60 + agora.minute
                     limite_min = agora_min + _push_advance_minutes()
-                    
+
                     for t in tablets_hoje:
                         inicio_str = t.get('horario_inicio', '')
                         if not inicio_str:
@@ -2493,7 +1603,7 @@ def _internal_push_check(*, strict_scope=False):
                             inicio_min = dt_sp.hour * 60 + dt_sp.minute
                         except:
                             continue
-                        
+
                         eligible = (window_start < dt_sp <= window_end) if strict_scope else (dt_sp.date() == today and agora_min <= inicio_min <= limite_min)
                         if eligible:
                             key = f"tablet|{t['id']}"
@@ -2508,16 +1618,16 @@ def _internal_push_check(*, strict_scope=False):
                             if evento:
                                 body += f" — {evento}"
                             body += f" — {t.get('quantidade_tablets', '?')} tablets"
-                            
+
                             # Alerta do campus → só quem tem acesso àquele workspace
                             # (super admin vê todos; reserva sem workspace vai para todos).
-                            # Só nível 'full' do reservalab recebe push de reserva.
+                            # Somente usuários com permissão de reserva/gestão recebem Push de laboratório.
                             ws_id = t.get('workspace_id')
                             if strict_scope and not ws_id:
                                 errors += 1
                                 continue
                             queue_status = _queue_push_event(
-                                notify_id, title, body, module='reservalab',
+                                notify_id, title, body, module='reservelab',
                                 workspace_id=ws_id, min_level='full', ttl=_push_dedup_seconds(),
                                 context='tablet',
                                 **({'expires_at': dt_sp.isoformat(), 'reservation_id': t['id'], 'persist_inapp': True} if strict_scope else {}),
@@ -2528,8 +1638,8 @@ def _internal_push_check(*, strict_scope=False):
                                 errors += 1
                             elif queue_status is None:
                                 target = _target_subs(
-                                    module='reservalab', workspace_id=ws_id, min_level='full',
-                                ) if ws_id else _target_subs(module='reservalab', min_level='full')
+                                    module='reservelab', workspace_id=ws_id, min_level='full',
+                                ) if ws_id else _target_subs(module='reservelab', min_level='full')
                                 accepted, rejected, unknown, skipped, dedup_failed = _push_notify_subs_dedup(
                                     target, notify_id, _push_dedup_seconds(), title, body,
                                     workspace_id=ws_id, context='tablet',
@@ -2548,7 +1658,84 @@ def _internal_push_check(*, strict_scope=False):
                 logger.error(f"Tablet push check error: {e}")
         elif strict_scope:
             errors += 1
-        
+
+        # RPC retorna somente reservas ativas cujo início cai na janela.
+        # Evita baixar todas as reservas do dia a cada execução do tick.
+        if strict_scope and supabase_url and supabase_key:
+            try:
+                lab_resp = requests.post(
+                    f"{supabase_url}/rest/v1/rpc/lab_reservation_reminders_due",
+                    headers={
+                        'apikey': supabase_key,
+                        'Authorization': f'Bearer {supabase_key}',
+                        'Content-Type': 'application/json',
+                    },
+                    json={
+                        'p_from': window_start.isoformat(),
+                        'p_to': window_end.isoformat(),
+                    },
+                    timeout=8,
+                )
+                if lab_resp.ok:
+                    lab_rows = lab_resp.json()
+                    if not isinstance(lab_rows, list):
+                        errors += 1
+                    else:
+                        if len(lab_rows) >= 1000:
+                            errors += 1
+                        for row in lab_rows:
+                            try:
+                                date_value = str(row.get('data') or '')[:10]
+                                time_value = str(row.get('horario_inicio') or '')[:8]
+                                dt_sp = datetime.fromisoformat(f'{date_value}T{time_value}').replace(tzinfo=ZoneInfo('America/Sao_Paulo'))
+                            except (TypeError, ValueError):
+                                errors += 1
+                                continue
+                            if not (window_start < dt_sp <= window_end):
+                                continue
+                            workspace_id = row.get('workspace_id')
+                            requester_id = row.get('created_by')
+                            reservation_id = row.get('id')
+                            if not workspace_id or not requester_id or not reservation_id:
+                                errors += 1
+                                continue
+                            updated_at = row.get('updated_at')
+                            key = f"lab|{reservation_id}|{dt_sp.isoformat()}|{updated_at or ''}"
+                            notify_id = hashlib.md5(key.encode()).hexdigest()
+                            labs = row.get('labs') if isinstance(row.get('labs'), list) else []
+                            title = 'Reserva de laboratório em breve'
+                            body = (
+                                f"{row.get('professor') or 'Professor'} — {row.get('assunto') or 'Aula'}"
+                                f" — {', '.join(str(lab) for lab in labs)}"
+                                f" — {dt_sp.strftime('%H:%M')}"
+                            )
+                            queue_status = _queue_push_event(
+                                notify_id, title, body,
+                                module='reservelab',
+                                workspace_id=workspace_id,
+                                user_id=str(requester_id),
+                                url=f"/reservalab?reservationId={reservation_id}&date={row.get('data')}",
+                                min_level='lab',
+                                ttl=_push_dedup_seconds(),
+                                context='lab-reserva',
+                                expires_at=dt_sp.isoformat(),
+                                reservation_id=reservation_id,
+                                reservation_status='ativa',
+                                updated_at=updated_at,
+                                persist_inapp=True,
+                            )
+                            if queue_status == 'queued':
+                                queued += 1
+                            elif queue_status is None:
+                                errors += 1
+                else:
+                    errors += 1
+            except Exception as e:
+                errors += 1
+                logger.error('Lab reservation push check error: %s', e)
+        elif strict_scope:
+            errors += 1
+
         result = {'checked': True, 'queued': queued, 'sent': sent}
         if strict_scope and errors:
             result.update(error='reservation checks incomplete', failures=errors)

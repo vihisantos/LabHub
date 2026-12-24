@@ -50,6 +50,7 @@ const ROLE_ID: Record<string, string> = {
   opv: 'role-id-opv',
   est: 'role-id-est',
   adm: 'role-id-adm',
+  apoio_academico: 'role-id-apoio-academico',
 }
 
 const { mockResolveRoleSlug } = vi.hoisted(() => ({ mockResolveRoleSlug: vi.fn() }))
@@ -132,9 +133,11 @@ describe('a matriz RBAC2 é a fonte de verdade (fonte legada removida no F2-D-N2
     viewer: 'vis',
     lider: 'lider',
     coordinator: 'coordinator',
+    adm: 'adm',
+    apoio_academico: 'apoio_academico',
   }
 
-  it('a matriz cobre exatamente os 4 cargos mapeados', () => {
+  it('a matriz cobre os 5 cargos com visibilidade declarada', () => {
     expect(Object.keys(MODULE_VISIBILITY_BY_SLUG).sort()).toEqual(
       Object.values(LEGACY_KEY_TO_SLUG).sort(),
     )
@@ -156,6 +159,8 @@ describe('a matriz RBAC2 é a fonte de verdade (fonte legada removida no F2-D-N2
       chamados: 'read',
       patrimonio: 'read',
     },
+    adm: { reservalab: 'full' },
+    apoio_academico: { chamados: 'full', reservalab: 'full' },
   }
 
   // Os módulos que o produto declara disponíveis ao workspace.
@@ -182,14 +187,21 @@ describe('a matriz RBAC2 é a fonte de verdade (fonte legada removida no F2-D-N2
     }
   })
 
-  it('opv/est/adm estão declarados como NÃO mapeados, com a lacuna documentada', () => {
-    expect(UNMAPPED_SLUGS).toEqual(['opv', 'est', 'adm'])
+  it('opv/est continuam sem visibilidade de módulo, com a lacuna documentada', () => {
+    expect(UNMAPPED_SLUGS).toEqual(['opv', 'est'])
     for (const slug of UNMAPPED_SLUGS) {
       expect(MODULE_VISIBILITY_BY_SLUG[slug]).toBeUndefined()
       // fail-closed: sem linha na matriz ⇒ nenhum módulo
       for (const appId of MODULE_IDS) {
         expect(moduleLevelForSlug(slug, appId)).toBe('none')
       }
+    }
+  })
+
+  it('ADM vê somente ReservaLab, sem ganhar outros módulos', () => {
+    expect(moduleLevelForSlug('adm', 'reservalab')).toBe('full')
+    for (const appId of MODULE_IDS.filter((id) => id !== 'reservalab')) {
+      expect(moduleLevelForSlug('adm', appId)).toBe('none')
     }
   })
 

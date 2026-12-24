@@ -11,10 +11,9 @@ function toSnake(data: WorkspaceFormData & { id?: string }): Workspace {
     name: data.name,
     slug: data.slug,
     location: data.location || '',
-    spreadsheet_url: data.spreadsheet_url || '',
-    lab_count: data.lab_count ?? 2,
     color: data.color || '',
     disabled_apps: data.disabled_apps ?? [],
+    lab_count: Math.max(1, Math.min(20, Math.trunc(data.lab_count ?? 2))),
     created_at: now,
     updated_at: now,
   }

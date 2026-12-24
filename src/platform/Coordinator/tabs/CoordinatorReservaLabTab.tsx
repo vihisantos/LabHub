@@ -1,22 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { icons } from '../../../lib/icons'
-import { fetchReservas } from '../../../apps/reservalab/services/api'
 import { fetchTabletReservas } from '../../../apps/reservalab/services/supabase'
-import { getLabDisplayName } from '../../../apps/reservalab/utils/labUtils'
-import { isoToBrDate } from '../../../apps/reservalab/utils/tvEvent'
+import { fetchLabReservations, type LabReservation } from '../../../apps/reservalab/services/labReservations'
 import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
 import type { CoordinatedUnit } from '../../../core/permissions/coordinatorService'
 import type { Workspace } from '../../../core/workspaces/types'
-import type {
-  LaboratorioReserva,
-  ReservasAPIResponse,
-  TabletReserva,
-} from '../../../apps/reservalab/types'
+import type { TabletReserva } from '../../../apps/reservalab/types'
 
 const SP_TZ = 'America/Sao_Paulo'
 
-const LABS_ERROR = 'Não foi possível carregar as reservas de laboratório desta unidade.'
 const TABLETS_ERROR = 'Não foi possível carregar as reservas de tablets desta unidade.'
+const LABS_ERROR = 'Não foi possível carregar as reservas de laboratório desta unidade.'
 
 /**
  * Chave YYYY-MM-DD de um instante calculada no fuso do negócio
@@ -43,15 +37,6 @@ export interface CoordinatorReservaLabTabProps {
   workspaces: Workspace[]
 }
 
-interface LabReservaView {
-  id: string
-  lab: string
-  horario: string
-  responsavel: string
-  observacao: string
-  reservaFeitaPor: string
-}
-
 interface TabletReservaView {
   id: string
   sala: string
@@ -62,62 +47,24 @@ interface TabletReservaView {
   reservadoPor: string
 }
 
+interface LabReservationView {
+  id: string
+  horario: string
+  labs: string[]
+  professor: string
+  assunto: string
+  finalidade: string
+  alunos: number | null
+  status: 'pendente' | 'ativa'
+}
+
 interface UnitReservasState {
   /** Workspace da unidade (null = fora do contexto — nada é buscado). */
   workspace: Workspace | null
-  labs: LabReservaView[] | null
+  labs: LabReservationView[] | null
   labsError: string | null
-  labsMissingSpreadsheet: boolean
   tablets: TabletReservaView[] | null
   tabletsError: string | null
-}
-
-function labViewOf(r: LaboratorioReserva): LabReservaView {
-  return {
-    // Chave estável derivada do conteúdo (mesmo padrão do app: o id da
-    // planilha muda a cada linha; reservation_id quando o backend manda).
-    id: r.reservation_id || `${r.lab || 'lab'}|${r.horario}|${r.responsavel}|${r.data || ''}`,
-    lab: getLabDisplayName(r.lab || r.labs?.join(' e ') || ''),
-    horario: r.horario,
-    responsavel: r.responsavel,
-    observacao: r.observacao || '',
-    reservaFeitaPor: r.reserva_feita_por || '',
-  }
-}
-
-/**
- * Reservas de laboratório da data selecionada (chave DD/MM/YYYY). Lê o dia
- * (`lab_reservas`, fallback Lab 01/02) E a semana (`reservas_semana`) —
- * datas fora de hoje só existem na semana — com dedupe por
- * reservation_id/chave de conteúdo (o mesmo registro pode vir nas duas).
- */
-function collectLabs(res: ReservasAPIResponse | undefined, brKey: string): LabReservaView[] {
-  if (!res) return []
-  const seen = new Set<string>()
-  const out: LabReservaView[] = []
-  const push = (r: LaboratorioReserva) => {
-    if (r.data !== brKey) return
-    const key = r.reservation_id || `${r.lab || 'lab'}|${r.horario}|${r.responsavel}|${r.data || ''}`
-    if (seen.has(key)) return
-    seen.add(key)
-    out.push(labViewOf(r))
-  }
-  const map = res.lab_reservas
-  if (map && Object.keys(map).length > 0) {
-    for (const [, reservas] of Object.entries(map).sort(([a], [b]) =>
-      a.localeCompare(b, undefined, { numeric: true }),
-    )) {
-      reservas.forEach(push)
-    }
-  } else {
-    ;[...(res.lab1_reservas ?? []), ...(res.lab2_reservas ?? [])].forEach(push)
-  }
-  ;(res.reservas_semana ?? []).forEach(push)
-  return out.sort(
-    (a, b) =>
-      (a.lab || '').localeCompare(b.lab, undefined, { numeric: true }) ||
-      a.horario.localeCompare(b.horario),
-  )
 }
 
 /**
@@ -148,11 +95,8 @@ function collectTablets(rows: TabletReserva[] | undefined, selectedKey: string):
  * Aba "ReservaLab" da Central (PR E) — visão consolidada em LEITURA.
  *
  * Por unidade do escopo visível (`units` já filtrado por `?unit=` na Central):
- *   - labs: `fetchReservas(workspace.slug)` (planilha do campus, via API
- *     existente — sem parser novo no frontend, sem endpoint novo);
- *   - tablets: `fetchTabletReservas(desde, ate, workspace.id)` (Supabase,
- *     RLS/membership, `status: 'ativa'` — sem RPC/escrita nova).
- * As duas fontes rodam em paralelo por unidade, com falha isolada por fonte.
+ *   - labs: `fetchLabReservations(workspace.id, selectedKey, selectedKey)` (Supabase/RLS);
+ *   - tablets: `fetchTabletReservas(desde, ate, workspace.id)` (Supabase/RLS).
  *
  * Read-only absoluto: nenhum modal de reserva/TV, nenhum botão de
  * criar/editar/cancelar, nenhum "Gerenciar no ReservaLab". A Central não
@@ -182,33 +126,44 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
           workspace: null,
           labs: null,
           labsError: null,
-          labsMissingSpreadsheet: false,
           tablets: null,
           tabletsError: null,
         }
       }
       // Janela bruta (pré-filtro do serviço): cobre a virada de fuso; o dia
-      // exato é resolvido no fuso do negócio em collectLabs/collectTablets.
+      // exato é resolvido no fuso do negócio em collectTablets.
       const base = spKeyToLocalMidnight(selectedKey)
       const desde = new Date(base)
       desde.setDate(desde.getDate() - 1)
       const ate = new Date(base)
       ate.setDate(ate.getDate() + 2)
 
-      const [labsSettled, tabletsSettled] = await Promise.allSettled([
-        fetchReservas(workspace.slug),
-        fetchTabletReservas(desde, ate, workspace.id),
+      const [labsSettled, tabletsSettled] = await Promise.all([
+        fetchLabReservations(workspace.id, selectedKey, selectedKey)
+          .then((rows) => ({ status: 'fulfilled' as const, value: rows }))
+          .catch(() => ({ status: 'rejected' as const, value: [] as LabReservation[] })),
+        fetchTabletReservas(desde, ate, workspace.id)
+          .then((rows) => ({ status: 'fulfilled' as const, value: rows }))
+          .catch(() => ({ status: 'rejected' as const, value: [] as TabletReserva[] })),
       ])
+
+      const labs = labsSettled.status === 'fulfilled'
+        ? labsSettled.value.filter((row) => row.status === 'ativa' || row.status === 'pendente').map((row) => ({
+            id: row.id,
+            horario: row.horario_inicio.slice(0, 5) + ' - ' + row.horario_fim.slice(0, 5),
+            labs: row.labs,
+            professor: row.professor,
+            assunto: row.assunto,
+            finalidade: row.finalidade,
+            alunos: row.alunos,
+            status: row.status as 'ativa' | 'pendente',
+          }))
+        : null
 
       return {
         workspace,
-        labs:
-          labsSettled.status === 'fulfilled'
-            ? collectLabs(labsSettled.value, isoToBrDate(selectedKey))
-            : null,
+        labs,
         labsError: labsSettled.status === 'rejected' ? LABS_ERROR : null,
-        labsMissingSpreadsheet:
-          labsSettled.status === 'fulfilled' && labsSettled.value.spreadsheet === 'missing',
         tablets:
           tabletsSettled.status === 'fulfilled'
             ? collectTablets(tabletsSettled.value, selectedKey)
@@ -257,7 +212,7 @@ export function CoordinatorReservaLabTab({ units, workspaces }: CoordinatorReser
       <TabHeader />
       <p className="mt-3 max-w-xl text-[11px] leading-relaxed text-fg-muted">
         A Central não altera permissões e não gerencia reservas: esta aba consolida, em leitura,
-        as reservas de laboratórios (planilha) e de tablets (Supabase) das unidades do seu escopo.
+        as reservas de laboratórios e de tablets no Supabase das unidades do seu escopo.
         Criar, editar ou cancelar segue acontecendo apenas no ReservaLab de cada unidade.
       </p>
 
@@ -332,12 +287,40 @@ function UnitBlock({
     )
   }
 
+  const labRows = state.labs ?? []
+  const occupiedLabHours = labRows.reduce((total, row) => {
+    const [start, end] = row.horario.split(' - ').map((time) => {
+      const [hours, minutes] = time.split(':').map(Number)
+      return hours * 60 + minutes
+    })
+    return total + Math.max(0, end - start) / 60 * row.labs.length
+  }, 0)
+  const labCapacityHours = Math.max(1, Number(state.workspace.lab_count) || 2) * 13
+  const occupancy = Math.min(100, Math.round(occupiedLabHours / labCapacityHours * 100))
+  const activeCount = labRows.filter((row) => row.status === 'ativa').length
+  const pendingCount = labRows.filter((row) => row.status === 'pendente').length
+
   return (
     <div
       data-testid={`reservalab-unit-${unit.unitId}`}
       className="rounded-xl border border-line bg-surface p-3"
     >
       <p className="text-[11px] font-semibold text-fg">{unit.unitName}</p>
+      <div data-testid="reservalab-unit-occupancy" className="mt-2 grid grid-cols-3 gap-2">
+        <div className="rounded-lg border border-line bg-card px-2 py-1.5">
+          <p className="text-[9px] text-fg-muted">Ocupação do dia</p>
+          <p className="text-sm font-bold text-fg">{state.labsError ? '—' : `${occupancy}%`}</p>
+          <p className="text-[9px] text-fg-muted">{state.labsError ? 'Dados indisponíveis' : `${occupiedLabHours.toFixed(1)}h / ${labCapacityHours}h`}</p>
+        </div>
+        <div className="rounded-lg border border-line bg-card px-2 py-1.5">
+          <p className="text-[9px] text-fg-muted">Confirmadas</p>
+          <p className="text-sm font-bold text-fg">{state.labsError ? '—' : activeCount}</p>
+        </div>
+        <div className="rounded-lg border border-line bg-card px-2 py-1.5">
+          <p className="text-[9px] text-fg-muted">Pendentes</p>
+          <p className="text-sm font-bold text-amber-600 dark:text-amber-400">{state.labsError ? '—' : pendingCount}</p>
+        </div>
+      </div>
       <div className="mt-2.5 grid gap-3 md:grid-cols-2">
         <LabsBlock state={state} />
         <TabletsBlock state={state} />
@@ -347,45 +330,35 @@ function UnitBlock({
 }
 
 function LabsBlock({ state }: { state: UnitReservasState }) {
-  const labs = useMemo(() => state.labs ?? [], [state.labs])
   return (
     <div className="rounded-lg border border-line bg-card p-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-fg-muted">
-        Laboratórios
-      </p>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-fg-muted">Laboratórios</p>
       {state.labsError ? (
         <p data-testid="reservalab-labs-error" className="mt-2 text-[11px] font-medium text-red-500">
           {state.labsError}
         </p>
-      ) : state.labsMissingSpreadsheet ? (
-        <p
-          data-testid="reservalab-labs-missing"
-          className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400"
-        >
-          Este campus ainda não tem planilha configurada.
-        </p>
-      ) : labs.length === 0 ? (
+      ) : (state.labs ?? []).length === 0 ? (
         <p data-testid="reservalab-labs-empty" className="mt-2 text-[11px] text-fg-muted">
           Nenhuma reserva de laboratório nesta data.
         </p>
       ) : (
         <div className="mt-2 flex flex-col gap-1.5">
-          {labs.map((r) => (
-            <div
-              key={r.id}
-              data-testid="reservalab-lab-card"
-              className="rounded-lg border border-line bg-surface px-2.5 py-1.5"
-            >
+          {(state.labs ?? []).map((r) => (
+            <div key={r.id} data-testid="reservalab-lab-card" className="rounded-lg border border-line bg-surface px-2.5 py-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[11px] font-semibold text-fg">{r.lab}</span>
-                <span className="shrink-0 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-500">
-                  {r.horario}
-                </span>
+                <span className="truncate text-[11px] font-semibold text-fg">{r.assunto}</span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className={r.status === 'pendente' ? 'rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400' : 'rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-400'}>
+                    {r.status === 'pendente' ? 'Pendente' : r.horario}
+                  </span>
+                  {r.status === 'pendente' && <span className="text-[10px] text-fg-muted">{r.horario}</span>}
+                </div>
               </div>
               <p className="mt-0.5 truncate text-[10px] text-fg-muted">
-                {r.responsavel}
-                {r.observacao ? ` · ${r.observacao}` : ''}
+                {r.labs.map((lab) => 'Lab ' + String(Number(lab.replace('LAB', '')))).join(' + ')} · {r.professor}
+                {r.alunos != null ? ' · ' + r.alunos + ' alunos' : ''}
               </p>
+              {r.finalidade && <p className="mt-0.5 line-clamp-2 text-[10px] text-fg-muted">{r.finalidade}</p>}
             </div>
           ))}
         </div>

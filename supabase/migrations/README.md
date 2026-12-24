@@ -235,6 +235,19 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 113 | `113_notification_outbox.sql` | Outbox durável para notificações, criação atômica de sino+Push, leases/fencing, publicação recuperável, retry limitado e dead-letter; RLS FORCE e service_role-only |
 | 129 | `129_tablet_reservation_recurrence.sql` | Metadados opcionais para agrupar ocorrências independentes de reservas recorrentes de tablets (semanal/mensal, janela de seis meses) |
 | 130 | `130_profile_banner_overlay_preference.sql` | Preferência individual para ativar/desativar a sobreposição natalina transparente do banner do perfil (desativada por padrão) |
+| 133 | `133_lab_reservations.sql` | Cria reservas de laboratório no Supabase com isolamento por workspace, RLS/RBAC, conflitos e outbox de notificações |
+| 134 | `134_lab_reservations_past_time_guard.sql` | Impede novas reservas e reagendamentos para datas/horários passados |
+| 135 | `135_workspace_lab_count.sql` | Ativa a quantidade configurável de laboratórios por workspace, valida IDs e protege reservas existentes ao reduzir o inventário |
+| 136 | `136_apoio_academico_role.sql` | Cria o cargo Apoio Acadêmico (NSA) e concede acesso operacional a Chamados e ReservaLab por workspace |
+| 137 | `137_lab_reservation_audit.sql` | Preserva snapshot do criador e registra cada alteração com ator/foto/dados anterior e novo; somente perfis de gestão consultam a trilha e técnicos não editam reservas |
+| 145 | `145_lab_reservation_approval_workflow.sql` | Adiciona metadados de decisão, estados pendente/rejeitada, criação por técnico/gestão e índice que inclui solicitações pendentes, sem reescrever migrations anteriores |
+| 138 | `138_lab_reservations_realtime.sql` | Habilita eventos Postgres Changes para `lab_reservations`, permitindo sincronização pontual sem polling da agenda |
+| 139 | `139_lab_reservation_operations.sql` | Adiciona recorrência transacional, bloqueios de manutenção por laboratório/dias e lista de espera com notificação direcionada quando o intervalo é liberado |
+| 140 | `140_lab_reservation_block_audit.sql` | Registra criação, edição e cancelamento de bloqueios de manutenção com ator, foto e snapshots anterior/novo; leitura restrita à gestão |
+| 141 | `141_lab_reservation_workflow_notifications.sql` | Persiste in-app e Push no mesmo outbox: pendências para membros com `reservelab.lab.manage` (respeita overrides) e decisões para o solicitante, com revalidação de eventos obsoletos |
+| 142 | `142_lab_waitlist_delivery_guard.sql` | Revalida por RPC, antes do Push, se o intervalo da lista de espera continua livre de reservas ativas/pendentes e de manutenção |
+| 143 | `143_lab_reservations_manage_only_updates.sql` | Restringe UPDATE/Cancelamento a Apoio Acadêmico/NSA com `reservelab.lab.manage` ou super admin; técnicos não alteram nem as próprias reservas |
+| 144 | `144_lab_reservation_reminders_due.sql` | Expõe RPC de service_role que retorna apenas reservas ativas dentro da janela de lembrete, com índice por data/horário para reduzir egress e leituras |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
@@ -295,3 +308,7 @@ com `NOTICE OK`. Rodar em staging antes de produção. O
    + índice único; agora faz parte do baseline do runner (confirmar o valor de
      `BASELINE_VERSION` contra o banco antes de aplicar).
 7. Verificar se há outras policies permissivas fora do inventário (query da 029).
+
+- `146_lab_reservation_public_requests.sql` — solicitações públicas de reserva com token de acompanhamento hash-only, fila NSA por unidade, decisão transacional e criação da reserva somente após aprovação manual. Não envia e-mails.
+
+| 148 | `148_restore_reservalab_workspace_enabled.sql` | Restaura a função `reservelab_workspace_enabled` ausente em ambientes com drift histórico, sem reescrever migrations anteriores |

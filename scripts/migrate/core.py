@@ -32,7 +32,7 @@ _VERSION_RE = re.compile(r"^(\d+)_(.+)\.sql$")
 
 # Convenção ESTRITA de filename (#285). O nome do arquivo é interpolado em SQL
 # (registro em schema_migrations), então o charset é fechado de propósito:
-# sem aspas, sem ponto-e-vírgula, sem hífen, sem barra, sem espaço. As 84
+# sem aspas, sem ponto-e-vírgula, sem hífen, sem barra, sem espaço. As migrations
 # migrations do repositório respeitam esta regra — nenhum arquivo existente
 # precisou ser renomeado.
 #

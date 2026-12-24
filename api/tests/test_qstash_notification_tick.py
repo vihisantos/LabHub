@@ -657,9 +657,10 @@ def test_reservation_outbox_preserves_full_module_access(api_module, monkeypatch
     target = Mock(return_value=[])
     monkeypatch.setattr(api_module, "_target_subs", target)
     assert api_module._deliver_outbox_notification("reservation-test", {
-        "module": "reservalab", "context": context, "workspace_id": "ws-a",
+        "module": "reservelab", "context": context, "workspace_id": "ws-a",
     })
-    assert target.call_args.kwargs["min_level"] == "full"
+    expected_level = "full" if context == "tablet" else "lab"
+    assert target.call_args.kwargs["min_level"] == expected_level
     assert target.call_args.kwargs["workspace_id"] == "ws-a"
 
 
@@ -667,7 +668,7 @@ def test_expired_reservation_does_not_alert(api_module, monkeypatch):
     target = Mock(side_effect=AssertionError("expired notification must not resolve recipients"))
     monkeypatch.setattr(api_module, "_target_subs", target)
     assert api_module._deliver_outbox_notification("old-reservation", {
-        "module": "reservalab", "context": "tablet", "workspace_id": "ws-a",
+        "module": "reservelab", "context": "tablet", "workspace_id": "ws-a",
         "expires_at": "2020-01-01T00:00:00+00:00",
     })
     target.assert_not_called()
@@ -735,7 +736,7 @@ def test_tablet_reminder_rechecks_start_status_and_campus(api_module, monkeypatc
     monkeypatch.setattr(api_module, "_target_subs", target)
     send = Mock(return_value=(1, 0, 0, 0, 0))
     monkeypatch.setattr(api_module, "_push_notify_subs_dedup", send)
-    payload = {"module": "reservalab", "context": "tablet",
+    payload = {"module": "reservelab", "context": "tablet",
                "workspace_id": "ws-a", "expires_at": "2099-01-01T10:00:00-03:00",
                "reservation_id": "b394e6e1-b6e8-442c-aa99-c76c37ec3303"}
     assert api_module._deliver_outbox_notification("tablet-event", payload)
@@ -752,7 +753,7 @@ def test_tablet_revalidation_failure_retries_without_sending(api_module, monkeyp
     monkeypatch.setattr(api_module, "_target_subs", target)
     with pytest.raises(RuntimeError, match="tablet revalidation failed"):
         api_module._deliver_outbox_notification("tablet-event", {
-            "module": "reservalab", "context": "tablet", "workspace_id": "ws-a",
+            "module": "reservelab", "context": "tablet", "workspace_id": "ws-a",
             "expires_at": "2099-01-01T10:00:00-03:00",
             "reservation_id": "b394e6e1-b6e8-442c-aa99-c76c37ec3303",
         })
@@ -834,6 +835,7 @@ def test_periodic_bell_authorization_is_batched_and_deny_wins(api_module, monkey
     roles.json.return_value = [
         {"role_id": "r1", "action": "stock.item.edit", "scope": "workspace"},
         {"role_id": "r1", "action": "reservelab.tablet.reserve", "scope": "workspace"},
+        {"role_id": "r1", "action": "reservelab.lab.reserve", "scope": "workspace"},
     ]
     overrides = Mock(ok=True)
     overrides.json.return_value = [
@@ -843,10 +845,35 @@ def test_periodic_bell_authorization_is_batched_and_deny_wins(api_module, monkey
     monkeypatch.setattr(api_module.requests, "get", get)
     allowed = api_module._periodic_bell_authorizer("u1")
     assert not allowed({"id": "periodic:stock:stock-expiry:x", "module": "stock", "workspace_id": "ws-a"})
-    assert allowed({"id": "periodic:reservalab:tablet:y", "module": "reservalab", "workspace_id": "ws-a"})
-    assert not allowed({"id": "periodic:reservalab:tablet:y", "module": "reservalab", "workspace_id": "ws-b"})
-    assert not allowed({"id": "periodic:reservalab:unknown:y", "module": "reservalab", "workspace_id": "ws-a"})
+    assert allowed({"id": "periodic:reservelab:tablet:y", "module": "reservelab", "workspace_id": "ws-a"})
+    assert not allowed({"id": "periodic:reservelab:tablet:y", "module": "reservelab", "workspace_id": "ws-b"})
+    assert not allowed({"id": "periodic:reservelab:unknown:y", "module": "reservelab", "workspace_id": "ws-a"})
+    assert allowed({
+        "id": "periodic:reservelab:lab-reserva:z", "module": "reservelab",
+        "workspace_id": "ws-a", "audience": "user", "target_user_id": "u1",
+    })
+    assert not allowed({
+        "id": "periodic:reservelab:lab-reserva:z", "module": "reservelab",
+        "workspace_id": "ws-a", "audience": "user", "target_user_id": "other-user",
+    })
     assert get.call_count == 3
+
+
+def test_periodic_lab_bell_is_private_to_reservation_creator(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
+    post = Mock(return_value=Mock(ok=True))
+    monkeypatch.setattr(api_module.requests, "post", post)
+    api_module._persist_periodic_bell(
+        "lab-event",
+        {"module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a", "target_user_id": "tech-a"},
+        "Reserva em breve", "Aula às 10h", "/reservelab",
+    )
+    row = post.call_args.kwargs["json"]
+    assert row["audience"] == "user"
+    assert row["target_user_id"] == "tech-a"
+    assert row["workspace_id"] == "ws-a"
 
 
 def test_periodic_bell_authorization_failure_does_not_ignore_denies(api_module, monkeypatch):
@@ -863,40 +890,86 @@ def test_periodic_bell_authorization_failure_does_not_ignore_denies(api_module, 
 
 @pytest.mark.parametrize("current,should_persist", [
     ([], False),
-    ([{"reservation_id": "rescheduled"}], False),
-    ([{"reservation_id": "lab-original"}], True),
+    ([{"id": "rescheduled", "data": "2099-01-01", "horario_inicio": "10:00:00"}], False),
+    ([{"id": "lab-original", "data": "2099-01-01", "horario_inicio": "10:00:00"}], True),
 ])
-def test_lab_reminder_revalidates_source_before_bell_and_push(api_module, monkeypatch, current, should_persist):
+def test_lab_reminder_revalidates_supabase_reservation_before_bell_and_push(api_module, monkeypatch, current, should_persist):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
     response = Mock(ok=True)
-    response.json.return_value = [{"id": "ws-a", "spreadsheet_url": "https://example.test/a.xlsx", "lab_count": 3}]
+    response.json.return_value = current
     get = Mock(return_value=response)
     monkeypatch.setattr(api_module.requests, "get", get)
-    parse = Mock(return_value=(current, []))
-    monkeypatch.setattr(api_module, "_parse_spreadsheet", parse)
     monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[]))
     persist = Mock()
     monkeypatch.setattr(api_module, "_persist_periodic_bell", persist)
-    payload = {"module": "reservalab", "context": "lab-reserva", "workspace_id": "ws-a",
+    payload = {"module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a",
                "expires_at": "2099-01-01T10:00:00-03:00", "reservation_id": "lab-original",
                "persist_inapp": True}
     assert api_module._deliver_outbox_notification("lab-event", payload)
-    assert get.call_args.kwargs["params"]["id"] == "eq.ws-a"
-    parse.assert_called_once_with("https://example.test/a.xlsx", lab_count=3, strict=True)
+    assert get.call_args.args[0].endswith("/rest/v1/lab_reservations")
+    assert get.call_args.kwargs["params"] == {
+        "workspace_id": "eq.ws-a", "data": "eq.2099-01-01",
+        "status": "eq.ativa", "select": "id,data,horario_inicio,updated_at",
+    }
     assert persist.call_count == int(should_persist)
 
 
-def test_lab_source_failure_retries_without_notification(api_module, monkeypatch):
+def test_lab_reminder_is_invalidated_when_reservation_version_changes(api_module, monkeypatch):
     monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
     response = Mock(ok=True)
-    response.json.return_value = [{"id": "ws-a", "spreadsheet_url": "https://example.test/a.xlsx"}]
+    response.json.return_value = [{
+        "id": "lab-original", "data": "2099-01-01", "horario_inicio": "10:00:00",
+        "updated_at": "2098-12-31T12:00:00+00:00",
+    }]
     monkeypatch.setattr(api_module.requests, "get", Mock(return_value=response))
-    monkeypatch.setattr(api_module, "_parse_spreadsheet", Mock(side_effect=RuntimeError("source unavailable")))
+    monkeypatch.setattr(api_module, "_target_subs", Mock(return_value=[]))
     persist = Mock()
     monkeypatch.setattr(api_module, "_persist_periodic_bell", persist)
-    with pytest.raises(RuntimeError, match="source unavailable"):
+    assert api_module._deliver_outbox_notification("lab-event", {
+        "module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a",
+        "expires_at": "2099-01-01T10:00:00-03:00", "reservation_id": "lab-original",
+        "updated_at": "2098-12-31T11:00:00+00:00", "persist_inapp": True,
+    })
+    persist.assert_not_called()
+
+
+def test_waitlist_push_is_discarded_if_slot_was_taken_again(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    monkeypatch.setattr(api_module, "_SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setattr(api_module, "_supabase_headers", lambda: {"apikey": "test", "Authorization": "Bearer test"})
+    response = Mock(ok=True)
+    response.json.return_value = False
+    post = Mock(return_value=response)
+    monkeypatch.setattr(api_module.requests, "post", post)
+    target = Mock(side_effect=AssertionError("slot reoccupied; push must not be delivered"))
+    monkeypatch.setattr(api_module, "_target_subs", target)
+
+    assert api_module._deliver_outbox_notification("waitlist-event", {
+        "module": "reservelab", "context": "lab-waitlist-available",
+        "workspace_id": "11111111-1111-4111-8111-111111111111",
+        "waitlist_id": "22222222-2222-4222-8222-222222222222",
+        "target_user_id": "33333333-3333-4333-8333-333333333333",
+        "min_level": "lab", "action_url": "/reservelab",
+    }) is True
+
+    post.assert_called_once()
+    assert post.call_args.kwargs["json"]["p_waitlist_id"] == "22222222-2222-4222-8222-222222222222"
+    target.assert_not_called()
+
+
+def test_lab_reservation_source_failure_retries_without_notification(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=False)
+    monkeypatch.setattr(api_module.requests, "get", Mock(return_value=response))
+    persist = Mock()
+    monkeypatch.setattr(api_module, "_persist_periodic_bell", persist)
+    with pytest.raises(RuntimeError, match="lab reservation revalidation failed"):
         api_module._deliver_outbox_notification("lab-event", {
-            "module": "reservalab", "context": "lab-reserva", "workspace_id": "ws-a",
+            "module": "reservelab", "context": "lab-reserva", "workspace_id": "ws-a",
             "expires_at": "2099-01-01T10:00:00-03:00", "reservation_id": "lab-original",
             "persist_inapp": True,
         })
@@ -1154,3 +1227,70 @@ def test_photo_purge_releases_only_own_lease(api_module, photo_qstash_env, monke
     assert store.set.call_args.kwargs == {"ex": 900, "nx": True}
     assert store.eval.call_args.args[1:] == ([key], [owner])
     assert "GET" in store.eval.call_args.args[0]
+
+@pytest.mark.parametrize("row,expected", [
+    ({"id": "00000000-0000-0000-0000-000000000001", "status": "ativa", "updated_at": "2099-01-01T10:00:00+00:00"}, True),
+    ({"id": "00000000-0000-0000-0000-000000000001", "status": "cancelada", "updated_at": "2099-01-01T10:00:00+00:00"}, False),
+    ({"id": "00000000-0000-0000-0000-000000000001", "status": "ativa", "updated_at": "2099-01-01T10:02:00+00:00"}, False),
+])
+def test_lab_reservation_event_revalidation_rejects_stale_rows(api_module, monkeypatch, row, expected):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=True)
+    response.json.return_value = [row]
+    get = Mock(return_value=response)
+    monkeypatch.setattr(api_module.requests, "get", get)
+
+    result = api_module._lab_reservation_event_current(
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000001",
+        "ativa",
+        "2099-01-01T10:00:00+00:00",
+    )
+
+    assert result is expected
+    assert get.call_args.kwargs["params"] == {
+        "id": "eq.00000000-0000-0000-0000-000000000001",
+        "workspace_id": "eq.00000000-0000-0000-0000-000000000002",
+        "select": "id,status,updated_at",
+    }
+
+
+def test_lab_reservation_event_revalidation_failure_retries(api_module, monkeypatch):
+    monkeypatch.setattr(api_module, "_require_supabase", lambda: True)
+    response = Mock(ok=False)
+    monkeypatch.setattr(api_module.requests, "get", Mock(return_value=response))
+
+    with pytest.raises(RuntimeError, match="lab reservation event revalidation failed"):
+        api_module._lab_reservation_event_current(
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000001",
+            "ativa",
+            "2099-01-01T10:00:00+00:00",
+        )
+
+
+def test_lab_created_push_is_revalidated_and_restricted_to_full_access(api_module, monkeypatch):
+    revalidate = Mock(return_value=True)
+    target = Mock(return_value=[])
+    monkeypatch.setattr(api_module, "_lab_reservation_event_current", revalidate)
+    monkeypatch.setattr(api_module, "_target_subs", target)
+
+    payload = {
+        "module": "reservelab",
+        "context": "lab-created",
+        "workspace_id": "00000000-0000-0000-0000-000000000002",
+        "reservation_id": "00000000-0000-0000-0000-000000000001",
+        "reservation_status": "ativa",
+        "updated_at": "2099-01-01T10:00:00+00:00",
+        "title": "Nova reserva de laboratório",
+        "body": "Prof. Ana · Redes · 01/01/2099 · 10:00–11:00",
+        "action_url": "/reservelab",
+    }
+
+    assert api_module._deliver_outbox_notification("lab-created-event", payload) is True
+    revalidate.assert_called_once_with(
+        payload["workspace_id"], payload["reservation_id"],
+        payload["reservation_status"], payload["updated_at"],
+    )
+    assert target.call_args.kwargs["module"] == "reservelab"
+    assert target.call_args.kwargs["min_level"] == "lab"
