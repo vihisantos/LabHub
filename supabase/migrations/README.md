@@ -5,10 +5,21 @@ como `NNN_nome.sql` (numeração sequencial, nunca reutilizar números).
 
 ## Como as migrations são aplicadas hoje (automatizado)
 
-`migrations.yml` é a **cadeia única**: em Pull Request roda só a validação
-efêmera; em `main` a mesma cadeia valida e **só então** aplica em produção via
-GitHub Actions → Supabase Management API → PostgreSQL. Não há mais aplicação
-manual via SQL Editor para migrations novas.
+A entrega é dividida em dois workflows com níveis de confiança diferentes:
+
+- `.github/workflows/migrations.yml`: roda em Pull Requests, valida em PostgreSQL
+  efêmero e Staging (dry-run, reconciliação autorizada, apply pendente e health
+  checks). Não contém credenciais nem jobs de Produção.
+- `.github/workflows/migrations-production.yml`: roda exclusivamente em
+  `push` na `main`, depois do merge. Repete a validação efêmera e Staging,
+  gera uma attestation vinculada ao mesmo commit/run, executa o release gate e
+  só então consulta Produção, faz preflight + dry-run read-only e aplica as
+  migrations pendentes via Supabase Management API.
+
+O token administrativo do Supabase nunca é entregue ao workflow de Pull Request.
+Se qualquer guarda de Produção falhar, o apply é bloqueado. O merge não é
+revertido automaticamente; por isso o resultado do workflow de Produção deve
+ser acompanhado após o merge.
 
 Fluxo do runner (`scripts/migrate.py`):
 
@@ -132,28 +143,31 @@ cadeia completa de banco novo sem quebrar a atomicidade do registro.
 São 12 migrations com esse par (`000`, `029`, `030`, `032`, `034`, `038`, `039`,
 `055`, `056`, `057`, `058`, `061`), não só a `000`.
 
-### Validação em CI (PR) — nunca toca DEV/PROD
+### Validação em CI (PR) e promoção em Produção
 
-`.github/workflows/migrations.yml` roda em Pull Request (path-filtered) e cria um
-**PostgreSQL 17 descartável** (`services: postgres`) no próprio job — a mesma
-versão do Supabase, para exercitar inclusive o privilégio `MAINTAIN`:
+`.github/workflows/migrations.yml` roda em Pull Requests e cria um
+**PostgreSQL 17 descartável** (`services: postgres`) para validar a cadeia
+sem tocar Produção. Para PRs internas com mudanças de migrations/runner, também
+valida Staging com credenciais exclusivas desse ambiente:
 
-1. roda a suíte unitária do runner (`scripts/tests/test_migrations.py`, mocks);
+1. roda lint, testes de segurança dos workflows e suíte unitária do runner;
 2. roda o teste estático da migration 039 de TV;
-3. prova que `scripts/migrate.py --dry-run` é **read-only** (nem a tabela
-   `schema_migrations` é criada — ver `scripts/ci/ci_dry_run_smoke.py`);
-4. aplica a cadeia **completa** via runner com `--from-scratch` (exercita a cadeia
-   real) e verifica idempotência (rerun não duplica) e consistência de
-   `schema_migrations`;
-5. roda todos os `supabase/migrations/tests/*.sql` (estruturais + behavioral);
-6. roda o behavioral da **072** (`scripts/ci/behavioral_072.py`, 13 pontos).
+3. prova que `scripts/migrate.py --dry-run` é **read-only**;
+4. valida a cadeia completa em PostgreSQL descartável e as migrations SQL;
+5. em Staging, verifica baseline/histórico, reconcilia somente lacunas
+   explicitamente autorizadas, aplica apenas pendências e executa testes de
+   integração e health checks;
+6. verifica a attestation de Staging e fecha o gate obrigatório da PR.
 
-Em `main` o job `migrate` roda **apenas se `validate` passou** (`needs: validate`)
-e faz um dry-run read-only em produção antes de aplicar. Os jobs de produção
-usam `environment: production` e `concurrency` com `cancel-in-progress: false`
-(aplicações em produção não podem se cancelar no meio). O job de validação é o
-único com `cancel-in-progress: true`. O workflow de PR não conhece nenhum
-segredo de DEV/PROD — só a `DATABASE_URL` do próprio banco efêmero.
+O workflow de PR não recebe `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`
+ou `BASELINE_VERSION` de Produção.
+
+Depois do merge, `.github/workflows/migrations-production.yml` é acionado
+somente por `push` na `main`. Ele repete a validação efêmera e Staging no
+mesmo run, confere a attestation, executa o release gate e, antes de qualquer
+DDL em Produção, confirma o destino, valida o catálogo do ReservaLab e faz
+dry-run read-only. Só então aplica migrations pendentes e faz uma verificação
+final. Não usa `--from-scratch` em bancos compartilhados.
 
 Para executar o mesmo fluxo fora do Actions (precisa de um PostgreSQL local ou
 container): `DATABASE_URL=postgresql://... python scripts/ci/ci_migration_suite.py`.
