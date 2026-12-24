@@ -58,6 +58,65 @@ def test_migration_135_catalog_verifier_rejects_missing_function():
         guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
 
 
+def test_migration_135_catalog_verifier_accepts_exact_function_contract():
+    from ci import staging_candidate_guard as guard
+    row = {
+        "pronargs": 1,
+        "return_type": "boolean",
+        "is_stable": True,
+        "is_security_definer": True,
+        "has_safe_search_path": True,
+        "definition": """CREATE OR REPLACE FUNCTION public.reservalab_workspace_enabled(ws_id uuid)
+        RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+        SET search_path TO 'public' AS $function$
+        SELECT EXISTS (SELECT 1 FROM public.workspaces w
+          WHERE w.id = ws_id
+          AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
+          AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
+        $function$""",
+        "anon_execute": False,
+        "authenticated_execute": True,
+    }
+    class FakeAPI:
+        def query(self, sql):
+            assert "has_safe_search_path" in sql
+            assert "proconfig @>" in sql
+            return [row]
+    guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
+
+
+@pytest.mark.parametrize(
+    "change,expected",
+    [
+        ("is_stable", "volatility_not_stable"),
+        ("is_security_definer", "not_security_definer"),
+        ("has_safe_search_path", "search_path_not_pinned_to_public"),
+        ("anon_execute", "function EXECUTE grants differ"),
+    ],
+)
+def test_migration_135_catalog_verifier_reports_exact_security_mismatch(change, expected):
+    from ci import staging_candidate_guard as guard
+    row = {
+        "pronargs": 1, "return_type": "boolean", "is_stable": True,
+        "is_security_definer": True, "has_safe_search_path": True,
+        "definition": """CREATE OR REPLACE FUNCTION public.reservalab_workspace_enabled(ws_id uuid)
+        RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+        SET search_path TO 'public' AS $function$
+        SELECT EXISTS (SELECT 1 FROM public.workspaces w
+          WHERE w.id = ws_id
+          AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
+          AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
+        $function$""",
+        "anon_execute": False, "authenticated_execute": True,
+    }
+    row[change] = False if change != "anon_execute" else True
+    class FakeAPI:
+        def query(self, _sql):
+            return [row]
+    with pytest.raises(ValueError, match=expected):
+        guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
+
+
 def test_migration_135_catalog_verifier_rejects_wrong_body_and_acl():
     from ci import staging_candidate_guard as guard
     row = {"pronargs": 1, "return_type": "boolean", "provolatile": "s",
