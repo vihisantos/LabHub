@@ -517,9 +517,10 @@ def test_release_gate_rejects_stale_runs(tmp_path, monkeypatch) -> None:
 
 def test_yaml_job_dependency_graph_is_exact() -> None:
     jobs = _workflow()["jobs"]
-    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "premerge-gate", "release-gate", "production"}
+    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "production-premerge-dry-run", "premerge-gate", "release-gate", "production"}
     assert jobs["validate"]["needs"] == "scope"
-    assert set(jobs["premerge-gate"]["needs"]) == {"scope", "validate", "stage-migrations", "verify-staging-artifact"}
+    assert set(jobs["production-premerge-dry-run"]["needs"]) == {"scope", "validate"}
+    assert set(jobs["premerge-gate"]["needs"]) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "production-premerge-dry-run"}
     assert jobs["verify-staging-artifact"]["needs"] == "stage-migrations"
     assert jobs["stage-migrations"]["needs"] == ["scope", "validate"]
     assert set(jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
@@ -742,7 +743,9 @@ def test_premerge_gate_cannot_pass_when_required_staging_is_skipped_or_failed():
     ):
         env = dict(os.environ, REQUIRED=required, STAGING_REQUIRED=staging_required,
                    VALIDATE_RESULT=validation, STAGING_RESULT=staging, ARTIFACT_RESULT=artifact,
-                   INTERNAL_PR=internal, SCOPE_RESULT=scope)
+                   INTERNAL_PR=internal, SCOPE_RESULT=scope,
+                   PRODUCTION_REQUIRED=required,
+                   PRODUCTION_RESULT=("success" if required == "true" else "skipped"))
         assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode == expected
 
 def test_pr_artifact_roundtrip_is_mandatory_and_fail_closed():
@@ -759,7 +762,10 @@ def test_pr_artifact_roundtrip_is_mandatory_and_fail_closed():
     assert _step_index("verify-staging-artifact", "Compare downloaded attestation") < _step_index("verify-staging-artifact", "Record successful PR staging verification")
     script = _step("premerge-gate", "Require real staging success")["run"]
     for artifact_result in ("failure", "skipped", "cancelled", ""):
-        env = dict(os.environ, REQUIRED="true", STAGING_REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT=artifact_result, INTERNAL_PR="true", SCOPE_RESULT="success")
+        env = dict(os.environ, REQUIRED="true", STAGING_REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT=artifact_result, INTERNAL_PR="true", SCOPE_RESULT="success", PRODUCTION_REQUIRED="true", PRODUCTION_RESULT="success")
+        assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode != 0
+    for production_result in ("failure", "skipped", "cancelled", ""):
+        env = dict(os.environ, REQUIRED="true", STAGING_REQUIRED="true", VALIDATE_RESULT="success", STAGING_RESULT="success", ARTIFACT_RESULT="success", INTERNAL_PR="true", SCOPE_RESULT="success", PRODUCTION_REQUIRED="true", PRODUCTION_RESULT=production_result)
         assert subprocess.run(["bash", "-c", script], env=env, capture_output=True).returncode != 0
 
 
