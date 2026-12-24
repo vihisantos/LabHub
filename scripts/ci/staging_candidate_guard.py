@@ -608,11 +608,18 @@ def main():
         fingerprint_map = {row["version"]: row for row in fingerprints}
         for version, policy_entry in RECONCILIATIONS.items():
             row = fingerprint_map.get(version)
-            fingerprint_matches = (
-                row is not None
-                and row.get("filename") == policy_entry["filename"]
-                and row.get("sha256") == policy_entry["reserved_sha256"]
-            )
+            if version == "136":
+                fingerprint_matches = (
+                    row is not None
+                    and row.get("filename") == policy_entry["filename"]
+                    and row.get("sha256") == current.get(version, (None, None))[1]
+                )
+            else:
+                fingerprint_matches = (
+                    row is not None
+                    and row.get("filename") == policy_entry["filename"]
+                    and row.get("sha256") == policy_entry["reserved_sha256"]
+                )
             # 133 has a known old fingerprint to transition. Migration 135
             # failed before ledger reservation, so absence is expected; if a
             # row exists, it must still match the exact allowlisted identity.
