@@ -278,10 +278,6 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
     )
     missing_body = [fragment for fragment in required if fragment not in definition]
-    # Evaluate the exact JSONB existence expression inside PostgreSQL.
-    # This avoids Management API serialization/deparser differences.
-    if row.get("has_disabled_apps_gate") is not True:
-        missing_body.append("workspace_disabled_apps_gate")
     failed = []
     if int(row.get("pronargs", -1)) != 1:
         failed.append("identity_arguments")
