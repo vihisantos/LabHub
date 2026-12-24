@@ -50,11 +50,11 @@ def test_roundtrip_can_adopt_only_exact_already_applied_unreserved_candidate():
         allow_applied_unreserved=True,
     ) == [("135", name, digest)]
 
-    # It still cannot adopt a candidate that is not recorded as applied.
-    with pytest.raises(ValueError, match="already applied candidate"):
+    # A different applied filename for the same version remains a hard block.
+    with pytest.raises(ValueError, match="outside this commit"):
         plan(
-            candidates, current, APPLIED_BASE, [], "pull_request",
-            allow_applied_unreserved=True,
+            candidates, current, [{"version": "135", "filename": "135_other.sql"}],
+            [], "pull_request", allow_applied_unreserved=True,
         )
 
 def test_manual_132_exact_preverified_blob_only():
