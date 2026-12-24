@@ -6,7 +6,7 @@ Fluxo (tudo em um banco descartável do GitHub Actions `services: postgres`):
            schema auth + auth.uid()/auth.jwt()/auth.role(), auth.users);
    STEP 2  dry-run real: prova que `--dry-run` é read-only — nem a tabela
            schema_migrations é criada; SÓ SELECT/to_regclass;
-   STEP 3  aplica TODAS as migrations 000→145 via runner (from-scratch);
+   STEP 3  aplica TODAS as migrations 000→147 via runner (from-scratch);
    STEP 4  rerun: idempotente, nada é reaplicado/duplicado;
    STEP 5  schema_migrations consistente (1 linha por migration, na ordem canônica,
            sem baseline — from-scratch não grava linha de baseline);
@@ -97,11 +97,11 @@ def step_apply_from_scratch(executor) -> None:
     try:
         result = run(MIGRATIONS_DIR, executor, from_scratch=True)
     except Exception as exc:  # noqa: BLE001
-        _fail("STEP 3 - aplicar 000..145 (from-scratch)", exc)
+        _fail("STEP 3 - aplicar 000..147 (from-scratch)", exc)
         return
     ok = len(result.applied) == len(result.pending) and result.applied
     report(
-        "STEP 3 - aplicar 000..145 (from-scratch)",
+        "STEP 3 - aplicar 000..147 (from-scratch)",
         ok,
         f"aplicadas={len(result.applied)}: {result.applied[:3]}..{result.applied[-1:]}",
     )
