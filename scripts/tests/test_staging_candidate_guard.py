@@ -37,11 +37,14 @@ def test_migration_135_reconciliation_is_exact_and_requires_catalog_attestation(
     # The actual failed round-trip left no ledger row; exact catalog proof is
     # the only path that may adopt this already-applied candidate.
     assert plan(candidates, current, applied, [], "pull_request", {"135"}) == [("135", name, policy["current_sha256"])]
-    # Without the explicit catalog reconciliation, the legacy fingerprint
-    # must remain a hard collision.
-    with pytest.raises(ValueError, match="fingerprint collision"):
-        plan(candidates, current, applied, fingerprints, "pull_request")
+    # Migration 135's reserved and current hashes are identical, so the
+    # exact fingerprint is safe even without semantic reconciliation.
+    assert plan(candidates, current, applied, fingerprints, "pull_request") == []
+    # A genuinely different legacy fingerprint remains a hard collision
+    # unless the exact catalog reconciliation is explicitly supplied.
     wrong = [dict(fingerprints[0], sha256="f" * 64)]
+    with pytest.raises(ValueError, match="fingerprint collision"):
+        plan(candidates, current, applied, wrong, "pull_request")
     with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
         plan(candidates, current, applied, wrong, "pull_request", {"135"})
 
