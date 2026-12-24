@@ -310,3 +310,5 @@ com `NOTICE OK`. Rodar em staging antes de produção. O
 7. Verificar se há outras policies permissivas fora do inventário (query da 029).
 
 - `146_lab_reservation_public_requests.sql` — solicitações públicas de reserva com token de acompanhamento hash-only, fila NSA por unidade, decisão transacional e criação da reserva somente após aprovação manual. Não envia e-mails.
+
+| 148 | `148_restore_reservalab_workspace_enabled.sql` | Restaura a função `reservelab_workspace_enabled` ausente em ambientes com drift histórico, sem reescrever migrations anteriores |
