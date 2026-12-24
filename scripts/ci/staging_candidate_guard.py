@@ -438,6 +438,14 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
                     + ". Keep the guard closed and reconcile the exact SQL previously applied "
                     "in staging before changing the fingerprint."
                 )
+            # 136 is a catalog-verified adoption, not a hash transition:
+            # its only acceptable fingerprint is the exact current candidate.
+            # Never let semantic reconciliation rewrite a different 136 identity.
+            if version == "136":
+                raise ValueError(
+                    "staging fingerprint collision for version 136: "
+                    "only an absent or exact-current fingerprint can be reconciled"
+                )
             policy = RECONCILIATIONS.get(version)
             if (
                 not policy
