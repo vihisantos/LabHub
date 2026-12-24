@@ -133,6 +133,118 @@ def test_migration_135_catalog_verifier_rejects_wrong_body_and_acl():
         guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
 
 
+
+def test_migration_136_already_applied_candidate_requires_explicit_reconciliation():
+    from ci.staging_candidate_guard import RECONCILE_136
+
+    policy = RECONCILE_136["136"]
+    name = policy["filename"]
+    digest = "d" * 64
+    blob = policy["blob_sha1"]
+    candidates = {"136": (name, digest, blob)}
+    current = {"136": (name, digest)}
+    applied = [{"version": "136", "filename": name}]
+
+    # The catalog reconciliation is the only way to adopt an applied file
+    # whose fingerprint ledger row is absent.
+    assert plan(candidates, current, applied, [], "pull_request", {"136"}) == [
+        ("136", name, digest)
+    ]
+    assert plan(
+        candidates, current, applied,
+        [{"version": "136", "filename": name, "sha256": digest}],
+        "pull_request", {"136"},
+    ) == []
+    with pytest.raises(ValueError, match="fingerprint collision"):
+        plan(
+            candidates, current, applied,
+            [{"version": "136", "filename": name, "sha256": "f" * 64}],
+            "pull_request", {"136"},
+        )
+
+
+def test_migration_136_catalog_verifier_checks_function_trigger_and_acl():
+    from ci import staging_candidate_guard as guard
+
+    row = {
+        "pronargs": 0, "return_type": "trigger", "language": "plpgsql",
+        "is_security_definer": True, "has_safe_search_path": True,
+        "definition": """CREATE OR REPLACE FUNCTION public.guard_lab_reservation_conflict()
+        RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+        AS $function$ BEGIN
+          IF TG_OP = 'INSERT' AND NEW.status NOT IN ('ativa', 'pendente') THEN
+            RAISE EXCEPTION 'lab_reservation_initial_status_must_be_active';
+          END IF;
+          PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
+          IF NEW.status IN ('ativa', 'pendente') AND EXISTS (
+            SELECT 1 FROM public.lab_reservations existing
+            WHERE existing.workspace_id = NEW.workspace_id
+              AND existing.data = NEW.data AND existing.labs && NEW.labs
+              AND existing.horario_inicio < NEW.horario_fim
+              AND existing.horario_fim > NEW.horario_inicio
+          ) THEN RAISE EXCEPTION 'lab_reservation_conflict'; END IF;
+          NEW.updated_at := clock_timestamp(); RETURN NEW;
+        END $function$""",
+        "anon_execute": False, "authenticated_execute": False,
+        "service_role_execute": True,
+    }
+    trigger = {
+        "tgname": "trg_guard_lab_reservation_conflict",
+        "tgenabled": "O",
+        "definition": "CREATE TRIGGER trg_guard_lab_reservation_conflict BEFORE INSERT OR UPDATE ON public.lab_reservations FOR EACH ROW EXECUTE FUNCTION public.guard_lab_reservation_conflict()",
+    }
+
+    class FakeAPI:
+        def __init__(self):
+            self.calls = 0
+
+        def query(self, sql):
+            self.calls += 1
+            if "pg_get_functiondef(p.oid) AS definition" in sql:
+                assert "has_safe_search_path" in sql
+                return [row]
+            assert "pg_get_triggerdef(t.oid) AS definition" in sql
+            return [trigger]
+
+    guard.verify_staging_reservalab_conflict_guard(FakeAPI())
+
+
+def test_migration_136_catalog_verifier_rejects_missing_or_disabled_trigger():
+    from ci import staging_candidate_guard as guard
+
+    row = {
+        "pronargs": 0, "return_type": "trigger", "language": "plpgsql",
+        "is_security_definer": True, "has_safe_search_path": True,
+        "definition": """CREATE OR REPLACE FUNCTION public.guard_lab_reservation_conflict()
+        RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+        AS $function$ BEGIN
+          PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
+          IF NEW.status NOT IN ('ativa', 'pendente') THEN RETURN NEW; END IF;
+          IF NEW.status IN ('ativa', 'pendente') AND EXISTS (
+            SELECT 1 FROM public.lab_reservations existing
+            WHERE existing.workspace_id = NEW.workspace_id
+              AND existing.data = NEW.data AND existing.labs && NEW.labs
+              AND existing.horario_inicio < NEW.horario_fim
+              AND existing.horario_fim > NEW.horario_inicio
+          ) THEN RAISE EXCEPTION 'lab_reservation_conflict'; END IF;
+          NEW.updated_at := clock_timestamp(); RETURN NEW;
+        END $function$""",
+        "anon_execute": False, "authenticated_execute": False,
+        "service_role_execute": True,
+    }
+
+    class FakeAPI:
+        def query(self, sql):
+            if "pg_get_functiondef(p.oid) AS definition" in sql:
+                return [row]
+            return [{"tgname": "trg_guard_lab_reservation_conflict",
+                     "tgenabled": "D",
+                     "definition": "CREATE TRIGGER trg_guard_lab_reservation_conflict BEFORE INSERT OR UPDATE ON public.lab_reservations"}]
+
+    with pytest.raises(ValueError, match="trigger attachment differs"):
+        guard.verify_staging_reservalab_conflict_guard(FakeAPI())
+
+
 def test_manual_122_exact_preverified_blob_only():
     assert plan(CANDIDATES, CURRENT, APPLIED, [], "pull_request") == [("122", NAME, DIGEST)]
     with pytest.raises(ValueError, match="no verified fingerprint"):
