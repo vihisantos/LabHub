@@ -640,7 +640,7 @@ def test_yaml_has_no_manual_trigger_or_paid_environment_requirement() -> None:
 
 def test_yaml_push_to_main_has_no_paths_filter() -> None:
     """Todo push na main dispara a entrega, inclusive fora de migrations."""
-    triggers = _workflow()["on"]
+    triggers = _production_workflow()["on"]
     push = triggers["push"]
     assert "main" in push["branches"]
     assert "paths" not in push, "filtro paths deixaria o HEAD da main sem execução"
@@ -652,7 +652,7 @@ def test_yaml_push_to_main_has_no_paths_filter() -> None:
 
 def test_consecutive_pushes_resume_delivery_without_reapply() -> None:
     """Pushes consecutivos: nova execução retoma pendências, sem reaplicar."""
-    assert "paths" not in _workflow()["on"]["push"]
+    assert "paths" not in _production_workflow()["on"]["push"]
     for job_name in ("stage-migrations", "release-gate", "production"):
         concurrency = _job(job_name)["concurrency"]
         assert concurrency["group"] == "migrations-delivery"
@@ -755,7 +755,7 @@ def test_staging_gate_rejects_unreconciled_gaps() -> None:
 
 def test_production_gate_rejects_any_history_gap() -> None:
     gate = "\n".join(
-        line for line in WORKFLOW_TEXT.splitlines()
+        line for line in PRODUCTION_WORKFLOW_TEXT.splitlines()
         if any(marker in line for marker in (
             "production-gate", "lacunas não autorizadas", "history_gaps", "not gaps"
         ))
