@@ -4,8 +4,9 @@ name: Migrations
 #
 # PR ──> scope ─> validate (efêmero) ─> stage-migrations ─> verify-staging-artifact ─> premerge-gate
 # main ─> scope ─> validate ─> stage-migrations ─> release-gate ─> production
-# PRs internas confiáveis: staging compartilhado, sem credenciais de produção.
-# PRs sem mudança de migrations/runner: gate leve, sem consumir o banco.
+# PRs internas confiáveis: Staging compartilhado + dry-run read-only em Produção.
+# O job de Produção só consulta histórico/baseline; jamais aplica SQL em PR.
+# PRs sem mudança de migrations/runner: gate leve, sem consumir os bancos.
 #
 # Não existe workflow_dispatch, aprovação manual, input de confirmação nem
 # environment obrigatório. O merge na main inicia a entrega sozinho.
