@@ -404,9 +404,88 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python scripts/ci/staging_candidate_guard.py --base-sha "$BASE_SHA" --event "$GITHUB_EVENT_NAME" --mark-verified "$GITHUB_SHA"
 
+  # ─────────────────────────────────────────────────────────────────────────
+  # 2b) production-premerge-dry-run — leitura real de Produção antes do merge.
+  # Não aplica SQL, não reconcilia histórico e não compartilha credenciais com Staging.
+  # Só PRs internas e confiáveis recebem secrets de Produção.
+  # ─────────────────────────────────────────────────────────────────────────
+  production-premerge-dry-run:
+    name: Production pre-merge dry-run (read-only)
+    needs: [scope, validate]
+    if: github.event_name == 'pull_request' && needs.scope.outputs.required == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: production-readonly-premerge-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install production read-only dependencies
+        run: pip install requests python-dotenv
+
+      - name: Confirm production target (no database request)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+          BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
+        run: python scripts/ci/target_guard.py --target production
+
+      - name: Production pre-merge dry-run (strictly read-only)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_ALLOWED_PROJECT_REFS }}
+          BASELINE_VERSION: ${{ secrets.BASELINE_VERSION }}
+        run: >-
+          python scripts/migrate.py --target production --dry-run
+          --json-output "$RUNNER_TEMP/production-premerge-dry-run.json"
+
+      - name: Require clean production baseline and migration history
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          path = os.path.join(os.environ["RUNNER_TEMP"], "production-premerge-dry-run.json")
+          with open(path, encoding="utf-8") as handle:
+              data = json.load(handle)
+          gaps = data.get("history_gaps") or []
+          ok = (
+              data.get("status") == "success"
+              and data.get("target") == "production"
+              and data.get("dry_run") is True
+              and data.get("from_scratch") is False
+              and data.get("schema_migrations_exists") is True
+              and data.get("baseline") is not None
+              and data.get("baseline_source") in {"database", "applied_migrations"}
+              and isinstance(data.get("pending"), list)
+              and not gaps
+              and not data.get("reconciliation_plan")
+              and not data.get("reconciled")
+              and data.get("applied") == []
+          )
+          if not ok:
+              print("[production-premerge] BLOCK: baseline/histórico/estado de Produção não comprovado", file=sys.stderr)
+              if gaps:
+                  print("[production-premerge] lacunas: " + ", ".join(str(g.get("filename")) for g in gaps), file=sys.stderr)
+              sys.exit(1)
+          print(
+              "[production-premerge] PASS: Produção consultada em modo read-only; "
+              f"baseline={data['baseline']} origem={data['baseline_source']} "
+              f"pendentes={len(data['pending'])}; applied=0"
+          )
+          PY
+
   premerge-gate:
     name: Staging pre-merge gate
-    needs: [scope, validate, stage-migrations, verify-staging-artifact]
+    needs: [scope, validate, stage-migrations, verify-staging-artifact, production-premerge-dry-run]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -419,6 +498,8 @@ jobs:
           VALIDATE_RESULT: ${{ needs.validate.result }}
           STAGING_RESULT: ${{ needs.stage-migrations.result }}
           ARTIFACT_RESULT: ${{ needs.verify-staging-artifact.result }}
+          PRODUCTION_RESULT: ${{ needs.production-premerge-dry-run.result }}
+          PRODUCTION_REQUIRED: ${{ needs.scope.outputs.required }}
           INTERNAL_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -eu
@@ -429,6 +510,11 @@ jobs:
           fi
           test "$REQUIRED" = true
           test "$VALIDATE_RESULT" = success
+          if [ "$PRODUCTION_REQUIRED" = true ]; then
+            test "$PRODUCTION_RESULT" = success
+          else
+            test "$PRODUCTION_RESULT" = skipped
+          fi
           if [ "$STAGING_REQUIRED" = false ]; then
             test "$STAGING_RESULT" = skipped
             test "$ARTIFACT_RESULT" = skipped
@@ -439,7 +525,7 @@ jobs:
           test "$INTERNAL_PR" = true
           test "$STAGING_RESULT" = success
           test "$ARTIFACT_RESULT" = success
-          echo "PASS: staging validado antes do merge deste commit."
+          echo "PASS: staging e dry-run read-only de produção validados antes do merge deste commit."
 
   # ─────────────────────────────────────────────────────────────────────────
   # 3) release-gate — aprovação AUTOMÁTICA, vinculada ao commit e ao run.
