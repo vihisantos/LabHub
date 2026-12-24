@@ -257,7 +257,9 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
     """Read-only proof of migration 135's function body, security and ACL."""
     rows = api.query(
         "SELECT p.pronargs, p.prorettype::regtype::text AS return_type, "
-        "p.provolatile, p.prosecdef, p.proconfig, pg_get_functiondef(p.oid) AS definition, "
+        "p.provolatile = 's' AS is_stable, p.prosecdef AS is_security_definer, "
+        "COALESCE(p.proconfig @> ARRAY['search_path=public']::text[], false) AS has_safe_search_path, "
+        "pg_get_functiondef(p.oid) AS definition, "
         "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
         "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute "
         "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
@@ -275,18 +277,29 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservalab'",
         "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
     )
-    config = row.get("proconfig") or []
-    if (
-        int(row.get("pronargs", -1)) != 1
-        or str(row.get("return_type", "")).lower() != "boolean"
-        or row.get("provolatile") != "s"
-        or row.get("prosecdef") is not True
-        or not all(fragment in definition for fragment in required)
-        or not any(str(item).lower() == "search_path=public" for item in config)
-    ):
-        raise ValueError("Staging 135 reconciliation failed: function body/security contract differs")
+    missing_body = [fragment for fragment in required if fragment not in definition]
+    failed = []
+    if int(row.get("pronargs", -1)) != 1:
+        failed.append("identity_arguments")
+    if str(row.get("return_type", "")).lower() != "boolean":
+        failed.append("return_type")
+    if row.get("is_stable") is not True:
+        failed.append("volatility_not_stable")
+    if row.get("is_security_definer") is not True:
+        failed.append("not_security_definer")
+    if row.get("has_safe_search_path") is not True:
+        failed.append("search_path_not_pinned_to_public")
+    if missing_body:
+        failed.append("body_fragments=" + repr(missing_body))
+    if failed:
+        raise ValueError(
+            "Staging 135 reconciliation failed: " + "; ".join(failed)
+        )
     if row.get("anon_execute") is not False or row.get("authenticated_execute") is not True:
-        raise ValueError("Staging 135 reconciliation failed: function EXECUTE grants differ")
+        raise ValueError(
+            "Staging 135 reconciliation failed: function EXECUTE grants differ "
+            + f"(anon={row.get('anon_execute')!r}, authenticated={row.get('authenticated_execute')!r})"
+        )
 
 
 def git(*args: str) -> bytes:
