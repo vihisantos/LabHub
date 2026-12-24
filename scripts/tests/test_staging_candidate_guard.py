@@ -25,6 +25,44 @@ def test_pr_reserves_new_candidate_and_accepts_same_retry():
     assert plan(CANDIDATES, CURRENT, APPLIED, RESERVED, "pull_request") == []
 
 
+def test_migration_135_reconciliation_is_exact_and_requires_catalog_attestation():
+    from ci.staging_candidate_guard import RECONCILE_135
+    policy = RECONCILE_135["135"]
+    name = policy["filename"]
+    candidates = {"135": (name, policy["current_sha256"], policy["blob_sha1"])}
+    current = {"135": (name, policy["current_sha256"])}
+    applied = [{"version": "135", "filename": name}]
+    fingerprints = [{"version": "135", "filename": name, "sha256": policy["reserved_sha256"]}]
+    assert plan(candidates, current, applied, fingerprints, "pull_request", {"135"}) == []
+    with pytest.raises(ValueError, match="fingerprint collision"):
+        plan(candidates, current, applied, fingerprints, "pull_request")
+    wrong = [dict(fingerprints[0], sha256="f" * 64)]
+    with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
+        plan(candidates, current, applied, wrong, "pull_request", {"135"})
+
+
+def test_migration_135_catalog_verifier_rejects_missing_function():
+    from ci import staging_candidate_guard as guard
+    class FakeAPI:
+        def query(self, _sql):
+            return []
+    with pytest.raises(ValueError, match="Staging 135 reconciliation failed"):
+        guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
+
+
+def test_migration_135_catalog_verifier_rejects_wrong_body_and_acl():
+    from ci import staging_candidate_guard as guard
+    row = {"pronargs": 1, "return_type": "boolean", "provolatile": "s",
+           "prosecdef": True, "proconfig": ["search_path=public"],
+           "definition": "CREATE FUNCTION public.reservalab_workspace_enabled(ws_id uuid) RETURNS boolean AS 'SELECT true' LANGUAGE sql",
+           "anon_execute": True, "authenticated_execute": True}
+    class FakeAPI:
+        def query(self, _sql):
+            return [row]
+    with pytest.raises(ValueError, match="Staging 135 reconciliation failed"):
+        guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
+
+
 def test_manual_122_exact_preverified_blob_only():
     assert plan(CANDIDATES, CURRENT, APPLIED, [], "pull_request") == [("122", NAME, DIGEST)]
     with pytest.raises(ValueError, match="no verified fingerprint"):
