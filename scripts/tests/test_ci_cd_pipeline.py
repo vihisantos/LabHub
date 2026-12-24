@@ -33,6 +33,8 @@ from migrate.runner import _validate_baseline  # noqa: E402
 
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "migrations.yml"
 WORKFLOW_TEXT = WORKFLOW_PATH.read_text(encoding="utf-8")
+PRODUCTION_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "migrations-production.yml"
+PRODUCTION_WORKFLOW_TEXT = PRODUCTION_WORKFLOW_PATH.read_text(encoding="utf-8")
 CHECKS_SQL = ROOT / "supabase" / "migrations" / "tests" / "102_schema_migrations_lockdown_checks.sql"
 STAGING_HEALTH = SCRIPTS / "ci" / "staging_integration_checks.py"
 RELEASE_GATE = SCRIPTS / "ci" / "release_gate.py"
@@ -59,8 +61,16 @@ def _workflow() -> dict:
     return data
 
 
+def _production_workflow() -> dict:
+    data = yaml.load(PRODUCTION_WORKFLOW_TEXT, Loader=_WorkflowLoader)
+    assert isinstance(data, dict)
+    return data
+
+
 def _job(name: str) -> dict:
     jobs = _workflow()["jobs"]
+    if name not in jobs:
+        jobs = _production_workflow()["jobs"]
     assert name in jobs, f"job ausente: {name}"
     return jobs[name]
 
@@ -141,8 +151,10 @@ def test_m03_pr_never_receives_production_credentials() -> None:
         assert "pull_request" not in str(_job(job_name).get("if", ""))
     assert "production-premerge-dry-run" not in _workflow()["jobs"]
     assert "SUPABASE_ACCESS_TOKEN" not in str(_workflow()["jobs"]["premerge-gate"])
+    assert "SUPABASE_ACCESS_TOKEN" not in WORKFLOW_TEXT
     assert "--target production --dry-run" in str(_steps("production"))
     assert "Production ReservaLab schema preflight (read-only)" in str(_steps("production"))
+    assert _production_workflow()["on"] == {"push": {"branches": ["main"]}}
     validate_text = str(_job("validate"))
     for secret in (
         "secrets.SUPABASE_STAGING_ACCESS_TOKEN",
@@ -559,9 +571,12 @@ def test_release_gate_rejects_stale_runs(tmp_path, monkeypatch) -> None:
 
 def test_yaml_job_dependency_graph_is_exact() -> None:
     jobs = _workflow()["jobs"]
-    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "premerge-gate", "release-gate", "production"}
+    assert set(jobs) == {"scope", "validate", "stage-migrations", "verify-staging-artifact", "premerge-gate"}
     assert jobs["validate"]["needs"] == "scope"
     assert set(jobs["premerge-gate"]["needs"]) == {"scope", "validate", "stage-migrations", "verify-staging-artifact"}
+    production_jobs = _production_workflow()["jobs"]
+    assert set(production_jobs) == {"scope", "validate", "stage-migrations", "release-gate", "production"}
+    assert _production_workflow()["on"] == {"push": {"branches": ["main"]}}
     assert jobs["verify-staging-artifact"]["needs"] == "stage-migrations"
     assert jobs["stage-migrations"]["needs"] == ["scope", "validate"]
     assert set(jobs["release-gate"]["needs"]) == {"validate", "stage-migrations"}
