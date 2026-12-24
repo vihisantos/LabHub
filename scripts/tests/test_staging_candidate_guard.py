@@ -83,7 +83,9 @@ def test_migration_135_catalog_verifier_accepts_exact_function_contract():
             assert "has_safe_search_path" in sql
             assert "proconfig @>" in sql
             assert "has_disabled_apps_gate" in sql
-            assert "regexp_replace(lower(pg_get_functiondef" in sql
+            assert "translate(lower(pg_get_functiondef" in sql
+            assert "strpos(" in sql
+            assert "$gate$coalesce(w.disabled_apps,'[]'::jsonb)?'reservalab'$gate$" in sql
             return [row]
     guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
 
