@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 CRON = (WORKFLOWS / "push-cron.yml").read_text(encoding="utf-8")
 MIGRATIONS = (WORKFLOWS / "migrations.yml").read_text(encoding="utf-8")
+PRODUCTION_MIGRATIONS = (WORKFLOWS / "migrations-production.yml").read_text(encoding="utf-8")
 STAGING = (WORKFLOWS / "staging-reminders-integration.yml").read_text(encoding="utf-8")
 
 
@@ -41,18 +42,18 @@ def test_migrations_continua_automatico_sem_aprovacao_manual() -> None:
     assert "branches: [main]" in MIGRATIONS
     assert "python scripts/migrate.py --target staging --dry-run" in MIGRATIONS
     assert "python scripts/migrate.py --target staging" in MIGRATIONS
-    assert "python scripts/migrate.py --target production --dry-run" in MIGRATIONS
-    assert "python scripts/migrate.py --target production" in MIGRATIONS
+    assert "python scripts/migrate.py --target production --dry-run" in PRODUCTION_MIGRATIONS
+    assert "python scripts/migrate.py --target production" in PRODUCTION_MIGRATIONS
     # A promoção depende do gate automático de staging para o MESMO commit/run.
-    assert "needs: scope" in MIGRATIONS
-    assert "needs: [validate, stage-migrations]" in MIGRATIONS
-    assert "needs: release-gate" in MIGRATIONS
-    assert "stage-migrations:" in MIGRATIONS
-    assert "release-gate:" in MIGRATIONS
-    config = [line for line in MIGRATIONS.splitlines() if not line.lstrip().startswith("#")]
+    assert "needs: scope" in PRODUCTION_MIGRATIONS
+    assert "needs: [validate, stage-migrations]" in PRODUCTION_MIGRATIONS
+    assert "needs: release-gate" in PRODUCTION_MIGRATIONS
+    assert "stage-migrations:" in PRODUCTION_MIGRATIONS
+    assert "release-gate:" in PRODUCTION_MIGRATIONS
+    config = [line for line in PRODUCTION_MIGRATIONS.splitlines() if not line.lstrip().startswith("#")]
     assert not any(line.strip().startswith("workflow_dispatch:") for line in config)
     assert not any(line.strip().startswith("environment:") for line in config)
-    assert "SUPABASE_PRODUCTION_ENV_READY" not in MIGRATIONS
+    assert "SUPABASE_PRODUCTION_ENV_READY" not in PRODUCTION_MIGRATIONS
     for proibido in (
         "MIGRATIONS_RELEASE_APPROVED",
         "MIGRATIONS_BACKUP_CONFIRMED",
