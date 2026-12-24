@@ -35,7 +35,7 @@ jobs:
             echo "required=true" >> "$GITHUB_OUTPUT"
             echo "staging_required=true" >> "$GITHUB_OUTPUT"
           else
-            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci scripts/tests .github/workflows/migrations.yml > "$RUNNER_TEMP/migration-changes.txt"
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci scripts/tests .github/workflows/migrations.yml .github/workflows/migrations-production.yml > "$RUNNER_TEMP/migration-changes.txt"
             if [ -s "$RUNNER_TEMP/migration-changes.txt" ]; then
               echo "required=true" >> "$GITHUB_OUTPUT"
             else
@@ -45,7 +45,7 @@ jobs:
             # Mudanças no workflow/testes exigem validação isolada, mas não
             # devem tocar o banco compartilhado. Staging de PR só roda quando
             # migrations, runner ou lógica operacional de CI realmente mudam.
-            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci ':(exclude)scripts/ci/desktop_scope.py' > "$RUNNER_TEMP/staging-changes.txt"
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci .github/workflows/migrations.yml .github/workflows/migrations-production.yml ':(exclude)scripts/ci/desktop_scope.py' > "$RUNNER_TEMP/staging-changes.txt"
             if [ -s "$RUNNER_TEMP/staging-changes.txt" ]; then
               echo "staging_required=true" >> "$GITHUB_OUTPUT"
             else
