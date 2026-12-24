@@ -135,9 +135,12 @@ def test_migration_135_catalog_verifier_rejects_wrong_body_and_acl():
 
 
 def test_migration_136_already_applied_candidate_requires_explicit_reconciliation():
-    from ci.staging_candidate_guard import RECONCILE_136
+    from ci.staging_candidate_guard import RECONCILE_136, RECONCILIATIONS
 
-    policy = RECONCILE_136["136"]
+    # The production reconciliation dispatcher iterates RECONCILIATIONS;
+    # keeping 136 only in its side constant silently bypasses its verifier.
+    assert RECONCILIATIONS["136"] == RECONCILE_136["136"]
+    policy = RECONCILIATIONS["136"]
     name = policy["filename"]
     digest = "d" * 64
     blob = policy["blob_sha1"]
