@@ -274,7 +274,7 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "create or replace function public.reservalab_workspace_enabled(ws_id uuid)",
         "returns boolean", "language sql", "stable", "security definer",
         "from public.workspaces w", "where w.id = ws_id",
-        "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservalab'",
+        "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservelab'",
         "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
     )
     missing_body = [fragment for fragment in required if fragment not in definition]
