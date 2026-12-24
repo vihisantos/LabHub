@@ -54,6 +54,16 @@ RECONCILE_133 = {
     }
 }
 
+RECONCILE_135 = {
+    "135": {
+        "filename": "135_restore_reservalab_workspace_enabled.sql",
+        "reserved_sha256": "b34343d25df76fbffdb9d4ddf26d3ed55ab13056788e28ac1c79de1321163451",
+        "current_sha256": "b34343d25df76fbffdb9d4ddf26d3ed55ab13056788e28ac1c79de1321163451",
+        "blob_sha1": "e7b09067ff67570024db4f7d7cfb3ad109161a48",
+    }
+}
+RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135}
+
 
 def verify_lab_array_constraint(definition: str) -> bool:
     """Accept the catalog form of the exact LAB01/LAB02 one-or-two-lab contract."""
@@ -243,6 +253,42 @@ def verify_staging_lab_reservations(api: ManagementAPI) -> None:
         raise ValueError("Staging 133 reconciliation failed: RBAC grants differ")
 
 
+def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
+    """Read-only proof of migration 135's function body, security and ACL."""
+    rows = api.query(
+        "SELECT p.pronargs, p.prorettype::regtype::text AS return_type, "
+        "p.provolatile, p.prosecdef, p.proconfig, pg_get_functiondef(p.oid) AS definition, "
+        "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
+        "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "WHERE n.nspname='public' AND p.proname='reservalab_workspace_enabled' "
+        "AND p.pronargs=1 AND p.proargtypes[0] = 'uuid'::regtype"
+    )
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise ValueError("Staging 135 reconciliation failed: expected exactly one public function")
+    row = rows[0]
+    definition = " ".join((row.get("definition") or "").lower().split())
+    required = (
+        "create or replace function public.reservalab_workspace_enabled(ws_id uuid)",
+        "returns boolean", "language sql", "stable", "security definer",
+        "from public.workspaces w", "where w.id = ws_id",
+        "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservalab'",
+        "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
+    )
+    config = row.get("proconfig") or []
+    if (
+        int(row.get("pronargs", -1)) != 1
+        or str(row.get("return_type", "")).lower() != "boolean"
+        or row.get("provolatile") != "s"
+        or row.get("prosecdef") is not True
+        or not all(fragment in definition for fragment in required)
+        or not any(str(item).lower() == "search_path=public" for item in config)
+    ):
+        raise ValueError("Staging 135 reconciliation failed: function body/security contract differs")
+    if row.get("anon_execute") is not False or row.get("authenticated_execute") is not True:
+        raise ValueError("Staging 135 reconciliation failed: function EXECUTE grants differ")
+
+
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
@@ -295,7 +341,7 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
                     + ". Keep the guard closed and reconcile the exact SQL previously applied "
                     "in staging before changing the fingerprint."
                 )
-            policy = RECONCILE_133.get(version)
+            policy = RECONCILIATIONS.get(version)
             if (
                 not policy
                 or identity != (policy["filename"], policy["reserved_sha256"])
@@ -443,7 +489,7 @@ def main():
         applied_map = {row["version"]: row["filename"] for row in applied
                        if row["filename"] != "__baseline__"}
         fingerprint_map = {row["version"]: row for row in fingerprints}
-        for version, policy_entry in RECONCILE_133.items():
+        for version, policy_entry in RECONCILIATIONS.items():
             row = fingerprint_map.get(version)
             if (
                 row
@@ -455,7 +501,12 @@ def main():
                 and applied_map.get(version) == policy_entry["filename"]
                 and candidates.get(version, (None, None, None))[2] == policy_entry["blob_sha1"]
             ):
-                verify_staging_lab_reservations(api)
+                if version == "133":
+                    verify_staging_lab_reservations(api)
+                elif version == "135":
+                    verify_staging_reservalab_workspace_enabled(api)
+                else:
+                    raise ValueError("unknown semantic reconciliation version: " + version)
                 reconciled_versions.add(version)
 
         additions = plan(
@@ -474,7 +525,7 @@ def main():
                 if applied_map.get(version) != filename:
                     raise ValueError("cannot verify candidate that is not applied in staging: " + filename)
                 if version in reconciled_versions:
-                    policy_entry = RECONCILE_133[version]
+                    policy_entry = RECONCILIATIONS[version]
                     result = api.query(
                         "UPDATE " + TABLE + " SET sha256 = " + sql_string_literal(
                             policy_entry["current_sha256"]
