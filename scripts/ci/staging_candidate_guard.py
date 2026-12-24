@@ -62,10 +62,14 @@ RECONCILE_135 = {
         "blob_sha1": "e7b09067ff67570024db4f7d7cfb3ad109161a48",
     }
 }
-RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136}
-
 # Migration 136 predates the fingerprint ledger; adopt only after exact catalog proof.
-RECONCILE_136 = {"136": {"filename": "136_restore_reservalab_conflict_guard.sql", "blob_sha1": "7155cc1d7efca0ba110f3b35bfa7619c51de72a8"}}
+RECONCILE_136 = {
+    "136": {
+        "filename": "136_restore_reservalab_conflict_guard.sql",
+        "blob_sha1": "7155cc1d7efca0ba110f3b35bfa7619c51de72a8",
+    }
+}
+RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136}
 
 
 def verify_lab_array_constraint(definition: str) -> bool:
