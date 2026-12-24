@@ -274,10 +274,18 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         "create or replace function public.reservalab_workspace_enabled(ws_id uuid)",
         "returns boolean", "language sql", "stable", "security definer",
         "from public.workspaces w", "where w.id = ws_id",
-        "coalesce(w.disabled_apps, '[]'::jsonb) ? 'reservalab'",
         "public.is_super_admin() or public.user_belongs_to_workspace(w.id)",
     )
     missing_body = [fragment for fragment in required if fragment not in definition]
+    # PostgreSQL's deparser may vary whitespace around the JSONB existence
+    # operator. Verify the expression structurally instead of raw substring.
+    disabled_apps_gate = re.search(
+        r"coalesce\\s*\\(\\s*w\\.disabled_apps\\s*,\\s*'\\[\\]'\\s*::\\s*jsonb\\s*\\)"
+        r"\\s*\\?\\s*'reservalab'",
+        definition,
+    )
+    if not disabled_apps_gate:
+        missing_body.append("workspace_disabled_apps_gate")
     failed = []
     if int(row.get("pronargs", -1)) != 1:
         failed.append("identity_arguments")
