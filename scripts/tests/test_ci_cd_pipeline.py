@@ -194,6 +194,51 @@ def test_m04_mandatory_delivery_order_is_explicit() -> None:
     assert prod_indexes == sorted(prod_indexes)
 
 
+def test_production_reservalab_preflight_is_catalog_only_and_fail_closed() -> None:
+    module = _load_module("production_reservalab_preflight_under_test", "production_reservalab_preflight.py")
+    snapshot = {
+        "relations": {
+            "lab_reservations": None,
+            "workspaces": "workspaces",
+            "profiles": "profiles",
+            "roles": "roles",
+            "role_permissions": "role_permissions",
+            "memberships": "memberships",
+            "membership_overrides": "membership_overrides",
+        },
+        "columns": [
+            {"table_name": table, "column_name": column, "udt_name": kind}
+            for (table, column), kind in module._REQUIRED_COLUMNS.items()
+        ],
+        "roles": {"global_tec": 1, "global_adm": 1},
+        "role_permission_unique": {"has_role_permission_unique": True},
+        "functions": {
+            "auth_uid": True,
+            "is_super_admin": True,
+            "user_belongs_to_workspace": True,
+            "notification_create_with_outbox": True,
+            "existing_manage_function_compatible": True,
+            "existing_workspace_function_compatible": True,
+            "existing_guard_function_compatible": True,
+            "existing_notification_function_compatible": True,
+        },
+        "database_roles": {"anon_role": 1, "authenticated_role": 1, "service_role": 1},
+    }
+    assert module.validate_snapshot(snapshot) == []
+
+    incompatible = dict(snapshot)
+    incompatible["relations"] = dict(snapshot["relations"], lab_reservations="lab_reservations")
+    assert any("already exists" in item for item in module.validate_snapshot(incompatible))
+
+    missing_role = dict(snapshot)
+    missing_role["roles"] = {"global_tec": 0, "global_adm": 1}
+    assert any("global role slug='tec'" in item for item in module.validate_snapshot(missing_role))
+
+    workflow_step = _step("production-premerge-dry-run", "Production ReservaLab schema preflight")
+    assert workflow_step["run"] == "python scripts/ci/production_reservalab_preflight.py"
+    assert "SUPABASE_STAGING_" not in str(workflow_step.get("env", {}))
+
+
 def test_m05_any_mandatory_failure_blocks_production() -> None:
     """m05: etapa obrigatória que falha impede a promoção (fail-closed)."""
     text = RELEASE_GATE.read_text(encoding="utf-8")
