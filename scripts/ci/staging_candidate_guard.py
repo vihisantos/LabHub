@@ -64,6 +64,9 @@ RECONCILE_135 = {
 }
 RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135}
 
+# Migration 136 predates the fingerprint ledger; adopt only after exact catalog proof.
+RECONCILE_136 = {"136": {"filename": "136_restore_reservalab_conflict_guard.sql", "blob_sha1": "7155cc1d7efca0ba110f3b35bfa7619c51de72a8"}}
+
 
 def verify_lab_array_constraint(definition: str) -> bool:
     """Accept the catalog form of the exact LAB01/LAB02 one-or-two-lab contract."""
@@ -305,6 +308,84 @@ def verify_staging_reservalab_workspace_enabled(api: ManagementAPI) -> None:
         )
 
 
+
+def verify_staging_reservalab_conflict_guard(api: ManagementAPI) -> None:
+    """Read-only proof of migration 136's trigger function, attachment and ACL."""
+    rows = api.query(
+        "SELECT p.pronargs, p.prorettype::regtype::text AS return_type, "
+        "l.lanname AS language, p.prosecdef AS is_security_definer, "
+        "COALESCE(p.proconfig @> ARRAY['search_path=public']::text[], false) AS has_safe_search_path, "
+        "pg_get_functiondef(p.oid) AS definition, "
+        "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
+        "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute, "
+        "has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role_execute "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "JOIN pg_language l ON l.oid=p.prolang "
+        "WHERE n.nspname='public' AND p.proname='guard_lab_reservation_conflict' AND p.pronargs=0"
+    )
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise ValueError("Staging 136 reconciliation failed: expected exactly one public trigger function")
+    row = rows[0]
+    definition = " ".join((row.get("definition") or "").lower().split())
+    required = (
+        "create or replace function public.guard_lab_reservation_conflict()",
+        "returns trigger", "language plpgsql", "security definer",
+        "from public.lab_reservations existing",
+        "existing.workspace_id = new.workspace_id", "existing.data = new.data",
+        "existing.labs && new.labs",
+        "existing.horario_inicio < new.horario_fim",
+        "existing.horario_fim > new.horario_inicio",
+        "new.status not in ('ativa', 'pendente')",
+        "new.status in ('ativa', 'pendente')",
+        "pg_advisory_xact_lock(hashtextextended(new.workspace_id::text, 0))",
+        "raise exception 'lab_reservation_conflict'",
+        "new.updated_at := clock_timestamp()",
+    )
+    missing = [fragment for fragment in required if fragment not in definition]
+    failed = []
+    if int(row.get("pronargs", -1)) != 0:
+        failed.append("identity_arguments")
+    if str(row.get("return_type", "")).lower() != "trigger":
+        failed.append("return_type")
+    if str(row.get("language", "")).lower() != "plpgsql":
+        failed.append("language_not_plpgsql")
+    if row.get("is_security_definer") is not True:
+        failed.append("not_security_definer")
+    if row.get("has_safe_search_path") is not True:
+        failed.append("search_path_not_pinned_to_public")
+    if missing:
+        failed.append("body_fragments=" + repr(missing) + "; catalog_definition=" + repr(definition[:3000]))
+    if failed:
+        raise ValueError("Staging 136 reconciliation failed: " + "; ".join(failed))
+    if (
+        row.get("anon_execute") is not False
+        or row.get("authenticated_execute") is not False
+        or row.get("service_role_execute") is not True
+    ):
+        raise ValueError(
+            "Staging 136 reconciliation failed: function EXECUTE grants differ "
+            + f"(anon={row.get('anon_execute')!r}, authenticated={row.get('authenticated_execute')!r}, "
+            + f"service_role={row.get('service_role_execute')!r})"
+        )
+    triggers = api.query(
+        "SELECT t.tgname, t.tgenabled, pg_get_triggerdef(t.oid) AS definition "
+        "FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid "
+        "WHERE n.nspname='public' AND c.relname='lab_reservations' "
+        "AND NOT t.tgisinternal AND p.proname='guard_lab_reservation_conflict'"
+    )
+    if not isinstance(triggers, list) or len(triggers) != 1:
+        raise ValueError("Staging 136 reconciliation failed: expected exactly one reservation conflict trigger")
+    trigger = triggers[0]
+    trigger_definition = " ".join((trigger.get("definition") or "").lower().split())
+    if (
+        trigger.get("tgname") != "trg_guard_lab_reservation_conflict"
+        or trigger.get("tgenabled") == "D"
+        or "before insert or update" not in trigger_definition
+        or "on public.lab_reservations" not in trigger_definition
+    ):
+        raise ValueError("Staging 136 reconciliation failed: trigger attachment differs: " + repr(trigger))
+
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
@@ -523,10 +604,17 @@ def main():
             # 133 has a known old fingerprint to transition. Migration 135
             # failed before ledger reservation, so absence is expected; if a
             # row exists, it must still match the exact allowlisted identity.
-            fingerprint_state_ok = (
-                fingerprint_matches if version == "133"
-                else (row is None or fingerprint_matches)
-            )
+            if version == "133":
+                fingerprint_state_ok = fingerprint_matches
+            elif version == "136":
+                fingerprint_state_ok = (
+                    row is None or (
+                        row.get("filename") == policy_entry["filename"]
+                        and row.get("sha256") == current.get(version, (None, None))[1]
+                    )
+                )
+            else:
+                fingerprint_state_ok = row is None or fingerprint_matches
             if (
                 fingerprint_state_ok
                 and current.get(version) == (
@@ -539,6 +627,8 @@ def main():
                     verify_staging_lab_reservations(api)
                 elif version == "135":
                     verify_staging_reservalab_workspace_enabled(api)
+                elif version == "136":
+                    verify_staging_reservalab_conflict_guard(api)
                 else:
                     raise ValueError("unknown semantic reconciliation version: " + version)
                 reconciled_versions.add(version)
@@ -563,17 +653,18 @@ def main():
                     # is absent after the failed round-trip, so it is inserted
                     # atomically with verified_commit below.
                     if version in {row["version"] for row in fingerprints}:
-                        policy_entry = RECONCILIATIONS[version]
+                        reserved_row = fingerprint_map[version]
+                        target_sha256 = current[version][1]
                         result = api.query(
                             "UPDATE " + TABLE + " SET sha256 = " + sql_string_literal(
-                                policy_entry["current_sha256"]
+                                target_sha256
                             ) + ", verified_commit = " + sql_string_literal(args.mark_verified)
                             + " WHERE version = " + sql_string_literal(version)
                             + " AND filename = " + sql_string_literal(filename)
-                            + " AND sha256 = " + sql_string_literal(policy_entry["reserved_sha256"])
+                            + " AND sha256 = " + sql_string_literal(reserved_row["sha256"])
                             + " RETURNING version, filename, sha256"
                         )
-                        if not isinstance(result, list) or not result or result[0].get("sha256") != policy_entry["current_sha256"]:
+                        if not isinstance(result, list) or not result or result[0].get("sha256") != target_sha256:
                             raise ValueError("staging fingerprint reconciliation update was not confirmed: " + filename)
                     continue
                 if version in {row["version"] for row in fingerprints}:
