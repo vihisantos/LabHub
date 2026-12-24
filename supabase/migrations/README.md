@@ -5,10 +5,21 @@ como `NNN_nome.sql` (numeração sequencial, nunca reutilizar números).
 
 ## Como as migrations são aplicadas hoje (automatizado)
 
-`migrations.yml` é a **cadeia única**: em Pull Request roda só a validação
-efêmera; em `main` a mesma cadeia valida e **só então** aplica em produção via
-GitHub Actions → Supabase Management API → PostgreSQL. Não há mais aplicação
-manual via SQL Editor para migrations novas.
+A entrega é dividida em dois workflows com níveis de confiança diferentes:
+
+- `.github/workflows/migrations.yml`: roda em Pull Requests, valida em PostgreSQL
+  efêmero e Staging (dry-run, reconciliação autorizada, apply pendente e health
+  checks). Não contém credenciais nem jobs de Produção.
+- `.github/workflows/migrations-production.yml`: roda exclusivamente em
+  `push` na `main`, depois do merge. Repete a validação efêmera e Staging,
+  gera uma attestation vinculada ao mesmo commit/run, executa o release gate e
+  só então consulta Produção, faz preflight + dry-run read-only e aplica as
+  migrations pendentes via Supabase Management API.
+
+O token administrativo do Supabase nunca é entregue ao workflow de Pull Request.
+Se qualquer guarda de Produção falhar, o apply é bloqueado. O merge não é
+revertido automaticamente; por isso o resultado do workflow de Produção deve
+ser acompanhado após o merge.
 
 Fluxo do runner (`scripts/migrate.py`):
 
