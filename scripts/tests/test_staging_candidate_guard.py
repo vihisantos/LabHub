@@ -74,7 +74,6 @@ def test_migration_135_catalog_verifier_accepts_exact_function_contract():
           AND NOT (COALESCE(w.disabled_apps, '[]'::jsonb) ? 'reservalab')
           AND (public.is_super_admin() OR public.user_belongs_to_workspace(w.id)))
         $function$""",
-        "has_disabled_apps_gate": True,
         "anon_execute": False,
         "authenticated_execute": True,
     }
@@ -82,10 +81,9 @@ def test_migration_135_catalog_verifier_accepts_exact_function_contract():
         def query(self, sql):
             assert "has_safe_search_path" in sql
             assert "proconfig @>" in sql
-            assert "has_disabled_apps_gate" in sql
-            assert "translate(lower(pg_get_functiondef" in sql
-            assert "strpos(" in sql
-            assert "$gate$coalesce(w.disabled_apps,'[]'::jsonb)?'reservalab'$gate$" in sql
+            assert "pg_get_functiondef(p.oid) AS definition" in sql
+            assert "has_disabled_apps_gate" not in sql
+            assert "translate(" not in sql
             return [row]
     guard.verify_staging_reservalab_workspace_enabled(FakeAPI())
 
