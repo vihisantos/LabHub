@@ -11,24 +11,37 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-# Carrega o módulo legado do ReservaLab da mesma forma que o fixture
-# `legacy_module` do arquivo test_reservalab_ssrf.py, para garantir que o
-# `fake_get` monkeypatche o mesmo objeto que estes testes usam, evitando
-# contaminação de sys.modules entre arquivos de teste.
+# Reutiliza o módulo legado já carregado pela suíte. Desde a migração #698,
+# ele consome o singleton Flask do Core; executá-lo novamente sob outro nome
+# registraria as mesmas rotas no mesmo objeto e causaria endpoints duplicados.
 _RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 _KEY = "reservalab_api_no_runtime_ddl"
 
-if _KEY in sys.modules:
-    reservalab_app = sys.modules[_KEY]
-else:
-    _spec = importlib.util.spec_from_file_location(_KEY, _RESERVALAB_API)
-    reservalab_app = importlib.util.module_from_spec(_spec)
-    sys.modules[_KEY] = reservalab_app
-    # Registra também como "app", chave que o fixture fake_get do SSRF usa
-    # para monkeypatchar requests, garantindo que ambos vejam o mesmo objeto.
-    sys.modules.setdefault("app", reservalab_app)
-    _spec.loader.exec_module(reservalab_app)
 
+def _load_legacy_module():
+    target = _RESERVALAB_API.resolve()
+    for module in list(sys.modules.values()):
+        if getattr(module, "app", None) is None:
+            continue
+        module_file = getattr(module, "__file__", None)
+        if module_file and Path(module_file).resolve() == target:
+            return module
+
+    # Primeira carga: usa o nome canônico esperado pelos entrypoints legados.
+    existing = sys.modules.get("app")
+    if existing is not None:
+        module_file = getattr(existing, "__file__", None)
+        if module_file and Path(module_file).resolve() == target:
+            return existing
+
+    spec = importlib.util.spec_from_file_location("app", _RESERVALAB_API)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["app"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+reservalab_app = _load_legacy_module()
 
 # ---------------------------------------------------------------------------
 # _ensure_workspaces_lab_count()
