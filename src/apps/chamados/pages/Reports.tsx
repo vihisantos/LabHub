@@ -516,13 +516,7 @@ export function Reports() {
                 setEmailSending(true)
                 setEmailFeedback('')
                 try {
-                  const response = await fetch('/api/chamados/reports/weekly-email', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ workspace_id: workspace?.id, to: emailTo.trim() }),
-                  })
-                  const payload = await response.json().catch(() => ({}))
-                  if (!response.ok) throw new Error(payload.error || 'Não foi possível enviar o relatório')
+                  await ticketService.sendWeeklyReportEmail({ workspace_id: workspace?.id, to: emailTo.trim() })
                   setEmailFeedback('Relatório enviado com sucesso. Confira a caixa de entrada do destinatário.')
                 } catch (sendError) {
                   setEmailFeedback(sendError instanceof Error ? sendError.message : 'Falha ao enviar o relatório')
