@@ -232,16 +232,9 @@ REVOKE ALL ON FUNCTION public.decide_lab_reservation_maintenance_request(uuid, b
 GRANT EXECUTE ON FUNCTION public.decide_lab_reservation_maintenance_request(uuid, boolean, text, boolean, uuid[], boolean)
   TO authenticated, service_role;
 
--- Mantém o RBAC explícito: Apoio Acadêmico administra reservas, técnicos solicitam.
-DELETE FROM public.role_permissions rp
-USING public.roles r
-WHERE rp.role_id = r.id AND r.slug = 'apoio_academico'
-  AND rp.action IN ('reservelab.lab.reserve', 'reservelab.tablet.reserve', 'reservelab.tablet.cancel');
-
-DELETE FROM public.role_permissions rp
-USING public.roles r
-WHERE rp.role_id = r.id AND r.slug = 'tec'
-  AND rp.action = 'reservelab.lab.manage';
+-- O RBAC já nasce com estas ações separadas na migration 138 e nas migrations de Tablets:
+-- Apoio Acadêmico recebe somente lab.manage; Técnico recebe lab.reserve e tablet.*.
+-- Não removemos grants existentes aqui: o teste 150 valida o contrato sem operações destrutivas.
 
 INSERT INTO public.role_permissions (role_id, action, scope)
 SELECT id, 'reservelab.lab.manage', 'workspace'
