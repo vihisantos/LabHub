@@ -23,6 +23,7 @@ from urllib.parse import unquote
 
 import pytest
 
+from _api_loader import load_reservalab_module
 API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
 
 WS_A = '25257d4b-9ec9-4119-be5b-88901ce7d94c'
@@ -31,11 +32,7 @@ WS_B = '5ee618dd-8f8d-44c5-b0c3-bbf6f0fa8cdf'
 
 @pytest.fixture(scope='session')
 def push_module():
-    spec = importlib.util.spec_from_file_location('reservalab_push_rbac2', API_FILE)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_push_rbac2'] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    return load_reservalab_module()
 
 
 def _uid(n):
