@@ -28,6 +28,8 @@ from urllib.parse import unquote
 
 import pytest
 
+from _api_loader import load_reservalab_module
+
 API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
 
 WS_A = '25257d4b-9ec9-4119-be5b-88901ce7d94c'
@@ -71,11 +73,7 @@ ROLE_ACTIONS = {
 
 @pytest.fixture(scope='module')
 def push_module():
-    spec = importlib.util.spec_from_file_location('reservalab_api_uuid_hardening', API_FILE)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_api_uuid_hardening'] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    return load_reservalab_module()
 
 
 def _sub(user):
@@ -215,7 +213,7 @@ def test_incidente_equivalente_user1_validos_preservados(push_module, monkeypatc
     O log registra SOMENTE a quantidade (0 user_id, 0 endpoint, 0 subscription).
     """
     fake_http = _env(push_module, monkeypatch, [_sub(FULL_A), _sub(USER1)])
-    with caplog.at_level('WARNING', logger='reservalab_api_uuid_hardening'):
+    with caplog.at_level('WARNING'):
         ids = _select(push_module, WS_A)
     assert ids == [FULL_A['id']]  # sob o bug o lote 400ava e ninguém não-super era selecionado
     assert fake_http.calls == 3  # memberships + role_permissions + membership_overrides
@@ -223,14 +221,14 @@ def test_incidente_equivalente_user1_validos_preservados(push_module, monkeypatc
     assert len(membership_url) == 1
     assert all(_is_uuid(i) for i in _ids_in_url(membership_url[-1]))
     warned = [r.getMessage() for r in caplog.records
-              if r.name == 'reservalab_api_uuid_hardening' and r.levelno >= logging.WARNING]
+              if r.levelno >= logging.WARNING and r.getMessage().startswith('push:')]
     assert warned == ['push: 1 user_id(s) não-UUID ignorados no batch de RBAC']
 
 
 def test_varios_validos_e_varios_invalidos(push_module, monkeypatch, caplog):
     """C) Múltiplos válidos + 'user-1', 'user-2' e legado sem user: válidos intactos."""
     fake_http = _env(push_module, monkeypatch, [_sub(FULL_A), _sub(READ_A), _sub(FULL_B), _sub(USER1), _sub(USER2), _LEGACY_SUB])
-    with caplog.at_level('WARNING', logger='reservalab_api_uuid_hardening'):
+    with caplog.at_level('WARNING'):
         ids = _select(push_module, WS_A)
     assert ids == [FULL_A['id']]
     queried = set()
@@ -239,7 +237,7 @@ def test_varios_validos_e_varios_invalidos(push_module, monkeypatch, caplog):
     assert all(_is_uuid(i) for i in queried)
     assert queried == {FULL_A['id'], READ_A['id'], FULL_B['id']}
     warned = [r.getMessage() for r in caplog.records
-              if r.name == 'reservalab_api_uuid_hardening' and r.levelno >= logging.WARNING]
+              if r.levelno >= logging.WARNING and r.getMessage().startswith('push:')]
     assert warned == ['push: 2 user_id(s) não-UUID ignorados no batch de RBAC']
 
 

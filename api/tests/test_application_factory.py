@@ -40,7 +40,7 @@ def test_reservalab_consumes_factory_instead_of_constructing_flask():
     legacy_app = API_DIR.parent / "src" / "apps" / "reservalab" / "api" / "app.py"
     source = legacy_app.read_text(encoding="utf-8")
 
-    assert "from api.core.application import create_app" in source
-    assert "app = create_app(__name__)" in source
+    assert "from api.core.runtime import app" in source
+    assert "app = create_app(__name__)" not in source
     assert "Flask(__name__)" not in source
     assert "CORS(app)" not in source

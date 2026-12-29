@@ -21,6 +21,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
+from _api_loader import load_reservalab_module
 
 RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 ROOT_API = Path(__file__).resolve().parents[1] / "app.py"
@@ -128,17 +129,7 @@ def _make_expired_jwt(payload: dict) -> str:
 
 @pytest.fixture(scope="session")
 def reservalab_module():
-    """Load the reservalab Flask app module (once per session)."""
-    key = "reservalab_api"
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, RESERVALAB_API)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[key] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
+    return load_reservalab_module()
 @pytest.fixture(scope="session")
 def root_api_module():
     """Load the root Flask API module (once per session)."""

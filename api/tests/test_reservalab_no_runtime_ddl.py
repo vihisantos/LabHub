@@ -5,30 +5,26 @@ Todos os testes usam mocks; nenhum acessa Supabase remoto.
 """
 from __future__ import annotations
 
+from _api_loader import load_reservalab_module
+
 import importlib.util
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-# Carrega o módulo legado do ReservaLab da mesma forma que o fixture
-# `legacy_module` do arquivo test_reservalab_ssrf.py, para garantir que o
-# `fake_get` monkeypatche o mesmo objeto que estes testes usam, evitando
-# contaminação de sys.modules entre arquivos de teste.
+# Reutiliza o módulo legado já carregado pela suíte. Desde a migração #698,
+# ele consome o singleton Flask do Core; executá-lo novamente sob outro nome
+# registraria as mesmas rotas no mesmo objeto e causaria endpoints duplicados.
 _RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 _KEY = "reservalab_api_no_runtime_ddl"
 
-if _KEY in sys.modules:
-    reservalab_app = sys.modules[_KEY]
-else:
-    _spec = importlib.util.spec_from_file_location(_KEY, _RESERVALAB_API)
-    reservalab_app = importlib.util.module_from_spec(_spec)
-    sys.modules[_KEY] = reservalab_app
-    # Registra também como "app", chave que o fixture fake_get do SSRF usa
-    # para monkeypatchar requests, garantindo que ambos vejam o mesmo objeto.
-    sys.modules.setdefault("app", reservalab_app)
-    _spec.loader.exec_module(reservalab_app)
 
+def _load_legacy_module():
+    return load_reservalab_module()
+
+
+reservalab_app = _load_legacy_module()
 
 # ---------------------------------------------------------------------------
 # _ensure_workspaces_lab_count()
