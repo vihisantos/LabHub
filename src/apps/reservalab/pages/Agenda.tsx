@@ -125,6 +125,20 @@ export function AgendaView() {
   const monthLabel = formatDate(monthCursor, { month: 'long', year: 'numeric' })
   const agendaDays = isMobile ? [days[mobileDayIndex]] : days
 
+  useEffect(() => {
+    if (!workspace?.id) {
+      setWaitlistEntries([])
+      return
+    }
+    if (!waitlistOpen) return
+    let active = true
+    fetchLabWaitlistEntries(workspace.id)
+      .then((rows) => { if (active) setWaitlistEntries(rows) })
+      .catch((error) => console.error('Erro ao carregar lista de espera:', error))
+    return () => { active = false }
+  }, [workspace?.id, waitlistOpen])
+
+
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
 
   useEffect(() => {
