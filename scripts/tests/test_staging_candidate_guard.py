@@ -262,7 +262,7 @@ def test_migration_155_reconciliation_is_exact_and_requires_catalog_attestation(
     }]
 
     assert plan(candidates, current, applied, old_fingerprint, "pull_request", {"155"}) == []
-    with pytest.raises(ValueError, match="fingerprint collision"):
+    with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
         plan(candidates, current, applied, [
             dict(old_fingerprint[0], sha256="f" * 64),
         ], "pull_request", {"155"})
