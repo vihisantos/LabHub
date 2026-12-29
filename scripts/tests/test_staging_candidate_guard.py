@@ -248,6 +248,39 @@ def test_migration_136_catalog_verifier_rejects_missing_or_disabled_trigger():
         guard.verify_staging_reservalab_conflict_guard(FakeAPI())
 
 
+def test_migration_155_reconciliation_is_exact_and_requires_catalog_attestation():
+    from ci.staging_candidate_guard import RECONCILE_155, RECONCILIATIONS
+
+    assert RECONCILIATIONS["155"] == RECONCILE_155["155"]
+    policy = RECONCILE_155["155"]
+    name = policy["filename"]
+    candidates = {"155": (name, policy["current_sha256"], policy["blob_sha1"])}
+    current = {"155": (name, policy["current_sha256"])}
+    applied = [{"version": "155", "filename": name}]
+    old_fingerprint = [{
+        "version": "155", "filename": name, "sha256": policy["reserved_sha256"],
+    }]
+
+    assert plan(candidates, current, applied, old_fingerprint, "pull_request", {"155"}) == []
+    with pytest.raises(ValueError, match="fingerprint collision"):
+        plan(candidates, current, applied, [
+            dict(old_fingerprint[0], sha256="f" * 64),
+        ], "pull_request", {"155"})
+    with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
+        plan(candidates, current, applied, old_fingerprint, "pull_request", {"155", "136"})
+
+
+def test_migration_155_catalog_verifier_rejects_missing_functions():
+    from ci import staging_candidate_guard as guard
+
+    class FakeAPI:
+        def query(self, _sql):
+            return []
+
+    with pytest.raises(ValueError, match="Staging 155 reconciliation failed"):
+        guard.verify_staging_waitlist_guard(FakeAPI())
+
+
 def test_manual_122_exact_preverified_blob_only():
     assert plan(CANDIDATES, CURRENT, APPLIED, [], "pull_request") == [("122", NAME, DIGEST)]
     with pytest.raises(ValueError, match="no verified fingerprint"):
