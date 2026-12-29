@@ -99,7 +99,7 @@ VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '')
 VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
 if not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
     logger.warning("VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY nao configuradas — push desabilitado")
-VAPID_CLAIMS = {"sub": "mailto:admin@reservaslab.com"}
+VAPID_CLAIMS = {"sub": "mailto:labhub@capybaraholding.com.br"}
 
 # Upstash Redis é uma camada operacional compartilhada: cache de planilhas,
 # rate limits distribuídos e operações temporárias. Dados duráveis de Push,
