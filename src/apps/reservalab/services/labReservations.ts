@@ -452,7 +452,7 @@ export async function fetchActiveLabReservationsOnDates(
 ): Promise<LabReservation[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const uniqueDates = [...new Set(dates.filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date)))]
+  const uniqueDates = [...new Set(dates.filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))]
   if (!uniqueDates.length) return []
   const pageSize = 1000
   const maxRows = 10000
