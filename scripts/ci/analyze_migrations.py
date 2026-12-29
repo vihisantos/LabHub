@@ -136,7 +136,7 @@ def _is_verified_seasonal_check_replacement(sql: str, path: str) -> bool:
 
 def _is_verified_reservalab_approval_constraint_replacement(sql: str, path: str) -> bool:
     """Allow only the two reviewed CHECK replacements in additive migration 145."""
-    if path != "supabase/migrations/145_lab_reservation_approval_workflow.sql":
+    if path != "supabase/migrations/147_lab_reservation_approval_workflow.sql":
         return False
     normalized = sql.lower()
     required = (
