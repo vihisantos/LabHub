@@ -24,6 +24,14 @@ BEGIN
     RAISE EXCEPTION 'FAIL: pedido público precisa preservar requester_user_id opcional';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname='public' AND tablename='lab_reservation_requests'
+      AND indexname='idx_lab_reservation_requests_requester'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: requester_user_id precisa de índice completo para a FK';
+  END IF;
+
   SELECT pg_get_functiondef('public.decide_lab_reservation_request(uuid,boolean,text)'::regprocedure)
     INTO v_decision_definition;
   IF position('COALESCE(v_request.requester_user_id, v_actor)' IN v_decision_definition) = 0 THEN
