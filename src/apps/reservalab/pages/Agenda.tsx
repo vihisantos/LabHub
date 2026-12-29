@@ -126,6 +126,45 @@ export function AgendaView() {
   const monthLabel = formatDate(monthCursor, { month: 'long', year: 'numeric' })
   const agendaDays = isMobile ? [days[mobileDayIndex]] : days
 
+  useEffect(() => {
+    if (searchParams.get('queue') !== '1' || !canManage) return
+    setWaitlistOpen(true)
+    window.requestAnimationFrame(() => {
+      document.getElementById('reservelab-request-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [searchParams, canManage])
+
+  const hasRequestConflict = (date: string, start: string, end: string, labs: string[], excludeId?: string) => {
+    const toMinutes = (value: string) => {
+      const [hours, minutes] = value.slice(0, 5).split(':').map(Number)
+      return hours * 60 + minutes
+    }
+    const startMinute = toMinutes(start)
+    const endMinute = toMinutes(end)
+    const reservationConflict = reservations.some((event) =>
+      event.reservation.id !== excludeId
+      && event.reservation.status === 'ativa'
+      && dateInputValue(event.date) === date
+      && event.labs.some((lab) => labs.includes(lab))
+      && startMinute < event.start + event.duration
+      && endMinute > event.start,
+    )
+    const targetDate = new Date(date + 'T12:00:00')
+    const weekday = targetDate.getDay()
+    const blockConflict = maintenanceBlocks.some((block) => {
+      const inRange = date >= block.starts_on && date <= block.ends_on
+      const repeats = !!block.repeat_until
+        && date >= block.starts_on && date <= block.repeat_until
+        && block.repeat_days.includes(weekday)
+      const blockStart = toMinutes(block.horario_inicio)
+      const blockEnd = toMinutes(block.horario_fim)
+      return (inRange || repeats)
+        && block.labs.some((lab) => labs.includes(lab))
+        && startMinute < blockEnd && endMinute > blockStart
+    })
+    return reservationConflict || blockConflict
+  }
+
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
 
   useEffect(() => {
@@ -1036,6 +1075,9 @@ export function AgendaView() {
                   <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
                     Solicitado por {item.reservation.created_by_name || 'Usuário não identificado'}
                   </p>
+                  {hasRequestConflict(dateInputValue(item.date), formatHour(item.start), formatHour(item.start + item.duration), item.labs, item.id) && (
+                    <p role="status" style={{ fontSize: 10, fontWeight: 800, color: '#d97706', marginTop: 5 }}>Possível conflito: confira reservas e bloqueios antes de decidir.</p>
+                  )}
                 </div>
                 <div style={{ display: 'flex', gap: 7 }}>
                   <button type="button" disabled={saving} onClick={() => void decideReservation(item.id, false)} style={{ ...smallButton, color: '#dc2626' }}>Rejeitar</button>
@@ -1089,11 +1131,11 @@ export function AgendaView() {
         </section>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Fechar fila de solicitações' : 'Abrir fila de solicitações e lista de espera'}</button></div>
+      <div id="reservelab-request-queue" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, scrollMarginTop: 100 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Fechar fila de solicitações' : 'Abrir fila de solicitações e lista de espera'}</button></div>
       {waitlistOpen && canManage && publicRequests.length > 0 && (
         <section aria-label="Solicitações públicas de professores" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            <h2 style={{ fontSize: 14, fontWeight: 800 }}>Pedidos públicos de professores</h2>
+            <h2 style={{ fontSize: 14, fontWeight: 800 }}>Fila de solicitações de reservas</h2>
             <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--accent)' }}>{publicRequests.length} aguardando NSA</span>
           </div>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 10 }}>Confirme a identidade do professor antes de decidir. O LabHub não envia e-mails: após a decisão, copie o modelo e faça o envio manualmente.</p>
@@ -1105,6 +1147,9 @@ export function AgendaView() {
                   <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>Professor responsável: {item.professor}</p>
                   <p style={{ fontSize: 11, marginTop: 5 }}>{item.assunto} · {item.data} · {item.horario_inicio.slice(0, 5)}–{item.horario_fim.slice(0, 5)} · {item.labs.join(' + ')}</p>
                   <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5 }}>{item.finalidade}</p>
+                  {hasRequestConflict(item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs) && (
+                    <p role="status" style={{ fontSize: 10, fontWeight: 800, color: '#d97706', marginTop: 5 }}>Possível conflito: confira reservas e bloqueios antes de decidir.</p>
+                  )}
                   {item.alunos != null && <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>Quantidade de alunos: {item.alunos}</p>}
                   {item.observacoes && <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>Observações: {item.observacoes}</p>}
                 </div>
