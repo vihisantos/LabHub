@@ -169,17 +169,18 @@ def _is_verified_reservalab_approval_constraint_replacement(sql: str, path: str)
         "drop constraint if exists lab_reservations_status_check",
         "add constraint lab_reservations_status_check",
     )
-    status_check = re.search(
-        r"add constraint lab_reservations_status_check\\s+check\\s*"
-        r"\\(\\s*status in \\('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'\\)\\s*\\)",
-        normalized,
+    status_check = (
+        "add constraint lab_reservations_status_check check "
+        "(status in ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'))"
+        in normalized
     )
     return (
         all(item in normalized for item in required)
-        and bool(status_check)
+        and status_check
         and normalized.count("drop constraint") == 1
         and normalized.count("add constraint") == 1
     )
+
 
 def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], list[str]]:
     """Retorna (arquivos com achados, notas informativas, achados bloqueantes)."""
