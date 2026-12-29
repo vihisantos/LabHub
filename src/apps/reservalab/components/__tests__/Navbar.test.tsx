@@ -3,6 +3,19 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Navbar } from '../Navbar'
 
+vi.mock('../../../../core/auth/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'test-user' }, loading: false }),
+}))
+vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
+  useWorkspace: () => ({ workspace: { id: 'test-workspace' } }),
+}))
+vi.mock('../../../../core/memberships/service', () => ({
+  membershipService: { can: vi.fn().mockResolvedValue(true) },
+}))
+vi.mock('../../../../core/permissions/useModuleVisibility', () => ({
+  useModuleLevel: () => ({ level: 'full', visible: true, loading: false, error: false }),
+}))
+
 vi.mock('../../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(),
 }))
@@ -34,6 +47,11 @@ describe('Navbar', () => {
     expect(screen.getByText('Agenda')).toBeInTheDocument()
     expect(screen.getByText('Reservas')).toBeInTheDocument()
     expect(screen.getByText('Tablets')).toBeInTheDocument()
+  })
+
+  it('exibe a Fila de Solicitações para quem pode gerir reservas', async () => {
+    renderNavbar()
+    expect(await screen.findByText('Fila de Solicitações')).toBeInTheDocument()
   })
 
   it('renderiza logo ReservasLab no desktop', () => {
