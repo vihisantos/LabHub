@@ -1,0 +1,85 @@
+import os
+
+from core.email.service import send_email
+
+
+class FakeRedis:
+    def __init__(self):
+        self.values = {}
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def set(self, key, value, ex=None, nx=False):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return "OK"
+
+
+class FakeResponse:
+    ok = True
+    status_code = 200
+
+    def json(self):
+        return {"id": "re_test_message"}
+
+
+class FakeRequests:
+    def __init__(self):
+        self.calls = []
+
+    def post(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return FakeResponse()
+
+
+def _send(redis=None, requests=None, **overrides):
+    args = {
+        "to": "recipient@example.com",
+        "subject": "LabHub report",
+        "html": "<p>Report</p>",
+        "purpose": "reports.weekly",
+        "actor_id": "user-1",
+        "workspace_id": "workspace-1",
+        "requests_client": requests or FakeRequests(),
+        "redis_client": redis or FakeRedis(),
+    }
+    args.update(overrides)
+    return send_email(**args)
+
+
+def test_send_email_uses_resend_and_sets_distributed_cooldown(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    redis, requests = FakeRedis(), FakeRequests()
+    ok, error, metadata = _send(redis=redis, requests=requests)
+    assert ok is True
+    assert error == ""
+    assert metadata["provider_id"] == "re_test_message"
+    assert metadata["cooldown_persisted"] is True
+    assert len(requests.calls) == 1
+    assert any(key.startswith("labhub:email:cooldown:v1:") for key in redis.values)
+
+
+def test_send_email_blocks_repeat_during_cooldown(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    redis, requests = FakeRedis(), FakeRequests()
+    assert _send(redis=redis, requests=requests)[0] is True
+    ok, error, _ = _send(redis=redis, requests=requests)
+    assert ok is False
+    assert "10 minutos" in error
+    assert len(requests.calls) == 1
+
+
+def test_send_email_fails_closed_without_redis(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    ok, error, _ = _send(redis=None)
+    assert ok is False
+    assert "proteção" in error
+
+
+def test_send_email_rejects_invalid_recipient(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    ok, error, _ = _send(to="invalid")
+    assert ok is False
+    assert "válido" in error

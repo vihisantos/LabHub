@@ -1,1 +1,0 @@
-"""Utilitários compartilhados do backend."""

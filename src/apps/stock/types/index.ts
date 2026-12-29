@@ -1,6 +1,0 @@
-export type { StockItem, StockItemFormData, StockSection, StockItemStatus, PcPartRequirement } from './stock'
-export { stockSections, sectionSubcategories, stockConditions, DEFAULT_PC_PARTS } from './stock'
-export type { StockMovement, StockMovementFormData, MovementType } from './movement'
-export { movementTypes } from './movement'
-export type { Kit, KitFormData, KitItem, KitStatus } from './kit'
-export type { InventoryCycle, InventoryCycleFormData, InventoryCycleStatus, InventoryCount, InventoryCountResult } from './inventory'

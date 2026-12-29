@@ -158,7 +158,7 @@ Lista os campi disponíveis para o formulário público.
 
 ### POST /api/chamados/reports/weekly-email
 
-Envia por e-mail o resumo semanal dos chamados (últimos 7 dias). Exige usuário autenticado (Bearer do Supabase) e usa o Resend (`RESEND_API_KEY`).
+Envia por e-mail o resumo semanal dos chamados (últimos 7 dias). Exige usuário autenticado, perfil administrativo e a Action global `ticket.weeklyEmail`. Usa o serviço central de e-mail do Core (Resend), com destinatário informado na tela e cooldown distribuído de 10 minutos por usuário, workspace e finalidade. O destinatário não é restrito a domínios institucionais.
 
 ```json
 {

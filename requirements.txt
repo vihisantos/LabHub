@@ -1,9 +1,0 @@
-flask
-flask-cors
-openpyxl
-python-dotenv
-python-jose[cryptography]
-requests
-pywebpush
-qstash==3.4.0
-upstash-workflow==2.0.0
