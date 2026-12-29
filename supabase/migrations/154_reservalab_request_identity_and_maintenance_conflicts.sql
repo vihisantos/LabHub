@@ -226,6 +226,8 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.workspace_id::text, 0));
+
   FOR v_waitlist IN
     SELECT w.*
     FROM public.lab_reservation_waitlist w
@@ -242,6 +244,12 @@ BEGIN
         WHERE r.workspace_id = w.workspace_id AND r.status IN ('ativa', 'pendente')
           AND r.data = w.data AND r.labs && w.labs
           AND r.horario_inicio < w.horario_fim AND r.horario_fim > w.horario_inicio
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM public.lab_reservation_requests q
+        WHERE q.workspace_id = w.workspace_id AND q.status = 'pendente'
+          AND q.data = w.data AND q.labs && w.labs
+          AND q.horario_inicio < w.horario_fim AND q.horario_fim > w.horario_inicio
       )
       AND NOT EXISTS (
         SELECT 1 FROM public.lab_reservation_blocks b
