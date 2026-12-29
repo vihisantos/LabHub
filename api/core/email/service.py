@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import uuid
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -32,7 +31,19 @@ def send_email(
     """
     recipient = str(to or "").strip()
     subject = str(subject or "").strip()
-    if not recipient or not _EMAIL_RE.fullmatch(recipient):
+    # Evita regex com backtracking sobre entrada controlada pelo usuário.
+    # Limites explícitos também impedem payloads desproporcionais.
+    if not recipient:
+        return False, "Informe o destinatário do e-mail", {}
+    if len(recipient) > 254 or recipient.count("@") != 1:
+        return False, "Informe um endereço de e-mail válido", {}
+    local, domain = recipient.split("@", 1)
+    if (
+        not local or len(local) > 64 or not domain or len(domain) > 253
+        or any(ch.isspace() for ch in recipient)
+        or "." not in domain or domain.startswith(".") or domain.endswith(".")
+        or ".." in recipient
+    ):
         return False, "Informe um endereço de e-mail válido", {}
     if not subject or not str(html or "").strip():
         return False, "Assunto e conteúdo do e-mail são obrigatórios", {}
@@ -71,7 +82,7 @@ def send_email(
             timeout=15,
         )
         if not response.ok:
-            return False, "O provedor recusou o envio do e-mail", {"provider_status": response.status_code}
+            return False, f"Resend recusou o envio (HTTP {response.status_code})", {"provider_status": response.status_code}
         try:
             provider_id = (response.json() or {}).get("id")
         except Exception:
