@@ -14,6 +14,7 @@ vi.mock('../../../../core/memberships/service', () => ({
 }))
 vi.mock('../../../../core/permissions/useModuleVisibility', () => ({
   useModuleLevel: () => ({ level: 'full', visible: true, loading: false, error: false }),
+  resolveActiveSlug: vi.fn().mockResolvedValue('tec'),
 }))
 
 vi.mock('../../hooks/useIsMobile', () => ({
