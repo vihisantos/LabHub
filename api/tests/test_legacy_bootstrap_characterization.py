@@ -18,6 +18,15 @@ for path in (API_DIR, TOOLS_DIR, TESTS_DIR):
 from _api_loader import load_api
 
 
+def test_core_runtime_owns_the_singleton_consumed_by_both_entrypoints():
+    root_api = load_api()
+    legacy = importlib.import_module("app")
+    from api.core.runtime import app as core_app
+
+    assert core_app is root_api.app
+    assert core_app is legacy.app
+
+
 def test_root_api_and_reservalab_share_the_exact_flask_singleton():
     root_api = load_api()
     legacy = importlib.import_module("app")
