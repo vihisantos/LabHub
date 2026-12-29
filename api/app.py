@@ -2941,10 +2941,20 @@ def public_reservalab_request_create():
         if any(int(lab[3:]) > lab_count for lab in labs):
             return jsonify({'error': 'Um dos laboratórios não está disponível nesta unidade.'}), 400
 
+        # Se a solicitação vier de uma sessão autenticada válida, preserva o autor
+        # da solicitação. O corpo público nunca pode escolher esse identificador.
+        requester_user_id = None
+        auth_token = _get_token_from_request()
+        if auth_token:
+            auth_payload = _verify_jwt(auth_token)
+            if isinstance(auth_payload, dict) and auth_payload.get('sub'):
+                requester_user_id = str(auth_payload['sub'])
+
         tracking_token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
         payload = {
             'workspace_id': workspace_id, 'tracking_token_hash': token_hash,
+            'requester_user_id': requester_user_id,
             'requester_name': name, 'requester_email': email, 'professor': professor,
             'assunto': assunto, 'finalidade': finalidade, 'observacoes': observacoes,
             'alunos': alunos, 'data': data_value, 'horario_inicio': start,
