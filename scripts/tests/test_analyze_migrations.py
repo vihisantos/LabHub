@@ -21,7 +21,7 @@ def test_approval_constraint_replacement_is_allowlisted_only_in_145():
         ]::text[]);
     """
     assert _is_verified_reservalab_approval_constraint_replacement(
-        sql, "supabase/migrations/145_lab_reservation_approval_workflow.sql"
+        sql, "supabase/migrations/147_lab_reservation_approval_workflow.sql"
     )
 
 
@@ -40,7 +40,7 @@ def test_approval_constraint_allowlist_rejects_other_migrations_and_extra_drops(
       DROP CONSTRAINT IF EXISTS unrelated_constraint;
     """
     assert not _is_verified_reservalab_approval_constraint_replacement(
-        sql, "supabase/migrations/145_lab_reservation_approval_workflow.sql"
+        sql, "supabase/migrations/147_lab_reservation_approval_workflow.sql"
     )
     assert not _is_verified_reservalab_approval_constraint_replacement(
         sql, "supabase/migrations/137_lab_reservation_audit.sql"
@@ -65,5 +65,5 @@ def test_approval_constraint_allowlist_accepts_actual_multiline_migration_shape(
         );
     """
     assert _is_verified_reservalab_approval_constraint_replacement(
-        sql, "supabase/migrations/145_lab_reservation_approval_workflow.sql"
+        sql, "supabase/migrations/147_lab_reservation_approval_workflow.sql"
     )
