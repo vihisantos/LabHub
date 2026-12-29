@@ -61,6 +61,16 @@ BEGIN
       )
       AND NOT EXISTS (
         SELECT 1
+        FROM public.lab_reservation_requests public_request
+        WHERE public_request.workspace_id = w.workspace_id
+          AND public_request.data = w.data
+          AND public_request.status = 'pendente'
+          AND public_request.labs && w.labs
+          AND public_request.horario_inicio < w.horario_fim
+          AND public_request.horario_fim > w.horario_inicio
+      )
+      AND NOT EXISTS (
+        SELECT 1
         FROM public.lab_reservation_maintenance_requests maintenance
         WHERE maintenance.workspace_id = w.workspace_id
           AND maintenance.status IN ('pendente', 'aprovada')
