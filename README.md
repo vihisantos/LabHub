@@ -263,7 +263,6 @@ flowchart LR
         SB[("Supabase<br/>PostgreSQL + RLS")]
         FL["API Flask"]
         RD[("Upstash Redis")]
-        SP[("SharePoint")]
         CLD[("Cloudinary")]
     end
 
@@ -277,7 +276,6 @@ flowchart LR
     PT --> SB
     FL --> SB
     FL --> RD
-    FL --> SP
     NOTIF --> RD
 
     subgraph TVDESKTOP["TV institucional — Windows"]
