@@ -1,10 +1,11 @@
-from _api_loader import load_reservalab_module
 """Testes de regressão: confirmar que _ensure_workspaces_lab_count() e
 _ensure_stock_schema() NÃO executam chamadas HTTP para rpc/pg_sql.
 
 Todos os testes usam mocks; nenhum acessa Supabase remoto.
 """
 from __future__ import annotations
+
+from _api_loader import load_reservalab_module
 
 import importlib.util
 import sys
