@@ -51,7 +51,7 @@ def test_signed_tick_verifies_body_signature_and_fixed_destination(api_module, m
     receiver.verify.assert_called_once_with(
         body=TICK_BODY.decode(),
         signature="valid-jwt",
-        url="https://lab-hub-pi.vercel.app" + TICK_PATH,
+        url="https://labhub.capybaraholding.com.br" + TICK_PATH,
     )
 
 
@@ -289,7 +289,7 @@ def test_created_ticket_kicks_fixed_signed_tick_without_user_data(api_module, mo
 
     assert tick.request_tick_for_created_ticket(ticket_id, publish=publish)
     publish.assert_called_once_with(
-        url="https://lab-hub-pi.vercel.app" + TICK_PATH,
+        url="https://labhub.capybaraholding.com.br" + TICK_PATH,
         body=TICK_BODY.decode("utf-8"),
         content_type="application/json",
         deduplication_id="labhub-created-" + ticket_id,
@@ -439,7 +439,7 @@ def test_claim_status_and_assignment_publish_distinct_fixed_qstash_wakeups(api_m
     assert tick.request_tick_for_chamados_event(two, publish=publish)
     assert publish.call_count == 2
     for event_id, call in zip((one, two), publish.call_args_list):
-        assert call.kwargs["url"] == "https://lab-hub-pi.vercel.app" + TICK_PATH
+        assert call.kwargs["url"] == "https://labhub.capybaraholding.com.br" + TICK_PATH
         assert call.kwargs["body"] == TICK_BODY.decode("utf-8")
         assert call.kwargs["content_type"] == "application/json"
         assert call.kwargs["deduplication_id"] == "labhub-event-" + event_id[9:]
@@ -1163,7 +1163,7 @@ def test_photo_signed_job_binds_exact_body_and_destination(photo_qstash_env, mon
     factory = Mock(return_value=receiver)
     assert tick.verify_signed_photo_purge(PHOTO_BODY, "signed", receiver_factory=factory)
     receiver.verify.assert_called_once_with(body=PHOTO_BODY.decode(), signature="signed",
-                                           url="https://lab-hub-pi.vercel.app" + PHOTO_PATH)
+                                           url="https://labhub.capybaraholding.com.br" + PHOTO_PATH)
     assert not tick.verify_signed_photo_purge(TICK_BODY, "signed", receiver_factory=factory)
     assert not tick.verify_signed_photo_purge(PHOTO_BODY, "", receiver_factory=factory)
     monkeypatch.setenv("SUPABASE_URL", "https://pgmetdqsdjotdcifjivu.supabase.co")
