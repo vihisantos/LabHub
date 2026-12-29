@@ -228,7 +228,7 @@ export function ReservationRequestsView() {
     setSelectedMaintenance(item)
     setMaintenanceConflicts([])
     setConfirmCancellations(false)
-    setNotifyProfessors(false)
+    setNotifyProfessors(null)
     setMaintenanceConflictLoading(true)
     try {
       const until = item.repeat_until || item.ends_on
