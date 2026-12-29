@@ -1,0 +1,89 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+coverage
+
+# Build do renderer desktop (gerado por vite.desktop.config.ts)
+desktop/renderer
+
+# Environment files
+.env
+**/.env
+.env.*.local
+.env*
+!.env.example
+
+# Supabase schema/migrations SÃO versionados (ver supabase/migrations/README.md)
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.mimocode/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+*.egg-info/
+.vercel
+
+# Cache de runtime (planilha por workspace)
+.cache_*.json
+
+# Keep core/logs module (not log files)
+!src/core/logs/
+
+# Playwright (verificação no browser)
+.playwright-creds
+test-results/
+playwright-report/
+
+# Orçamento do projeto: documento comercial com taxas e totais internos.
+# Não versionar. Mantido apenas localmente, fora do repositório.
+ORCAMENTO.md
+
+# Rascunhos locais de workflow (Issue #285). A cadeia de migrations que vale
+# é .github/workflows/migrations.yml; estes arquivos são experimentais e não
+# devem entrar no repositório por engano com um `git add -A`.
+# O `ci-api.yml` NÃO é rascunho: é o workflow oficial da suíte `api/tests`
+# (`.github/workflows/ci-api.yml`) e precisa ficar versionado.
+.github/workflows/.c.py
+.github/workflows/.db.py
+.github/workflows/.w.py
+.github/workflows/.y.py
+.github/workflows/.yml-check.py
+.github/workflows/.zo.py
+.github/workflows/ci-db.yml
+.github/workflows/ci-web.yml
+
+.vercel
+.env*
+
+# Tauri build output and generated schemas (regenerados por cargo/tauri)
+src-tauri/target/
+src-tauri/gen/
+
+# Cloudflare local development
+.wrangler/
+.dev.vars*
+
+# Cloudflare Python Worker local environment and vendored packages
+cloudflare-api/.venv/
+cloudflare-api/python_modules/

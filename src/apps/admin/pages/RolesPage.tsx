@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRoles } from '../../../core/permissions/usePermissions'
+import { type Role } from '../../../core/permissions/types'
+import { adminService } from '../../../core/auth/adminService'
+import type { User } from '../../../core/auth/types'
+import { attachMemberships, isActiveMember } from '../../../core/memberships/service'
+import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
+import { icons } from '../../../lib/icons'
+import { PersonAvatar } from '../components/personShared'
+
+export function RolesPage() {
+  const { roles, loading, update, create, remove } = useRoles()
+  const { workspace } = useWorkspace()
+  const [expandedRole, setExpandedRole] = useState<string | null>(null)
+  const [saving, setSaving] = useState<string | null>(null)
+  const [profiles, setProfiles] = useState<User[]>([])
+  const [profilesLoading, setProfilesLoading] = useState(true)
+
+  // Novo cargo
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newDesc, setNewDesc] = useState('')
+  const [newLeaderId, setNewLeaderId] = useState('')
+
+  // Confirmação de exclusão
+  const [deleting, setDeleting] = useState<Role | null>(null)
+
+  const loadProfiles = useCallback(async () => {
+    setProfilesLoading(true)
+    const list = await adminService.listAllProfiles()
+    // Leitura administrativa por memberships (9.2-D.1).
+    setProfiles((await attachMemberships(list)).filter((u) => u.status === 'active'))
+    setProfilesLoading(false)
+  }, [])
+
+  useEffect(() => {
+    loadProfiles()
+  }, [loadProfiles])
+
+  const activeUsers = useMemo(
+    () => profiles.filter((u) => u.status === 'active'),
+    [profiles],
+  )
+
+  // Escopo por workspace (mesmo critério da página de Usuários, por memberships
+  // ativas): membros, líder e seletor de líder refletem o workspace atual.
+  // Admin absoluto, quem não tem membership ativa em lugar nenhum e quem ainda
+  // está carregando aparecem sempre (nunca decidido por workspace_ids).
+  const workspaceId = workspace?.id ?? null
+  const scopedActiveUsers = useMemo(
+    () => activeUsers.filter((u) => {
+      if (!workspaceId) return true
+      if (u.is_super_admin) return true
+      if (u.membershipsLoaded !== true) return true
+      const actives = (u.memberships ?? []).filter((m) => m.status === 'active')
+      if (actives.length === 0) return true
+      return isActiveMember(u.memberships, workspaceId)
+    }),
+    [activeUsers, workspaceId],
+  )
+
+  async function handleSetLeader(role: Role, leaderId: string | null) {
+    setSaving(role.id)
+    update(role.id, { leaderId: leaderId ?? undefined })
+    setSaving(null)
+  }
+
+  async function handleCreate() {
+    if (!newName.trim()) return
+    setSaving('new')
+    create({
+      name: newName.trim(),
+      description: newDesc.trim() || 'Cargo personalizado',
+      isDefault: false,
+      ...(newLeaderId ? { leaderId: newLeaderId } : {}),
+    })
+    setSaving(null)
+    setCreating(false)
+    setNewName('')
+    setNewDesc('')
+    setNewLeaderId('')
+  }
+
+  async function handleDelete(role: Role) {
+    const members = scopedActiveUsers.filter((u) => u.roleId === role.id)
+    if (role.isDefault) {
+      setDeleting(null)
+      window.alert('O cargo padrão não pode ser excluído.')
+      return
+    }
+    if (members.length > 0) {
+      setDeleting(null)
+      window.alert(`Este cargo tem ${members.length} usuário(s). Reatribua os cargos antes de excluir.`)
+      return
+    }
+    remove(role.id)
+    setDeleting(null)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="flex flex-col items-center gap-2">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+          <p className="text-xs text-fg-muted">Carregando cargos...</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl bg-card p-5 shadow-[var(--shadow-card)]">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-fg">Cargos &amp; Acesso</h2>
+            <p className="mt-1 text-sm text-fg-muted">
+              Defina como os diferentes tipos de usuários utilizam os recursos deste Workspace.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <icons.ui.plus size={14} />
+            Novo cargo
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {roles.map((role) => {
+          const isExpanded = expandedRole === role.id
+          const leader = scopedActiveUsers.find((u) => u.id === role.leaderId)
+          const members = scopedActiveUsers.filter((u) => u.roleId === role.id)
+
+          return (
+            <div key={role.id} className="overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
+              <button
+                type="button"
+                onClick={() => setExpandedRole(isExpanded ? null : role.id)}
+                className="flex w-full items-center gap-4 px-4 py-4 text-left transition-colors hover:bg-input/40"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fg-muted/10 text-fg-muted">
+                  <icons.ui.shield size={20} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-fg">{role.name}</p>
+                    {role.isDefault && (
+                      <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[9px] font-semibold text-amber-500">
+                        Padrão
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-fg-muted">{role.description}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-[10px] text-fg-muted">
+                    {members.length} membro{members.length !== 1 ? 's' : ''}
+                  </span>
+                  <icons.ui.chevronDown
+                    size={16}
+                    className={`text-fg-muted transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                  />
+                </div>
+              </button>
+
+              {isExpanded && (
+                <div className="border-t border-line px-4 py-4">
+                  {/* Coluna: informações do cargo */}
+                  <div className="space-y-5">
+                    {/* Pessoas */}
+                    <section>
+                      <p className="mb-2 text-[10px] font-semibold text-fg-muted">
+                        Pessoas com este cargo ({members.length})
+                      </p>
+                      {members.length === 0 ? (
+                        <p className="rounded-lg bg-input/40 px-3 py-2.5 text-[11px] text-fg-dim">
+                          Nenhum usuário com este cargo ainda. Atribua o cargo em Pessoas.
+                        </p>
+                      ) : (
+                        <div className="flex flex-col divide-y divide-line rounded-xl border border-line bg-input/20">
+                          {members.map((u) => (
+                            <div key={u.id} className="flex items-center gap-3 px-3 py-2.5">
+                              <PersonAvatar user={u} size="sm" />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-medium text-fg">{u.name}</p>
+                                <p className="truncate text-[10px] text-fg-muted">{u.email}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* Recursos adicionais */}
+                    <section>
+                      <p className="mb-2 text-[10px] font-semibold text-fg-muted">Recursos adicionais</p>
+                      <div className="space-y-3">
+                        <div className="rounded-xl border border-line bg-input/30 px-3 py-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500">
+                                <icons.ui.user size={16} />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-fg">Líder do setor</p>
+                                <p className="text-[10px] text-fg-muted">
+                                  {leader ? leader.name : 'Sem líder definido'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <select
+                            value={role.leaderId ?? ''}
+                            onChange={(e) => handleSetLeader(role, e.target.value || null)}
+                            disabled={saving === role.id || profilesLoading}
+                            className="mt-3 w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:outline-none disabled:opacity-50"
+                          >
+                            <option value="">Sem líder</option>
+                            {scopedActiveUsers.map((u) => (
+                              <option key={u.id} value={u.id}>{u.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </section>
+
+                    {!role.isDefault && (
+                      <section>
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(role)}
+                          disabled={saving === role.id}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-red-500/10 px-3 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
+                        >
+                          <icons.ui.trash size={13} />
+                          Excluir cargo
+                        </button>
+                      </section>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      {creating && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4"
+          onClick={() => setCreating(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-line bg-card shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <h3 className="text-sm font-semibold text-fg">Novo cargo</h3>
+              <button
+                type="button"
+                onClick={() => setCreating(false)}
+                disabled={saving === 'new'}
+                className="rounded-lg p-1.5 text-fg-dim transition-colors hover:bg-input hover:text-fg disabled:opacity-50"
+                title="Fechar"
+              >
+                <icons.ui.close size={16} />
+              </button>
+            </div>
+            <div className="space-y-3 p-4">
+              <div>
+                <p className="mb-1.5 text-[10px] font-semibold text-fg-muted">Nome do cargo</p>
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Ex.: Coordenador de T.I."
+                  className="w-full rounded-lg border border-line bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-dim focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <p className="mb-1.5 text-[10px] font-semibold text-fg-muted">Descrição</p>
+                <input
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="Ex.: Responsável pelo setor de tecnologia"
+                  className="w-full rounded-lg border border-line bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-dim focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <p className="mb-1.5 text-[10px] font-semibold text-fg-muted">Líder do setor</p>
+                <select
+                  value={newLeaderId}
+                  onChange={(e) => setNewLeaderId(e.target.value)}
+                  disabled={profilesLoading}
+                  className="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:outline-none"
+                >
+                  <option value="">Selecione o líder...</option>
+                  {scopedActiveUsers.map((u) => (
+                    <option key={u.id} value={u.id}>{u.name}</option>
+                  ))}
+                </select>
+              </div>
+              <p className="rounded-lg bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-600 dark:text-emerald-400">
+                Depois de criar, defina o acesso por aplicativo tocando no cargo. As pessoas com este cargo são
+                definidas em Pessoas.
+              </p>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCreating(false)}
+                  disabled={saving === 'new'}
+                  className="flex-1 rounded-xl bg-input py-2.5 text-xs font-semibold text-fg-muted transition-colors hover:text-fg disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreate}
+                  disabled={saving === 'new' || !newName.trim()}
+                  className="flex-1 rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {saving === 'new' ? 'Criando...' : 'Criar cargo'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleting && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4"
+          onClick={() => setDeleting(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-line bg-card p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-col items-center gap-3 pt-1 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10 text-red-500">
+                <icons.ui.trash size={20} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-fg">Excluir cargo?</h3>
+                <p className="mt-1 text-[11px] text-fg-muted">
+                  Excluir o cargo "{deleting.name}" remove esta definição de acesso. Os usuários que usam este
+                  cargo passarão ao cargo padrão.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleting(null)}
+                disabled={saving === deleting.id}
+                className="flex-1 rounded-xl bg-input py-2.5 text-xs font-semibold text-fg-muted transition-colors hover:text-fg disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(deleting)}
+                disabled={saving === deleting.id}
+                className="flex-1 rounded-xl bg-red-500 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
