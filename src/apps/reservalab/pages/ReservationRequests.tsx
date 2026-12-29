@@ -192,7 +192,7 @@ export function ReservationRequestsView() {
       ? `Olá, ${item.requester_name}.\n\nSua solicitação de reserva do laboratório foi APROVADA.\n\nUnidade: ${workspaceName}\nData: ${dateLabel(item.data)}\nHorário: ${item.horario_inicio.slice(0, 5)} às ${item.horario_fim.slice(0, 5)}\nLaboratório(s): ${item.labs.join(', ')}\nAssunto: ${item.assunto}\n\nAtenciosamente,\nApoio Acadêmico`
       : `Olá, ${item.requester_name}.\n\nSua solicitação de reserva não foi aprovada.\n\nUnidade: ${workspaceName}\nData: ${dateLabel(item.data)}\nHorário: ${item.horario_inicio.slice(0, 5)} às ${item.horario_fim.slice(0, 5)}\nMotivo: ${reason}\n\nAtenciosamente,\nApoio Acadêmico`
     try {
-      await decideLabReservationPublicRequest(workspace.id, item.id, approve, reason)
+      await decideLabReservationPublicRequest(workspace.id, item.id, approve, reason ?? undefined)
       let copied = false
       try {
         await navigator.clipboard.writeText(`Para: ${item.requester_email}\nAssunto: ${emailSubject}\n\n${emailBody}`)
