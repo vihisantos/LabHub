@@ -39,11 +39,12 @@ export function ReservaLabLayout() {
   // perfil (dark/dim/light, gerido pelo themeStore no app principal) manda aqui.
 
   // Apoio Acadêmico não acessa as páginas de Tablets nem Reservas, mesmo por URL direta.
-  const restrictedSubPage = location.pathname === '/reservalab/tablets' || location.pathname === '/reservalab/reservas'
+  const normalizedPath = location.pathname.replace(/\\/+$/, '')
+  const restrictedSubPage = normalizedPath === '/reservalab/tablets' || normalizedPath === '/reservalab/reservas'
   if (restrictedSubPage && !roleResolved) {
     return <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />
   }
-  if (restrictedSubPage && roleSlug === 'apoio_academico') return <Navigate to="/reservalab" replace />
+  if (restrictedSubPage && (roleSlug === 'apoio_academico' || (!roleSlug && !user?.is_super_admin))) return <Navigate to="/reservalab" replace />
 
   // Cargo com acesso 'dash' vê somente o dashboard (verificação de quantidades)
   if (
