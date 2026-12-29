@@ -21,7 +21,7 @@ from pywebpush import webpush, WebPushException
 sys.path.insert(0, os.path.dirname(__file__))
 
 # A aplicação Flask pertence ao Core da API central; ReservaLab apenas a consome.
-from api.core.application import create_app
+from api.core.runtime import app
 from auth import (
     require_auth,
     require_workspace,
@@ -91,7 +91,7 @@ logger = logging.getLogger(__name__)
 for h in logger.handlers:
     h.setFormatter(JSONFormatter())
 
-app = create_app(__name__)
+# The central Core owns the shared Flask application instance.
 
 # VAPID — apenas env vars (Vercel/.env). Sem as chaves, o push falha com warning
 # (best-effort, não derruba o app).
