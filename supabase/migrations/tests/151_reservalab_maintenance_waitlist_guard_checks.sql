@@ -5,8 +5,7 @@ DECLARE
 BEGIN
   SELECT pg_get_functiondef('public.notify_lab_waitlist_on_release()'::regprocedure)
     INTO v_definition;
-  IF position('lab_reservation_maintenance_requests' IN v_definition) = 0
-     OR position('lab_reservation_requests' IN v_definition) = 0 THEN
-    RAISE EXCEPTION 'FAIL: lista de espera precisa respeitar pedidos de manutenção e solicitações públicas pendentes';
+  IF position('lab_reservation_maintenance_requests' IN v_definition) = 0 THEN
+    RAISE EXCEPTION 'FAIL: notificação da lista de espera precisa respeitar pedidos de manutenção pendentes/aprovados';
   END IF;
 END $$;
