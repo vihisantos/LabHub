@@ -10,7 +10,6 @@ import hashlib
 import os
 import uuid
 
-_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 DEFAULT_COOLDOWN_SECONDS = 600
 LOCK_SECONDS = 30
 
