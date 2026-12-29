@@ -6,7 +6,7 @@ CREATE TABLE public.ci_reservalab_gate_fixture (
   user_id uuid NOT NULL,
   admin_user_id uuid NOT NULL,
   viewer_user_id uuid NOT NULL
-) ON COMMIT PRESERVE ROWS;
+);
 
 DO $$
 DECLARE
