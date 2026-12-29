@@ -7,6 +7,7 @@ import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { membershipService } from '../../../core/memberships/service'
+import { resolveActiveSlug } from '../../../core/permissions/moduleVisibility'
 import { icons } from '../../../lib/icons'
 
 interface NavbarProps {
@@ -31,6 +32,7 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   const { user } = useAuth()
   const { workspace } = useWorkspace()
   const [canManage, setCanManage] = useState(false)
+  const [roleSlug, setRoleSlug] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -44,10 +46,21 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
     return () => { active = false }
   }, [user, workspace?.id])
 
+  useEffect(() => {
+    let active = true
+    setRoleSlug(null)
+    if (!user || !workspace?.id) return
+    resolveActiveSlug(user, workspace.id)
+      .then((slug) => { if (active) setRoleSlug(slug) })
+    return () => { active = false }
+  }, [user, workspace?.id])
+
   // Cargo com acesso 'dash' vê somente o dashboard
+  const supportRole = roleSlug === 'apoio_academico'
+  const supportTabs = supportRole ? tabs.filter((tab) => tab.id !== 'tablets' && tab.id !== 'reservas') : tabs
   const roleTabs = canManage
-    ? [...tabs, { id: 'solicitacoes', label: 'Fila de Solicitações', icon: icons.ui.clock }]
-    : tabs
+    ? [...supportTabs, { id: 'solicitacoes', label: 'Fila de Solicitações', icon: icons.ui.clock }]
+    : supportTabs
   const visibleTabs = level === 'dash'
     ? roleTabs.filter((t) => t.id === 'dashboard')
     : roleTabs
