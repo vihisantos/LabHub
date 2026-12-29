@@ -53,6 +53,27 @@ describe("Cloudflare frontend preview Worker", () => {
     expect(await forwarded.json()).toEqual({ title: "Teste isolado" });
   });
 
+  it("does not forward browser cookies from the Worker origin to Vercel Preview", async () => {
+    const upstreamFetch = vi.mocked(fetch);
+    upstreamFetch.mockResolvedValueOnce(new Response("api"));
+
+    await worker.fetch(
+      new Request("https://labhub-preview.workers.dev/api/health", {
+        headers: {
+          Authorization: "Bearer preview-token",
+          Cookie: "session=worker-origin-secret",
+          Cookie2: "legacy=worker-origin-secret",
+        },
+      }),
+      env,
+    );
+
+    const forwarded = upstreamFetch.mock.calls[0]?.[0] as Request;
+    expect(forwarded.headers.get("Authorization")).toBe("Bearer preview-token");
+    expect(forwarded.headers.get("Cookie")).toBeNull();
+    expect(forwarded.headers.get("Cookie2")).toBeNull();
+  });
+
   it("accepts the real Vercel branch Preview hostname for this project", async () => {
     const upstreamFetch = vi.mocked(fetch);
     upstreamFetch.mockResolvedValueOnce(new Response("api"));
