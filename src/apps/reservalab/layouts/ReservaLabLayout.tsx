@@ -3,6 +3,10 @@ import { BackgroundAI } from '../components/BackgroundAI'
 import { Navbar } from '../components/Navbar'
 import { PushNotificationButton } from '../components/PushNotificationButton'
 import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
+import { useAuth } from '../../../core/auth/AuthContext'
+import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
+import { resolveActiveSlug } from '../../../core/permissions/moduleVisibility'
+import { useEffect, useState } from 'react'
 
 export function ReservaLabLayout() {
   const location = useLocation()
@@ -10,9 +14,37 @@ export function ReservaLabLayout() {
   // (`ignoreDisabledApps` mantém o `getLevel` puro do legado; dentro do app o
   // `AppGuard` já tratou módulo desabilitado).
   const { level } = useModuleLevel('reservalab', { ignoreDisabledApps: true })
+  const { user } = useAuth()
+  const { workspace } = useWorkspace()
+  const [roleSlug, setRoleSlug] = useState<string | null>(null)
+  const [roleResolved, setRoleResolved] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setRoleResolved(false)
+    if (!user || !workspace?.id) {
+      setRoleSlug(null)
+      setRoleResolved(true)
+      return
+    }
+    resolveActiveSlug(user, workspace.id).then((slug) => {
+      if (!active) return
+      setRoleSlug(slug)
+      setRoleResolved(true)
+    })
+    return () => { active = false }
+  }, [user, workspace?.id])
 
   // Tema: o sub app NÃO manipula as classes do <html> — o tema escolhido no
   // perfil (dark/dim/light, gerido pelo themeStore no app principal) manda aqui.
+
+  // Apoio Acadêmico não acessa as páginas de Tablets nem Reservas, mesmo por URL direta.
+  const supportRestrictedPath = roleSlug === 'apoio_academico'
+    && (location.pathname === '/reservalab/tablets' || location.pathname === '/reservalab/reservas')
+  if (supportRestrictedPath && !roleResolved) {
+    return <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />
+  }
+  if (supportRestrictedPath) return <Navigate to="/reservalab" replace />
 
   // Cargo com acesso 'dash' vê somente o dashboard (verificação de quantidades)
   if (
