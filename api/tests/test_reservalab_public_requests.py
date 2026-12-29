@@ -121,7 +121,7 @@ def test_public_context_rejects_invalid_missing_and_disabled_workspace(public_cl
 
 
 def test_public_context_returns_signed_form_context(public_client, monkeypatch):
-    client, fake = public_client
+    client, fake, root_api = public_client
     fake.route("GET", "/rest/v1/workspaces?id=eq." + WORKSPACE_A,
                FakeResponse([{"id": WORKSPACE_A, "name": "Unidade A",
                               "lab_count": 3, "disabled_apps": []}]))
@@ -153,13 +153,13 @@ def test_public_create_rejects_bad_workspace_and_silently_accepts_honeypot(
 
 
 def test_public_create_rejects_too_fast_form_and_rate_limit(public_client, monkeypatch):
-    client, _fake = public_client
+    client, _fake, root_api = public_client
     monkeypatch.setattr(root_api, "_verify_form_issued",
                         lambda workspace_id, signed: time.time())
     too_fast = _valid_payload()
     assert client.post("/api/public/reservalab/requests", json=too_fast).status_code == 400
 
-    monkeypatch.setattr(client.application, "_verify_form_issued",
+    monkeypatch.setattr(root_api, "_verify_form_issued",
                         lambda workspace_id, signed: time.time() - 3)
     monkeypatch.setattr(root_api, "_check_rate_limit",
                         lambda *args, **kwargs: False)
@@ -168,10 +168,10 @@ def test_public_create_rejects_too_fast_form_and_rate_limit(public_client, monke
 
 
 def test_public_create_validates_fields_workspace_and_lab_count(public_client, monkeypatch):
-    client, fake = public_client
-    monkeypatch.setattr(client.application, "_verify_form_issued",
+    client, fake, root_api = public_client
+    monkeypatch.setattr(root_api, "_verify_form_issued",
                         lambda workspace_id, signed: time.time() - 3)
-    monkeypatch.setattr(client.application, "_check_rate_limit",
+    monkeypatch.setattr(root_api, "_check_rate_limit",
                         lambda *args, **kwargs: True)
     fake.route("GET", "/rest/v1/workspaces?id=eq." + WORKSPACE_A,
                FakeResponse([{"id": WORKSPACE_A, "lab_count": 2,
@@ -197,10 +197,10 @@ def test_public_create_validates_fields_workspace_and_lab_count(public_client, m
 def test_public_create_stores_only_tracking_hash_and_returns_raw_token_once(
     public_client, monkeypatch
 ):
-    client, fake = public_client
-    monkeypatch.setattr(client.application, "_verify_form_issued",
+    client, fake, root_api = public_client
+    monkeypatch.setattr(root_api, "_verify_form_issued",
                         lambda workspace_id, signed: time.time() - 3)
-    monkeypatch.setattr(client.application, "_check_rate_limit",
+    monkeypatch.setattr(root_api, "_check_rate_limit",
                         lambda *args, **kwargs: True)
     fake.route("GET", "/rest/v1/workspaces?id=eq." + WORKSPACE_A,
                FakeResponse([{"id": WORKSPACE_A, "lab_count": 2,
@@ -225,7 +225,7 @@ def test_public_create_stores_only_tracking_hash_and_returns_raw_token_once(
 
 
 def test_public_status_uses_token_hash_and_never_accepts_unknown_token(public_client):
-    client, fake = public_client
+    client, fake, root_api = public_client
     assert client.get("/api/public/reservalab/requests/status").status_code == 404
 
     token = "T" * 40
