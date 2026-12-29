@@ -45,12 +45,12 @@ describe('Navbar', () => {
     ;(useIsMobile as any).mockReturnValue(false)
   })
 
-  it('renderiza desktop nav com tabs', () => {
+  it('renderiza desktop nav com tabs', async () => {
     renderNavbar()
-    expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.getByText('Agenda')).toBeInTheDocument()
-    expect(screen.getByText('Reservas')).toBeInTheDocument()
-    expect(screen.getByText('Tablets')).toBeInTheDocument()
+    expect(await screen.findByText('Dashboard')).toBeInTheDocument()
+    expect(await screen.findByText('Agenda')).toBeInTheDocument()
+    expect(await screen.findByText('Reservas')).toBeInTheDocument()
+    expect(await screen.findByText('Tablets')).toBeInTheDocument()
   })
 
   it('oculta Tablets e Reservas para Apoio Acadêmico, mantendo a fila', async () => {
@@ -82,12 +82,12 @@ describe('Navbar', () => {
     expect(screen.getByText('Offline')).toBeInTheDocument()
   })
 
-  it('renderiza mobile nav quando isMobile', () => {
+  it('renderiza mobile nav quando isMobile', async () => {
     ;(useIsMobile as any).mockReturnValue(true)
     renderNavbar()
-    expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.getByText('Reservas')).toBeInTheDocument()
-    expect(screen.getByText('Tablets')).toBeInTheDocument()
+    expect(await screen.findByText('Dashboard')).toBeInTheDocument()
+    expect(await screen.findByText('Reservas')).toBeInTheDocument()
+    expect(await screen.findByText('Tablets')).toBeInTheDocument()
   })
 
   it('renderiza botão Início no mobile', () => {
@@ -96,49 +96,52 @@ describe('Navbar', () => {
     expect(screen.getByText('Início')).toBeInTheDocument()
   })
 
-  it('navega para /reservalab ao clicar em Reservas', () => {
+  it('navega para /reservalab ao clicar em Reservas', async () => {
     renderNavbar('/reservalab/dashboard')
-    fireEvent.click(screen.getByText('Reservas'))
+    fireEvent.click(await screen.findByText('Reservas'))
     // O Navbar usa useNavigate, então a navegação é mockada pelo MemoryRouter
     // Testamos que o clique não quebra
-    expect(screen.getByText('Reservas')).toBeInTheDocument()
+    expect(await screen.findByText('Reservas')).toBeInTheDocument()
   })
 
-  it('navega para /reservalab/tablets ao clicar em Tablets', () => {
+  it('navega para /reservalab/tablets ao clicar em Tablets', async () => {
     renderNavbar()
-    fireEvent.click(screen.getByText('Tablets'))
-    expect(screen.getByText('Tablets')).toBeInTheDocument()
+    fireEvent.click(await screen.findByText('Tablets'))
+    expect(await screen.findByText('Tablets')).toBeInTheDocument()
   })
 
-  it('desktop: destaca somente Agenda na raiz /reservalab', () => {
+  it('desktop: destaca somente Agenda na raiz /reservalab', async () => {
     renderNavbar('/reservalab')
+    await screen.findByText('Agenda')
     expect(desktopActive('Agenda')).toBe(true)
     expect(desktopActive('Reservas')).toBe(false)
     expect(desktopActive('Dashboard')).toBe(false)
     expect(desktopActive('Tablets')).toBe(false)
   })
 
-  it('desktop: destaca somente Dashboard em /reservalab/dashboard', () => {
+  it('desktop: destaca somente Dashboard em /reservalab/dashboard', async () => {
     renderNavbar('/reservalab/dashboard')
+    await screen.findByText('Dashboard')
     expect(desktopActive('Dashboard')).toBe(true)
     expect(desktopActive('Reservas')).toBe(false)
     expect(desktopActive('Tablets')).toBe(false)
   })
 
-  it('desktop: destaca somente Tablets em /reservalab/tablets', () => {
+  it('desktop: destaca somente Tablets em /reservalab/tablets', async () => {
     renderNavbar('/reservalab/tablets')
+    await screen.findByText('Tablets')
     expect(desktopActive('Tablets')).toBe(true)
     expect(desktopActive('Dashboard')).toBe(false)
     expect(desktopActive('Reservas')).toBe(false)
   })
 
-  it('mobile: destaca somente a aba ativa', () => {
+  it('mobile: destaca somente a aba ativa', async () => {
     ;(useIsMobile as any).mockReturnValue(true)
     renderNavbar('/reservalab/dashboard')
 
-    const dashboard = screen.getByText('Dashboard').closest('button')!
-    const reservas = screen.getByText('Reservas').closest('button')!
-    const tablets = screen.getByText('Tablets').closest('button')!
+    const dashboard = (await screen.findByText('Dashboard')).closest('button')!
+    const reservas = (await screen.findByText('Reservas')).closest('button')!
+    const tablets = (await screen.findByText('Tablets')).closest('button')!
 
     expect(dashboard.style.color).toBe('var(--accent)')
     expect(reservas.style.color).toBe('var(--text-secondary)')
