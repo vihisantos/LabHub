@@ -1069,6 +1069,7 @@ export function AgendaView() {
                     const height = item.duration * HOUR_HEIGHT - 6
                     const combined = item.labs.length > 1
                     const creatorName = item.reservation.created_by_name || 'Usuário não identificado'
+                    const approverName = item.reservation.decided_by_name || null
                     return <div id={`lab-reservation-${item.id}`} key={item.id} draggable={canManage} onDragStart={(event) => { if (!canManage) return; setDraggingReservationId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id) }} onDragEnd={() => setDraggingReservationId(null)} onMouseEnter={() => void showReservationDetails(item)} onMouseLeave={() => setHoveredReservationId((current) => current === item.id ? null : current)} style={{ position: 'absolute', top, left: `calc(${laneIndex * 100 / laneCount}% + 2px)`, right: `calc(${(laneCount - laneIndex - 1) * 100 / laneCount}% + 2px)`, height: resizeState?.id === item.id ? resizeState.previewDuration * HOUR_HEIGHT - 6 : height, zIndex: hoveredReservationId === item.id ? 30 : 1, opacity: draggingReservationId === item.id ? .55 : 1, outline: highlightedReservationId === item.id ? '2px solid var(--accent)' : undefined, outlineOffset: highlightedReservationId === item.id ? 3 : undefined, boxShadow: highlightedReservationId === item.id ? '0 0 0 4px var(--accent-soft)' : undefined }}>
                       <button type="button" onClick={() => openReservationDetails(item)} title={item.title + ' · ' + item.professor} style={{ width: '100%', height: '100%', overflow: 'hidden', borderRadius: 8, padding: '7px 8px', boxSizing: 'border-box', background: combined ? 'color-mix(in srgb, #8b5cf6 16%, var(--bg-card))' : item.labs[0] === 'LAB01' ? 'color-mix(in srgb, var(--accent) 16%, var(--bg-card))' : 'color-mix(in srgb, #0ea5e9 16%, var(--bg-card))', border: 0, borderLeft: '3px solid ' + (combined ? '#8b5cf6' : item.labs[0] === 'LAB01' ? 'var(--accent)' : '#0ea5e9'), textAlign: 'left', cursor: 'pointer', color: 'var(--text-primary)' }}>
                         <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 3 }}>{formatHour(item.start)} – {formatHour(item.start + item.duration)}</div>
@@ -1076,11 +1077,18 @@ export function AgendaView() {
                         {item.reservation.status === 'pendente' && <div style={{ display: 'inline-flex', marginTop: 3, borderRadius: 999, padding: '2px 6px', background: '#f59e0b22', color: '#b45309', fontSize: 9, fontWeight: 800 }}>AGUARDANDO NSA</div>}
                         <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3 }}>{item.labs.map((lab) => 'Lab ' + Number(lab.slice(3))).join(' + ')}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{item.professor}</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 9, color: 'var(--text-secondary)' }}>
-                          {item.reservation.created_by_avatar
-                            ? <img src={item.reservation.created_by_avatar} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />
-                            : <span style={{ width: 16, height: 16, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{creatorName.slice(0, 1).toUpperCase()}</span>}
-                          <span>{creatorName}</span>
+                        <div title={approverName ? `Solicitante: ${creatorName} · Aprovado por: ${approverName}` : `Responsável: ${creatorName}`} style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, fontSize: 9, color: 'var(--text-secondary)' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                            {item.reservation.created_by_avatar
+                              ? <img src={item.reservation.created_by_avatar} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--bg-card)', position: 'relative', zIndex: 2 }} />
+                              : <span style={{ width: 16, height: 16, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800, border: '1px solid var(--bg-card)', position: 'relative', zIndex: 2 }}>{creatorName.slice(0, 1).toUpperCase()}</span>}
+                            {item.reservation.decided_by && item.reservation.decided_by !== item.reservation.created_by && <span style={{ marginLeft: -5, position: 'relative', zIndex: 1 }}>
+                              {item.reservation.decided_by_avatar
+                                ? <img src={item.reservation.decided_by_avatar} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--bg-card)' }} />
+                                : <span style={{ width: 16, height: 16, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800, border: '1px solid var(--bg-card)' }}>{(approverName || 'A').slice(0, 1).toUpperCase()}</span>}
+                            </span>}
+                          </span>
+                          <span>{creatorName}{approverName && item.reservation.decided_by !== item.reservation.created_by ? ` · ${approverName}` : ''}</span>
                         </div>
                       </button>
                       {canManage && <div
