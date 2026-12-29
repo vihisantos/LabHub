@@ -55,6 +55,9 @@ REVOKE ALL ON public.lab_reservation_maintenance_requests FROM PUBLIC, anon, aut
 GRANT SELECT, INSERT ON public.lab_reservation_maintenance_requests TO authenticated;
 GRANT ALL ON public.lab_reservation_maintenance_requests TO service_role;
 
+DROP POLICY IF EXISTS lab_reservation_maintenance_select ON public.lab_reservation_maintenance_requests;
+DROP POLICY IF EXISTS lab_reservation_maintenance_insert ON public.lab_reservation_maintenance_requests;
+
 CREATE POLICY lab_reservation_maintenance_select
   ON public.lab_reservation_maintenance_requests FOR SELECT TO authenticated
   USING (
