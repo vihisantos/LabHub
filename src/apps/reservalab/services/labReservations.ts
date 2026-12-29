@@ -19,6 +19,8 @@ export interface LabReservation {
   rejection_reason: string | null
   decided_by: string | null
   decided_at: string | null
+  decided_by_name?: string | null
+  decided_by_avatar?: string | null
   recurrence_group_id?: string | null
   recurrence_rule?: Record<string, unknown> | null
   recurrence_until?: string | null
@@ -109,6 +111,7 @@ export interface LabReservationWaitlistEntry {
 export interface LabReservationPublicRequest {
   id: string
   workspace_id: string
+  requester_user_id: string | null
   requester_name: string
   requester_email: string
   professor: string
@@ -265,7 +268,7 @@ export async function fetchLabReservationPublicRequests(workspaceId: string | un
   const wsId = requireWorkspace(workspaceId)
   const { data, error } = await db
     .from('lab_reservation_requests')
-    .select('id,workspace_id,requester_name,requester_email,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,rejection_reason,decided_by,decided_at,reservation_id,created_at')
+    .select('id,workspace_id,requester_user_id,requester_name,requester_email,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,rejection_reason,decided_by,decided_at,reservation_id,created_at')
     .eq('workspace_id', wsId)
     .eq('status', 'pendente')
     .order('created_at', { ascending: true })
@@ -351,7 +354,7 @@ const PROFILE_CACHE_MAX = 500
 
 /** Resolve responsáveis em lote, respeitando a RLS de profiles e evitando N+1. */
 async function hydrateReservationProfiles(rows: LabReservation[]): Promise<LabReservation[]> {
-  const ids = [...new Set(rows.map((row) => row.created_by).filter(Boolean))]
+  const ids = [...new Set(rows.flatMap((row) => [row.created_by, row.decided_by]).filter((id): id is string => Boolean(id)))]
   if (!ids.length) return rows
 
   const now = Date.now()
@@ -396,7 +399,9 @@ async function hydrateReservationProfiles(rows: LabReservation[]): Promise<LabRe
     return {
       ...row,
       created_by_name: profile?.name ?? row.created_by_name ?? null,
-      created_by_avatar: profile?.avatar ?? row.created_by_avatar ?? null,
+      created_by_avatar: reservationProfileCache.get(row.created_by)?.value.avatar ?? row.created_by_avatar ?? null,
+      decided_by_name: row.decided_by ? (reservationProfileCache.get(row.decided_by)?.value.name ?? null) : null,
+      decided_by_avatar: row.decided_by ? (reservationProfileCache.get(row.decided_by)?.value.avatar ?? null) : null,
     }
   })
 }
