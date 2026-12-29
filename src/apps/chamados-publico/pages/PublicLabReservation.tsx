@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { defaultDb } from '../../../lib/supabase'
 
 type PublicWorkspace = { id: string; name: string; lab_count: number }
 
@@ -95,8 +96,12 @@ export function PublicLabReservation() {
     setLoading(true)
     setError('')
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      const sessionResult = await defaultDb?.auth.getSession()
+      const accessToken = sessionResult?.data.session?.access_token
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`
       const response = await fetch('/api/public/reservalab/requests', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers,
         body: JSON.stringify({ ...form, workspace_id: workspaceId, form_issued_at_signed: issued, alunos: form.alunos || null }),
       })
       const body = await response.json().catch(() => ({}))
