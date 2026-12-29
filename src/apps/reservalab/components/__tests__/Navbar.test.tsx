@@ -14,6 +14,8 @@ vi.mock('../../../../core/memberships/service', () => ({
 }))
 vi.mock('../../../../core/permissions/useModuleVisibility', () => ({
   useModuleLevel: () => ({ level: 'full', visible: true, loading: false, error: false }),
+}))
+vi.mock('../../../../core/permissions/moduleVisibility', () => ({
   resolveActiveSlug: vi.fn().mockResolvedValue('tec'),
 }))
 
@@ -28,6 +30,7 @@ vi.mock('framer-motion', () => ({
 }))
 
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { resolveActiveSlug } from '../../../../core/permissions/moduleVisibility'
 
 function renderNavbar(path = '/reservalab', props = {}) {
   return render(
@@ -48,6 +51,15 @@ describe('Navbar', () => {
     expect(screen.getByText('Agenda')).toBeInTheDocument()
     expect(screen.getByText('Reservas')).toBeInTheDocument()
     expect(screen.getByText('Tablets')).toBeInTheDocument()
+  })
+
+  it('oculta Tablets e Reservas para Apoio Acadêmico, mantendo a fila', async () => {
+    ;(resolveActiveSlug as any).mockResolvedValue('apoio_academico')
+    renderNavbar()
+    expect(await screen.findByText('Agenda')).toBeInTheDocument()
+    expect(screen.getByText('Fila de Solicitações')).toBeInTheDocument()
+    expect(screen.queryByText('Tablets')).not.toBeInTheDocument()
+    expect(screen.queryByText('Reservas')).not.toBeInTheDocument()
   })
 
   it('exibe a Fila de Solicitações para quem pode gerir reservas', async () => {
