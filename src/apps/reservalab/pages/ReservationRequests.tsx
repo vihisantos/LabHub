@@ -32,6 +32,9 @@ function overlaps(
   labs: string[],
   reservations: LabReservation[],
   blocks: LabReservationBlock[],
+  pendingInternal: LabReservation[],
+  pendingPublic: LabReservationPublicRequest[],
+  excludeId: string,
 ) {
   const startMinute = minutes(start)
   const endMinute = minutes(end)
@@ -52,7 +55,14 @@ function overlaps(
       && startMinute < minutes(block.horario_fim)
       && endMinute > minutes(block.horario_inicio)
   })
-  return reservationConflict || blockConflict
+  const pendingConflict = [...pendingInternal, ...pendingPublic].some((row) =>
+    row.id !== excludeId
+    && row.data.slice(0, 10) === date
+    && row.labs.some((lab) => labs.includes(lab))
+    && startMinute < minutes(row.horario_fim)
+    && endMinute > minutes(row.horario_inicio),
+  )
+  return reservationConflict || pendingConflict || blockConflict
 }
 
 const cardStyle = {
@@ -142,7 +152,7 @@ export function ReservationRequestsView() {
   const total = internalRequests.length + publicRequests.length
   const conflictCount = useMemo(() => {
     const internal = internalRequests.filter((item) => overlaps(
-      item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks,
+      item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks, internalRequests, publicRequests, item.id,
     )).length
     const external = publicRequests.filter((item) => overlaps(
       item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks,
@@ -243,7 +253,7 @@ export function ReservationRequestsView() {
             {internalRequests.length === 0 && <div style={cardStyle}><p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Nenhuma solicitação de técnico aguardando decisão.</p></div>}
             <div style={{ display: 'grid', gap: 10 }}>
               {internalRequests.map((item) => {
-                const conflict = overlaps(item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks)
+                const conflict = overlaps(item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks, internalRequests, publicRequests, item.id)
                 return (
                   <article key={item.id} style={cardStyle}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
@@ -251,7 +261,7 @@ export function ReservationRequestsView() {
                         <strong style={{ fontSize: 14 }}>{item.assunto} · {item.professor}</strong>
                         <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 5 }}>{dateLabel(item.data)} · {item.horario_inicio.slice(0, 5)}–{item.horario_fim.slice(0, 5)} · {item.labs.join(' + ')}</p>
                         <p style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 4 }}>Solicitado por {item.created_by_name || 'Usuário não identificado'} · {item.finalidade}</p>
-                        {conflict && <p role="status" style={{ color: '#d97706', fontSize: 11, fontWeight: 800, marginTop: 8 }}><AlertTriangle size={13} style={{ display: 'inline', marginRight: 4 }} />Possível conflito com reserva ativa ou bloqueio. Verifique antes de decidir.</p>}
+                        {conflict && <p role="status" style={{ color: '#d97706', fontSize: 11, fontWeight: 800, marginTop: 8 }}><AlertTriangle size={13} style={{ display: 'inline', marginRight: 4 }} />Possível conflito com reserva, outro pedido pendente ou bloqueio. Verifique antes de decidir.</p>}
                       </div>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                         <button type="button" disabled={saving} onClick={() => void decideInternal(item, false)} style={{ ...buttonStyle, color: '#dc2626' }}><X size={14} style={{ display: 'inline', marginRight: 4 }} />Rejeitar</button>
