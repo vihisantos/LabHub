@@ -8,6 +8,13 @@ ALTER TABLE public.lab_reservations
   ADD COLUMN IF NOT EXISTS decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS decided_at timestamptz;
 
+-- Reconcile the older staging constraint with the workflow defined by migration 133.
+ALTER TABLE public.lab_reservations
+  DROP CONSTRAINT IF EXISTS lab_reservations_status_check;
+ALTER TABLE public.lab_reservations
+  ADD CONSTRAINT lab_reservations_status_check
+  CHECK (status IN ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'));
+
 ALTER TABLE public.lab_reservations
   ALTER COLUMN status SET DEFAULT 'pendente';
 
@@ -18,7 +25,6 @@ CREATE INDEX idx_lab_reservations_workspace_date
 
 -- Técnicos abrem solicitações pendentes. Somente Apoio Acadêmico/NSA (manage)
 -- pode inserir reservas já ativas. A decisão final usa a RPC dedicada.
-DROP POLICY IF EXISTS lab_reservations_insert ON public.lab_reservations;
 DROP POLICY IF EXISTS "lab_reservations_insert" ON public.lab_reservations;
 CREATE POLICY lab_reservations_insert
   ON public.lab_reservations FOR INSERT TO authenticated
