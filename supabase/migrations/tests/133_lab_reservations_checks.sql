@@ -1,5 +1,10 @@
 -- 133_lab_reservations_checks.sql
 -- Contrato estrutural, RBAC e concorrência das reservas de laboratório.
+CREATE TEMP TABLE ci_reservalab_gate_fixture (
+  workspace_id uuid NOT NULL,
+  user_id uuid NOT NULL
+) ON COMMIT PRESERVE ROWS;
+
 DO $$
 DECLARE
   v_tec uuid;
@@ -21,8 +26,6 @@ DECLARE
   v_count integer;
   v_def text;
   v_update_policy text;
-  v_disabled_apps jsonb;
-  v_module_enabled boolean;
   v_lab1_id uuid;
   v_lab2_id uuid;
   v_lab3_id uuid;
@@ -201,32 +204,13 @@ BEGIN
   SELECT id INTO v_vis_membership
   FROM public.memberships WHERE profile_id = v_uid_vis AND workspace_id = v_ws;
 
-  PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
-  UPDATE public.workspaces
-  SET disabled_apps = '["reservalab"]'::jsonb
-  WHERE id = v_ws
-  RETURNING disabled_apps INTO v_disabled_apps;
-  IF NOT (COALESCE(v_disabled_apps, '[]'::jsonb) ? 'reservalab') THEN
-    RAISE EXCEPTION 'FAIL: fixture não persistiu disabled_apps (valor: %)', v_disabled_apps;
-  END IF;
-  -- Execute the STABLE helper as a separate SPI statement so it receives a
-  -- fresh command snapshot after the workspace update above.
-  EXECUTE 'SELECT public.reservalab_workspace_enabled($1)'
-    INTO v_module_enabled USING v_ws;
-  IF v_module_enabled THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado (disabled_apps: %)', v_disabled_apps;
-  END IF;
+  -- Persist fixture identity for independent top-level feature-gate statements.
+  INSERT INTO ci_reservalab_gate_fixture (workspace_id, user_id)
+  VALUES (v_ws, v_uid);
 
   UPDATE public.workspaces
   SET disabled_apps = '[]'::jsonb
-  WHERE id = v_ws
-  RETURNING disabled_apps INTO v_disabled_apps;
-  EXECUTE 'SELECT public.reservalab_workspace_enabled($1)'
-    INTO v_module_enabled USING v_ws;
-  IF NOT v_module_enabled THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado (disabled_apps: %)', v_disabled_apps;
-  END IF;
-
+  WHERE id = v_ws;
 
   -- 3. RBAC: Técnico solicita; Apoio Acadêmico/NSA e ADM gerenciam as reservas.
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
@@ -437,17 +421,92 @@ BEGIN
     RAISE EXCEPTION 'FAIL: created_by precisa ser imutável após criação';
   END IF;
 
-  -- Cleanup de fixtures e notificações criadas pelos triggers.
+  -- Cleanup is deferred until the feature-gate checks run in independent SQL statements.
+
+  RAISE NOTICE 'OK: 133 lab reservations RLS, RBAC, conflict and audit checks passed';
+END $$;
+
+-- The helper is STABLE and therefore intentionally sees one statement snapshot.
+-- Run each check as its own top-level statement after changing disabled_apps.
+SELECT set_config(
+  'request.jwt.claim.sub',
+  (SELECT user_id::text FROM ci_reservalab_gate_fixture),
+  false
+);
+
+UPDATE public.workspaces w
+SET disabled_apps = '["reservalab"]'::jsonb
+FROM ci_reservalab_gate_fixture f
+WHERE w.id = f.workspace_id;
+
+DO $$
+DECLARE
+  v_ws uuid;
+BEGIN
+  SELECT workspace_id INTO v_ws FROM ci_reservalab_gate_fixture;
+  IF public.reservalab_workspace_enabled(v_ws) THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
+  END IF;
+END $$;
+
+UPDATE public.workspaces w
+SET disabled_apps = '[]'::jsonb
+FROM ci_reservalab_gate_fixture f
+WHERE w.id = f.workspace_id;
+
+DO $$
+DECLARE
+  v_ws uuid;
+BEGIN
+  SELECT workspace_id INTO v_ws FROM ci_reservalab_gate_fixture;
+  IF NOT public.reservalab_workspace_enabled(v_ws) THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
+  END IF;
+END $$;
+
+-- Final cleanup after the independent feature-gate assertions.
+DO $$
+DECLARE
+  v_ws uuid;
+  v_uid uuid;
+  v_uid_adm uuid;
+  v_uid_vis uuid;
+BEGIN
+  SELECT workspace_id, user_id
+  INTO v_ws, v_uid
+  FROM ci_reservalab_gate_fixture;
+
+  SELECT id INTO v_uid_adm
+  FROM public.profiles
+  WHERE id <> v_uid
+    AND EXISTS (
+      SELECT 1 FROM public.memberships m
+      WHERE m.profile_id = public.profiles.id
+        AND m.workspace_id = v_ws
+        AND m.role_id = (SELECT id FROM public.roles WHERE slug = 'adm' AND workspace_id IS NULL)
+    )
+  LIMIT 1;
+
+  SELECT id INTO v_uid_vis
+  FROM public.profiles
+  WHERE id <> v_uid
+    AND id <> v_uid_adm
+    AND EXISTS (
+      SELECT 1 FROM public.memberships m
+      WHERE m.profile_id = public.profiles.id
+        AND m.workspace_id = v_ws
+        AND m.role_id = (SELECT id FROM public.roles WHERE slug = 'vis' AND workspace_id IS NULL)
+    )
+  LIMIT 1;
+
   DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
   DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
   DELETE FROM public.lab_reservation_audit WHERE workspace_id = v_ws;
   DELETE FROM public.lab_reservations WHERE workspace_id = v_ws;
-  -- Audit triggers reference the workspace; remove members/users while the
-  -- parent still exists, then clear their audit rows before deleting it.
   DELETE FROM public.memberships WHERE workspace_id = v_ws;
   DELETE FROM auth.users WHERE id IN (v_uid, v_uid_adm, v_uid_vis);
   DELETE FROM public.app_audit_logs WHERE workspace_id = v_ws;
   DELETE FROM public.workspaces WHERE id = v_ws;
-
-  RAISE NOTICE 'OK: 133 lab reservations RLS, RBAC, conflict and audit checks passed';
 END $$;
+
+DROP TABLE ci_reservalab_gate_fixture;
