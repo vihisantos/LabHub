@@ -221,7 +221,7 @@ def test_incidente_equivalente_user1_validos_preservados(push_module, monkeypatc
     assert len(membership_url) == 1
     assert all(_is_uuid(i) for i in _ids_in_url(membership_url[-1]))
     warned = [r.getMessage() for r in caplog.records
-              if r.name == 'reservalab_api_uuid_hardening' and r.levelno >= logging.WARNING]
+              if r.levelno >= logging.WARNING and r.getMessage().startswith('push:')]
     assert warned == ['push: 1 user_id(s) não-UUID ignorados no batch de RBAC']
 
 
