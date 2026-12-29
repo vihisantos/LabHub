@@ -211,7 +211,8 @@ jobs:
   cloudflare-python-worker-smoke:
     name: Cloudflare Python Worker Flask smoke
     needs: changes
-    if: needs.changes.outputs.run_code_ci == 'true'
+    # Re-enable after the Cloudflare migration by setting the repository Actions variable CLOUDFLARE_MIGRATION_READY=true.
+    if: needs.changes.outputs.run_code_ci == 'true' && vars.CLOUDFLARE_MIGRATION_READY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
