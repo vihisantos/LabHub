@@ -9,7 +9,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, fetchLabReservationBlockAudit, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationBlockAudit, type LabReservationAudit, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabMaintenanceRequest, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, fetchLabReservationBlockAudit, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationBlockAudit, type LabReservationAudit, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, layoutOverlappingAgendaEvents, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 function parseAgendaDate(value: string | null): Date | null {
@@ -770,17 +770,13 @@ export function AgendaView() {
     }
   }
 
-  const submitMaintenanceBlock = async () => {
-    if (!workspace?.id) {
-      setFeedback('Selecione uma unidade antes de criar um bloqueio.')
-      return
-    }
-    if (!canManage) {
-      setFeedback('Seu perfil não tem permissão para criar bloqueios de manutenção.')
+  const submitMaintenanceRequest = async () => {
+    if (!workspace?.id || !canReserve || maintenanceSaving) {
+      setFeedback('Somente técnicos podem solicitar manutenção.')
       return
     }
     if (!maintenanceForm.reason.trim() || maintenanceForm.reason.trim().length < 3) {
-      setFeedback('Informe um motivo com pelo menos 3 caracteres.')
+      setFeedback('Informe o motivo da manutenção com pelo menos 3 caracteres.')
       return
     }
     if (maintenanceForm.labs.length === 0) {
@@ -792,31 +788,18 @@ export function AgendaView() {
       return
     }
     const repeating = maintenanceForm.repeat_days.length > 0
-    const until = repeating ? maintenanceForm.repeat_until : maintenanceForm.ends_on
-    if (repeating && (!until || until < maintenanceForm.starts_on)) {
+    if (repeating && (!maintenanceForm.repeat_until || maintenanceForm.repeat_until < maintenanceForm.starts_on)) {
       setFeedback('Informe uma data final válida para a recorrência.')
       return
     }
     if (maintenanceForm.horario_fim <= maintenanceForm.horario_inicio) {
-      setFeedback('O horário final do bloqueio precisa ser posterior ao inicial.')
+      setFeedback('O horário final precisa ser posterior ao inicial.')
       return
     }
     setMaintenanceSaving(true)
     setFeedback('')
     try {
-      const affected = await fetchLabReservations(workspace.id, maintenanceForm.starts_on, until)
-      const conflicts = affected.filter((row) => {
-        if (!['ativa', 'pendente'].includes(row.status)) return false
-        if (!maintenanceForm.labs.some((lab) => row.labs.includes(lab))) return false
-        if (repeating && !maintenanceForm.repeat_days.includes(new Date(row.data + 'T12:00:00').getDay())) return false
-        return row.horario_inicio < maintenanceForm.horario_fim && row.horario_fim > maintenanceForm.horario_inicio
-      })
-      if (conflicts.length) {
-        const names = conflicts.slice(0, 3).map((row) => row.assunto + ' (' + row.data + ' ' + row.horario_inicio.slice(0, 5) + ')').join('; ')
-        setFeedback('Bloqueio não criado: existem reservas/solicitações nesse intervalo. Revise: ' + names)
-        return
-      }
-      const createdBlock = await createLabReservationBlock(workspace.id, {
+      await createLabMaintenanceRequest(workspace.id, {
         starts_on: maintenanceForm.starts_on,
         ends_on: repeating ? maintenanceForm.starts_on : maintenanceForm.ends_on,
         repeat_until: repeating ? maintenanceForm.repeat_until : null,
@@ -826,39 +809,14 @@ export function AgendaView() {
         labs: maintenanceForm.labs,
         reason: maintenanceForm.reason.trim(),
       })
-
-      // A criação já foi confirmada pelo banco: não transforme uma falha de refresh
-      // em uma falsa mensagem de falha da operação nem incentive duplicatas.
-      setMaintenanceBlocks((current) => [...current.filter((item) => item.id !== createdBlock.id), createdBlock])
       setMaintenanceOpen(false)
       setMaintenanceForm((current) => ({ ...current, reason: '', repeat_days: [], repeat_until: '' }))
-      setFeedback('Bloqueio de manutenção criado.')
-
-      try {
-        const rows = await fetchLabReservationBlocks(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
-        setMaintenanceBlocks(rows)
-      } catch {
-        setFeedback('Bloqueio criado com sucesso, mas a agenda não conseguiu atualizar a lista. Ele será sincronizado ao recarregar.')
-      }
+      setFeedback('Solicitação enviada ao Apoio Acadêmico. O bloqueio só aparecerá na agenda após aprovação.')
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      setFeedback(message.includes('lab_reservation_block_conflicts_with_reservations')
-        ? 'O bloqueio conflita com uma reserva. Atualize a agenda e revise os horários.'
-        : 'Não foi possível criar o bloqueio de manutenção. Verifique os dados e as permissões.')
-    } finally {
-      setMaintenanceSaving(false)
-    }
-  }
-
-  const removeMaintenanceBlock = async (id: string) => {
-    if (!workspace?.id || !canManage || maintenanceSaving) return
-    setMaintenanceSaving(true)
-    try {
-      await cancelLabReservationBlock(workspace.id, id)
-      setMaintenanceBlocks((current) => current.filter((block) => block.id !== id))
-      setFeedback('Bloqueio de manutenção cancelado.')
-    } catch {
-      setFeedback('Não foi possível cancelar o bloqueio.')
+      setFeedback(message.includes('lab_maintenance_request_forbidden')
+        ? 'Seu cargo não tem permissão para solicitar manutenção.'
+        : 'Não foi possível enviar a solicitação. Verifique os dados e tente novamente.')
     } finally {
       setMaintenanceSaving(false)
     }
@@ -909,7 +867,7 @@ export function AgendaView() {
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Visualização semanal por horário · {activeWorkspace}</p>
         </div>
-        {canManage && <button type="button" onClick={() => setMaintenanceOpen(true)} style={{ ...smallButton, minHeight: 42 }}>Bloquear manutenção</button>}
+        {canReserve && <button type="button" onClick={() => setMaintenanceOpen(true)} style={{ ...smallButton, minHeight: 42 }}>Solicitar manutenção</button>}
         <button type="button" onClick={exportAgenda} style={{ ...smallButton, minHeight: 42 }}>Exportar CSV</button>
         {(canReserve || canManage) && <button type="button" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 11, padding: '11px 16px', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 5px 16px var(--accent-ring)' }}>
           <Plus size={17} /> Adicionar reserva
@@ -966,10 +924,12 @@ export function AgendaView() {
       )}
 
       <div id="reservelab-request-queue" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, scrollMarginTop: 100 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Fechar lista de espera' : 'Abrir lista de espera'}</button></div>
-      {waitlistOpen && waitlistEntries.length > 0 && (
+      {waitlistOpen && (
         <section aria-label="Lista de espera" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Lista de espera</h2>
-          <div style={{ display: 'grid', gap: 7 }}>
+          {waitlistEntries.length === 0
+            ? <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sua lista de espera está vazia nesta unidade.</p>
+            : <div style={{ display: 'grid', gap: 7 }}>
             {waitlistEntries.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', borderBottom: '1px solid var(--border)', padding: '7px 0' }}>
               <div>
                 <p style={{ fontSize: 11, fontWeight: 750 }}>{entry.data} · {entry.horario_inicio.slice(0, 5)}–{entry.horario_fim.slice(0, 5)} · {entry.labs.join(' + ')}</p>
@@ -1049,7 +1009,7 @@ export function AgendaView() {
                 </div>
               })}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '76px minmax(220px, 1fr)' : '76px repeat(7, minmax(110px, 1fr))', maxHeight: 690, overflowY: 'auto' }}>
+            <div className="reservelab-agenda-scroll" style={{ display: 'grid', gridTemplateColumns: isMobile ? '76px minmax(220px, 1fr)' : '76px repeat(7, minmax(110px, 1fr))', maxHeight: 690, overflowY: 'auto' }}>
               <div>
                 {Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index).map((hour) => <div key={hour} style={{ height: HOUR_HEIGHT, boxSizing: 'border-box', padding: '5px 10px 0 0', textAlign: 'right', color: 'var(--text-primary)', fontSize: 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid var(--border)' }}>{String(hour).padStart(2, '0')}:00</div>)}
               </div>
@@ -1105,11 +1065,11 @@ export function AgendaView() {
                     return <div key={block.id} title={'Manutenção: ' + block.reason} style={{
                       position: 'absolute', top: (start - HOUR_START) * HOUR_HEIGHT + 3,
                       left: 4, right: 4, height: (end - start) * HOUR_HEIGHT - 6,
-                      zIndex: 0, overflow: 'hidden', borderRadius: 7, border: '1px dashed var(--text-muted)',
-                      background: 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 12%, transparent), color-mix(in srgb, var(--text-muted) 12%, transparent) 6px, transparent 6px, transparent 12px)',
+                      zIndex: 0, overflow: 'hidden', borderRadius: 7, border: '1px solid rgba(220,38,38,.72)',
+                      background: 'repeating-linear-gradient(135deg, rgba(220,38,38,.18), rgba(220,38,38,.18) 6px, rgba(220,38,38,.07) 6px, rgba(220,38,38,.07) 12px)',
                       padding: 5, boxSizing: 'border-box', pointerEvents: 'none',
                     }}>
-                      <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--text-secondary)' }}>MANUTENÇÃO · {block.reason}</span>
+                      <span style={{ fontSize: 9, fontWeight: 900, color: '#dc2626' }}>EM MANUTENÇÃO · {block.reason}</span>
                     </div>
                   })}
                   {dayEvents.map(({ item, laneIndex, laneCount }) => {
@@ -1306,11 +1266,11 @@ export function AgendaView() {
         </section>
       </div>}
 
-      {maintenanceOpen && <div role="presentation" onClick={() => setMaintenanceOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 260, background: 'rgba(8, 12, 24, .58)', display: 'flex', justifyContent: 'flex-end' }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="maintenance-title" onClick={(event) => event.stopPropagation()} style={{ width: 'min(520px, 100%)', height: '100%', overflowY: 'auto', background: 'var(--bg-card)', borderLeft: '1px solid var(--border)', boxShadow: 'var(--shadow-elevated)', padding: 24 }}>
-          <p style={{ color: 'var(--accent)', fontSize: 10, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>ReservaLab · Gestão</p>
-          <h2 id="maintenance-title" style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>Bloqueio de manutenção</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 5 }}>O banco impede novas solicitações nos períodos bloqueados. Reservas existentes são verificadas antes de salvar.</p>
+      {maintenanceOpen && <div role="presentation" onClick={() => setMaintenanceOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 260, background: 'rgba(8, 12, 24, .58)', backdropFilter: 'blur(12px)', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="maintenance-title" onClick={(event) => event.stopPropagation()} style={{ width: 'min(560px, 100%)', maxHeight: 'min(90vh, 820px)', overflowY: 'auto', background: 'color-mix(in srgb, var(--bg-card) 88%, transparent)', backdropFilter: 'blur(28px) saturate(160%)', border: '1px solid var(--border)', borderRadius: 22, boxShadow: 'var(--shadow-elevated)', padding: 24 }}>
+          <p style={{ color: 'var(--accent)', fontSize: 10, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>ReservaLab · Solicitação técnica</p>
+          <h2 id="maintenance-title" style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>Solicitar manutenção</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 5 }}>Informe o período e os laboratórios. O Apoio Acadêmico analisará o pedido; se houver reservas afetadas, elas serão exibidas antes da aprovação.</p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 20 }}>
             <div><label style={labelStyle} htmlFor="maintenance-start-date">Data inicial</label><input id="maintenance-start-date" type="date" value={maintenanceForm.starts_on} onChange={(event) => setMaintenanceForm((current) => ({ ...current, starts_on: event.target.value, ends_on: event.target.value }))} style={fieldStyle} /></div>
@@ -1339,57 +1299,12 @@ export function AgendaView() {
 
           <div style={{ marginTop: 16 }}><label style={labelStyle} htmlFor="maintenance-reason">Motivo *</label><textarea id="maintenance-reason" rows={3} value={maintenanceForm.reason} onChange={(event) => setMaintenanceForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Ex.: manutenção elétrica, atualização de equipamentos..." style={{ ...fieldStyle, resize: 'vertical' }} /></div>
 
-          <div style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-            <h3 style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Histórico de manutenção</h3>
-            {maintenanceAudit.length === 0
-              ? <p style={{ fontSize: 10, color: 'var(--text-muted)' }}>Nenhuma ação registrada nesta unidade.</p>
-              : <div style={{ display: 'grid', gap: 7 }}>
-                {maintenanceAudit.map((entry) => {
-                  const action = entry.action === 'created' ? 'criou o bloqueio' : entry.action === 'cancelled' ? 'cancelou o bloqueio' : 'alterou o bloqueio'
-                  const snapshot = entry.after_data
-                  const date = String(snapshot.starts_on || '')
-                  const time = String(snapshot.horario_inicio || '').slice(0, 5) + '–' + String(snapshot.horario_fim || '').slice(0, 5)
-                  const labs = Array.isArray(snapshot.labs) ? snapshot.labs.join(', ') : ''
-                  const blockFieldLabels: Record<string, string> = {
-                    starts_on: 'data inicial', ends_on: 'data final', repeat_until: 'fim da recorrência',
-                    repeat_days: 'dias recorrentes', horario_inicio: 'horário inicial', horario_fim: 'horário final',
-                    labs: 'laboratórios', reason: 'motivo', status: 'status',
-                  }
-                  const changedFields = entry.before_data
-                    ? Object.keys(snapshot).filter((key) => JSON.stringify(entry.before_data?.[key]) !== JSON.stringify(snapshot[key]))
-                      .map((key) => blockFieldLabels[key] || key)
-                    : []
-                  return <div key={entry.id} style={{ border: '1px solid var(--border)', borderRadius: 9, padding: 9 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      {entry.actor_avatar
-                        ? <img src={entry.actor_avatar} alt="" style={{ width: 24, height: 24, borderRadius: 99, objectFit: 'cover' }} />
-                        : <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 99, display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontSize: 10 }}>U</span>}
-                      <div>
-                        <p style={{ fontSize: 10, fontWeight: 750 }}>{entry.actor_name} {action}</p>
-                        <p style={{ fontSize: 9, color: 'var(--text-muted)' }}>{new Date(entry.created_at).toLocaleString('pt-BR')}</p>
-                      </div>
-                    </div>
-                    <p style={{ marginTop: 6, fontSize: 10, color: 'var(--text-muted)' }}>{String(snapshot.reason || '')} · {date} · {time} · {labs}</p>
-                    {changedFields.length > 0 && <p style={{ marginTop: 4, fontSize: 9, color: 'var(--text-muted)' }}>Alterou: {changedFields.join(', ')}</p>}
-                  </div>
-                })}
-              </div>}
-          </div>
-
-          {maintenanceBlocks.length > 0 && <div style={{ marginTop: 20 }}>
-            <h3 style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Bloqueios ativos nesta semana</h3>
-            <div style={{ display: 'grid', gap: 7 }}>
-              {maintenanceBlocks.map((block) => <div key={block.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, border: '1px solid var(--border)', borderRadius: 9, padding: 9 }}>
-                <div><p style={{ fontSize: 11, fontWeight: 750 }}>{block.reason}</p><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>{block.starts_on} · {block.horario_inicio.slice(0, 5)}–{block.horario_fim.slice(0, 5)} · {block.labs.join(', ')}</p></div>
-                <button type="button" disabled={maintenanceSaving} onClick={() => void removeMaintenanceBlock(block.id)} style={{ ...smallButton, color: '#dc2626' }}>Cancelar</button>
-              </div>)}
-            </div>
-          </div>}
+          <p style={{ marginTop: 14, fontSize: 11, color: 'var(--text-muted)' }}>Ao enviar, nenhum bloqueio é criado ainda. A agenda será bloqueada somente depois da aprovação do Apoio Acadêmico.</p>
 
           {feedback && <p role="status" style={{ marginTop: 14, borderRadius: 9, padding: 10, background: 'var(--accent-soft)', color: 'var(--text-primary)', fontSize: 12 }}>{feedback}</p>}
           <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
             <button type="button" onClick={() => setMaintenanceOpen(false)} style={{ ...smallButton, flex: 1, minHeight: 42 }}>Fechar</button>
-            <button type="button" disabled={maintenanceSaving || maintenanceForm.labs.length === 0 || maintenanceForm.reason.trim().length < 3} onClick={() => void submitMaintenanceBlock()} style={{ ...smallButton, flex: 1, minHeight: 42, background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>{maintenanceSaving ? 'Salvando…' : 'Criar bloqueio'}</button>
+            <button type="button" disabled={maintenanceSaving || maintenanceForm.labs.length === 0 || maintenanceForm.reason.trim().length < 3} onClick={() => void submitMaintenanceRequest()} style={{ ...smallButton, flex: 1, minHeight: 42, background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>{maintenanceSaving ? 'Enviando…' : 'Enviar solicitação'}</button>
           </div>
         </section>
       </div>}
