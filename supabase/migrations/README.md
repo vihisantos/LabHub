@@ -239,7 +239,7 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 134 | `134_lab_reservations_past_time_guard.sql` | Impede novas reservas e reagendamentos para datas/horários passados |
 | 135 | `135_restore_reservalab_workspace_enabled.sql` | Restaura a função `reservelab_workspace_enabled` ausente em ambientes com drift histórico, sem reescrever migrations anteriores |
 | 136 | `136_restore_reservalab_conflict_guard.sql` | Restaura a proteção transacional de conflitos, datas futuras e imutabilidade dos campos de auditoria |
-| 137 | `137_workspace_lab_count.sql` | Ativa a quantidade configurável de laboratórios por workspace, valida IDs e protege reservas existentes ao reduzir o inventário |
+| 137 | `137_workspace_lab_count.sql` | Remove o CHECK fixo LAB01/LAB02 e valida IDs dinamicamente pelo `lab_count` do campus; impede reduzir o inventário abaixo de reservas pendentes/ativas |
 | 138 | `138_apoio_academico_role.sql` | Cria o cargo Apoio Acadêmico (NSA) e concede acesso operacional a Chamados e ReservaLab por workspace |
 | 139 | `139_lab_reservation_audit.sql` | Preserva snapshot do criador e registra cada alteração com ator/foto/dados anterior e novo; somente perfis de gestão consultam a trilha e técnicos não editam reservas |
 | 140 | `140_lab_reservations_realtime.sql` | Habilita eventos Postgres Changes para `lab_reservations`, permitindo sincronização pontual sem polling da agenda |
@@ -249,7 +249,7 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 144 | `144_lab_waitlist_delivery_guard.sql` | Revalida por RPC, antes do Push, se o intervalo da lista de espera continua livre de reservas ativas/pendentes e de manutenção |
 | 145 | `145_lab_reservations_manage_only_updates.sql` | Restringe UPDATE/Cancelamento a Apoio Acadêmico/NSA com `reservelab.lab.manage` ou super admin; técnicos não alteram nem as próprias reservas |
 | 146 | `146_lab_reservation_reminders_due.sql` | Expõe RPC de service_role que retorna apenas reservas ativas dentro da janela de lembrete, com índice por data/horário para reduzir egress e leituras |
-| 147 | `147_lab_reservation_approval_workflow.sql` | Adiciona metadados de decisão, estados pendente/rejeitada, criação por técnico/gestão e índice que inclui solicitações pendentes, sem reescrever migrations anteriores |
+| 147 | `147_lab_reservation_approval_workflow.sql` | Adiciona metadados de decisão, substitui o CHECK de status para aceitar o fluxo pendente/rejeitada, restringe criação por perfil e inclui pendentes no índice de conflito |
 | 148 | `148_lab_reservation_public_requests.sql` | Solicitações públicas com token de acompanhamento hash-only, fila NSA por unidade e decisão transacional; cria reserva somente após aprovação manual e não envia e-mails |
 | 149 | `149_reservalab_approval_fk_indexes.sql` | Adiciona índices para as chaves estrangeiras do fluxo de aprovação do ReservaLab |
 

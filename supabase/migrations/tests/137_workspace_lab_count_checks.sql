@@ -1,4 +1,4 @@
--- 135_workspace_lab_count_checks.sql
+-- 137_workspace_lab_count_checks.sql
 -- Confere configuração por campus e validação dos identificadores de laboratório.
 DO $$
 DECLARE
@@ -101,5 +101,5 @@ BEGIN
   DELETE FROM public.workspaces WHERE id = v_ws;
   DELETE FROM auth.users WHERE id = v_profile;
 
-  RAISE NOTICE 'OK: 135 workspace lab_count supports campus-specific laboratory inventory';
+  RAISE NOTICE 'OK: 137 workspace lab_count supports campus-specific laboratory inventory';
 END $$;

@@ -134,39 +134,52 @@ def _is_verified_seasonal_check_replacement(sql: str, path: str) -> bool:
                 and normalized.count("add constraint") == 1)
 
 
+def _is_verified_reservalab_workspace_lab_count_replacement(sql: str, path: str) -> bool:
+    """Allow only migration 137's fixed-ID CHECK removal plus dynamic workspace guards."""
+    if path != "supabase/migrations/137_workspace_lab_count.sql":
+        return False
+    normalized = sql.lower()
+    required = (
+        "alter table public.workspaces drop constraint if exists workspaces_lab_count_range",
+        "alter table public.workspaces add constraint workspaces_lab_count_range",
+        "check (lab_count between 1 and 20)",
+        "alter table public.lab_reservations drop constraint if exists lab_reservations_valid_labs",
+        "create or replace function public.validate_workspace_lab_reservation_labs()",
+        "create trigger trg_validate_workspace_lab_reservation_labs",
+        "create or replace function public.guard_workspace_lab_count_change()",
+        "create trigger trg_guard_workspace_lab_count_change",
+        "cardinality(new.labs) > v_lab_count",
+        "lab_reservation_lab_not_configured",
+        "new.lab_count < old.lab_count",
+        "lab_reservation_count_below_active_reservations",
+    )
+    return (
+        all(item in normalized for item in required)
+        and normalized.count("drop constraint") == 2
+        and normalized.count("add constraint") == 1
+    )
+
+
 def _is_verified_reservalab_approval_constraint_replacement(sql: str, path: str) -> bool:
-    """Allow only the two reviewed CHECK replacements in additive migration 145."""
+    """Allow only migration 147's exact approval-status CHECK replacement."""
     if path != "supabase/migrations/147_lab_reservation_approval_workflow.sql":
         return False
     normalized = sql.lower()
     required = (
         "drop constraint if exists lab_reservations_status_check",
         "add constraint lab_reservations_status_check",
-        "drop constraint if exists lab_reservations_valid_labs",
-        "add constraint lab_reservations_valid_labs",
-        "labs <@ array[",
-        "'lab01'", "'lab02'", "'lab03'", "'lab04'", "'lab05'",
-        "'lab06'", "'lab07'", "'lab08'", "'lab09'", "'lab10'",
-        "'lab11'", "'lab12'", "'lab13'", "'lab14'", "'lab15'",
-        "'lab16'", "'lab17'", "'lab18'", "'lab19'", "'lab20'",
     )
     status_check = re.search(
-        r"add constraint lab_reservations_status_check\s+check\s*"
-        r"\(\s*status in \('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'\)\s*\)",
-        normalized,
-    )
-    labs_check = re.search(
-        r"add constraint lab_reservations_valid_labs\s+check\s*"
-        r"\(\s*cardinality\(labs\) between 1 and 20",
+        r"add constraint lab_reservations_status_check\\s+check\\s*"
+        r"\\(\\s*status in \\('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'\\)\\s*\\)",
         normalized,
     )
     return (
         all(item in normalized for item in required)
-        and bool(status_check and labs_check)
-        and normalized.count("drop constraint") == 2
-        and normalized.count("add constraint") == 2
+        and bool(status_check)
+        and normalized.count("drop constraint") == 1
+        and normalized.count("add constraint") == 1
     )
-
 
 def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], list[str]]:
     """Retorna (arquivos com achados, notas informativas, achados bloqueantes)."""
