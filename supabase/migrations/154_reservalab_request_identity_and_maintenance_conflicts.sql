@@ -1,6 +1,15 @@
 -- 154: identidade do solicitante público, conflitos completos de manutenção e recuperação da lista de espera.
 BEGIN;
 
+-- Reserva é um registro operacional: nunca pode existir sem responsável.
+ALTER TABLE public.lab_reservations
+  ALTER COLUMN created_by SET DEFAULT auth.uid(),
+  ALTER COLUMN created_by SET NOT NULL;
+COMMENT ON COLUMN public.lab_reservations.created_by IS
+  'Responsável principal da reserva: solicitante autenticado; em pedido público anônimo, o NSA que aprova assume a responsabilidade.';
+COMMENT ON COLUMN public.lab_reservation_requests.requester_user_id IS
+  'Conta autenticada que enviou o pedido público, quando existente; nunca é aceita diretamente do corpo do cliente.';
+
 ALTER TABLE public.lab_reservation_requests
   ADD COLUMN IF NOT EXISTS requester_user_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL;
 
