@@ -2875,7 +2875,33 @@ def public_reservalab_request_create():
         assunto = clean('assunto', 160)
         finalidade = clean('finalidade', 2000)
         observacoes = clean('observacoes', 2000, False)
-        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        # Evita regex com quantificadores sobre entrada pública. A validação
+        # explícita é linear e mantém limites compatíveis com endereços comuns.
+        local, separator, domain = email.partition('@')
+        labels = domain.split('.') if separator else []
+        valid_local_chars = set("abcdefghijklmnopqrstuvwxyz0123456789.!#$%&'*+/=?^_`{|}~-")
+        valid_domain_chars = set("abcdefghijklmnopqrstuvwxyz0123456789-")
+        if (
+            not separator
+            or '@' in domain
+            or not local
+            or len(local) > 64
+            or not domain
+            or len(domain) > 253
+            or local.startswith('.')
+            or local.endswith('.')
+            or '..' in local
+            or any(ch not in valid_local_chars for ch in local)
+            or len(labels) < 2
+            or any(
+                not label
+                or len(label) > 63
+                or label.startswith('-')
+                or label.endswith('-')
+                or any(ch not in valid_domain_chars for ch in label)
+                for label in labels
+            )
+        ):
             raise ValueError('email')
         data_value = clean('data', 10)
         requested_date = date.fromisoformat(data_value)
