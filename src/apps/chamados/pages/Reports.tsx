@@ -10,7 +10,6 @@ import {
 import { icons } from '../../../lib/icons'
 import type { ChamadosReport, ReportPeriodDays, TicketStatus } from '../types'
 import type { ReportTicket } from '../types/report'
-import { BottomSheet, SheetHeader } from '../../../platform/ui/BottomSheet'
 import { SheetOrDialog } from '../../../responsive'
 
 const PERIOD_OPTIONS: { label: string; days: ReportPeriodDays }[] = [
