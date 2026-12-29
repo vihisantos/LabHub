@@ -2,7 +2,9 @@
 -- Contrato estrutural, RBAC e concorrência das reservas de laboratório.
 CREATE TEMP TABLE ci_reservalab_gate_fixture (
   workspace_id uuid NOT NULL,
-  user_id uuid NOT NULL
+  user_id uuid NOT NULL,
+  admin_user_id uuid NOT NULL,
+  viewer_user_id uuid NOT NULL
 ) ON COMMIT PRESERVE ROWS;
 
 DO $$
@@ -205,8 +207,8 @@ BEGIN
   FROM public.memberships WHERE profile_id = v_uid_vis AND workspace_id = v_ws;
 
   -- Persist fixture identity for independent top-level feature-gate statements.
-  INSERT INTO ci_reservalab_gate_fixture (workspace_id, user_id)
-  VALUES (v_ws, v_uid);
+  INSERT INTO ci_reservalab_gate_fixture (workspace_id, user_id, admin_user_id, viewer_user_id)
+  VALUES (v_ws, v_uid, v_uid_adm, v_uid_vis);
 
   UPDATE public.workspaces
   SET disabled_apps = '[]'::jsonb
@@ -472,32 +474,9 @@ DECLARE
   v_uid_adm uuid;
   v_uid_vis uuid;
 BEGIN
-  SELECT workspace_id, user_id
-  INTO v_ws, v_uid
+  SELECT workspace_id, user_id, admin_user_id, viewer_user_id
+  INTO v_ws, v_uid, v_uid_adm, v_uid_vis
   FROM ci_reservalab_gate_fixture;
-
-  SELECT id INTO v_uid_adm
-  FROM public.profiles
-  WHERE id <> v_uid
-    AND EXISTS (
-      SELECT 1 FROM public.memberships m
-      WHERE m.profile_id = public.profiles.id
-        AND m.workspace_id = v_ws
-        AND m.role_id = (SELECT id FROM public.roles WHERE slug = 'adm' AND workspace_id IS NULL)
-    )
-  LIMIT 1;
-
-  SELECT id INTO v_uid_vis
-  FROM public.profiles
-  WHERE id <> v_uid
-    AND id <> v_uid_adm
-    AND EXISTS (
-      SELECT 1 FROM public.memberships m
-      WHERE m.profile_id = public.profiles.id
-        AND m.workspace_id = v_ws
-        AND m.role_id = (SELECT id FROM public.roles WHERE slug = 'vis' AND workspace_id IS NULL)
-    )
-  LIMIT 1;
 
   DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
   DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
