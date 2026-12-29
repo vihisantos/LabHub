@@ -1205,10 +1205,6 @@ export function AgendaView() {
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
             {canEditReservation(selectedReservation) && <button type="button" onClick={() => { const item = selectedReservation; setSelectedReservation(null); openEdit(item) }} style={{ ...smallButton, flex: 1, minHeight: 42, background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }}>Editar reserva</button>}
-            {canManage && selectedReservation.reservation.status === 'pendente' && <>
-              <button type="button" disabled={saving} onClick={async () => { await decideReservation(selectedReservation.id, true); setSelectedReservation(null) }} style={{ ...smallButton, flex: 1, minHeight: 42, color: '#15803d' }}>Aprovar</button>
-              <button type="button" disabled={saving} onClick={async () => { await decideReservation(selectedReservation.id, false); setSelectedReservation(null) }} style={{ ...smallButton, flex: 1, minHeight: 42, color: '#b91c1c' }}>Rejeitar</button>
-            </>}
             <button type="button" onClick={() => setSelectedReservation(null)} style={{ ...smallButton, flex: 1, minHeight: 42 }}>Fechar</button>
           </div>
         </section>
