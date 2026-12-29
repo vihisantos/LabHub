@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { suggestAvailableSlots } from '../agendaCalendar'
+import { layoutOverlappingAgendaEvents, suggestAvailableSlots } from '../agendaCalendar'
 
 const now = new Date(2026, 11, 1, 6, 0)
 
@@ -55,5 +55,40 @@ describe('suggestAvailableSlots', () => {
       ],
     )
     expect(slots[0]).toEqual({ start: '07:00', end: '08:00' })
+  })
+})
+
+
+describe('layoutOverlappingAgendaEvents', () => {
+  it('exibe duas reservas simultâneas em colunas distintas', () => {
+    const events = [
+      { id: 'lab-1', start: 8, duration: 2 },
+      { id: 'lab-2', start: 8, duration: 2 },
+    ]
+    expect(layoutOverlappingAgendaEvents(events)).toEqual([
+      { item: events[0], laneIndex: 0, laneCount: 2 },
+      { item: events[1], laneIndex: 1, laneCount: 2 },
+    ])
+  })
+
+  it('mantém eventos sobrepostos em colunas diferentes e reutiliza coluna após liberar', () => {
+    const events = [
+      { id: 'longa', start: 8, duration: 2 },
+      { id: 'curta-a', start: 8, duration: 1 },
+      { id: 'curta-b', start: 9, duration: 1 },
+    ]
+    const layout = layoutOverlappingAgendaEvents(events)
+    expect(layout.map(({ laneIndex, laneCount }) => [laneIndex, laneCount])).toEqual([
+      [0, 2], [1, 2], [1, 2],
+    ])
+  })
+
+  it('não cria colunas extras para reservas em sequência sem sobreposição', () => {
+    const events = [
+      { id: 'primeira', start: 8, duration: 1 },
+      { id: 'segunda', start: 9, duration: 1 },
+    ]
+    expect(layoutOverlappingAgendaEvents(events).map(({ laneIndex, laneCount }) => [laneIndex, laneCount]))
+      .toEqual([[0, 1], [0, 1]])
   })
 })
