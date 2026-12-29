@@ -54,7 +54,9 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
 
   const currentPath = location.pathname
   const isRoot = currentPath === '/reservalab' || currentPath === '/reservalab/'
-  const activeTab = isRoot ? 'agenda' : (currentPath.split('/').pop() || '')
+  const activeTab = isRoot && new URLSearchParams(location.search).get('queue') === '1'
+    ? 'solicitacoes'
+    : isRoot ? 'agenda' : (currentPath.split('/').pop() || '')
   const displayTab = hoveredTab ?? activeTab
 
   const handleNavigate = (tabId: string) => {
