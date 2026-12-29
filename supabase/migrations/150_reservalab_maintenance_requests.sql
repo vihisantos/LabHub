@@ -93,7 +93,7 @@ BEGIN
     RAISE EXCEPTION 'lab_reservation_workspace_not_found' USING ERRCODE = '23503';
   END IF;
   IF NEW.labs IS NULL OR cardinality(NEW.labs) < 1
-     OR cardinality(NEW.labs) <> (SELECT count(DISTINCT lab_id) FROM unnest(NEW.labs) AS lab_id) THEN
+     OR cardinality(NEW.labs) <> (SELECT count(DISTINCT lab_id) FROM unnest(NEW.labs) AS item(lab_id)) THEN
     RAISE EXCEPTION 'lab_reservation_invalid_block_labs' USING ERRCODE = '23514';
   END IF;
   FOREACH v_lab IN ARRAY NEW.labs LOOP
