@@ -104,6 +104,7 @@ async function runSweep(ui: ReactElement, routes: [string, string | null][], get
 }
 
 beforeEach(() => {
+  vi.useRealTimers()
   vi.clearAllMocks()
   mockUseTickets.mockReturnValue({ tickets: [] })
   mockUseStock.mockReturnValue({ items: [] })
