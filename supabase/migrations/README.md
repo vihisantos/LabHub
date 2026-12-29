@@ -257,6 +257,7 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 152 | `152_reservalab_blocks_approval_only.sql` | Restringe escrita direta de bloqueios; somente a RPC de aprovação cria eventos de manutenção |
 | 153 | `153_reservalab_maintenance_fk_indexes.sql` | Completa índices de cobertura das FKs do fluxo de manutenção |
 | 154 | `154_reservalab_request_identity_and_maintenance_conflicts.sql` | Preserva o usuário solicitante autenticado, inclui pedidos públicos no impacto da manutenção e reavalia a lista de espera após recusa |
+| 155 | `155_reservalab_waitlist_public_request_guard.sql` | Impede notificar disponibilidade enquanto houver pedido público pendente no mesmo intervalo |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
