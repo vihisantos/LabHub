@@ -56,6 +56,34 @@ export interface LabReservationBlockInput {
   reason: string
 }
 
+export interface LabReservationMaintenanceRequest {
+  id: string
+  workspace_id: string
+  created_by: string
+  starts_on: string
+  ends_on: string
+  repeat_until: string | null
+  repeat_days: number[]
+  horario_inicio: string
+  horario_fim: string
+  labs: LabId[]
+  reason: string
+  status: 'pendente' | 'aprovada' | 'recusada' | 'cancelada'
+  rejection_reason: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
+  notify_professors: boolean | null
+  affected_reservation_ids: string[]
+  created_block_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type LabReservationMaintenanceInput = Pick<
+  LabReservationMaintenanceRequest,
+  'starts_on' | 'ends_on' | 'repeat_until' | 'repeat_days' | 'horario_inicio' | 'horario_fim' | 'labs' | 'reason'
+>
+
 export interface LabReservationBlockAudit {
   id: string
   workspace_id: string
@@ -200,6 +228,60 @@ export async function cancelLabReservationBlock(workspaceId: string | undefined,
     .select('id')
     .single()
   if (error) throw error
+}
+
+export async function fetchPendingLabMaintenanceRequests(
+  workspaceId: string | undefined,
+): Promise<LabReservationMaintenanceRequest[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_maintenance_requests')
+    .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,rejection_reason,reviewed_by,reviewed_at,notify_professors,affected_reservation_ids,created_block_id,created_at,updated_at')
+    .eq('workspace_id', wsId)
+    .eq('status', 'pendente')
+    .order('created_at', { ascending: true })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as LabReservationMaintenanceRequest[]
+}
+
+export async function createLabMaintenanceRequest(
+  workspaceId: string | undefined,
+  values: LabReservationMaintenanceInput,
+): Promise<LabReservationMaintenanceRequest> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservation_maintenance_requests')
+    .insert({ ...values, workspace_id: wsId })
+    .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,rejection_reason,reviewed_by,reviewed_at,notify_professors,affected_reservation_ids,created_block_id,created_at,updated_at')
+    .single()
+  if (error) throw error
+  return data as LabReservationMaintenanceRequest
+}
+
+export async function decideLabMaintenanceRequest(
+  requestId: string,
+  approve: boolean,
+  options: {
+    rejectionReason?: string
+    confirmCancellations?: boolean
+    confirmedReservationIds?: string[]
+    notifyProfessors?: boolean
+  } = {},
+): Promise<LabReservationMaintenanceRequest> {
+  const db = requireDb()
+  const { data, error } = await db.rpc('decide_lab_reservation_maintenance_request', {
+    p_request_id: requestId,
+    p_approve: approve,
+    p_rejection_reason: options.rejectionReason ?? null,
+    p_confirm_cancellations: options.confirmCancellations ?? false,
+    p_confirmed_reservation_ids: options.confirmedReservationIds ?? [],
+    p_notify_professors: options.notifyProfessors ?? false,
+  })
+  if (error) throw error
+  return data as LabReservationMaintenanceRequest
 }
 
 export async function fetchLabReservationBlockAudit(
