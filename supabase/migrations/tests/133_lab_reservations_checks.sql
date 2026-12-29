@@ -1,6 +1,7 @@
 -- 133_lab_reservations_checks.sql
 -- Contrato estrutural, RBAC e concorrência das reservas de laboratório.
-CREATE TEMP TABLE ci_reservalab_gate_fixture (
+DROP TABLE IF EXISTS public.ci_reservalab_gate_fixture;
+CREATE TABLE public.ci_reservalab_gate_fixture (
   workspace_id uuid NOT NULL,
   user_id uuid NOT NULL,
   admin_user_id uuid NOT NULL,
@@ -427,65 +428,3 @@ BEGIN
 
   RAISE NOTICE 'OK: 133 lab reservations RLS, RBAC, conflict and audit checks passed';
 END $$;
-
--- The helper is STABLE and therefore intentionally sees one statement snapshot.
--- Run each check as its own top-level statement after changing disabled_apps.
-SELECT set_config(
-  'request.jwt.claim.sub',
-  (SELECT user_id::text FROM ci_reservalab_gate_fixture),
-  false
-);
-
-UPDATE public.workspaces w
-SET disabled_apps = '["reservalab"]'::jsonb
-FROM ci_reservalab_gate_fixture f
-WHERE w.id = f.workspace_id;
-
-DO $$
-DECLARE
-  v_ws uuid;
-BEGIN
-  SELECT workspace_id INTO v_ws FROM ci_reservalab_gate_fixture;
-  IF public.reservalab_workspace_enabled(v_ws) THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
-  END IF;
-END $$;
-
-UPDATE public.workspaces w
-SET disabled_apps = '[]'::jsonb
-FROM ci_reservalab_gate_fixture f
-WHERE w.id = f.workspace_id;
-
-DO $$
-DECLARE
-  v_ws uuid;
-BEGIN
-  SELECT workspace_id INTO v_ws FROM ci_reservalab_gate_fixture;
-  IF NOT public.reservalab_workspace_enabled(v_ws) THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
-  END IF;
-END $$;
-
--- Final cleanup after the independent feature-gate assertions.
-DO $$
-DECLARE
-  v_ws uuid;
-  v_uid uuid;
-  v_uid_adm uuid;
-  v_uid_vis uuid;
-BEGIN
-  SELECT workspace_id, user_id, admin_user_id, viewer_user_id
-  INTO v_ws, v_uid, v_uid_adm, v_uid_vis
-  FROM ci_reservalab_gate_fixture;
-
-  DELETE FROM public.notification_outbox WHERE payload->>'workspace_id' = v_ws::text;
-  DELETE FROM public.app_notifications WHERE workspace_id = v_ws;
-  DELETE FROM public.lab_reservation_audit WHERE workspace_id = v_ws;
-  DELETE FROM public.lab_reservations WHERE workspace_id = v_ws;
-  DELETE FROM public.memberships WHERE workspace_id = v_ws;
-  DELETE FROM auth.users WHERE id IN (v_uid, v_uid_adm, v_uid_vis);
-  DELETE FROM public.app_audit_logs WHERE workspace_id = v_ws;
-  DELETE FROM public.workspaces WHERE id = v_ws;
-END $$;
-
-DROP TABLE ci_reservalab_gate_fixture;
