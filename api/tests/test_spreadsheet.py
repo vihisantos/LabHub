@@ -6,6 +6,8 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+
+from _api_loader import load_reservalab_module
 from openpyxl import Workbook
 
 API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
@@ -55,13 +57,7 @@ def _make_workbook(today: date) -> bytes:
 
 @pytest.fixture(scope='session')
 def spread_module():
-    spec = importlib.util.spec_from_file_location('reservalab_spreadsheet', API_FILE)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_spreadsheet'] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
+    return load_reservalab_module()
 @pytest.fixture()
 def cache_isolado(spread_module, monkeypatch, tmp_path):
     """Cache em arquivo num diretório temporário e Redis desligado (testes herméticos)."""
