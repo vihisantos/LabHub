@@ -21,7 +21,7 @@ from pywebpush import webpush
 VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
 # Importante: passa uma COPIA por chamada — o pywebpush muta o dict (aud/exp)
 # e um dict compartilhado faria o aud do primeiro endpoint vazar para todos.
-VAPID_CLAIMS = {"sub": "mailto:admin@reservaslab.com"}
+VAPID_CLAIMS = {"sub": "mailto:labhub@capybaraholding.com.br"}
 
 
 def fresh_claims():
