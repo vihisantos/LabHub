@@ -358,6 +358,21 @@ async function hydrateReservationProfiles(rows: LabReservation[]): Promise<LabRe
   })
 }
 
+/** Fila completa de solicitações internas pendentes, sem limitar à semana visível da agenda. */
+export async function fetchPendingLabReservations(workspaceId: string | undefined): Promise<LabReservation[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const { data, error } = await db
+    .from('lab_reservations')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
+    .eq('workspace_id', wsId)
+    .eq('status', 'pendente')
+    .order('created_at', { ascending: true })
+    .limit(100)
+  if (error) throw error
+  return hydrateReservationProfiles((data ?? []) as LabReservation[])
+}
+
 /** Leitura real da agenda. RLS aplica o isolamento da membership no workspace. */
 export async function fetchLabReservations(
   workspaceId: string | undefined,
