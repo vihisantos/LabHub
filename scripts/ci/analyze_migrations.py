@@ -212,6 +212,7 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
         if joined:
             safe_constraint_replacement = (
                 _is_verified_seasonal_check_replacement(joined, path)
+                or _is_verified_reservalab_workspace_lab_count_replacement(joined, path)
                 or _is_verified_reservalab_approval_constraint_replacement(joined, path)
             )
             if safe_constraint_replacement:
