@@ -9,4 +9,13 @@ BEGIN
      OR position('lab_reservation_requests' IN v_definition) = 0 THEN
     RAISE EXCEPTION 'FAIL: lista de espera precisa respeitar manutenção e pedidos públicos pendentes';
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.lab_reservation_requests'::regclass
+      AND tgname='trg_lab_waitlist_after_public_request_rejection'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'FAIL: recusa de pedido público precisa reavaliar a lista de espera';
+  END IF;
 END $$;
