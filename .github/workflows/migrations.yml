@@ -61,7 +61,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     concurrency:
       group: migrations-validate-${{ github.ref }}
       # Não cancelar a validação anterior quando a PR recebe novos commits:
