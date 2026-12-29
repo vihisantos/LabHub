@@ -396,7 +396,7 @@ export function ReservationRequestsView() {
                       <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 5 }}>
                         {dateLabel(item.starts_on)}{item.repeat_until ? ` até ${dateLabel(item.repeat_until)}` : item.ends_on !== item.starts_on ? ` até ${dateLabel(item.ends_on)}` : ''} · {item.horario_inicio.slice(0, 5)}–{item.horario_fim.slice(0, 5)}
                       </p>
-                      <p style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 4 }}>Solicitado por {item.created_by} · {item.reason}</p>
+                      <p style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 4 }}>Pedido enviado por técnico da unidade · {item.reason}</p>
                     </div>
                     <button type="button" disabled={saving} onClick={() => void openMaintenanceReview(item)} style={{ ...buttonStyle, background: 'var(--accent)', color: '#fff' }}>Analisar pedido</button>
                   </div>
