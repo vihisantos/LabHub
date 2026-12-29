@@ -178,8 +178,18 @@ def test_public_create_validates_fields_workspace_and_lab_count(public_client, m
                               "disabled_apps": []}]))
 
     invalid = _valid_payload()
-    invalid["requester_email"] = "not-an-email"
-    assert client.post("/api/public/reservalab/requests", json=invalid).status_code == 400
+    for bad_email in (
+        "not-an-email",
+        ".leading@example.com",
+        "double..dot@example.com",
+        "person@-example.com",
+        "person@example..com",
+        ("!" * 250) + "@example.com",
+    ):
+        invalid["requester_email"] = bad_email
+        assert client.post(
+            "/api/public/reservalab/requests", json=invalid
+        ).status_code == 400
 
     unavailable_lab = _valid_payload()
     unavailable_lab["labs"] = ["LAB03"]
