@@ -15,8 +15,7 @@ COMMENT ON COLUMN public.lab_reservation_requests.requester_user_id IS
   'Conta autenticada que enviou o pedido público, quando existente; nunca é aceita diretamente do corpo do cliente.';
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_requests_requester
-  ON public.lab_reservation_requests (requester_user_id, created_at DESC)
-  WHERE requester_user_id IS NOT NULL;
+  ON public.lab_reservation_requests (requester_user_id, created_at DESC);
 
 CREATE OR REPLACE FUNCTION public.decide_lab_reservation_request(
   p_request_id uuid,
