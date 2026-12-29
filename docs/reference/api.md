@@ -5,7 +5,7 @@
 ## URL base
 
 ```text
-Produção:  https://lab-hub-pi.vercel.app/api
+Produção:  https://labhub.capybaraholding.com.br/api
 Desenvolvimento local:  http://localhost:5173/api (ou porta 5000 ao rodar o Flask direto)
 ```
 
