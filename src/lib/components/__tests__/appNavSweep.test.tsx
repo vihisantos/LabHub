@@ -57,6 +57,24 @@ vi.mock('../../../apps/reservalab/components/PushNotificationButton', () => ({
   PushNotificationButton: () => null,
 }))
 
+vi.mock('../../../core/memberships/service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../core/memberships/service')>()
+  return {
+    ...actual,
+    membershipService: {
+      ...actual.membershipService,
+      can: vi.fn().mockResolvedValue(true),
+    },
+  }
+})
+vi.mock('../../../core/permissions/moduleVisibility', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../core/permissions/moduleVisibility')>()
+  return {
+    ...actual,
+    resolveActiveSlug: vi.fn().mockResolvedValue('tec'),
+  }
+})
+
 // ReservaLab Navbar
 vi.mock('../../../apps/reservalab/hooks/useIsMobile', () => ({ useIsMobile: mockUseIsMobile }))
 
