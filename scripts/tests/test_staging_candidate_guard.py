@@ -454,3 +454,52 @@ def test_staging_lab_constraint_rejects_unrestricted_or_wrong_lab_values():
     assert not verify_lab_array_constraint(
         "CHECK (labs <@ ARRAY['LAB01'::text, 'LAB03'::text])"
     )
+
+
+@pytest.mark.parametrize(
+    "apply_conclusion,validation_conclusion,expected",
+    [
+        ("skipped", "success", True),
+        ("success", "success", False),
+        ("failure", "success", False),
+        ("skipped", "failure", False),
+    ],
+)
+def test_main_guard_allows_only_proven_failure_before_staging_apply(
+    monkeypatch, apply_conclusion, validation_conclusion, expected
+):
+    from ci import staging_candidate_guard as guard
+
+    sha = "c" * 40
+    monkeypatch.setattr(guard, "_main_head_sha", lambda *_args: sha)
+    monkeypatch.setattr(guard, "_migrations_workflow_id", lambda *_args: 42)
+
+    def fake_get(url, token, params):
+        if url.endswith("/workflows/42/runs"):
+            return {"workflow_runs": [{
+                "id": 123, "head_sha": sha, "head_branch": "main",
+                "event": "push", "status": "completed", "conclusion": "failure",
+            }]}
+        assert url.endswith("/runs/123/jobs")
+        return {"jobs": [
+            {"name": "Validate on disposable PostgreSQL 17",
+             "status": "completed", "conclusion": validation_conclusion},
+            {"name": "Stage migrations (dry-run, apply, integration, health)",
+             "status": "completed", "conclusion": "failure", "steps": [
+                 {"name": "Apply pending migrations to Staging (pending only)",
+                  "status": "completed", "conclusion": apply_conclusion},
+             ]},
+            {"name": "Apply pending migrations to Production",
+             "status": "completed", "conclusion": "skipped"},
+        ]}
+
+    monkeypatch.setattr(guard, "_get_json", fake_get)
+    if expected:
+        guard.require_main_settled(
+            sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
+        )
+    else:
+        with pytest.raises(ValueError, match="main production migration job"):
+            guard.require_main_settled(
+                sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
+            )
