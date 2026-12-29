@@ -46,11 +46,11 @@ function overlaps(
   )
   const weekday = new Date(date + 'T12:00:00').getDay()
   const blockConflict = blocks.some((block) => {
-    const inRange = date >= block.starts_on && date <= block.ends_on
-    const repeats = !!block.repeat_until
-      && date >= block.starts_on && date <= block.repeat_until
-      && block.repeat_days.includes(weekday)
-    return (inRange || repeats)
+    const blockEndDate = block.repeat_until || block.ends_on
+    const appliesOnDate = date >= block.starts_on
+      && date <= blockEndDate
+      && (block.repeat_days.length === 0 || block.repeat_days.includes(weekday))
+    return appliesOnDate
       && block.labs.some((lab) => labs.includes(lab))
       && startMinute < minutes(block.horario_fim)
       && endMinute > minutes(block.horario_inicio)
