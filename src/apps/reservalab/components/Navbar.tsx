@@ -58,8 +58,8 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   }, [user, workspace?.id])
 
   // Cargo com acesso 'dash' vê somente o dashboard
-  const supportRole = roleSlug === 'apoio_academico'
-  const supportTabs = supportRole ? tabs.filter((tab) => tab.id !== 'tablets' && tab.id !== 'reservas') : tabs
+  const hideRestrictedTabs = roleSlug === 'apoio_academico' || (!roleSlug && !user?.is_super_admin)
+  const supportTabs = hideRestrictedTabs ? tabs.filter((tab) => tab.id !== 'tablets' && tab.id !== 'reservas') : tabs
   const roleTabs = canManage
     ? [...supportTabs, { id: 'solicitacoes', label: 'Fila de Solicitações', icon: icons.ui.clock }]
     : supportTabs
