@@ -252,6 +252,9 @@ ambientes. A `000` é segura para rodar em produção (só cria o que falta).
 | 147 | `147_lab_reservation_approval_workflow.sql` | Adiciona metadados de decisão, substitui o CHECK de status para aceitar o fluxo pendente/rejeitada, restringe criação por perfil e inclui pendentes no índice de conflito |
 | 148 | `148_lab_reservation_public_requests.sql` | Solicitações públicas com token de acompanhamento hash-only, fila NSA por unidade e decisão transacional; cria reserva somente após aprovação manual e não envia e-mails |
 | 149 | `149_reservalab_approval_fk_indexes.sql` | Adiciona índices para as chaves estrangeiras do fluxo de aprovação do ReservaLab |
+| 150 | `150_reservalab_maintenance_requests.sql` | Solicitações de manutenção abertas por técnicos; aprovação transacional pelo Apoio, cancelamento explícito dos conflitos e criação do evento na agenda |
+| 151 | `151_reservalab_maintenance_waitlist_guard.sql` | Evita notificar a lista de espera como horário livre enquanto houver pedido de manutenção pendente/aprovado |
+| 152 | `152_reservalab_blocks_approval_only.sql` | Restringe escrita direta de bloqueios; somente a RPC de aprovação cria eventos de manutenção |
 
 > `tests/036_schema_migrations_checks.sql` valida a tabela de histórico
 > do runner (não é uma migration de schema).
