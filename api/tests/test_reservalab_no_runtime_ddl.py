@@ -1,3 +1,4 @@
+from _api_loader import load_reservalab_module
 """Testes de regressão: confirmar que _ensure_workspaces_lab_count() e
 _ensure_stock_schema() NÃO executam chamadas HTTP para rpc/pg_sql.
 
@@ -19,26 +20,7 @@ _KEY = "reservalab_api_no_runtime_ddl"
 
 
 def _load_legacy_module():
-    target = _RESERVALAB_API.resolve()
-    for module in list(sys.modules.values()):
-        if getattr(module, "app", None) is None:
-            continue
-        module_file = getattr(module, "__file__", None)
-        if module_file and Path(module_file).resolve() == target:
-            return module
-
-    # Primeira carga: usa o nome canônico esperado pelos entrypoints legados.
-    existing = sys.modules.get("app")
-    if existing is not None:
-        module_file = getattr(existing, "__file__", None)
-        if module_file and Path(module_file).resolve() == target:
-            return existing
-
-    spec = importlib.util.spec_from_file_location("app", _RESERVALAB_API)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["app"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_reservalab_module()
 
 
 reservalab_app = _load_legacy_module()
