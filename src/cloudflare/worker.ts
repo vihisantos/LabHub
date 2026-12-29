@@ -90,6 +90,10 @@ export default {
     // Preserve incoming headers, but overwrite the Vercel bypass header with
     // the server-side secret. It is sent only to the allowlisted Preview host.
     const headers = new Headers(request.headers);
+    // Cookies scoped to the workers.dev origin are not valid API credentials
+    // for the separate Vercel Preview origin. Forward only explicit auth headers.
+    headers.delete("cookie");
+    headers.delete("cookie2");
     headers.set(
       "x-vercel-protection-bypass",
       env.VERCEL_AUTOMATION_BYPASS_SECRET,
