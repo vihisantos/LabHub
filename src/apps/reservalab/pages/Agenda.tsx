@@ -872,11 +872,30 @@ export function AgendaView() {
   }
 
   const submitMaintenanceBlock = async () => {
-    if (!workspace?.id || !canManage || !maintenanceForm.reason.trim() || maintenanceForm.labs.length === 0) return
+    if (!workspace?.id) {
+      setFeedback('Selecione uma unidade antes de criar um bloqueio.')
+      return
+    }
+    if (!canManage) {
+      setFeedback('Seu perfil não tem permissão para criar bloqueios de manutenção.')
+      return
+    }
+    if (!maintenanceForm.reason.trim() || maintenanceForm.reason.trim().length < 3) {
+      setFeedback('Informe um motivo com pelo menos 3 caracteres.')
+      return
+    }
+    if (maintenanceForm.labs.length === 0) {
+      setFeedback('Selecione pelo menos um laboratório.')
+      return
+    }
+    if (maintenanceForm.ends_on < maintenanceForm.starts_on) {
+      setFeedback('A data final não pode ser anterior à data inicial.')
+      return
+    }
     const repeating = maintenanceForm.repeat_days.length > 0
     const until = repeating ? maintenanceForm.repeat_until : maintenanceForm.ends_on
     if (repeating && (!until || until < maintenanceForm.starts_on)) {
-      setFeedback('Informe até quando o bloqueio recorrente deve se repetir.')
+      setFeedback('Informe uma data final válida para a recorrência.')
       return
     }
     if (maintenanceForm.horario_fim <= maintenanceForm.horario_inicio) {
@@ -898,7 +917,7 @@ export function AgendaView() {
         setFeedback('Bloqueio não criado: existem reservas/solicitações nesse intervalo. Revise: ' + names)
         return
       }
-      await createLabReservationBlock(workspace.id, {
+      const createdBlock = await createLabReservationBlock(workspace.id, {
         starts_on: maintenanceForm.starts_on,
         ends_on: repeating ? maintenanceForm.starts_on : maintenanceForm.ends_on,
         repeat_until: repeating ? maintenanceForm.repeat_until : null,
@@ -908,11 +927,20 @@ export function AgendaView() {
         labs: maintenanceForm.labs,
         reason: maintenanceForm.reason.trim(),
       })
+
+      // A criação já foi confirmada pelo banco: não transforme uma falha de refresh
+      // em uma falsa mensagem de falha da operação nem incentive duplicatas.
+      setMaintenanceBlocks((current) => [...current.filter((item) => item.id !== createdBlock.id), createdBlock])
       setMaintenanceOpen(false)
       setMaintenanceForm((current) => ({ ...current, reason: '', repeat_days: [], repeat_until: '' }))
-      const rows = await fetchLabReservationBlocks(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
-      setMaintenanceBlocks(rows)
       setFeedback('Bloqueio de manutenção criado.')
+
+      try {
+        const rows = await fetchLabReservationBlocks(workspace.id, dateInputValue(week), dateInputValue(addDays(week, 6)))
+        setMaintenanceBlocks(rows)
+      } catch {
+        setFeedback('Bloqueio criado com sucesso, mas a agenda não conseguiu atualizar a lista. Ele será sincronizado ao recarregar.')
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       setFeedback(message.includes('lab_reservation_block_conflicts_with_reservations')
