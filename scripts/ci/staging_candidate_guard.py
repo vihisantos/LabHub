@@ -69,7 +69,18 @@ RECONCILE_136 = {
         "blob_sha1": "7155cc1d7efca0ba110f3b35bfa7619c51de72a8",
     }
 }
-RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136}
+# 155 was reserved in staging before its delimiter correction. Permit this
+# exact hash transition only after the live database proves both trigger
+# functions, trigger attachment and service-role-only execution privileges.
+RECONCILE_155 = {
+    "155": {
+        "filename": "155_reservalab_waitlist_public_request_guard.sql",
+        "reserved_sha256": "7b4f1db3bcd49db73028ac3644a0210048a0e8fe60239a53b6a348c59a0a6ce3",
+        "current_sha256": "ab63e52ee57ca64709ef54ac5c4d460b9a8f320b9bba16c0e7c8e480606ea758",
+        "blob_sha1": "abe81a3f3e6b2d3aa2b7eb0d1ff88e830ea84181",
+    }
+}
+RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136, **RECONCILE_155}
 
 
 def verify_lab_array_constraint(definition: str) -> bool:
@@ -390,6 +401,72 @@ def verify_staging_reservalab_conflict_guard(api: ManagementAPI) -> None:
     ):
         raise ValueError("Staging 136 reconciliation failed: trigger attachment differs: " + repr(trigger))
 
+def verify_staging_waitlist_guard(api: ManagementAPI) -> None:
+    """Read-only proof of migration 155's waitlist guards, trigger and ACL."""
+    rows = api.query(
+        "SELECT p.proname, p.pronargs, p.prorettype::regtype::text AS return_type, "
+        "p.prosecdef AS is_security_definer, "
+        "COALESCE(p.proconfig @> ARRAY['search_path=public']::text[], false) AS has_safe_search_path, "
+        "pg_get_functiondef(p.oid) AS definition, "
+        "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
+        "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute, "
+        "has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role_execute "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "WHERE n.nspname='public' AND p.proname IN "
+        "('notify_lab_waitlist_on_release','notify_lab_waitlist_after_public_request_rejection')"
+    )
+    function_map = {row.get("proname"): row for row in rows or []}
+    requirements = {
+        "notify_lab_waitlist_on_release": (
+            "public.lab_reservation_requests", "public.lab_reservation_maintenance_requests",
+            "public.notification_create_with_outbox", "status = 'pendente'", "for update",
+        ),
+        "notify_lab_waitlist_after_public_request_rejection": (
+            "new.status <> 'recusada'", "public.lab_reservation_requests",
+            "public.lab_reservation_maintenance_requests", "pg_advisory_xact_lock",
+            "public.notification_create_with_outbox",
+        ),
+    }
+    for name, fragments in requirements.items():
+        row = function_map.get(name)
+        if not row or int(row.get("pronargs", -1)) != 0 or str(row.get("return_type", "")).lower() != "trigger":
+            raise ValueError("Staging 155 reconciliation failed: missing trigger function " + name)
+        definition = " ".join((row.get("definition") or "").lower().split())
+        missing = [fragment for fragment in fragments if fragment not in definition]
+        if missing:
+            raise ValueError(
+                "Staging 155 reconciliation failed: " + name + " missing " + repr(missing)
+            )
+        if row.get("is_security_definer") is not True or row.get("has_safe_search_path") is not True:
+            raise ValueError("Staging 155 reconciliation failed: unsafe function security settings " + name)
+        if (
+            row.get("anon_execute") is not False
+            or row.get("authenticated_execute") is not False
+            or row.get("service_role_execute") is not True
+        ):
+            raise ValueError("Staging 155 reconciliation failed: EXECUTE grants differ for " + name)
+
+    triggers = api.query(
+        "SELECT t.tgname, t.tgenabled, pg_get_triggerdef(t.oid) AS definition "
+        "FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "JOIN pg_proc p ON p.oid=t.tgfoid "
+        "WHERE n.nspname='public' AND c.relname='lab_reservation_requests' "
+        "AND NOT t.tgisinternal AND p.proname='notify_lab_waitlist_after_public_request_rejection'"
+    )
+    if not isinstance(triggers, list) or len(triggers) != 1:
+        raise ValueError("Staging 155 reconciliation failed: expected exactly one public-request rejection trigger")
+    trigger = triggers[0]
+    definition = " ".join((trigger.get("definition") or "").lower().split())
+    if (
+        trigger.get("tgname") != "trg_lab_waitlist_after_public_request_rejection"
+        or trigger.get("tgenabled") == "D"
+        or "after update of status" not in definition
+        or "on public.lab_reservation_requests" not in definition
+    ):
+        raise ValueError("Staging 155 reconciliation failed: trigger attachment differs: " + repr(trigger))
+
+
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
@@ -693,6 +770,8 @@ def main():
                     verify_staging_reservalab_workspace_enabled(api)
                 elif version == "136":
                     verify_staging_reservalab_conflict_guard(api)
+                elif version == "155":
+                    verify_staging_waitlist_guard(api)
                 else:
                     raise ValueError("unknown semantic reconciliation version: " + version)
                 reconciled_versions.add(version)
