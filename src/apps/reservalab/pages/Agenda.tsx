@@ -130,7 +130,8 @@ export function AgendaView() {
     if (searchParams.get('queue') !== '1' || !canManage) return
     setWaitlistOpen(true)
     window.requestAnimationFrame(() => {
-      document.getElementById('reservelab-request-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const target = document.getElementById('reservelab-pending-requests') || document.getElementById('reservelab-request-queue')
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }, [searchParams, canManage])
 
@@ -1058,13 +1059,16 @@ export function AgendaView() {
         </p>
       </div>
 
-      {canManage && pendingReservations.length > 0 && (
-        <section aria-label="Solicitações pendentes" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 16, marginBottom: 18 }}>
+      {canManage && (
+        <section id="reservelab-pending-requests" aria-label="Solicitações de técnicos aguardando aprovação" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 16, marginBottom: 18 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
-            <h2 style={{ fontSize: 15, fontWeight: 800 }}>Solicitações aguardando aprovação</h2>
+            <h2 style={{ fontSize: 15, fontWeight: 800 }}>Solicitações de técnicos</h2>
             <span style={{ borderRadius: 999, padding: '3px 9px', background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 11, fontWeight: 800 }}>{pendingReservations.length} pendente(s)</span>
           </div>
           <div style={{ display: 'grid', gap: 9 }}>
+            {pendingReservations.length === 0 && (
+              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma solicitação de técnico aguardando decisão.</p>
+            )}
             {pendingReservations.map((item) => (
               <article key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', border: '1px solid var(--border)', borderRadius: 11, padding: 11 }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -1076,7 +1080,7 @@ export function AgendaView() {
                     Solicitado por {item.reservation.created_by_name || 'Usuário não identificado'}
                   </p>
                   {hasRequestConflict(dateInputValue(item.date), formatHour(item.start), formatHour(item.start + item.duration), item.labs, item.id) && (
-                    <p role="status" style={{ fontSize: 10, fontWeight: 800, color: '#d97706', marginTop: 5 }}>Possível conflito: confira reservas e bloqueios antes de decidir.</p>
+                    <p role="status" style={{ fontSize: 10, fontWeight: 800, color: '#d97706', marginTop: 5 }}>Possível conflito nos dados carregados da agenda. Confira antes de decidir.</p>
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: 7 }}>
@@ -1132,7 +1136,7 @@ export function AgendaView() {
       )}
 
       <div id="reservelab-request-queue" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, scrollMarginTop: 100 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Fechar fila de solicitações' : 'Abrir fila de solicitações e lista de espera'}</button></div>
-      {waitlistOpen && canManage && publicRequests.length > 0 && (
+      {waitlistOpen && canManage && (
         <section aria-label="Solicitações públicas de professores" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <h2 style={{ fontSize: 14, fontWeight: 800 }}>Fila de solicitações de reservas</h2>
@@ -1140,6 +1144,9 @@ export function AgendaView() {
           </div>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 10 }}>Confirme a identidade do professor antes de decidir. O LabHub não envia e-mails: após a decisão, copie o modelo e faça o envio manualmente.</p>
           <div style={{ display: 'grid', gap: 9 }}>
+            {publicRequests.length === 0 && (
+              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhum pedido público aguardando decisão.</p>
+            )}
             {publicRequests.map((item) => <article key={item.id} style={{ border: '1px solid var(--border)', borderRadius: 11, padding: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
