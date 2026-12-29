@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from _api_loader import load_reservalab_module
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
 
@@ -13,13 +15,7 @@ API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' /
 
 @pytest.fixture(scope='session')
 def push_module():
-    spec = importlib.util.spec_from_file_location('reservalab_api', API_FILE)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_api'] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
+    return load_reservalab_module()
 @pytest.fixture()
 def client(push_module):
     return push_module.app.test_client()
