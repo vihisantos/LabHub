@@ -199,15 +199,23 @@ export async function fetchPendingLabMaintenanceRequests(
 ): Promise<LabReservationMaintenanceRequest[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const { data, error } = await db
-    .from('lab_reservation_maintenance_requests')
-    .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,rejection_reason,reviewed_by,reviewed_at,notify_professors,affected_reservation_ids,created_block_id,created_at,updated_at')
-    .eq('workspace_id', wsId)
-    .eq('status', 'pendente')
-    .order('created_at', { ascending: true })
-    .limit(100)
-  if (error) throw error
-  return (data ?? []) as LabReservationMaintenanceRequest[]
+  const pageSize = 1000
+  const maxRows = 10000
+  const rows: LabReservationMaintenanceRequest[] = []
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await db
+      .from('lab_reservation_maintenance_requests')
+      .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,rejection_reason,reviewed_by,reviewed_at,notify_professors,affected_reservation_ids,created_block_id,created_at,updated_at')
+      .eq('workspace_id', wsId)
+      .eq('status', 'pendente')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    const page = (data ?? []) as LabReservationMaintenanceRequest[]
+    rows.push(...page)
+    if (page.length < pageSize) return rows
+  }
+  throw new Error('A fila de manutenção excedeu 10.000 pedidos. Reduza o escopo e tente novamente.')
 }
 
 export async function createLabMaintenanceRequest(
@@ -266,15 +274,23 @@ export async function fetchLabReservationBlockAudit(
 export async function fetchLabReservationPublicRequests(workspaceId: string | undefined): Promise<LabReservationPublicRequest[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const { data, error } = await db
-    .from('lab_reservation_requests')
-    .select('id,workspace_id,requester_user_id,requester_name,requester_email,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,rejection_reason,decided_by,decided_at,reservation_id,created_at')
-    .eq('workspace_id', wsId)
-    .eq('status', 'pendente')
-    .order('created_at', { ascending: true })
-    .limit(100)
-  if (error) throw error
-  return (data ?? []) as LabReservationPublicRequest[]
+  const pageSize = 1000
+  const maxRows = 10000
+  const rows: LabReservationPublicRequest[] = []
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await db
+      .from('lab_reservation_requests')
+      .select('id,workspace_id,requester_user_id,requester_name,requester_email,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,rejection_reason,decided_by,decided_at,reservation_id,created_at')
+      .eq('workspace_id', wsId)
+      .eq('status', 'pendente')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    const page = (data ?? []) as LabReservationPublicRequest[]
+    rows.push(...page)
+    if (page.length < pageSize) return rows
+  }
+  throw new Error('A fila de pedidos públicos excedeu 10.000 itens. Reduza o escopo e tente novamente.')
 }
 
 export async function decideLabReservationPublicRequest(
@@ -410,15 +426,23 @@ async function hydrateReservationProfiles(rows: LabReservation[]): Promise<LabRe
 export async function fetchPendingLabReservations(workspaceId: string | undefined): Promise<LabReservation[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const { data, error } = await db
-    .from('lab_reservations')
-    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
-    .eq('workspace_id', wsId)
-    .eq('status', 'pendente')
-    .order('created_at', { ascending: true })
-    .limit(100)
-  if (error) throw error
-  return hydrateReservationProfiles((data ?? []) as LabReservation[])
+  const pageSize = 1000
+  const maxRows = 10000
+  const rows: LabReservation[] = []
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await db
+      .from('lab_reservations')
+      .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
+      .eq('workspace_id', wsId)
+      .eq('status', 'pendente')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    const page = (data ?? []) as LabReservation[]
+    rows.push(...page)
+    if (page.length < pageSize) return hydrateReservationProfiles(rows)
+  }
+  throw new Error('A fila de reservas pendentes excedeu 10.000 itens. Reduza o escopo e tente novamente.')
 }
 
 /** Reservas ativas nas datas da fila, para sinalização visual de conflitos. */
@@ -428,17 +452,27 @@ export async function fetchActiveLabReservationsOnDates(
 ): Promise<LabReservation[]> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
-  const uniqueDates = [...new Set(dates.filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))]
+  const uniqueDates = [...new Set(dates.filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date)))]
   if (!uniqueDates.length) return []
-  const { data, error } = await db
-    .from('lab_reservations')
-    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
-    .eq('workspace_id', wsId)
-    .eq('status', 'ativa')
-    .in('data', uniqueDates)
-    .limit(1000)
-  if (error) throw error
-  return (data ?? []) as LabReservation[]
+  const pageSize = 1000
+  const maxRows = 10000
+  const rows: LabReservation[] = []
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await db
+      .from('lab_reservations')
+      .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
+      .eq('workspace_id', wsId)
+      .eq('status', 'ativa')
+      .in('data', uniqueDates)
+      .order('data', { ascending: true })
+      .order('horario_inicio', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    const page = (data ?? []) as LabReservation[]
+    rows.push(...page)
+    if (page.length < pageSize) return hydrateReservationProfiles(rows)
+  }
+  throw new Error('A consulta de conflitos excedeu 10.000 reservas. Reduza o intervalo e tente novamente.')
 }
 
 /** Leitura real da agenda. RLS aplica o isolamento da membership no workspace. */
