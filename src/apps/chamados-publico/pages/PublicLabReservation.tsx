@@ -97,8 +97,13 @@ export function PublicLabReservation() {
     setError('')
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      const sessionResult = await defaultDb?.auth.getSession()
-      const accessToken = sessionResult?.data.session?.access_token
+      let accessToken: string | undefined
+      try {
+        const sessionResult = await defaultDb?.auth.getSession()
+        accessToken = sessionResult?.data.session?.access_token
+      } catch {
+        // Falha ao recuperar a sessão não deve bloquear o formulário anônimo.
+      }
       if (accessToken) headers.Authorization = `Bearer ${accessToken}`
       const response = await fetch('/api/public/reservalab/requests', {
         method: 'POST', headers,
