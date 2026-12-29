@@ -9,7 +9,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, decideLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, fetchLabReservationPublicRequests, decideLabReservationPublicRequest, fetchLabReservationBlockAudit, type LabReservationPublicRequest, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationBlockAudit, type LabReservationAudit, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabReservationBlock, cancelLabReservationBlock, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, fetchLabReservationBlockAudit, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationBlockAudit, type LabReservationAudit, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, layoutOverlappingAgendaEvents, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 function parseAgendaDate(value: string | null): Date | null {
@@ -99,7 +99,6 @@ export function AgendaView() {
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
   const [maintenanceAudit, setMaintenanceAudit] = useState<LabReservationBlockAudit[]>([])
   const [waitlistEntries, setWaitlistEntries] = useState<LabReservationWaitlistEntry[]>([])
-  const [publicRequests, setPublicRequests] = useState<LabReservationPublicRequest[]>([])
   const [waitlistPayload, setWaitlistPayload] = useState<LabReservationWaitlistInput | null>(null)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
   const [maintenanceSaving, setMaintenanceSaving] = useState(false)
@@ -125,46 +124,6 @@ export function AgendaView() {
   }, [monthCursor])
   const monthLabel = formatDate(monthCursor, { month: 'long', year: 'numeric' })
   const agendaDays = isMobile ? [days[mobileDayIndex]] : days
-
-  useEffect(() => {
-    if (searchParams.get('queue') !== '1' || !canManage) return
-    setWaitlistOpen(true)
-    window.requestAnimationFrame(() => {
-      const target = document.getElementById('reservelab-pending-requests') || document.getElementById('reservelab-request-queue')
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
-  }, [searchParams, canManage])
-
-  const hasRequestConflict = (date: string, start: string, end: string, labs: string[], excludeId?: string) => {
-    const toMinutes = (value: string) => {
-      const [hours, minutes] = value.slice(0, 5).split(':').map(Number)
-      return hours * 60 + minutes
-    }
-    const startMinute = toMinutes(start)
-    const endMinute = toMinutes(end)
-    const reservationConflict = reservations.some((event) =>
-      event.reservation.id !== excludeId
-      && event.reservation.status === 'ativa'
-      && dateInputValue(event.date) === date
-      && event.labs.some((lab) => labs.includes(lab))
-      && startMinute < event.start + event.duration
-      && endMinute > event.start,
-    )
-    const targetDate = new Date(date + 'T12:00:00')
-    const weekday = targetDate.getDay()
-    const blockConflict = maintenanceBlocks.some((block) => {
-      const inRange = date >= block.starts_on && date <= block.ends_on
-      const repeats = !!block.repeat_until
-        && date >= block.starts_on && date <= block.repeat_until
-        && block.repeat_days.includes(weekday)
-      const blockStart = toMinutes(block.horario_inicio)
-      const blockEnd = toMinutes(block.horario_fim)
-      return (inRange || repeats)
-        && block.labs.some((lab) => labs.includes(lab))
-        && startMinute < blockEnd && endMinute > blockStart
-    })
-    return reservationConflict || blockConflict
-  }
 
   const events = useMemo(() => reservations.filter((event) => event.labs.some((lab) => visibleLabs.includes(lab))), [reservations, visibleLabs])
 
@@ -338,82 +297,6 @@ export function AgendaView() {
       void db.removeChannel(channel)
     }
   }, [workspace?.id, week])
-
-  useEffect(() => {
-    if (!workspace?.id) {
-      setWaitlistEntries([])
-      setPublicRequests([])
-      return
-    }
-    if (!waitlistOpen) return
-    let active = true
-    let loaded = false
-    let hasSubscribed = false
-    const buffered = new Map<string, LabReservationWaitlistEntry | null>()
-    const apply = (row: LabReservationWaitlistEntry | null, id: string) => {
-      setWaitlistEntries((current) => {
-        const withoutChanged = current.filter((item) => item.id !== id)
-        return row ? [row, ...withoutChanged] : withoutChanged
-      })
-    }
-    const sync = async () => {
-      try {
-        const [rows, requests] = await Promise.all([
-          fetchLabWaitlistEntries(workspace.id),
-          canManage ? fetchLabReservationPublicRequests(workspace.id) : Promise.resolve([]),
-        ])
-        if (!active) return
-        setWaitlistEntries(rows)
-        setPublicRequests(requests)
-        loaded = true
-        buffered.forEach((row, id) => apply(row, id))
-        buffered.clear()
-      } catch (error) {
-        console.error('Erro ao carregar lista de espera:', error)
-      }
-    }
-    const db = defaultDb
-    const channel = db
-      ? db.channel(`lab-waitlist:${workspace.id}`)
-          .on('postgres_changes', {
-            event: '*', schema: 'public', table: 'lab_reservation_waitlist',
-            filter: `workspace_id=eq.${workspace.id}`,
-          }, (payload) => {
-            if (!active) return
-            const next = payload.new as LabReservationWaitlistEntry | undefined
-            const previous = payload.old as Partial<LabReservationWaitlistEntry> | undefined
-            const id = String(next?.id || previous?.id || '')
-            if (!id) return
-            if (!loaded) buffered.set(id, next || null)
-            else apply(next || null, id)
-          })
-          .on('postgres_changes', {
-            event: '*', schema: 'public', table: 'lab_reservation_requests',
-            filter: `workspace_id=eq.${workspace.id}`,
-          }, (payload) => {
-            if (!active || !canManage) return
-            const next = payload.new as LabReservationPublicRequest | undefined
-            const previous = payload.old as Partial<LabReservationPublicRequest> | undefined
-            const id = String(next?.id || previous?.id || '')
-            if (!id) return
-            setPublicRequests((current) => {
-              const remaining = current.filter((item) => item.id !== id)
-              return next?.status === 'pendente' ? [...remaining, next] : remaining
-            })
-          })
-          .subscribe((status) => {
-            if (status === 'SUBSCRIBED') {
-              if (hasSubscribed && loaded) void sync()
-              hasSubscribed = true
-            }
-          })
-      : null
-    void sync()
-    return () => {
-      active = false
-      if (channel && db) void db.removeChannel(channel)
-    }
-  }, [workspace?.id, waitlistOpen, canManage])
 
   useEffect(() => {
     if (!workspace?.id) {
@@ -728,34 +611,6 @@ export function AgendaView() {
   }
 
 
-  const pendingReservations = useMemo(
-    () => reservations.filter((item) => item.reservation.status === 'pendente'),
-    [reservations],
-  )
-
-  const decideReservation = async (reservationId: string, approve: boolean) => {
-    if (!workspace?.id || !canManage || saving) return
-    const reason = approve ? undefined : window.prompt('Informe o motivo da rejeição:')
-    if (!approve && (reason == null || reason.trim().length < 3)) {
-      setFeedback('A rejeição exige um motivo com pelo menos 3 caracteres.')
-      return
-    }
-    setSaving(true)
-    setFeedback('')
-    try {
-      await decideLabReservation(workspace.id, reservationId, approve, reason || undefined)
-      await reloadReservations()
-      setFeedback(approve ? 'Solicitação aprovada.' : 'Solicitação rejeitada e horário liberado.')
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setFeedback(message.includes('lab_reservation_conflict')
-        ? 'Não foi possível aprovar: o horário entrou em conflito com outra reserva.'
-        : 'Não foi possível registrar a decisão. Atualize a agenda e tente novamente.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const loadHistoricalAudit = async (reservationId: string) => {
     if (!workspace?.id || auditLoading[reservationId]) return
     setAuditLoading((current) => ({ ...current, [reservationId]: true }))
@@ -837,33 +692,6 @@ export function AgendaView() {
         ? current.repeat_days.filter((value) => value !== day)
         : [...current.repeat_days, day].sort((a, b) => a - b),
     }))
-  }
-
-  const decidePublicRequest = async (item: LabReservationPublicRequest, approve: boolean) => {
-    if (!workspace?.id || !canManage || saving) return
-    const reason = approve ? undefined : window.prompt('Informe o motivo da recusa:')
-    if (!approve && (reason == null || reason.trim().length < 3)) return
-    const actionLabel = approve ? 'aprovação' : 'recusa'
-    const template = approve
-      ? `Olá, ${item.requester_name}.\n\nSua solicitação de reserva do laboratório foi APROVADA.\n\nUnidade: ${activeWorkspace}\nData: ${item.data}\nHorário: ${item.horario_inicio.slice(0, 5)} às ${item.horario_fim.slice(0, 5)}\nLaboratório(s): ${item.labs.join(', ')}\nAssunto: ${item.assunto}\n\nAtenciosamente,\nNSA`
-      : `Olá, ${item.requester_name}.\n\nSua solicitação de reserva do laboratório não foi aprovada.\n\nUnidade: ${activeWorkspace}\nData: ${item.data}\nHorário: ${item.horario_inicio.slice(0, 5)} às ${item.horario_fim.slice(0, 5)}\nMotivo: ${reason}\n\nEm caso de dúvidas, entre em contato com o NSA.\n\nAtenciosamente,\nNSA`
-    setSaving(true)
-    try {
-      await decideLabReservationPublicRequest(workspace.id, item.id, approve, reason || undefined)
-      let copied = false
-      try {
-        await navigator.clipboard?.writeText(`Para: ${item.requester_email}\nAssunto: ${approve ? 'Solicitação de reserva aprovada' : 'Solicitação de reserva não aprovada'}\n\n${template}`)
-        copied = true
-      } catch { /* decisão permanece salva; a cópia é uma conveniência */ }
-      setPublicRequests((current) => current.filter((row) => row.id !== item.id))
-      await reloadReservations()
-      setFeedback(copied
-        ? `Solicitação ${approve ? 'aprovada' : 'recusada'}. Modelo de e-mail da ${actionLabel} copiado para envio manual.`
-        : `Solicitação ${approve ? 'aprovada' : 'recusada'}. A decisão foi salva, mas o navegador não permitiu copiar o modelo de e-mail.`)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setFeedback(message.includes('lab_reservation_conflict') ? 'Não foi possível aprovar: o horário entrou em conflito com outra reserva ou bloqueio.' : 'Não foi possível registrar a decisão. Verifique as permissões e tente novamente.')
-    } finally { setSaving(false) }
   }
 
   const joinWaitlist = async () => {
@@ -1059,40 +887,6 @@ export function AgendaView() {
         </p>
       </div>
 
-      {canManage && (
-        <section id="reservelab-pending-requests" aria-label="Solicitações de técnicos aguardando aprovação" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 16, marginBottom: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
-            <h2 style={{ fontSize: 15, fontWeight: 800 }}>Solicitações de técnicos</h2>
-            <span style={{ borderRadius: 999, padding: '3px 9px', background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 11, fontWeight: 800 }}>{pendingReservations.length} pendente(s)</span>
-          </div>
-          <div style={{ display: 'grid', gap: 9 }}>
-            {pendingReservations.length === 0 && (
-              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma solicitação de técnico aguardando decisão.</p>
-            )}
-            {pendingReservations.map((item) => (
-              <article key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', border: '1px solid var(--border)', borderRadius: 11, padding: 11 }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <p style={{ fontSize: 12, fontWeight: 800 }}>{item.title} · {item.professor}</p>
-                  <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
-                    {formatDate(item.date, { day: '2-digit', month: '2-digit', year: 'numeric' })} · {formatHour(item.start)}–{formatHour(item.start + item.duration)} · {item.labs.map(labLabel).join(' + ')}
-                  </p>
-                  <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
-                    Solicitado por {item.reservation.created_by_name || 'Usuário não identificado'}
-                  </p>
-                  {hasRequestConflict(dateInputValue(item.date), formatHour(item.start), formatHour(item.start + item.duration), item.labs, item.id) && (
-                    <p role="status" style={{ fontSize: 10, fontWeight: 800, color: '#d97706', marginTop: 5 }}>Possível conflito nos dados carregados da agenda. Confira antes de decidir.</p>
-                  )}
-                </div>
-                <div style={{ display: 'flex', gap: 7 }}>
-                  <button type="button" disabled={saving} onClick={() => void decideReservation(item.id, false)} style={{ ...smallButton, color: '#dc2626' }}>Rejeitar</button>
-                  <button type="button" disabled={saving} onClick={() => void decideReservation(item.id, true)} style={{ ...smallButton, background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>Aprovar</button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
       {canManage && historicalReservations.length > 0 && (
         <section aria-label="Histórico de decisões e reservas encerradas" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Histórico de decisões e reservas encerradas</h2>
@@ -1135,41 +929,7 @@ export function AgendaView() {
         </section>
       )}
 
-      <div id="reservelab-request-queue" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, scrollMarginTop: 100 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Fechar fila de solicitações' : 'Abrir fila de solicitações e lista de espera'}</button></div>
-      {waitlistOpen && canManage && (
-        <section aria-label="Solicitações públicas de professores" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            <h2 style={{ fontSize: 14, fontWeight: 800 }}>Fila de solicitações de reservas</h2>
-            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--accent)' }}>{publicRequests.length} aguardando NSA</span>
-          </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 10 }}>Confirme a identidade do professor antes de decidir. O LabHub não envia e-mails: após a decisão, copie o modelo e faça o envio manualmente.</p>
-          <div style={{ display: 'grid', gap: 9 }}>
-            {publicRequests.length === 0 && (
-              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhum pedido público aguardando decisão.</p>
-            )}
-            {publicRequests.map((item) => <article key={item.id} style={{ border: '1px solid var(--border)', borderRadius: 11, padding: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <p style={{ fontSize: 12, fontWeight: 800 }}>{item.requester_name} · {item.requester_email}</p>
-                  <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>Professor responsável: {item.professor}</p>
-                  <p style={{ fontSize: 11, marginTop: 5 }}>{item.assunto} · {item.data} · {item.horario_inicio.slice(0, 5)}–{item.horario_fim.slice(0, 5)} · {item.labs.join(' + ')}</p>
-                  <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5 }}>{item.finalidade}</p>
-                  {hasRequestConflict(item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs) && (
-                    <p role="status" style={{ fontSize: 10, fontWeight: 800, color: '#d97706', marginTop: 5 }}>Possível conflito: confira reservas e bloqueios antes de decidir.</p>
-                  )}
-                  {item.alunos != null && <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>Quantidade de alunos: {item.alunos}</p>}
-                  {item.observacoes && <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>Observações: {item.observacoes}</p>}
-                </div>
-                <div style={{ display: 'flex', gap: 7, alignItems: 'flex-start' }}>
-                  <button type="button" disabled={saving} onClick={() => void decidePublicRequest(item, false)} style={{ ...smallButton, color: '#dc2626' }}>Recusar</button>
-                  <button type="button" disabled={saving} onClick={() => void decidePublicRequest(item, true)} style={{ ...smallButton, background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>Aprovar</button>
-                </div>
-              </div>
-            </article>)}
-          </div>
-        </section>
-      )}
-
+      <div id="reservelab-request-queue" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, scrollMarginTop: 100 }}><button type="button" onClick={() => setWaitlistOpen((value) => !value)} style={smallButton}>{waitlistOpen ? 'Fechar lista de espera' : 'Abrir lista de espera'}</button></div>
       {waitlistOpen && waitlistEntries.length > 0 && (
         <section aria-label="Lista de espera" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Lista de espera</h2>
