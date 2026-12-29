@@ -101,7 +101,7 @@ if not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
     logger.warning("VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY nao configuradas — push desabilitado")
 VAPID_CLAIMS = {"sub": "mailto:labhub@capybaraholding.com.br"}
 
-# Upstash Redis é uma camada operacional compartilhada: cache de planilhas,
+# Upstash Redis é uma camada operacional compartilhada: cache operacional,
 # rate limits distribuídos e operações temporárias. Dados duráveis de Push,
 # inscrições e histórico continuam no PostgreSQL.
 try:
