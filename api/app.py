@@ -6129,7 +6129,7 @@ def chamados_transfer(ticket_id):
 
 def _send_email_via_resend(to, subject, html, *, actor_id='', workspace_id='', purpose='chamados.weekly_report'):
     """Adaptador legado: todo envio passa pelo serviço de e-mail do Core."""
-    return _core_send_email(
+    ok, error, _metadata = _core_send_email(
         to=to,
         subject=subject,
         html=html,
@@ -6139,6 +6139,7 @@ def _send_email_via_resend(to, subject, html, *, actor_id='', workspace_id='', p
         requests_client=requests,
         redis_client=redis,
     )
+    return ok, error
 
 
 @_route_once('/api/chamados/reports/weekly-email', methods=['POST'])
