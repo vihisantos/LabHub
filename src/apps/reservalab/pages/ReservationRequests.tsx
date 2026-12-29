@@ -103,6 +103,7 @@ export function ReservationRequestsView() {
   const [maintenanceRequests, setMaintenanceRequests] = useState<LabReservationMaintenanceRequest[]>([])
   const [selectedMaintenance, setSelectedMaintenance] = useState<LabReservationMaintenanceRequest | null>(null)
   const [maintenanceConflicts, setMaintenanceConflicts] = useState<LabReservation[]>([])
+  const [maintenancePublicConflicts, setMaintenancePublicConflicts] = useState<LabReservationPublicRequest[]>([])
   const [maintenanceConflictLoading, setMaintenanceConflictLoading] = useState(false)
   const [confirmCancellations, setConfirmCancellations] = useState(false)
   const [notifyProfessors, setNotifyProfessors] = useState<boolean | null>(null)
@@ -227,6 +228,7 @@ export function ReservationRequestsView() {
   const openMaintenanceReview = async (item: LabReservationMaintenanceRequest) => {
     setSelectedMaintenance(item)
     setMaintenanceConflicts([])
+    setMaintenancePublicConflicts([])
     setConfirmCancellations(false)
     setNotifyProfessors(null)
     setMaintenanceConflictLoading(true)
@@ -239,7 +241,14 @@ export function ReservationRequestsView() {
         if (item.repeat_days.length > 0 && !item.repeat_days.includes(new Date(row.data + 'T12:00:00').getDay())) return false
         return row.horario_inicio < item.horario_fim && row.horario_fim > item.horario_inicio
       })
+      const publicConflicts = publicRequests.filter((row) => {
+        if (row.status !== 'pendente' || row.data < item.starts_on || row.data > until) return false
+        if (!row.labs.some((lab) => item.labs.includes(lab))) return false
+        if (item.repeat_days.length > 0 && !item.repeat_days.includes(new Date(row.data + 'T12:00:00').getDay())) return false
+        return row.horario_inicio < item.horario_fim && row.horario_fim > item.horario_inicio
+      })
       setMaintenanceConflicts(conflicts)
+      setMaintenancePublicConflicts(publicConflicts)
     } catch {
       setFeedback('Não foi possível verificar as reservas afetadas. Atualize a fila e tente novamente.')
       setSelectedMaintenance(null)
@@ -266,17 +275,17 @@ export function ReservationRequestsView() {
       }
       return
     }
-    if (maintenanceConflicts.length > 0 && !confirmCancellations) return
+    if (maintenanceConflicts.length + maintenancePublicConflicts.length > 0 && !confirmCancellations) return
     if (notifyProfessors === null) return
     setSaving(true)
     try {
       await decideLabMaintenanceRequest(selectedMaintenance.id, true, {
-        confirmCancellations: maintenanceConflicts.length > 0,
-        confirmedReservationIds: maintenanceConflicts.map((item) => item.id),
+        confirmCancellations: maintenanceConflicts.length + maintenancePublicConflicts.length > 0,
+        confirmedReservationIds: [...maintenanceConflicts.map((item) => item.id), ...maintenancePublicConflicts.map((item) => item.id)].sort(),
         notifyProfessors: notifyProfessors === true,
       })
       const cancelledCount = maintenanceConflicts.filter((item) => item.status === 'ativa').length
-      const rejectedCount = maintenanceConflicts.filter((item) => item.status === 'pendente').length
+      const rejectedCount = maintenanceConflicts.filter((item) => item.status === 'pendente').length + maintenancePublicConflicts.length
       setFeedback(
         `Manutenção aprovada. ${cancelledCount} reserva(s) cancelada(s) e ${rejectedCount} solicitação(ões) pendente(s) recusada(s). ${notifyProfessors ? 'Foi registrado que os professores precisam ser comunicados.' : 'Foi registrado que não é necessário comunicar os professores.'}`,
       )
@@ -337,7 +346,7 @@ export function ReservationRequestsView() {
               <h3 style={{ fontSize: 13, fontWeight: 800 }}>Reservas e solicitações afetadas</h3>
               {maintenanceConflictLoading
                 ? <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>Verificando conflitos…</p>
-                : maintenanceConflicts.length === 0
+                : maintenanceConflicts.length + maintenancePublicConflicts.length === 0
                   ? <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>Nenhuma reserva ou solicitação será cancelada.</p>
                   : <>
                     <p style={{ fontSize: 12, color: '#dc2626', fontWeight: 800, marginTop: 7 }}>A aprovação encerrará explicitamente os itens abaixo:</p>
@@ -350,6 +359,13 @@ export function ReservationRequestsView() {
                         </div>
                       ))}
                     </div>
+                    {maintenancePublicConflicts.map((item) => (
+                      <div key={item.id} style={{ padding: 9, borderRadius: 9, border: '1px solid rgba(220,38,38,.35)', background: 'rgba(220,38,38,.07)' }}>
+                        <strong style={{ fontSize: 12 }}>{item.assunto} · {item.professor}</strong>
+                        <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>{dateLabel(item.data)} · {item.horario_inicio.slice(0, 5)}–{item.horario_fim.slice(0, 5)} · {item.labs.join(' + ')}</p>
+                        <p style={{ fontSize: 10, color: '#b45309', fontWeight: 800, marginTop: 3 }}>Pedido público será REJEITADO · Solicitante: {item.requester_name}</p>
+                      </div>
+                    ))}
                     <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 12, fontSize: 12, fontWeight: 750 }}>
                       <input type="checkbox" checked={confirmCancellations} onChange={(event) => setConfirmCancellations(event.target.checked)} style={{ marginTop: 2 }} />
                       Confirmo o cancelamento das reservas e a rejeição das solicitações listadas acima.
@@ -372,7 +388,7 @@ export function ReservationRequestsView() {
             <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>A resposta ficará registrada no pedido. A comunicação com os professores continua sendo feita manualmente.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
               <button type="button" disabled={saving} onClick={() => void decideMaintenance(false)} style={{ ...buttonStyle, color: '#dc2626' }}>Recusar pedido</button>
-              <button type="button" disabled={saving || maintenanceConflictLoading || notifyProfessors === null || (maintenanceConflicts.length > 0 && !confirmCancellations)} onClick={() => void decideMaintenance(true)} style={{ ...buttonStyle, background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>{saving ? 'Processando…' : 'Confirmar aprovação'}</button>
+              <button type="button" disabled={saving || maintenanceConflictLoading || notifyProfessors === null || (maintenanceConflicts.length + maintenancePublicConflicts.length > 0 && !confirmCancellations)} onClick={() => void decideMaintenance(true)} style={{ ...buttonStyle, background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>{saving ? 'Processando…' : 'Confirmar aprovação'}</button>
               <button type="button" disabled={saving} onClick={() => setSelectedMaintenance(null)} style={buttonStyle}>Fechar</button>
             </div>
           </section>
