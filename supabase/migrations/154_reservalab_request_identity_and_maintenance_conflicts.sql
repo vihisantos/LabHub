@@ -7,11 +7,12 @@ ALTER TABLE public.lab_reservations
   ALTER COLUMN created_by SET NOT NULL;
 COMMENT ON COLUMN public.lab_reservations.created_by IS
   'Responsável principal da reserva: solicitante autenticado; em pedido público anônimo, o NSA que aprova assume a responsabilidade.';
-COMMENT ON COLUMN public.lab_reservation_requests.requester_user_id IS
-  'Conta autenticada que enviou o pedido público, quando existente; nunca é aceita diretamente do corpo do cliente.';
 
 ALTER TABLE public.lab_reservation_requests
   ADD COLUMN IF NOT EXISTS requester_user_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+COMMENT ON COLUMN public.lab_reservation_requests.requester_user_id IS
+  'Conta autenticada que enviou o pedido público, quando existente; nunca é aceita diretamente do corpo do cliente.';
 
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_requests_requester
   ON public.lab_reservation_requests (requester_user_id, created_at DESC)
