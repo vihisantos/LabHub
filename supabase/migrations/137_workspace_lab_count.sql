@@ -10,7 +10,14 @@ ALTER TABLE public.workspaces ALTER COLUMN lab_count SET DEFAULT 2;
 ALTER TABLE public.workspaces ALTER COLUMN lab_count SET NOT NULL;
 
 ALTER TABLE public.workspaces
+  DROP CONSTRAINT IF EXISTS workspaces_lab_count_range;
+ALTER TABLE public.workspaces
   ADD CONSTRAINT workspaces_lab_count_range CHECK (lab_count BETWEEN 1 AND 20);
+
+-- Remove the fixed LAB01/LAB02 limit from migration 133.
+-- The trigger below validates IDs against each workspace's configured count.
+ALTER TABLE public.lab_reservations
+  DROP CONSTRAINT IF EXISTS lab_reservations_valid_labs;
 
 CREATE OR REPLACE FUNCTION public.validate_workspace_lab_reservation_labs()
 RETURNS trigger
