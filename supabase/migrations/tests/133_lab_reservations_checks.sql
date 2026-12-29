@@ -21,6 +21,8 @@ DECLARE
   v_count integer;
   v_def text;
   v_update_policy text;
+  v_disabled_apps jsonb;
+  v_module_enabled boolean;
   v_lab1_id uuid;
   v_lab2_id uuid;
   v_lab3_id uuid;
@@ -202,15 +204,27 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
   UPDATE public.workspaces
   SET disabled_apps = '["reservalab"]'::jsonb
-  WHERE id = v_ws;
-  IF public.reservalab_workspace_enabled(v_ws) THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado';
+  WHERE id = v_ws
+  RETURNING disabled_apps INTO v_disabled_apps;
+  IF NOT (COALESCE(v_disabled_apps, '[]'::jsonb) ? 'reservalab') THEN
+    RAISE EXCEPTION 'FAIL: fixture não persistiu disabled_apps (valor: %)', v_disabled_apps;
   END IF;
+  -- Execute the STABLE helper as a separate SPI statement so it receives a
+  -- fresh command snapshot after the workspace update above.
+  EXECUTE 'SELECT public.reservalab_workspace_enabled($1)'
+    INTO v_module_enabled USING v_ws;
+  IF v_module_enabled THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab desabilitado foi tratado como habilitado (disabled_apps: %)', v_disabled_apps;
+  END IF;
+
   UPDATE public.workspaces
   SET disabled_apps = '[]'::jsonb
-  WHERE id = v_ws;
-  IF NOT public.reservalab_workspace_enabled(v_ws) THEN
-    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado';
+  WHERE id = v_ws
+  RETURNING disabled_apps INTO v_disabled_apps;
+  EXECUTE 'SELECT public.reservalab_workspace_enabled($1)'
+    INTO v_module_enabled USING v_ws;
+  IF NOT v_module_enabled THEN
+    RAISE EXCEPTION 'FAIL: módulo ReservaLab habilitado foi tratado como desabilitado (disabled_apps: %)', v_disabled_apps;
   END IF;
 
 
