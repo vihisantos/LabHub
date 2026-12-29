@@ -155,7 +155,7 @@ export function ReservationRequestsView() {
       item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks, internalRequests, publicRequests, item.id,
     )).length
     const external = publicRequests.filter((item) => overlaps(
-      item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks,
+      item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks, internalRequests, publicRequests, item.id,
     )).length
     return internal + external
   }, [internalRequests, publicRequests, activeReservations, blocks])
@@ -282,7 +282,7 @@ export function ReservationRequestsView() {
             {publicRequests.length === 0 && <div style={cardStyle}><p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Nenhum pedido público aguardando decisão.</p></div>}
             <div style={{ display: 'grid', gap: 10 }}>
               {publicRequests.map((item) => {
-                const conflict = overlaps(item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks)
+                const conflict = overlaps(item.data.slice(0, 10), item.horario_inicio, item.horario_fim, item.labs, activeReservations, blocks, internalRequests, publicRequests, item.id)
                 return (
                   <article key={item.id} style={cardStyle}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
