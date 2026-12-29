@@ -3,12 +3,14 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Navbar } from '../Navbar'
 
-vi.mock('../../../../core/auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'test-user' }, loading: false }),
-}))
-vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
-  useWorkspace: () => ({ workspace: { id: 'test-workspace' } }),
-}))
+vi.mock('../../../../core/auth/AuthContext', () => {
+  const user = { id: 'test-user' }
+  return { useAuth: () => ({ user, loading: false }) }
+})
+vi.mock('../../../../core/workspaces/WorkspaceContext', () => {
+  const workspace = { id: 'test-workspace' }
+  return { useWorkspace: () => ({ workspace }) }
+})
 vi.mock('../../../../core/memberships/service', () => ({
   membershipService: { can: vi.fn().mockResolvedValue(true) },
 }))
