@@ -1161,11 +1161,15 @@ export function AgendaView() {
             <div><p style={labelStyle}>Finalidade</p><p style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{selectedReservation.finalidade || 'Não informada'}</p></div>
             <div><p style={labelStyle}>Observações</p><p style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{selectedReservation.observations || 'Nenhuma observação.'}</p></div>
             <div style={{ border: '1px solid var(--border)', borderRadius: 11, padding: 12 }}>
-              <p style={labelStyle}>Criada por</p>
+              <p style={labelStyle}>Responsável principal / solicitante</p>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 6 }}>
                 {selectedReservation.reservation.created_by_avatar ? <img src={selectedReservation.reservation.created_by_avatar} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{(selectedReservation.reservation.created_by_name || 'U').slice(0, 1).toUpperCase()}</span>}
                 <div><p style={{ fontSize: 12, fontWeight: 750 }}>{selectedReservation.reservation.created_by_name || 'Usuário não identificado'}</p><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>{new Date(selectedReservation.reservation.created_at).toLocaleString('pt-BR')}</p></div>
               </div>
+              {selectedReservation.reservation.decided_by && selectedReservation.reservation.decided_by !== selectedReservation.reservation.created_by && <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                {selectedReservation.reservation.decided_by_avatar ? <img src={selectedReservation.reservation.decided_by_avatar} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', fontWeight: 800 }}>{(selectedReservation.reservation.decided_by_name || 'A').slice(0, 1).toUpperCase()}</span>}
+                <div><p style={{ fontSize: 12, fontWeight: 750 }}>Aprovada por {selectedReservation.reservation.decided_by_name || 'Usuário autorizado'}</p><p style={{ fontSize: 10, color: 'var(--text-muted)' }}>{selectedReservation.reservation.decided_at ? new Date(selectedReservation.reservation.decided_at).toLocaleString('pt-BR') : 'Decisão registrada'}</p></div>
+              </div>}
               <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 8 }}>Última atualização: {new Date(selectedReservation.reservation.updated_at).toLocaleString('pt-BR')}</p>
             </div>
             <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
