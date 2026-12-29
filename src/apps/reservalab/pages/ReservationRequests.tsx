@@ -105,7 +105,7 @@ export function ReservationRequestsView() {
   const [maintenanceConflicts, setMaintenanceConflicts] = useState<LabReservation[]>([])
   const [maintenanceConflictLoading, setMaintenanceConflictLoading] = useState(false)
   const [confirmCancellations, setConfirmCancellations] = useState(false)
-  const [notifyProfessors, setNotifyProfessors] = useState(false)
+  const [notifyProfessors, setNotifyProfessors] = useState<boolean | null>(null)
 
   useEffect(() => {
     let active = true
@@ -267,12 +267,13 @@ export function ReservationRequestsView() {
       return
     }
     if (maintenanceConflicts.length > 0 && !confirmCancellations) return
+    if (notifyProfessors === null) return
     setSaving(true)
     try {
       await decideLabMaintenanceRequest(selectedMaintenance.id, true, {
         confirmCancellations: maintenanceConflicts.length > 0,
         confirmedReservationIds: maintenanceConflicts.map((item) => item.id),
-        notifyProfessors,
+        notifyProfessors: notifyProfessors === true,
       })
       const cancelledCount = maintenanceConflicts.filter((item) => item.status === 'ativa').length
       const rejectedCount = maintenanceConflicts.filter((item) => item.status === 'pendente').length
@@ -355,14 +356,23 @@ export function ReservationRequestsView() {
                     </label>
                   </>}
             </div>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 14, fontSize: 12 }}>
-              <input type="checkbox" checked={notifyProfessors} onChange={(event) => setNotifyProfessors(event.target.checked)} style={{ marginTop: 2 }} />
-              <span>É necessário informar os professores afetados sobre o cancelamento?</span>
-            </label>
+            <fieldset style={{ marginTop: 14, border: 0, padding: 0 }}>
+              <legend style={{ fontSize: 12, fontWeight: 750, marginBottom: 8 }}>É necessário informar os professores afetados?</legend>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12 }}>
+                  <input type="radio" name="maintenance-notify-professors" checked={notifyProfessors === true} onChange={() => setNotifyProfessors(true)} />
+                  Sim, precisam ser avisados
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12 }}>
+                  <input type="radio" name="maintenance-notify-professors" checked={notifyProfessors === false} onChange={() => setNotifyProfessors(false)} />
+                  Não é necessário
+                </label>
+              </div>
+            </fieldset>
             <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>A resposta ficará registrada no pedido. A comunicação com os professores continua sendo feita manualmente.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
               <button type="button" disabled={saving} onClick={() => void decideMaintenance(false)} style={{ ...buttonStyle, color: '#dc2626' }}>Recusar pedido</button>
-              <button type="button" disabled={saving || maintenanceConflictLoading || (maintenanceConflicts.length > 0 && !confirmCancellations)} onClick={() => void decideMaintenance(true)} style={{ ...buttonStyle, background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>{saving ? 'Processando…' : 'Confirmar aprovação'}</button>
+              <button type="button" disabled={saving || maintenanceConflictLoading || notifyProfessors === null || (maintenanceConflicts.length > 0 && !confirmCancellations)} onClick={() => void decideMaintenance(true)} style={{ ...buttonStyle, background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>{saving ? 'Processando…' : 'Confirmar aprovação'}</button>
               <button type="button" disabled={saving} onClick={() => setSelectedMaintenance(null)} style={buttonStyle}>Fechar</button>
             </div>
           </section>
