@@ -2946,7 +2946,10 @@ def public_reservalab_request_create():
         requester_user_id = None
         auth_token = _get_token_from_request()
         if auth_token:
-            auth_payload = _verify_jwt(auth_token)
+            try:
+                auth_payload = _verify_jwt(auth_token)
+            except Exception:
+                auth_payload = None
             if isinstance(auth_payload, dict) and auth_payload.get('sub'):
                 requester_user_id = str(auth_payload['sub'])
 
