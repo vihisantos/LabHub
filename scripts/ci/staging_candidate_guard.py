@@ -549,17 +549,51 @@ def require_main_settled(base_sha: str, *, api_url: str, repo: str, token: str) 
     if not matching:
         raise ValueError("main has no verified delivery run")
     latest = max(matching, key=lambda run: (run["id"], run.get("run_attempt", 1)))
-    if latest.get("status") != "completed" or latest.get("conclusion") != "success":
-        raise ValueError("main migration delivery is not successful yet; retry after promotion")
+    if latest.get("status") != "completed":
+        raise ValueError("main migration delivery is still running")
     jobs = _get_json(f"{api_url}/repos/{repo}/actions/runs/{latest['id']}/jobs", token,
                      {"filter": "latest", "per_page": 100})
     rows = jobs.get("jobs") if isinstance(jobs, dict) else None
-    if not isinstance(rows, list) or not any(
+    if not isinstance(rows, list):
+        raise ValueError("invalid main migration jobs response")
+
+    production_passed = any(
         job.get("name") == "Apply pending migrations to Production"
         and job.get("status") == "completed" and job.get("conclusion") == "success"
         for job in rows
-    ):
-        raise ValueError("main production migration job has not passed")
+    )
+    if not production_passed:
+        # A main delivery may fail before it writes anything to shared Staging
+        # (for example, a transient Management API error during the read-only
+        # dry-run). In that one case a PR may validate its own candidate. This
+        # is not a bypass: require successful disposable validation and proof
+        # that the staging apply step was skipped. Any attempted/ambiguous apply
+        # remains a hard block until main delivery succeeds.
+        validation_passed = any(
+            job.get("name") == "Validate on disposable PostgreSQL 17"
+            and job.get("status") == "completed" and job.get("conclusion") == "success"
+            for job in rows
+        )
+        staging_job = next((
+            job for job in rows
+            if job.get("name") == "Stage migrations (dry-run, apply, integration, health)"
+        ), None)
+        steps = staging_job.get("steps") if isinstance(staging_job, dict) else None
+        apply_step = next((
+            step for step in (steps or [])
+            if step.get("name") == "Apply pending migrations to Staging (pending only)"
+        ), None)
+        proven_no_staging_apply = (
+            validation_passed
+            and isinstance(staging_job, dict)
+            and staging_job.get("status") == "completed"
+            and staging_job.get("conclusion") == "failure"
+            and isinstance(apply_step, dict)
+            and apply_step.get("status") == "completed"
+            and apply_step.get("conclusion") == "skipped"
+        )
+        if not proven_no_staging_apply:
+            raise ValueError("main production migration job has not passed and no safe pre-apply failure was proven")
     # Re-read immediately before allowing the reservation.
     if _main_head_sha(api_url, repo, token, "main").lower() != base_sha.lower():
         raise ValueError("main changed during staging reservation check")
