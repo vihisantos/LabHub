@@ -124,6 +124,11 @@ def _verify_jwt(token: str) -> dict | None:
                 except Exception:
                     pass
 
+    # Fallback: HMAC is valid only for explicitly HS256-signed tokens.
+    # Never reinterpret an asymmetric/unknown algorithm as an HMAC token.
+    if header.get('alg') != 'HS256':
+        return None
+
     # Fallback: HMAC verification against JWT_SECRET
     jwt_secret = os.environ.get('SUPABASE_JWT_SECRET', '')
     if jwt_secret:
