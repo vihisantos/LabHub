@@ -33,6 +33,7 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   const { workspace } = useWorkspace()
   const [canManage, setCanManage] = useState(false)
   const [roleSlug, setRoleSlug] = useState<string | null>(null)
+  const [roleResolved, setRoleResolved] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -49,9 +50,10 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   useEffect(() => {
     let active = true
     setRoleSlug(null)
-    if (!user || !workspace?.id) return
+    setRoleResolved(false)
+    if (!user || !workspace?.id) { setRoleResolved(true); return }
     resolveActiveSlug(user, workspace.id)
-      .then((slug) => { if (active) setRoleSlug(slug) })
+      .then((slug) => { if (active) { setRoleSlug(slug); setRoleResolved(true) } })
     return () => { active = false }
   }, [user, workspace?.id])
 
@@ -61,9 +63,11 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   const roleTabs = canManage
     ? [...supportTabs, { id: 'solicitacoes', label: 'Fila de Solicitações', icon: icons.ui.clock }]
     : supportTabs
-  const visibleTabs = level === 'dash'
-    ? roleTabs.filter((t) => t.id === 'dashboard')
-    : roleTabs
+  const visibleTabs = !roleResolved
+    ? []
+    : level === 'dash'
+      ? roleTabs.filter((t) => t.id === 'dashboard')
+      : roleTabs
 
   const currentPath = location.pathname
   const isRoot = currentPath === '/reservalab' || currentPath === '/reservalab/'
