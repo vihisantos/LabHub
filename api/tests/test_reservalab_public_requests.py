@@ -234,6 +234,30 @@ def test_public_create_stores_only_tracking_hash_and_returns_raw_token_once(
     assert stored["status"] == "pendente"
 
 
+def test_authenticated_public_request_uses_verified_session_owner_not_body(public_client, monkeypatch):
+    client, fake, root_api = public_client
+    monkeypatch.setattr(root_api, "_verify_form_issued",
+                        lambda workspace_id, signed: time.time() - 3)
+    monkeypatch.setattr(root_api, "_check_rate_limit",
+                        lambda *args, **kwargs: True)
+    monkeypatch.setattr(root_api, "_get_token_from_request", lambda: "verified-session")
+    monkeypatch.setattr(root_api, "_verify_jwt", lambda token: {"sub": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"})
+    fake.route("GET", "/rest/v1/workspaces?id=eq." + WORKSPACE_A,
+               FakeResponse([{"id": WORKSPACE_A, "lab_count": 2, "disabled_apps": []}]))
+    fake.route("POST", "/rest/v1/lab_reservation_requests",
+               FakeResponse([{"id": "request-authenticated"}], status_code=201))
+
+    payload = _valid_payload()
+    payload["requester_user_id"] = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    response = client.post("/api/public/reservalab/requests", json=payload)
+
+    assert response.status_code == 201
+    insert = next(call for call in fake.calls
+                  if call["method"] == "POST"
+                  and "lab_reservation_requests" in call["url"])
+    assert insert["kwargs"]["json"]["requester_user_id"] == "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+
 def test_public_status_uses_token_hash_and_never_accepts_unknown_token(public_client):
     client, fake, root_api = public_client
     assert client.get("/api/public/reservalab/requests/status").status_code == 404
