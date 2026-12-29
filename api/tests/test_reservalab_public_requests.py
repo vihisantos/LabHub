@@ -65,7 +65,7 @@ def public_client(root_api, monkeypatch):
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-key")
     monkeypatch.setattr(root_api, "_get_client_ip", lambda: "203.0.113.10")
     root_api._rate_limit_store.clear()
-    return root_api.app.test_client(), fake
+    return root_api.app.test_client(), fake, root_api
 
 
 def _valid_payload(workspace_id=WORKSPACE_A):
@@ -87,7 +87,7 @@ def _valid_payload(workspace_id=WORKSPACE_A):
 
 
 def test_public_workspaces_filters_disabled_and_empty_units(public_client):
-    client, fake = public_client
+    client, fake, root_api = public_client
     fake.route("GET", "/rest/v1/workspaces", FakeResponse([
         {"id": WORKSPACE_A, "name": "Ativa", "lab_count": 3, "disabled_apps": []},
         {"id": WORKSPACE_B, "name": "Desativada", "lab_count": 4, "disabled_apps": ["reservelab"]},
@@ -103,7 +103,7 @@ def test_public_workspaces_filters_disabled_and_empty_units(public_client):
 
 
 def test_public_context_rejects_invalid_missing_and_disabled_workspace(public_client):
-    client, fake = public_client
+    client, fake, root_api = public_client
     assert client.get("/api/public/reservalab/context?workspace_id=invalid").status_code == 400
 
     fake.route("GET", "/rest/v1/workspaces?id=eq." + WORKSPACE_A,
@@ -127,7 +127,7 @@ def test_public_context_returns_signed_form_context(public_client, monkeypatch):
                               "lab_count": 3, "disabled_apps": []}]))
     # The route's signing function remains under test; only its clock-bound
     # signature is replaced so this test is independent of deployment secrets.
-    monkeypatch.setattr(client.application, "_sign_form_issued",
+    monkeypatch.setattr(root_api, "_sign_form_issued",
                         lambda workspace_id, issued: f"signed:{workspace_id}:{issued}")
     response = client.get(
         f"/api/public/reservalab/context?workspace_id={WORKSPACE_A}"
@@ -147,21 +147,21 @@ def test_public_context_returns_signed_form_context(public_client, monkeypatch):
 def test_public_create_rejects_bad_workspace_and_silently_accepts_honeypot(
     public_client, payload, expected
 ):
-    client, _fake = public_client
+    client, _fake, _root_api = public_client
     response = client.post("/api/public/reservalab/requests", json=payload)
     assert response.status_code == expected
 
 
 def test_public_create_rejects_too_fast_form_and_rate_limit(public_client, monkeypatch):
     client, _fake = public_client
-    monkeypatch.setattr(client.application, "_verify_form_issued",
+    monkeypatch.setattr(root_api, "_verify_form_issued",
                         lambda workspace_id, signed: time.time())
     too_fast = _valid_payload()
     assert client.post("/api/public/reservalab/requests", json=too_fast).status_code == 400
 
     monkeypatch.setattr(client.application, "_verify_form_issued",
                         lambda workspace_id, signed: time.time() - 3)
-    monkeypatch.setattr(client.application, "_check_rate_limit",
+    monkeypatch.setattr(root_api, "_check_rate_limit",
                         lambda *args, **kwargs: False)
     limited = _valid_payload()
     assert client.post("/api/public/reservalab/requests", json=limited).status_code == 429
@@ -187,7 +187,6 @@ def test_public_create_validates_fields_workspace_and_lab_count(public_client, m
         "/api/public/reservalab/requests", json=unavailable_lab
     ).status_code == 400
 
-    disabled_fake = FakeRequests()
     fake.route("GET", "/rest/v1/workspaces?id=eq." + WORKSPACE_B,
                FakeResponse([{"id": WORKSPACE_B, "lab_count": 2,
                               "disabled_apps": ["reservelab"]}]))
