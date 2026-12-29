@@ -132,10 +132,32 @@ export function AgendaView() {
     }
     if (!waitlistOpen) return
     let active = true
+    const db = defaultDb
+    const channel = db
+      ? db.channel(`lab-waitlist:${workspace.id}`)
+          .on('postgres_changes', {
+            event: '*', schema: 'public', table: 'lab_reservation_waitlist',
+            filter: `workspace_id=eq.${workspace.id}`,
+          }, (payload) => {
+            if (!active) return
+            const next = payload.new as LabReservationWaitlistEntry | undefined
+            const previous = payload.old as Partial<LabReservationWaitlistEntry> | undefined
+            const id = String(next?.id || previous?.id || '')
+            if (!id) return
+            setWaitlistEntries((current) => {
+              const remaining = current.filter((item) => item.id !== id)
+              return next && next.status !== 'cancelada' ? [next, ...remaining] : remaining
+            })
+          })
+          .subscribe()
+      : null
     fetchLabWaitlistEntries(workspace.id)
       .then((rows) => { if (active) setWaitlistEntries(rows) })
       .catch((error) => console.error('Erro ao carregar lista de espera:', error))
-    return () => { active = false }
+    return () => {
+      active = false
+      if (channel && db) void db.removeChannel(channel)
+    }
   }, [workspace?.id, waitlistOpen])
 
 
