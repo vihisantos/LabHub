@@ -34,7 +34,7 @@ class FakeRequests:
         return FakeResponse()
 
 
-def _send(redis=None, requests=None, **overrides):
+def _send(redis="default", requests=None, **overrides):
     args = {
         "to": "recipient@example.com",
         "subject": "LabHub report",
@@ -43,7 +43,7 @@ def _send(redis=None, requests=None, **overrides):
         "actor_id": "user-1",
         "workspace_id": "workspace-1",
         "requests_client": requests or FakeRequests(),
-        "redis_client": redis or FakeRedis(),
+        "redis_client": FakeRedis() if redis == "default" else redis,
     }
     args.update(overrides)
     return send_email(**args)
