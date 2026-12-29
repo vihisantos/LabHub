@@ -1,9 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { CalendarDays } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useModuleLevel } from '../../../core/permissions/useModuleVisibility'
+import { useAuth } from '../../../core/auth/AuthContext'
+import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
+import { membershipService } from '../../../core/memberships/service'
 import { icons } from '../../../lib/icons'
 
 interface NavbarProps {
@@ -25,11 +28,29 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   const tabPositionsRef = useRef<{ left: number, width: number }[]>([])
   const [hoveredTab, setHoveredTab] = useState<string | null>(null)
   const { level } = useModuleLevel('reservalab', { ignoreDisabledApps: true })
+  const { user } = useAuth()
+  const { workspace } = useWorkspace()
+  const [canManage, setCanManage] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    if (!user || !workspace?.id) {
+      setCanManage(false)
+      return
+    }
+    membershipService.can(user, 'reservelab.lab.manage', workspace.id)
+      .then((allowed) => { if (active) setCanManage(allowed) })
+      .catch(() => { if (active) setCanManage(false) })
+    return () => { active = false }
+  }, [user, workspace?.id])
 
   // Cargo com acesso 'dash' vê somente o dashboard
-  const visibleTabs = level === 'dash'
-    ? tabs.filter((t) => t.id === 'dashboard')
+  const roleTabs = canManage
+    ? [...tabs, { id: 'solicitacoes', label: 'Fila de Solicitações', icon: icons.ui.clock }]
     : tabs
+  const visibleTabs = level === 'dash'
+    ? roleTabs.filter((t) => t.id === 'dashboard')
+    : roleTabs
 
   const currentPath = location.pathname
   const isRoot = currentPath === '/reservalab' || currentPath === '/reservalab/'
@@ -37,7 +58,9 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
   const displayTab = hoveredTab ?? activeTab
 
   const handleNavigate = (tabId: string) => {
-    if (tabId === 'agenda') {
+    if (tabId === 'solicitacoes') {
+      navigate('/reservalab?queue=1')
+    } else if (tabId === 'agenda') {
       navigate('/reservalab')
     } else {
       navigate(`/reservalab/${tabId}`)
