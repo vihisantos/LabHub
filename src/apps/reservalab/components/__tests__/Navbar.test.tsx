@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Navbar } from '../Navbar'
@@ -44,7 +44,10 @@ function renderNavbar(path = '/reservalab', props = {}) {
 
 describe('Navbar', () => {
   beforeEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
     ;(useIsMobile as any).mockReturnValue(false)
+    ;(resolveActiveSlug as any).mockResolvedValue('tec')
   })
 
   it('renderiza desktop nav com tabs', async () => {
