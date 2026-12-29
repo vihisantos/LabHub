@@ -39,7 +39,7 @@ export function ReservaLabLayout() {
   // perfil (dark/dim/light, gerido pelo themeStore no app principal) manda aqui.
 
   // Apoio Acadêmico não acessa as páginas de Tablets nem Reservas, mesmo por URL direta.
-  const normalizedPath = location.pathname.replace(/\\/+$/, '')
+  const normalizedPath = location.pathname.replace(/\/+$/, '')
   const restrictedSubPage = normalizedPath === '/reservalab/tablets' || normalizedPath === '/reservalab/reservas'
   if (restrictedSubPage && !roleResolved) {
     return <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />
