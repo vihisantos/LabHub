@@ -54,6 +54,7 @@ export function Navbar({ statusAPI = 'online' }: NavbarProps) {
     if (!user || !workspace?.id) { setRoleResolved(true); return }
     resolveActiveSlug(user, workspace.id)
       .then((slug) => { if (active) { setRoleSlug(slug); setRoleResolved(true) } })
+      .catch(() => { if (active) { setRoleSlug(null); setRoleResolved(true) } })
     return () => { active = false }
   }, [user, workspace?.id])
 
