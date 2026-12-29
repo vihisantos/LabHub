@@ -923,7 +923,7 @@ export function AgendaView() {
               </div>
               {entry.created_by === user?.id && entry.status === 'aguardando' && <button type="button" disabled={saving} onClick={() => void leaveWaitlist(entry.id)} style={{ ...smallButton, color: '#dc2626' }}>Sair da lista</button>}
             </div>)}
-          </div>
+          </div>}
         </section>
       )}
 
