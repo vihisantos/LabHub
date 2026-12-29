@@ -373,6 +373,26 @@ export async function fetchPendingLabReservations(workspaceId: string | undefine
   return hydrateReservationProfiles((data ?? []) as LabReservation[])
 }
 
+/** Reservas ativas nas datas da fila, para sinalização visual de conflitos. */
+export async function fetchActiveLabReservationsOnDates(
+  workspaceId: string | undefined,
+  dates: string[],
+): Promise<LabReservation[]> {
+  const db = requireDb()
+  const wsId = requireWorkspace(workspaceId)
+  const uniqueDates = [...new Set(dates.filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))]
+  if (!uniqueDates.length) return []
+  const { data, error } = await db
+    .from('lab_reservations')
+    .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
+    .eq('workspace_id', wsId)
+    .eq('status', 'ativa')
+    .in('data', uniqueDates)
+    .limit(1000)
+  if (error) throw error
+  return (data ?? []) as LabReservation[]
+}
+
 /** Leitura real da agenda. RLS aplica o isolamento da membership no workspace. */
 export async function fetchLabReservations(
   workspaceId: string | undefined,
