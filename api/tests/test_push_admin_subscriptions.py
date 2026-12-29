@@ -16,18 +16,14 @@ from pathlib import Path
 
 import pytest
 
+from _api_loader import load_reservalab_module
+
 API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
 
 
 @pytest.fixture(scope='module')
 def push_module():
-    spec = importlib.util.spec_from_file_location('reservalab_api_admin_subs', API_FILE)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules['reservalab_api_admin_subs'] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
+    return load_reservalab_module()
 SUB_MILENA = {
     'key': 'a' * 64,
     'endpoint': 'https://fcm.googleapis.com/fcm/send/segredo-1',
