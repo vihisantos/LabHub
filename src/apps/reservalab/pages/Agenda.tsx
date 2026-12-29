@@ -9,7 +9,7 @@ import { useWorkspace } from '../../../core/workspaces/WorkspaceContext'
 import { useAuth } from '../../../core/auth/AuthContext'
 import { membershipService } from '../../../core/memberships/service'
 import { defaultDb } from '../../../lib/supabase'
-import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabMaintenanceRequest, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, fetchLabReservationBlockAudit, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationBlockAudit, type LabReservationAudit, type LabId } from '../services/labReservations'
+import { fetchLabReservations, fetchLabReservationAudit, createLabReservation, updateLabReservation, cancelLabReservation, createLabReservationSeries, fetchLabReservationBlocks, createLabMaintenanceRequest, createLabWaitlistEntry, fetchLabWaitlistEntries, cancelLabWaitlistEntry, type LabReservation, type LabReservationBlock, type LabReservationInput, type LabReservationWaitlistInput, type LabReservationWaitlistEntry, type LabReservationAudit, type LabId } from '../services/labReservations'
 import { addDays, dateInputValue, formatDate, formatHour, getAgendaWeek, HOUR_END, HOUR_START, getDefaultAgendaSlot, getWorkspaceLabIds, isPastAgendaSlot, layoutOverlappingAgendaEvents, startOfWeek, suggestAvailableSlots } from '../utils/agendaCalendar'
 
 function parseAgendaDate(value: string | null): Date | null {
@@ -97,7 +97,6 @@ export function AgendaView() {
   const [recurrenceFrequency, setRecurrenceFrequency] = useState<'none' | 'weekly' | 'biweekly'>('none')
   const [recurrenceUntil, setRecurrenceUntil] = useState('')
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<LabReservationBlock[]>([])
-  const [maintenanceAudit, setMaintenanceAudit] = useState<LabReservationBlockAudit[]>([])
   const [waitlistEntries, setWaitlistEntries] = useState<LabReservationWaitlistEntry[]>([])
   const [waitlistPayload, setWaitlistPayload] = useState<LabReservationWaitlistInput | null>(null)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
@@ -333,19 +332,6 @@ export function AgendaView() {
       void db.removeChannel(channel)
     }
   }, [workspace?.id, week])
-
-  useEffect(() => {
-    if (!workspace?.id) {
-      setMaintenanceAudit([])
-      return
-    }
-    if (!maintenanceOpen || !canManage) return
-    let active = true
-    fetchLabReservationBlockAudit(workspace.id)
-      .then((rows) => { if (active) setMaintenanceAudit(rows) })
-      .catch((error) => console.error('Erro ao carregar auditoria de manutenção:', error))
-    return () => { active = false }
-  }, [maintenanceOpen, workspace?.id, canManage])
 
   useEffect(() => {
     if (!workspace?.id) {
