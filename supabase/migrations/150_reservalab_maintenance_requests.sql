@@ -37,6 +37,12 @@ CREATE TABLE IF NOT EXISTS public.lab_reservation_maintenance_requests (
   CONSTRAINT lab_reservation_maintenance_labs CHECK (cardinality(labs) BETWEEN 1 AND 20)
 );
 
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_maintenance_workspace
+  ON public.lab_reservation_maintenance_requests (workspace_id);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_maintenance_reviewed_by
+  ON public.lab_reservation_maintenance_requests (reviewed_by);
+CREATE INDEX IF NOT EXISTS idx_lab_reservation_maintenance_created_block
+  ON public.lab_reservation_maintenance_requests (created_block_id);
 CREATE INDEX IF NOT EXISTS idx_lab_reservation_maintenance_queue
   ON public.lab_reservation_maintenance_requests (workspace_id, created_at)
   WHERE status = 'pendente';
