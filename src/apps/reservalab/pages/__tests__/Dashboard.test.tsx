@@ -87,12 +87,14 @@ describe('DashboardView — dados Supabase', () => {
   it('consulta reservas de laboratório no Supabase sem usar a planilha', async () => {
     renderDashboard()
     await waitFor(() => expect(fetchLabReservations).toHaveBeenCalled())
+    expect(fetchLabReservations).toHaveBeenCalledWith('ws-1', expect.any(String), expect.any(String))
     expect(screen.queryByTestId('lab-reservations-maintenance')).not.toBeInTheDocument()
   })
 
   it('continua consultando tablets no Supabase', async () => {
     renderDashboard()
     await waitFor(() => expect(fetchTabletReservas).toHaveBeenCalledTimes(1))
+    expect(fetchTabletReservas).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 'ws-1')
   })
 
 
