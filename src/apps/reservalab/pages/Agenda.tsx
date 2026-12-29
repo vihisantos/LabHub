@@ -78,6 +78,7 @@ export function AgendaView() {
   const [week, setWeek] = useState(() => startOfWeek(linkedDate || new Date()))
   const [monthCursor, setMonthCursor] = useState(() => new Date((linkedDate || new Date()).getFullYear(), (linkedDate || new Date()).getMonth(), 1))
   const [waitlistOpen, setWaitlistOpen] = useState(false)
+  const [waitlistLoading, setWaitlistLoading] = useState(false)
   const [visibleLabs, setVisibleLabs] = useState<LabId[]>(['LAB01', 'LAB02'])
   const [formOpen, setFormOpen] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -127,10 +128,12 @@ export function AgendaView() {
   useEffect(() => {
     if (!workspace?.id) {
       setWaitlistEntries([])
+      setWaitlistLoading(false)
       return
     }
     if (!waitlistOpen) return
     let active = true
+    setWaitlistLoading(true)
     const db = defaultDb
     const channel = db
       ? db.channel(`lab-waitlist:${workspace.id}`)
@@ -153,6 +156,7 @@ export function AgendaView() {
     fetchLabWaitlistEntries(workspace.id)
       .then((rows) => { if (active) setWaitlistEntries(rows) })
       .catch((error) => console.error('Erro ao carregar lista de espera:', error))
+      .finally(() => { if (active) setWaitlistLoading(false) })
     return () => {
       active = false
       if (channel && db) void db.removeChannel(channel)
@@ -913,8 +917,10 @@ export function AgendaView() {
       {waitlistOpen && (
         <section aria-label="Lista de espera" style={{ border: '1px solid var(--border)', borderRadius: 14, background: 'var(--bg-card)', padding: 15, marginBottom: 16 }}>
           <h2 style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>Lista de espera</h2>
-          {waitlistEntries.length === 0
-            ? <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sua lista de espera está vazia nesta unidade.</p>
+          {waitlistLoading
+            ? <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Carregando lista de espera…</p>
+            : waitlistEntries.length === 0
+              ? <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sua lista de espera está vazia nesta unidade.</p>
             : <div style={{ display: 'grid', gap: 7 }}>
             {waitlistEntries.map((entry) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', borderBottom: '1px solid var(--border)', padding: '7px 0' }}>
               <div>
