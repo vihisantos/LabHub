@@ -145,3 +145,61 @@ export function getWorkspaceLabIds(count: number | null | undefined): Array<`LAB
   const normalized = Math.max(1, Math.min(20, Math.trunc(Number(count) || 2)))
   return Array.from({ length: normalized }, (_, index) => `LAB${String(index + 1).padStart(2, '0')}` as `LAB${string}`)
 }
+
+
+export interface AgendaEventInterval {
+  id: string
+  start: number
+  duration: number
+}
+
+export interface AgendaEventLayout<T extends AgendaEventInterval> {
+  item: T
+  laneIndex: number
+  laneCount: number
+}
+
+/**
+ * Distribui eventos simultâneos em colunas lado a lado.
+ * Intervalos que se sobrepõem nunca compartilham a mesma coluna; colunas
+ * liberadas são reutilizadas por eventos posteriores do mesmo agrupamento.
+ */
+export function layoutOverlappingAgendaEvents<T extends AgendaEventInterval>(
+  events: T[],
+): AgendaEventLayout<T>[] {
+  const sorted = [...events].sort((a, b) => a.start - b.start
+    || (b.start + b.duration) - (a.start + a.duration)
+    || a.id.localeCompare(b.id))
+  const result = new Map<string, AgendaEventLayout<T>>()
+  let cluster: T[] = []
+  let clusterEnd = Number.NEGATIVE_INFINITY
+
+  const flushCluster = () => {
+    if (!cluster.length) return
+    const laneEnds: number[] = []
+    const assignments: Array<{ item: T; laneIndex: number }> = []
+    for (const item of cluster) {
+      let laneIndex = laneEnds.findIndex((end) => end <= item.start)
+      if (laneIndex < 0) laneIndex = laneEnds.length
+      laneEnds[laneIndex] = item.start + item.duration
+      assignments.push({ item, laneIndex })
+    }
+    for (const assignment of assignments) {
+      result.set(assignment.item.id, {
+        item: assignment.item,
+        laneIndex: assignment.laneIndex,
+        laneCount: laneEnds.length,
+      })
+    }
+    cluster = []
+    clusterEnd = Number.NEGATIVE_INFINITY
+  }
+
+  for (const item of sorted) {
+    if (cluster.length && item.start >= clusterEnd) flushCluster()
+    cluster.push(item)
+    clusterEnd = Math.max(clusterEnd, item.start + item.duration)
+  }
+  flushCluster()
+  return events.map((item) => result.get(item.id)!).filter(Boolean)
+}
