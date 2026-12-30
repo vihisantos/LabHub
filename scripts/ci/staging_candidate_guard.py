@@ -80,6 +80,11 @@ RECONCILE_155 = {
         "blob_sha1": "abe81a3f3e6b2d3aa2b7eb0d1ff88e830ea84181",
     }
 }
+# Exact forward repair for the missing public-request rejection trigger.
+REPAIR_156 = {
+    "filename": "156_restore_public_request_waitlist_rejection_trigger.sql",
+    "blob_sha1": "79c4785d140a2f88eaf2db7f13c874a1eacb8898",
+}
 RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136, **RECONCILE_155}
 
 
@@ -401,8 +406,14 @@ def verify_staging_reservalab_conflict_guard(api: ManagementAPI) -> None:
     ):
         raise ValueError("Staging 136 reconciliation failed: trigger attachment differs: " + repr(trigger))
 
-def verify_staging_waitlist_guard(api: ManagementAPI) -> None:
-    """Read-only proof of migration 155's waitlist guards, trigger and ACL."""
+def verify_staging_waitlist_guard(
+    api: ManagementAPI, *, allow_missing_public_rejection: bool = False
+) -> None:
+    """Read-only proof of migration 155's waitlist guards, trigger and ACL.
+
+    The pre-repair exception is allowed only for the exact pinned migration 156.
+    Post-apply verification always calls this without the exception.
+    """
     rows = api.query(
         "SELECT p.proname, p.pronargs, p.prorettype::regtype::text AS return_type, "
         "p.prosecdef AS is_security_definer, "
@@ -429,6 +440,8 @@ def verify_staging_waitlist_guard(api: ManagementAPI) -> None:
     }
     for name, fragments in requirements.items():
         row = function_map.get(name)
+        if not row and name == "notify_lab_waitlist_after_public_request_rejection" and allow_missing_public_rejection:
+            continue
         if not row or int(row.get("pronargs", -1)) != 0 or str(row.get("return_type", "")).lower() != "trigger":
             raise ValueError("Staging 155 reconciliation failed: missing trigger function " + name)
         definition = " ".join((row.get("definition") or "").lower().split())
@@ -454,6 +467,8 @@ def verify_staging_waitlist_guard(api: ManagementAPI) -> None:
         "WHERE n.nspname='public' AND c.relname='lab_reservation_requests' "
         "AND NOT t.tgisinternal AND p.proname='notify_lab_waitlist_after_public_request_rejection'"
     )
+    if allow_missing_public_rejection and triggers == []:
+        return
     if not isinstance(triggers, list) or len(triggers) != 1:
         raise ValueError("Staging 155 reconciliation failed: expected exactly one public-request rejection trigger")
     trigger = triggers[0]
@@ -572,10 +587,22 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
         # The one-time 135 reconciliation proves that this exact PR batch was
         # already applied before its artifact round-trip could attest it. Do
         # not let that exception append a new/unapplied migration.
-        batch_already_applied = bool(reconciled_versions) and all(
-            applied_map.get(version) == current[version][0]
-            for version in candidates
+        repair_156_pending = (
+            "155" in reconciled_versions
+            and candidates.get("156", (None, None, None))[0] == REPAIR_156["filename"]
+            and candidates.get("156", (None, None, None))[2] == REPAIR_156["blob_sha1"]
+            and applied_map.get("156") != REPAIR_156["filename"]
+            and all(
+                applied_map.get(version) == current[version][0]
+                for version in candidates if version != "156"
+            )
         )
+        batch_already_applied = (
+            bool(reconciled_versions) and all(
+                applied_map.get(version) == current[version][0]
+                for version in candidates
+            )
+        ) or repair_156_pending
         if not batch_already_applied:
             raise ValueError("staging has an unmerged candidate; promote it before adding migrations")
     return additions
@@ -771,7 +798,15 @@ def main():
                 elif version == "136":
                     verify_staging_reservalab_conflict_guard(api)
                 elif version == "155":
-                    verify_staging_waitlist_guard(api)
+                    repair = candidates.get("156", (None, None, None))
+                    repair_pending = (
+                        repair[0] == REPAIR_156["filename"]
+                        and repair[2] == REPAIR_156["blob_sha1"]
+                        and applied_map.get("156") != REPAIR_156["filename"]
+                    )
+                    verify_staging_waitlist_guard(
+                        api, allow_missing_public_rejection=repair_pending
+                    )
                 else:
                     raise ValueError("unknown semantic reconciliation version: " + version)
                 reconciled_versions.add(version)
