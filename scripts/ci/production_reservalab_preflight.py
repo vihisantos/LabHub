@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only production preflight for migrations 133-136 (ReservaLab).
+"""Read-only production preflight for migrations 133-137 (ReservaLab).
 
 This checks the live Production catalog, prerequisite rows and migration ledger
 through SELECT queries only. An existing reservation table is accepted only
@@ -241,7 +241,7 @@ def _one(api: ManagementAPI, sql: str) -> Mapping:
 
 
 def validate_snapshot(snapshot: Mapping) -> list[str]:
-    """Return blockers for the exact dependencies used by migrations 133-136."""
+    """Return blockers for the live ReservaLab schema contract through migration 137."""
     blockers: list[str] = []
     relations = snapshot["relations"]
     reservation_exists = relations.get("lab_reservations") is not None
@@ -268,7 +268,10 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
         ),
         "135": ("existing_workspace_function_present",),
         "136": ("existing_guard_function_present",),
-        "137": ("workspace_lab_validation_function_present", "workspace_lab_count_guard_function_present"),
+        "137": (
+            "workspace_lab_validation_function_present",
+            "workspace_lab_count_guard_function_present",
+        ),
     }
     for version, function_keys in required_functions_by_migration.items():
         if version in migration_history:
@@ -315,16 +318,29 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
         if "137" not in migration_history:
             required_constraints.append("lab_reservations_valid_labs")
         elif "lab_reservations_valid_labs" in constraints:
-            blockers.append("migration 137 is recorded but legacy fixed constraint lab_reservations_valid_labs is still present")
+            blockers.append(
+                "migration 137 is recorded but legacy fixed constraint "
+                "lab_reservations_valid_labs is still present"
+            )
         for constraint in required_constraints:
             if constraint not in constraints:
                 blockers.append(f"public.lab_reservations is missing constraint {constraint}")
 
         if "137" in migration_history:
-            if "trg_validate_workspace_lab_reservation_labs" not in set(snapshot["reservation_triggers"]):
-                blockers.append("public.lab_reservations is missing trigger trg_validate_workspace_lab_reservation_labs")
-            if "trg_guard_workspace_lab_count_change" not in set(snapshot["workspace_triggers"]):
-                blockers.append("public.workspaces is missing trigger trg_guard_workspace_lab_count_change")
+            if "trg_validate_workspace_lab_reservation_labs" not in set(
+                snapshot["reservation_triggers"]
+            ):
+                blockers.append(
+                    "public.lab_reservations is missing trigger "
+                    "trg_validate_workspace_lab_reservation_labs"
+                )
+            if "trg_guard_workspace_lab_count_change" not in set(
+                snapshot["workspace_triggers"]
+            ):
+                blockers.append(
+                    "public.workspaces is missing trigger "
+                    "trg_guard_workspace_lab_count_change"
+                )
 
         policies = {
             str(row.get("policyname")): str(row.get("cmd"))
@@ -416,8 +432,12 @@ def read_snapshot(api: ManagementAPI) -> dict:
             row.get("conname") for row in (api.query(_RESERVATION_CONSTRAINTS_SQL) or [])
         ] if reservation_exists else [],
         "reservation_policies": api.query(_RESERVATION_POLICIES_SQL) or [],
-        "reservation_triggers": [row.get("tgname") for row in (api.query(_RESERVATION_TRIGGERS_SQL) or [])] if reservation_exists else [],
-        "workspace_triggers": [row.get("tgname") for row in (api.query(_WORKSPACE_TRIGGERS_SQL) or [])],
+        "reservation_triggers": [
+            row.get("tgname") for row in (api.query(_RESERVATION_TRIGGERS_SQL) or [])
+        ] if reservation_exists else [],
+        "workspace_triggers": [
+            row.get("tgname") for row in (api.query(_WORKSPACE_TRIGGERS_SQL) or [])
+        ],
     }
 
 
