@@ -82,15 +82,19 @@ FROM information_schema.role_table_grants
 WHERE table_schema='public' AND table_name='lab_reservations'
 ORDER BY grantee, privilege_type;
 
--- 9) Histórico de migrations, se a tabela padrão existir.
--- A consulta usa to_regclass para não falhar quando a tabela estiver ausente.
-SELECT to_regclass('supabase_migrations.schema_migrations') AS supabase_history_table,
-       to_regclass('public.schema_migrations') AS public_history_table;
+-- 9) Histórico de migrations do runner LabHub.
+-- O runner usa public.schema_migrations(version, filename, applied_at, duration_ms).
+-- Primeiro confirme a existência da tabela e inspecione suas colunas.
+SELECT to_regclass('public.schema_migrations') AS migration_history_table;
 
--- Para consultar o ledger, primeiro confira qual das relações acima existe.
--- Se supabase_history_table retornar 'supabase_migrations.schema_migrations',
--- execute separadamente:
--- SELECT version, name FROM supabase_migrations.schema_migrations
--- WHERE version::text BETWEEN '133' AND '156' ORDER BY version;
--- Se public_history_table retornar 'public.schema_migrations', adapte a consulta
--- ao nome das colunas mostrado em information_schema.columns.
+SELECT ordinal_position, column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema='public' AND table_name='schema_migrations'
+ORDER BY ordinal_position;
+
+-- Se migration_history_table retornar 'schema_migrations', execute separadamente
+-- esta consulta para ver as migrations 133–156 e a linha de baseline:
+-- SELECT version, filename, applied_at, duration_ms
+-- FROM public.schema_migrations
+-- WHERE version BETWEEN '133' AND '156' OR filename='__baseline__'
+-- ORDER BY version;
