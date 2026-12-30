@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 
 vi.mock('../../services/api', () => ({ fetchReservas: vi.fn() }))
 vi.mock('../../services/supabase', () => ({ fetchTabletReservas: vi.fn() }))
@@ -40,15 +40,14 @@ describe('useUpcomingReservations', () => {
     const { result } = renderHook(() =>
       useUpcomingReservations('campus-a', 'ws-1'),
     )
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
-    })
 
-    expect(result.current.labReservas).toHaveLength(1)
+    await waitFor(() => {
+      expect(result.current.labReservas).toHaveLength(1)
+      expect(result.current.tabletReservas).toHaveLength(1)
+    })
     expect(result.current.labReservas[0]).toEqual({
       label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. A',
     })
-    expect(result.current.tabletReservas).toHaveLength(1)
   })
 
   it('filtra tablets fora do dia atual', async () => {
@@ -66,8 +65,8 @@ describe('useUpcomingReservations', () => {
     ])
 
     const { result } = renderHook(() => useUpcomingReservations('campus-a', 'ws-1'))
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
+    await waitFor(() => {
+      expect(fetchTabletReservas).toHaveBeenCalled()
     })
 
     expect(result.current.tabletReservas).toHaveLength(0)
