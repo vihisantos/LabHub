@@ -482,6 +482,37 @@ def verify_staging_waitlist_guard(
         raise ValueError("Staging 155 reconciliation failed: trigger attachment differs: " + repr(trigger))
 
 
+
+def should_reconcile_applied_repair_156(candidates, current, applied, fingerprints) -> bool:
+    """Allow only the exact, already-applied 156 repair after catalog proof.
+
+    This handles the interrupted staging round-trip where SQL 156 reached
+    schema_migrations but the CI fingerprint row was never reserved.
+    """
+    candidate = candidates.get("156", (None, None, None))
+    filename, digest, blob_sha1 = candidate
+    if (
+        filename != REPAIR_156["filename"]
+        or blob_sha1 != REPAIR_156["blob_sha1"]
+        or current.get("156") != (filename, digest)
+    ):
+        return False
+
+    applied_map = {
+        row["version"]: row["filename"]
+        for row in applied
+        if row["filename"] != "__baseline__"
+    }
+    if applied_map.get("156") != filename:
+        return False
+
+    fingerprint_map = {row["version"]: row for row in fingerprints}
+    fingerprint = fingerprint_map.get("156")
+    return fingerprint is None or (
+        fingerprint.get("filename") == filename
+        and fingerprint.get("sha256") == digest
+    )
+
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
@@ -810,6 +841,17 @@ def main():
                 else:
                     raise ValueError("unknown semantic reconciliation version: " + version)
                 reconciled_versions.add(version)
+
+        # Migration 156 may already be present in schema_migrations when an
+        # earlier staging attempt stopped before reserving its fingerprint.
+        # Adopt it only when the exact pinned SQL blob is the applied file
+        # and the live database proves the complete waitlist function/trigger
+        # contract. Any conflicting fingerprint remains a hard block.
+        if should_reconcile_applied_repair_156(
+            candidates, current, applied, fingerprints
+        ):
+            verify_staging_waitlist_guard(api)
+            reconciled_versions.add("156")
 
         additions = plan(
             candidates, current, applied, fingerprints, args.event, reconciled_versions,
