@@ -378,6 +378,20 @@ def read_snapshot(api: ManagementAPI) -> dict:
     }
 
 
+def success_message(snapshot: Mapping) -> str:
+    """Describe the actual reservation-table state after a successful preflight."""
+    if snapshot["relations"].get("lab_reservations") is None:
+        reservation_status = "public.lab_reservations ainda não existe"
+    else:
+        reservation_status = (
+            "public.lab_reservations validada conforme ao ledger e ao contrato 133–136"
+        )
+    return (
+        "[production-schema-preflight] PASS: dependências, tipos, funções, "
+        f"roles e índice RBAC compatíveis; {reservation_status}."
+    )
+
+
 def main() -> int:
     try:
         policy = resolve_policy(target=PRODUCTION)
@@ -394,7 +408,8 @@ def main() -> int:
             project_ref_env_var=policy.project_ref_env_var,
         )
         api._headers()
-        blockers = validate_snapshot(read_snapshot(api))
+        snapshot = read_snapshot(api)
+        blockers = validate_snapshot(snapshot)
     except (ApiError, TargetEnvironmentError, RuntimeError, OSError) as exc:
         print(f"[production-schema-preflight] BLOCK: {exc}", file=sys.stderr)
         return 1
@@ -405,10 +420,7 @@ def main() -> int:
             print(f"[production-schema-preflight] - {blocker}", file=sys.stderr)
         return 1
 
-    print(
-        "[production-schema-preflight] PASS: dependências, tipos, funções, "
-        "roles e índice RBAC compatíveis; lab_reservations ainda não existe."
-    )
+    print(success_message(snapshot))
     return 0
 
 
