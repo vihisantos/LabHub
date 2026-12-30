@@ -143,7 +143,7 @@ describe('Reports — envio por e-mail', () => {
     })
 
     expect(mockSendWeeklyReportEmail).toHaveBeenCalledWith({ workspace_id: 'ws-a', to: 'admin@example.com' })
-    expect(screen.getByText(/Relatório enviado com sucesso/)).toBeInTheDocument()
+    expect(screen.getByText(/O Resend aceitou a solicitação/)).toBeInTheDocument()
   })
 })
 
