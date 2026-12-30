@@ -3,11 +3,12 @@ import { act, renderHook } from '@testing-library/react'
 import { useUpcomingReservations } from '../useUpcomingReservations'
 
 const mocks = vi.hoisted(() => ({
-  fetchReservas: vi.fn(),
+  fetchLabReservations: vi.fn(),
   fetchTabletReservas: vi.fn(),
 }))
 
-vi.mock('../../services/api', () => ({ fetchReservas: mocks.fetchReservas }))
+vi.mock('../../services/labReservations', () => ({ fetchLabReservations: mocks.fetchLabReservations }))
+vi.mock('../../../../lib/supabase', () => ({ defaultDb: null }))
 vi.mock('../../services/supabase', () => ({ fetchTabletReservas: mocks.fetchTabletReservas }))
 
 async function flushPromises() {
@@ -21,7 +22,7 @@ async function flushPromises() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
-  mocks.fetchReservas.mockResolvedValue({ lab1_reservas: [], lab2_reservas: [] })
+  mocks.fetchLabReservations.mockResolvedValue([])
   mocks.fetchTabletReservas.mockResolvedValue([])
 })
 
@@ -32,7 +33,7 @@ afterEach(() => {
 
 describe('useUpcomingReservations — polling econômico', () => {
   it('não consulta em segundo plano e atualiza imediatamente ao voltar', async () => {
-    const { unmount } = renderHook(() => useUpcomingReservations('piracicaba', 'ws-1'))
+    const { unmount } = renderHook(() => useUpcomingReservations('ws-1'))
     await flushPromises()
     expect(mocks.fetchTabletReservas).toHaveBeenCalledTimes(1)
 
