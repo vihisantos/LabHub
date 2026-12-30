@@ -237,6 +237,10 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
             # dedicated regressions below assert missing functions are blocked.
             "existing_manage_function_present": True,
             "existing_notification_function_present": True,
+            "workspace_lab_validation_function_present": True,
+            "workspace_lab_count_guard_function_present": True,
+            "workspace_lab_validation_function_compatible": True,
+            "workspace_lab_count_guard_function_compatible": True,
             "existing_workspace_function_present": True,
             "existing_guard_function_present": True,
             "existing_manage_function_compatible": True,
@@ -250,6 +254,8 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
         "reservation_relation": {},
         "reservation_constraints": [],
         "reservation_policies": [],
+        "reservation_triggers": [],
+        "workspace_triggers": [],
     }
     assert module.validate_snapshot(snapshot) == []
 
@@ -261,6 +267,7 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
         {"version": "134", "filename": "134_lab_reservations_past_time_guard.sql"},
         {"version": "135", "filename": "135_restore_reservalab_workspace_enabled.sql"},
         {"version": "136", "filename": "136_restore_reservalab_conflict_guard.sql"},
+        {"version": "137", "filename": "137_workspace_lab_count.sql"},
     ]
     applied["reservation_columns"] = [
         {"column_name": name, "udt_name": kind, "is_nullable": nullable}
@@ -270,16 +277,27 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
         "relrowsecurity": True,
         "relforcerowsecurity": True,
     }
-    applied["reservation_constraints"] = [
-        "lab_reservations_valid_interval",
-        "lab_reservations_valid_labs",
-    ]
+    applied["reservation_constraints"] = ["lab_reservations_valid_interval"]
+    applied["reservation_triggers"] = ["trg_validate_workspace_lab_reservation_labs"]
+    applied["workspace_triggers"] = ["trg_guard_workspace_lab_count_change"]
     applied["reservation_policies"] = [
         {"policyname": "lab_reservations_select", "cmd": "SELECT"},
         {"policyname": "lab_reservations_insert", "cmd": "INSERT"},
         {"policyname": "lab_reservations_update", "cmd": "UPDATE"},
     ]
     assert module.validate_snapshot(applied) == []
+
+    # Migration 137 intentionally replaces the fixed LAB01/LAB02 CHECK with
+    # workspace-scoped validation and must not be rejected as schema drift.
+    missing_trigger = dict(applied, reservation_triggers=[])
+    assert any("trg_validate_workspace_lab_reservation_labs" in item
+               for item in module.validate_snapshot(missing_trigger))
+    missing_workspace_column = dict(applied, columns=[
+        row for row in applied["columns"]
+        if (row["table_name"], row["column_name"]) != ("workspaces", "lab_count")
+    ])
+    assert any("workspaces.lab_count" in item
+               for item in module.validate_snapshot(missing_workspace_column))
 
     # A pre-existing table without a matching ledger row is never auto-adopted.
     untracked = dict(applied)
