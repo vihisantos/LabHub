@@ -663,3 +663,63 @@ def test_migration_156_applied_without_fingerprint_requires_exact_catalog_adopti
     assert not should_reconcile_applied_repair_156(
         candidates, current, [], []
     )
+
+
+
+@pytest.mark.parametrize(
+    "preflight_conclusion,production_apply_conclusion,staging_job_conclusion,"
+    "staging_apply_conclusion,validation_conclusion,expected",
+    [
+        ("failure", "skipped", "success", "success", "success", True),
+        ("success", "skipped", "success", "success", "success", False),
+        ("failure", "success", "success", "success", "success", False),
+        ("failure", "failure", "success", "success", "success", False),
+        ("failure", "skipped", "failure", "success", "success", False),
+        ("failure", "skipped", "success", "skipped", "success", False),
+        ("failure", "skipped", "success", "success", "failure", False),
+    ],
+)
+def test_main_guard_allows_only_proven_production_preflight_failure_before_apply(
+    monkeypatch, preflight_conclusion, production_apply_conclusion,
+    staging_job_conclusion, staging_apply_conclusion, validation_conclusion, expected,
+):
+    from ci import staging_candidate_guard as guard
+
+    sha = "d" * 40
+    monkeypatch.setattr(guard, "_main_head_sha", lambda *_args: sha)
+    monkeypatch.setattr(guard, "_migrations_workflow_id", lambda *_args: 42)
+
+    def fake_get(url, token, params):
+        if url.endswith("/workflows/42/runs"):
+            return {"workflow_runs": [{
+                "id": 124, "head_sha": sha, "head_branch": "main",
+                "event": "push", "status": "completed", "conclusion": "failure",
+            }]}
+        assert url.endswith("/runs/124/jobs")
+        return {"jobs": [
+            {"name": "Validate on disposable PostgreSQL 17",
+             "status": "completed", "conclusion": validation_conclusion},
+            {"name": "Stage migrations (dry-run, apply, integration, health)",
+             "status": "completed", "conclusion": staging_job_conclusion, "steps": [
+                 {"name": "Apply pending migrations to Staging (pending only)",
+                  "status": "completed", "conclusion": staging_apply_conclusion},
+             ]},
+            {"name": "Apply pending migrations to Production",
+             "status": "completed", "conclusion": "failure", "steps": [
+                 {"name": "Production ReservaLab schema preflight (read-only)",
+                  "status": "completed", "conclusion": preflight_conclusion},
+                 {"name": "Apply pending migrations (pending only)",
+                  "status": "completed", "conclusion": production_apply_conclusion},
+             ]},
+        ]}
+
+    monkeypatch.setattr(guard, "_get_json", fake_get)
+    if expected:
+        guard.require_main_settled(
+            sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
+        )
+    else:
+        with pytest.raises(ValueError, match="main production migration job"):
+            guard.require_main_settled(
+                sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
+            )

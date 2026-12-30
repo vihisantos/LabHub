@@ -727,7 +727,41 @@ def require_main_settled(base_sha: str, *, api_url: str, repo: str, token: str) 
             and apply_step.get("status") == "completed"
             and apply_step.get("conclusion") == "skipped"
         )
-        if not proven_no_staging_apply:
+        production_job = next((
+            job for job in rows
+            if job.get("name") == "Apply pending migrations to Production"
+        ), None)
+        production_steps = production_job.get("steps") if isinstance(production_job, dict) else None
+        preflight_step = next((
+            step for step in (production_steps or [])
+            if step.get("name") == "Production ReservaLab schema preflight (read-only)"
+        ), None)
+        production_apply_step = next((
+            step for step in (production_steps or [])
+            if step.get("name") == "Apply pending migrations (pending only)"
+        ), None)
+        staging_apply_completed = (
+            isinstance(apply_step, dict)
+            and apply_step.get("status") == "completed"
+            and apply_step.get("conclusion") == "success"
+        )
+        proven_no_production_apply = (
+            validation_passed
+            and isinstance(staging_job, dict)
+            and staging_job.get("status") == "completed"
+            and staging_job.get("conclusion") == "success"
+            and staging_apply_completed
+            and isinstance(production_job, dict)
+            and production_job.get("status") == "completed"
+            and production_job.get("conclusion") == "failure"
+            and isinstance(preflight_step, dict)
+            and preflight_step.get("status") == "completed"
+            and preflight_step.get("conclusion") == "failure"
+            and isinstance(production_apply_step, dict)
+            and production_apply_step.get("status") == "completed"
+            and production_apply_step.get("conclusion") == "skipped"
+        )
+        if not proven_no_staging_apply and not proven_no_production_apply:
             raise ValueError("main production migration job has not passed and no safe pre-apply failure was proven")
     # Re-read immediately before allowing the reservation.
     if _main_head_sha(api_url, repo, token, "main").lower() != base_sha.lower():
