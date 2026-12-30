@@ -6196,7 +6196,7 @@ def chamados_reports_weekly_email():
             workspace_id=workspace_id or 'global',
         )
         if not ok:
-            return jsonify({'error': err}), (429 if 'Limite de envio' in err or 'envio em andamento' in err else (400 if 'não configurado' in err or 'destinatário' in err or 'válido' in err else 502))
+            return jsonify({'error': err}), (503 if 'desativado' in err or 'indisponível' in err else (429 if 'Limite de envio' in err or 'envio em andamento' in err else (400 if 'não configurado' in err or 'destinatário' in err or 'válido' in err else 502)))
 
         return jsonify({'ok': True, 'total': report['total'], 'sent_to': to, 'cooldown_seconds': 600})
     except Exception as e:
