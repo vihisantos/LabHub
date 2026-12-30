@@ -247,7 +247,7 @@ def test_dispatcher_desliga_retry_do_sdk_e_devolve_para_outbox(configured, monke
 
 def test_real_sdk_producao_nao_propaga_header_de_bypass(configured, monkeypatch):
     """Publicação e context.sleep no domínio oficial sem segredo da Preview."""
-    url = "https://lab-hub-pi.vercel.app" + workflow.WORKFLOW_PATH
+    url = "https://labhub.capybaraholding.com.br" + workflow.WORKFLOW_PATH
     monkeypatch.setenv("VERCEL_ENV", "production")
     monkeypatch.setenv(workflow.URL_ENV, url)
     monkeypatch.delenv(workflow.VERCEL_BYPASS_ENV)

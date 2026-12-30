@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from _api_loader import load_reservalab_module
-
 API_FILE = Path(__file__).resolve().parents[2] / 'src' / 'apps' / 'reservalab' / 'api' / 'app.py'
 
 

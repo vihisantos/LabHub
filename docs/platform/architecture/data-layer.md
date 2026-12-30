@@ -131,7 +131,7 @@ Componente → ticketService → fetch('/api/chamados') → Flask → Supabase
 ### Padrão 4 — Fonte externa (ReservaLab)
 
 ```text
-Componente → fetch('/api/reservas') → Flask → planilha Excel no SharePoint
+Agenda/Dashboard/Central → Supabase JS → public.lab_reservations → RLS/RBAC por workspace
 ```
 
 ## Coleções somente locais

@@ -42,14 +42,8 @@ RESERVALAB_API_FILE = (
 
 
 def load_reservalab_module():
-    """Return the one session-wide legacy module without re-registering routes.
-
-    The Core runtime owns a single Flask instance. Test modules must not execute
-    the legacy entrypoint under different importlib names after that app has
-    handled a request, because each execution registers the same routes again.
-    """
+    """Return the one session-wide legacy module without re-registering routes."""
     target = RESERVALAB_API_FILE.resolve()
-
     for module in tuple(sys.modules.values()):
         module_file = getattr(module, "__file__", None)
         if not module_file or getattr(module, "app", None) is None:
@@ -61,7 +55,6 @@ def load_reservalab_module():
         except (OSError, RuntimeError, TypeError):
             continue
 
-    # First load uses the historical import name expected by api/app.py.
     existing = sys.modules.get("app")
     existing_file = getattr(existing, "__file__", None)
     if existing_file:

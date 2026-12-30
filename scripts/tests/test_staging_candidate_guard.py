@@ -248,6 +248,42 @@ def test_migration_136_catalog_verifier_rejects_missing_or_disabled_trigger():
         guard.verify_staging_reservalab_conflict_guard(FakeAPI())
 
 
+def test_migration_155_reconciliation_is_exact_and_requires_catalog_attestation():
+    from ci.staging_candidate_guard import RECONCILE_155, RECONCILIATIONS
+
+    assert RECONCILIATIONS["155"] == RECONCILE_155["155"]
+    policy = RECONCILE_155["155"]
+    name = policy["filename"]
+    candidates = {"155": (name, policy["current_sha256"], policy["blob_sha1"])}
+    current = {"155": (name, policy["current_sha256"])}
+    applied = [{"version": "155", "filename": name}]
+    old_fingerprint = [{
+        "version": "155", "filename": name, "sha256": policy["reserved_sha256"],
+    }]
+
+    assert plan(candidates, current, applied, old_fingerprint, "pull_request", {"155"}) == []
+    with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
+        plan(candidates, current, applied, [
+            dict(old_fingerprint[0], sha256="f" * 64),
+        ], "pull_request", {"155"})
+    with pytest.raises(ValueError, match="semantic reconciliation allowlist mismatch"):
+        plan(
+            candidates, {"155": (name, "c" * 64)}, applied,
+            old_fingerprint, "pull_request", {"155"},
+        )
+
+
+def test_migration_155_catalog_verifier_rejects_missing_functions():
+    from ci import staging_candidate_guard as guard
+
+    class FakeAPI:
+        def query(self, _sql):
+            return []
+
+    with pytest.raises(ValueError, match="Staging 155 reconciliation failed"):
+        guard.verify_staging_waitlist_guard(FakeAPI())
+
+
 def test_manual_122_exact_preverified_blob_only():
     assert plan(CANDIDATES, CURRENT, APPLIED, [], "pull_request") == [("122", NAME, DIGEST)]
     with pytest.raises(ValueError, match="no verified fingerprint"):
@@ -453,4 +489,177 @@ def test_staging_lab_constraint_rejects_unrestricted_or_wrong_lab_values():
     )
     assert not verify_lab_array_constraint(
         "CHECK (labs <@ ARRAY['LAB01'::text, 'LAB03'::text])"
+    )
+
+
+@pytest.mark.parametrize(
+    "apply_conclusion,validation_conclusion,expected",
+    [
+        ("skipped", "success", True),
+        ("success", "success", False),
+        ("failure", "success", False),
+        ("skipped", "failure", False),
+    ],
+)
+def test_main_guard_allows_only_proven_failure_before_staging_apply(
+    monkeypatch, apply_conclusion, validation_conclusion, expected
+):
+    from ci import staging_candidate_guard as guard
+
+    sha = "c" * 40
+    monkeypatch.setattr(guard, "_main_head_sha", lambda *_args: sha)
+    monkeypatch.setattr(guard, "_migrations_workflow_id", lambda *_args: 42)
+
+    def fake_get(url, token, params):
+        if url.endswith("/workflows/42/runs"):
+            return {"workflow_runs": [{
+                "id": 123, "head_sha": sha, "head_branch": "main",
+                "event": "push", "status": "completed", "conclusion": "failure",
+            }]}
+        assert url.endswith("/runs/123/jobs")
+        return {"jobs": [
+            {"name": "Validate on disposable PostgreSQL 17",
+             "status": "completed", "conclusion": validation_conclusion},
+            {"name": "Stage migrations (dry-run, apply, integration, health)",
+             "status": "completed", "conclusion": "failure", "steps": [
+                 {"name": "Apply pending migrations to Staging (pending only)",
+                  "status": "completed", "conclusion": apply_conclusion},
+             ]},
+            {"name": "Apply pending migrations to Production",
+             "status": "completed", "conclusion": "skipped"},
+        ]}
+
+    monkeypatch.setattr(guard, "_get_json", fake_get)
+    if expected:
+        guard.require_main_settled(
+            sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
+        )
+    else:
+        with pytest.raises(ValueError, match="main production migration job"):
+            guard.require_main_settled(
+                sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
+            )
+
+
+def test_migration_156_is_the_only_allowed_forward_repair_for_155():
+    import hashlib
+    from ci.staging_candidate_guard import REPAIR_156, RECONCILE_155
+
+    path = SCRIPTS.parent / "supabase" / "migrations" / REPAIR_156["filename"]
+    data = path.read_bytes()
+    blob = hashlib.sha1(
+        b"blob " + str(len(data)).encode() + b"\0" + data,
+        usedforsecurity=False,
+    ).hexdigest()
+    assert blob == REPAIR_156["blob_sha1"]
+
+    old = RECONCILE_155["155"]
+    repair = REPAIR_156
+    candidates = {
+        "155": (old["filename"], old["current_sha256"], old["blob_sha1"]),
+        "156": (repair["filename"], "d" * 64, repair["blob_sha1"]),
+    }
+    current = {
+        "155": (old["filename"], old["current_sha256"]),
+        "156": (repair["filename"], "d" * 64),
+    }
+    applied = [{"version": "155", "filename": old["filename"]}]
+    fingerprints = [{
+        "version": "155", "filename": old["filename"],
+        "sha256": old["reserved_sha256"],
+    }]
+    assert plan(candidates, current, applied, fingerprints, "pull_request", {"155"}) == [
+        ("156", repair["filename"], "d" * 64)
+    ]
+
+    # A different file reusing version 156 cannot use the repair exception.
+    wrong_candidates = dict(candidates)
+    wrong_candidates["156"] = ("156_other.sql", "d" * 64, "f" * 40)
+    wrong_current = dict(current)
+    wrong_current["156"] = ("156_other.sql", "d" * 64)
+    with pytest.raises(ValueError, match="unmerged candidate"):
+        plan(wrong_candidates, wrong_current, applied, fingerprints, "pull_request", {"155"})
+
+
+def test_migration_155_pre_repair_verifier_allows_only_missing_second_function_and_trigger():
+    from ci import staging_candidate_guard as guard
+
+    first = {
+        "proname": "notify_lab_waitlist_on_release",
+        "pronargs": 0,
+        "return_type": "trigger",
+        "is_security_definer": True,
+        "has_safe_search_path": True,
+        "definition": """CREATE FUNCTION public.notify_lab_waitlist_on_release()
+          RETURNS trigger SECURITY DEFINER SET search_path TO 'public' AS $function$
+          BEGIN
+            IF OLD.status NOT IN ('ativa', 'pendente') THEN RETURN NEW; END IF;
+            SELECT 1 FROM public.lab_reservation_requests q WHERE q.status = 'pendente';
+            SELECT 1 FROM public.lab_reservation_maintenance_requests m;
+            PERFORM public.notification_create_with_outbox('{}'::jsonb, '{}'::jsonb);
+            FOR UPDATE;
+            RETURN NEW;
+          END $function$""",
+        "anon_execute": False,
+        "authenticated_execute": False,
+        "service_role_execute": True,
+    }
+
+    class FakeAPI:
+        def __init__(self):
+            self.calls = 0
+
+        def query(self, sql):
+            self.calls += 1
+            if "pg_get_functiondef(p.oid) AS definition" in sql:
+                return [first]
+            assert "pg_get_triggerdef(t.oid) AS definition" in sql
+            return []
+
+    with pytest.raises(ValueError, match="missing trigger function"):
+        guard.verify_staging_waitlist_guard(FakeAPI())
+
+    api = FakeAPI()
+    guard.verify_staging_waitlist_guard(api, allow_missing_public_rejection=True)
+    assert api.calls == 2
+
+
+def test_migration_156_applied_without_fingerprint_requires_exact_catalog_adoption():
+    from ci.staging_candidate_guard import (
+        REPAIR_156,
+        plan,
+        should_reconcile_applied_repair_156,
+    )
+
+    name = REPAIR_156["filename"]
+    digest = "e" * 64
+    candidates = {"156": (name, digest, REPAIR_156["blob_sha1"])}
+    current = {"156": (name, digest)}
+    applied = [{"version": "156", "filename": name}]
+
+    # Exact applied SQL with no fingerprint is eligible for semantic
+    # catalog verification, and only then can the plan adopt it.
+    assert should_reconcile_applied_repair_156(candidates, current, applied, [])
+    assert plan(candidates, current, applied, [], "pull_request", {"156"}) == [
+        ("156", name, digest)
+    ]
+
+    # A conflicting fingerprint, altered SQL blob, wrong filename, or
+    # unapplied migration must never use the one-time repair path.
+    wrong_fingerprint = [{
+        "version": "156", "filename": name, "sha256": "f" * 64,
+    }]
+    assert not should_reconcile_applied_repair_156(
+        candidates, current, applied, wrong_fingerprint
+    )
+    wrong_blob = {"156": (name, digest, "a" * 40)}
+    assert not should_reconcile_applied_repair_156(
+        wrong_blob, current, applied, []
+    )
+    wrong_name = {"156": ("156_other.sql", digest, REPAIR_156["blob_sha1"])}
+    assert not should_reconcile_applied_repair_156(
+        wrong_name, {"156": ("156_other.sql", digest)}, applied, []
+    )
+    assert not should_reconcile_applied_repair_156(
+        candidates, current, [], []
     )

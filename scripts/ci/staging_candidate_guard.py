@@ -69,7 +69,23 @@ RECONCILE_136 = {
         "blob_sha1": "7155cc1d7efca0ba110f3b35bfa7619c51de72a8",
     }
 }
-RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136}
+# 155 was reserved in staging before its delimiter correction. Permit this
+# exact hash transition only after the live database proves both trigger
+# functions, trigger attachment and service-role-only execution privileges.
+RECONCILE_155 = {
+    "155": {
+        "filename": "155_reservalab_waitlist_public_request_guard.sql",
+        "reserved_sha256": "7b4f1db3bcd49db73028ac3644a0210048a0e8fe60239a53b6a348c59a0a6ce3",
+        "current_sha256": "ab63e52ee57ca64709ef54ac5c4d460b9a8f320b9bba16c0e7c8e480606ea758",
+        "blob_sha1": "abe81a3f3e6b2d3aa2b7eb0d1ff88e830ea84181",
+    }
+}
+# Exact forward repair for the missing public-request rejection trigger.
+REPAIR_156 = {
+    "filename": "156_restore_public_request_waitlist_rejection_trigger.sql",
+    "blob_sha1": "79c4785d140a2f88eaf2db7f13c874a1eacb8898",
+}
+RECONCILIATIONS = {**RECONCILE_133, **RECONCILE_135, **RECONCILE_136, **RECONCILE_155}
 
 
 def verify_lab_array_constraint(definition: str) -> bool:
@@ -390,6 +406,113 @@ def verify_staging_reservalab_conflict_guard(api: ManagementAPI) -> None:
     ):
         raise ValueError("Staging 136 reconciliation failed: trigger attachment differs: " + repr(trigger))
 
+def verify_staging_waitlist_guard(
+    api: ManagementAPI, *, allow_missing_public_rejection: bool = False
+) -> None:
+    """Read-only proof of migration 155's waitlist guards, trigger and ACL.
+
+    The pre-repair exception is allowed only for the exact pinned migration 156.
+    Post-apply verification always calls this without the exception.
+    """
+    rows = api.query(
+        "SELECT p.proname, p.pronargs, p.prorettype::regtype::text AS return_type, "
+        "p.prosecdef AS is_security_definer, "
+        "COALESCE(p.proconfig @> ARRAY['search_path=public']::text[], false) AS has_safe_search_path, "
+        "pg_get_functiondef(p.oid) AS definition, "
+        "has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute, "
+        "has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute, "
+        "has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role_execute "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "WHERE n.nspname='public' AND p.proname IN "
+        "('notify_lab_waitlist_on_release','notify_lab_waitlist_after_public_request_rejection')"
+    )
+    function_map = {row.get("proname"): row for row in rows or []}
+    requirements = {
+        "notify_lab_waitlist_on_release": (
+            "public.lab_reservation_requests", "public.lab_reservation_maintenance_requests",
+            "public.notification_create_with_outbox", "status = 'pendente'", "for update",
+        ),
+        "notify_lab_waitlist_after_public_request_rejection": (
+            "new.status <> 'recusada'", "public.lab_reservation_requests",
+            "public.lab_reservation_maintenance_requests", "pg_advisory_xact_lock",
+            "public.notification_create_with_outbox",
+        ),
+    }
+    for name, fragments in requirements.items():
+        row = function_map.get(name)
+        if not row and name == "notify_lab_waitlist_after_public_request_rejection" and allow_missing_public_rejection:
+            continue
+        if not row or int(row.get("pronargs", -1)) != 0 or str(row.get("return_type", "")).lower() != "trigger":
+            raise ValueError("Staging 155 reconciliation failed: missing trigger function " + name)
+        definition = " ".join((row.get("definition") or "").lower().split())
+        missing = [fragment for fragment in fragments if fragment not in definition]
+        if missing:
+            raise ValueError(
+                "Staging 155 reconciliation failed: " + name + " missing " + repr(missing)
+            )
+        if row.get("is_security_definer") is not True or row.get("has_safe_search_path") is not True:
+            raise ValueError("Staging 155 reconciliation failed: unsafe function security settings " + name)
+        if (
+            row.get("anon_execute") is not False
+            or row.get("authenticated_execute") is not False
+            or row.get("service_role_execute") is not True
+        ):
+            raise ValueError("Staging 155 reconciliation failed: EXECUTE grants differ for " + name)
+
+    triggers = api.query(
+        "SELECT t.tgname, t.tgenabled, pg_get_triggerdef(t.oid) AS definition "
+        "FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "JOIN pg_proc p ON p.oid=t.tgfoid "
+        "WHERE n.nspname='public' AND c.relname='lab_reservation_requests' "
+        "AND NOT t.tgisinternal AND p.proname='notify_lab_waitlist_after_public_request_rejection'"
+    )
+    if allow_missing_public_rejection and triggers == []:
+        return
+    if not isinstance(triggers, list) or len(triggers) != 1:
+        raise ValueError("Staging 155 reconciliation failed: expected exactly one public-request rejection trigger")
+    trigger = triggers[0]
+    definition = " ".join((trigger.get("definition") or "").lower().split())
+    if (
+        trigger.get("tgname") != "trg_lab_waitlist_after_public_request_rejection"
+        or trigger.get("tgenabled") == "D"
+        or "after update of status" not in definition
+        or "on public.lab_reservation_requests" not in definition
+    ):
+        raise ValueError("Staging 155 reconciliation failed: trigger attachment differs: " + repr(trigger))
+
+
+
+def should_reconcile_applied_repair_156(candidates, current, applied, fingerprints) -> bool:
+    """Allow only the exact, already-applied 156 repair after catalog proof.
+
+    This handles the interrupted staging round-trip where SQL 156 reached
+    schema_migrations but the CI fingerprint row was never reserved.
+    """
+    candidate = candidates.get("156", (None, None, None))
+    filename, digest, blob_sha1 = candidate
+    if (
+        filename != REPAIR_156["filename"]
+        or blob_sha1 != REPAIR_156["blob_sha1"]
+        or current.get("156") != (filename, digest)
+    ):
+        return False
+
+    applied_map = {
+        row["version"]: row["filename"]
+        for row in applied
+        if row["filename"] != "__baseline__"
+    }
+    if applied_map.get("156") != filename:
+        return False
+
+    fingerprint_map = {row["version"]: row for row in fingerprints}
+    fingerprint = fingerprint_map.get("156")
+    return fingerprint is None or (
+        fingerprint.get("filename") == filename
+        and fingerprint.get("sha256") == digest
+    )
+
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
@@ -495,10 +618,22 @@ def plan(candidates, current, applied, fingerprints, event, reconciled_versions=
         # The one-time 135 reconciliation proves that this exact PR batch was
         # already applied before its artifact round-trip could attest it. Do
         # not let that exception append a new/unapplied migration.
-        batch_already_applied = bool(reconciled_versions) and all(
-            applied_map.get(version) == current[version][0]
-            for version in candidates
+        repair_156_pending = (
+            "155" in reconciled_versions
+            and candidates.get("156", (None, None, None))[0] == REPAIR_156["filename"]
+            and candidates.get("156", (None, None, None))[2] == REPAIR_156["blob_sha1"]
+            and applied_map.get("156") != REPAIR_156["filename"]
+            and all(
+                applied_map.get(version) == current[version][0]
+                for version in candidates if version != "156"
+            )
         )
+        batch_already_applied = (
+            bool(reconciled_versions) and all(
+                applied_map.get(version) == current[version][0]
+                for version in candidates
+            )
+        ) or repair_156_pending
         if not batch_already_applied:
             raise ValueError("staging has an unmerged candidate; promote it before adding migrations")
     return additions
@@ -549,17 +684,51 @@ def require_main_settled(base_sha: str, *, api_url: str, repo: str, token: str) 
     if not matching:
         raise ValueError("main has no verified delivery run")
     latest = max(matching, key=lambda run: (run["id"], run.get("run_attempt", 1)))
-    if latest.get("status") != "completed" or latest.get("conclusion") != "success":
-        raise ValueError("main migration delivery is not successful yet; retry after promotion")
+    if latest.get("status") != "completed":
+        raise ValueError("main migration delivery is still running")
     jobs = _get_json(f"{api_url}/repos/{repo}/actions/runs/{latest['id']}/jobs", token,
                      {"filter": "latest", "per_page": 100})
     rows = jobs.get("jobs") if isinstance(jobs, dict) else None
-    if not isinstance(rows, list) or not any(
+    if not isinstance(rows, list):
+        raise ValueError("invalid main migration jobs response")
+
+    production_passed = any(
         job.get("name") == "Apply pending migrations to Production"
         and job.get("status") == "completed" and job.get("conclusion") == "success"
         for job in rows
-    ):
-        raise ValueError("main production migration job has not passed")
+    )
+    if not production_passed:
+        # A main delivery may fail before it writes anything to shared Staging
+        # (for example, a transient Management API error during the read-only
+        # dry-run). In that one case a PR may validate its own candidate. This
+        # is not a bypass: require successful disposable validation and proof
+        # that the staging apply step was skipped. Any attempted/ambiguous apply
+        # remains a hard block until main delivery succeeds.
+        validation_passed = any(
+            job.get("name") == "Validate on disposable PostgreSQL 17"
+            and job.get("status") == "completed" and job.get("conclusion") == "success"
+            for job in rows
+        )
+        staging_job = next((
+            job for job in rows
+            if job.get("name") == "Stage migrations (dry-run, apply, integration, health)"
+        ), None)
+        steps = staging_job.get("steps") if isinstance(staging_job, dict) else None
+        apply_step = next((
+            step for step in (steps or [])
+            if step.get("name") == "Apply pending migrations to Staging (pending only)"
+        ), None)
+        proven_no_staging_apply = (
+            validation_passed
+            and isinstance(staging_job, dict)
+            and staging_job.get("status") == "completed"
+            and staging_job.get("conclusion") == "failure"
+            and isinstance(apply_step, dict)
+            and apply_step.get("status") == "completed"
+            and apply_step.get("conclusion") == "skipped"
+        )
+        if not proven_no_staging_apply:
+            raise ValueError("main production migration job has not passed and no safe pre-apply failure was proven")
     # Re-read immediately before allowing the reservation.
     if _main_head_sha(api_url, repo, token, "main").lower() != base_sha.lower():
         raise ValueError("main changed during staging reservation check")
@@ -659,9 +828,30 @@ def main():
                     verify_staging_reservalab_workspace_enabled(api)
                 elif version == "136":
                     verify_staging_reservalab_conflict_guard(api)
+                elif version == "155":
+                    repair = candidates.get("156", (None, None, None))
+                    repair_pending = (
+                        repair[0] == REPAIR_156["filename"]
+                        and repair[2] == REPAIR_156["blob_sha1"]
+                        and applied_map.get("156") != REPAIR_156["filename"]
+                    )
+                    verify_staging_waitlist_guard(
+                        api, allow_missing_public_rejection=repair_pending
+                    )
                 else:
                     raise ValueError("unknown semantic reconciliation version: " + version)
                 reconciled_versions.add(version)
+
+        # Migration 156 may already be present in schema_migrations when an
+        # earlier staging attempt stopped before reserving its fingerprint.
+        # Adopt it only when the exact pinned SQL blob is the applied file
+        # and the live database proves the complete waitlist function/trigger
+        # contract. Any conflicting fingerprint remains a hard block.
+        if should_reconcile_applied_repair_156(
+            candidates, current, applied, fingerprints
+        ):
+            verify_staging_waitlist_guard(api)
+            reconciled_versions.add("156")
 
         additions = plan(
             candidates, current, applied, fingerprints, args.event, reconciled_versions,

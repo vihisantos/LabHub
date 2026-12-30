@@ -218,6 +218,15 @@ describe('AppGuard — nova fonte (F2-D-L)', () => {
     expect(screen.queryByText('CONTEUDO')).not.toBeInTheDocument()
     expect(screen.getByText('Verificando acesso...')).toBeInTheDocument()
   })
+
+  it('falha ao carregar memberships mostra recuperação, não spinner infinito nem libera o módulo', () => {
+    mockUseModuleLevel.mockReturnValue({ level: 'none', visible: false, loading: false, error: true })
+    renderGuard('pc-care')
+    expect(screen.queryByText('CONTEUDO')).not.toBeInTheDocument()
+    expect(screen.queryByText('Verificando acesso...')).not.toBeInTheDocument()
+    expect(screen.getByText(/Não foi possível verificar suas permissões/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
 })
 
 describe('HomePage — a Home não decide mais Dashboard vs Launcher (F2-D-L)', () => {
@@ -483,12 +492,16 @@ describe('a matriz de produto (RBAC 2.0) não é alterada por '+"`"+`useCanAcces
         expect(moduleLevelForSlug(slug, appId)).toBe(esperado[appId] ?? 'none')
       }
     }
-    // `opv`/`est`/`adm` não ganham linha na matriz (dívida técnica registrada):
-    // suas Actions não conferem visibilidade de módulo.
-    for (const slug of ['opv', 'est', 'adm']) {
+    // `opv`/`est` continuam sem linha. ADM recebe somente ReservaLab,
+    // com gestão limitada pela Action `reservelab.lab.manage` na RLS.
+    for (const slug of ['opv', 'est']) {
       for (const appId of MODULES) {
         expect(moduleLevelForSlug(slug, appId)).toBe('none')
       }
+    }
+    expect(moduleLevelForSlug('adm', 'reservalab')).toBe('full')
+    for (const appId of MODULES.filter((id) => id !== 'reservalab')) {
+      expect(moduleLevelForSlug('adm', appId)).toBe('none')
     }
     // F2-D-N2: o oráculo passou a ser a matriz RBAC2, e não mais
     // `DEFAULT_ROLES[].appAccess` (removido junto com a cadeia legada).

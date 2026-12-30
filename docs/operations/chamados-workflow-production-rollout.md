@@ -7,7 +7,7 @@ entrou na main. Migrations 115–120 foram registradas em Production pelo runner
 oficial; o motor de notificações original permanece inalterado.
 
 **Diferença essencial:** a Preview tem SSO/Deployment Protection; o domínio
-oficial `https://lab-hub-pi.vercel.app` é usado publicamente pela aplicação e
+oficial `https://labhub.capybaraholding.com.br` é usado publicamente pela aplicação e
 não exige o segredo de bypass da Preview. O header
 `x-vercel-protection-bypass` **não deve ser enviado em Production**.
 A assinatura QStash continua sendo verificada pelo `Receiver` com
@@ -22,7 +22,7 @@ QSTASH_TOKEN                       = [token REST QStash us-east-1]
 QSTASH_CURRENT_SIGNING_KEY          = [chave de assinatura atual]
 QSTASH_NEXT_SIGNING_KEY             = [chave de assinatura seguinte]
 QSTASH_URL                          = https://qstash-us-east-1.upstash.io
-LABHUB_CHAMADOS_WORKFLOW_URL        = https://lab-hub-pi.vercel.app/api/chamados/reminders/workflow
+LABHUB_CHAMADOS_WORKFLOW_URL        = https://labhub.capybaraholding.com.br/api/chamados/reminders/workflow
 LABHUB_CHAMADOS_WORKFLOW_ENABLED    = false -> true na ativação
 ```
 

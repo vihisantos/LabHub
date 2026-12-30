@@ -65,7 +65,7 @@ GROUP BY effect;
 ### API
 
 ```bash
-curl https://lab-hub-pi.vercel.app/api/health
+curl https://labhub.capybaraholding.com.br/api/health
 ```
 
 ### Supabase

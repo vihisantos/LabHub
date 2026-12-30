@@ -262,12 +262,12 @@ def test_production_usa_dominio_publico_sem_bypass(monkeypatch):
     monkeypatch.setenv("VERCEL_ENV", "production")
     monkeypatch.setenv(
         workflow.URL_ENV,
-        "https://lab-hub-pi.vercel.app" + workflow.WORKFLOW_PATH,
+        "https://labhub.capybaraholding.com.br" + workflow.WORKFLOW_PATH,
     )
     monkeypatch.delenv(workflow.VERCEL_BYPASS_ENV)
     cfg = workflow._config()
     assert cfg["url"] == (
-        "https://lab-hub-pi.vercel.app" + workflow.WORKFLOW_PATH
+        "https://labhub.capybaraholding.com.br" + workflow.WORKFLOW_PATH
     )
     assert workflow.VERCEL_BYPASS_ENV not in cfg
 

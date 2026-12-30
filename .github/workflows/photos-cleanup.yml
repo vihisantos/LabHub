@@ -16,7 +16,7 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
-            "https://lab-hub-pi.vercel.app/api/chamados/photos/purge")
+            "https://labhub.capybaraholding.com.br/api/chamados/photos/purge")
           echo "HTTP $status"
           cat /tmp/purge.out
           test "$status" = "200"
