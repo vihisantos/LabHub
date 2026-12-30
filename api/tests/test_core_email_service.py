@@ -1,5 +1,3 @@
-import os
-
 from core.email.service import send_email
 
 
@@ -34,6 +32,12 @@ class FakeRequests:
         return FakeResponse()
 
 
+def _enable_email(monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
+
+
 def _send(redis="default", requests=None, **overrides):
     args = {
         "to": "recipient@example.com",
@@ -49,8 +53,29 @@ def _send(redis="default", requests=None, **overrides):
     return send_email(**args)
 
 
-def test_send_email_uses_resend_and_sets_distributed_cooldown(monkeypatch):
+def test_send_email_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("EMAIL_SENDING_ENABLED", raising=False)
     monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
+    requests = FakeRequests()
+    ok, error, _ = _send(requests=requests)
+    assert ok is False
+    assert "desativado" in error
+    assert requests.calls == []
+
+
+def test_send_email_requires_explicit_verified_sender(monkeypatch):
+    _enable_email(monkeypatch)
+    monkeypatch.delenv("EMAIL_FROM")
+    requests = FakeRequests()
+    ok, error, _ = _send(requests=requests)
+    assert ok is False
+    assert "EMAIL_FROM" in error
+    assert requests.calls == []
+
+
+def test_send_email_uses_resend_and_sets_distributed_cooldown(monkeypatch):
+    _enable_email(monkeypatch)
     redis, requests = FakeRedis(), FakeRequests()
     ok, error, metadata = _send(redis=redis, requests=requests)
     assert ok is True
@@ -58,11 +83,12 @@ def test_send_email_uses_resend_and_sets_distributed_cooldown(monkeypatch):
     assert metadata["provider_id"] == "re_test_message"
     assert metadata["cooldown_persisted"] is True
     assert len(requests.calls) == 1
+    assert requests.calls[0][1]["json"]["from"] == "LabHub <labhub@capybaraholding.com.br>"
     assert any(key.startswith("labhub:email:cooldown:v1:") for key in redis.values)
 
 
 def test_send_email_blocks_repeat_during_cooldown(monkeypatch):
-    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    _enable_email(monkeypatch)
     redis, requests = FakeRedis(), FakeRequests()
     assert _send(redis=redis, requests=requests)[0] is True
     ok, error, _ = _send(redis=redis, requests=requests)
@@ -72,14 +98,14 @@ def test_send_email_blocks_repeat_during_cooldown(monkeypatch):
 
 
 def test_send_email_fails_closed_without_redis(monkeypatch):
-    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    _enable_email(monkeypatch)
     ok, error, _ = _send(redis=None)
     assert ok is False
     assert "proteção" in error
 
 
 def test_send_email_rejects_invalid_recipient(monkeypatch):
-    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    _enable_email(monkeypatch)
     ok, error, _ = _send(to="invalid")
     assert ok is False
     assert "válido" in error
