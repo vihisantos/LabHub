@@ -87,9 +87,10 @@ ORDER BY grantee, privilege_type;
 SELECT to_regclass('supabase_migrations.schema_migrations') AS supabase_history_table,
        to_regclass('public.schema_migrations') AS public_history_table;
 
--- Resultado do histórico (zero linhas se o histórico padrão não existir).
-SELECT version, name
-FROM supabase_migrations.schema_migrations
-WHERE to_regclass('supabase_migrations.schema_migrations') IS NOT NULL
-  AND version::text BETWEEN '133' AND '156'
-ORDER BY version;
+-- Para consultar o ledger, primeiro confira qual das relações acima existe.
+-- Se supabase_history_table retornar 'supabase_migrations.schema_migrations',
+-- execute separadamente:
+-- SELECT version, name FROM supabase_migrations.schema_migrations
+-- WHERE version::text BETWEEN '133' AND '156' ORDER BY version;
+-- Se public_history_table retornar 'public.schema_migrations', adapte a consulta
+-- ao nome das colunas mostrado em information_schema.columns.
