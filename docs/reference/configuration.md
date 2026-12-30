@@ -37,8 +37,9 @@
 | `SPREADSHEET_URL_<SLUG>` | Não | Preenche `workspaces.spreadsheet_url` em lote |
 | `PUSH_ADVANCE_MINUTES` | Não | Janela de aviso de reserva (padrão 30) |
 | `PUSH_DEDUP_SECONDS` | Não | Janela de deduplicação de push (padrão 7200) |
+| `EMAIL_SENDING_ENABLED` | Não | Deve ser `true` para liberar envios; ausente ou diferente mantém o serviço desativado |
 | `RESEND_API_KEY` | Não | Chave do Resend para o serviço central de e-mail do Core |
-| `EMAIL_FROM` | Não | Remetente central dos e-mails (padrão de desenvolvimento `LabHub <labhub@resend.dev>`; produção deve usar domínio verificado) |
+| `EMAIL_FROM` | Não | Remetente explícito de um domínio verificado no Resend; não há remetente padrão |
 | `REPORT_EMAIL_TO` | Não | Destinatário padrão opcional do resumo semanal; a tela permite informar um destinatário |
 
 ## Arquivos de configuração
