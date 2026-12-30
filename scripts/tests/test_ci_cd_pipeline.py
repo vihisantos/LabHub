@@ -261,7 +261,7 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
 
     # Existing table + exact applied migration identity + foundational schema is valid.
     applied = dict(snapshot)
-    applied["columns"] = [*base_columns, {"table_name": "workspaces", "column_name": "lab_count", "udt_name": "int4"}]
+    applied["columns"] = [*base_columns, {"table_name": "workspaces", "column_name": "lab_count", "udt_name": "int2"}]
     applied["relations"] = dict(snapshot["relations"], lab_reservations="lab_reservations")
     applied["migration_history"] = [
         {"version": "133", "filename": "133_lab_reservations.sql"},
@@ -287,6 +287,10 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
         {"policyname": "lab_reservations_update", "cmd": "UPDATE"},
     ]
     assert module.validate_snapshot(applied) == []
+    integer_lab_count = dict(applied, columns=[
+        *base_columns, {"table_name": "workspaces", "column_name": "lab_count", "udt_name": "int4"}
+    ])
+    assert module.validate_snapshot(integer_lab_count) == []
 
     # Before migration 137, the fixed constraint remains the expected contract.
     legacy = dict(applied)
