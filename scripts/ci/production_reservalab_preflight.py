@@ -74,10 +74,20 @@ FROM pg_policies
 WHERE schemaname = 'public' AND tablename = 'lab_reservations'
 """
 
+_RESERVATION_TRIGGERS_SQL = """
+SELECT tgname FROM pg_trigger
+WHERE tgrelid = to_regclass('public.lab_reservations') AND NOT tgisinternal
+"""
+
+_WORKSPACE_TRIGGERS_SQL = """
+SELECT tgname FROM pg_trigger
+WHERE tgrelid = 'public.workspaces'::regclass AND NOT tgisinternal
+"""
+
 _MIGRATION_HISTORY_SQL = """
 SELECT version, filename
 FROM public.schema_migrations
-WHERE version IN ('133', '134', '135', '136')
+WHERE version IN ('133', '134', '135', '136', '137')
 ORDER BY version
 """
 
@@ -86,6 +96,7 @@ _EXPECTED_RESERVALAB_MIGRATIONS = {
     "134": "134_lab_reservations_past_time_guard.sql",
     "135": "135_restore_reservalab_workspace_enabled.sql",
     "136": "136_restore_reservalab_conflict_guard.sql",
+    "137": "137_workspace_lab_count.sql",
 }
 
 _REQUIRED_RESERVATION_COLUMNS = {
@@ -168,6 +179,10 @@ SELECT
   END AS existing_guard_function_compatible,
   to_regprocedure('public.enqueue_lab_reservation_notification()') IS NOT NULL
     AS existing_notification_function_present,
+  to_regprocedure('public.validate_workspace_lab_reservation_labs()') IS NOT NULL
+    AS workspace_lab_validation_function_present,
+  to_regprocedure('public.guard_workspace_lab_count_change()') IS NOT NULL
+    AS workspace_lab_count_guard_function_present,
   CASE
     WHEN to_regprocedure('public.enqueue_lab_reservation_notification()') IS NULL
       THEN true
@@ -176,7 +191,17 @@ SELECT
       FROM pg_proc p
       WHERE p.oid = to_regprocedure('public.enqueue_lab_reservation_notification()')
     )
-  END AS existing_notification_function_compatible
+  END AS existing_notification_function_compatible,
+  CASE
+    WHEN to_regprocedure('public.validate_workspace_lab_reservation_labs()') IS NULL THEN true
+    ELSE (SELECT p.prorettype = 'trigger'::regtype FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.validate_workspace_lab_reservation_labs()'))
+  END AS workspace_lab_validation_function_compatible,
+  CASE
+    WHEN to_regprocedure('public.guard_workspace_lab_count_change()') IS NULL THEN true
+    ELSE (SELECT p.prorettype = 'trigger'::regtype FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.guard_workspace_lab_count_change()'))
+  END AS workspace_lab_count_guard_function_compatible
 """
 
 _ROLES_EXIST_SQL = """
@@ -190,6 +215,7 @@ FROM pg_roles
 _REQUIRED_COLUMNS = {
     ("workspaces", "id"): "uuid",
     ("workspaces", "disabled_apps"): "jsonb",
+    ("workspaces", "lab_count"): "int4",
     ("profiles", "id"): "uuid",
     ("roles", "id"): "uuid",
     ("roles", "slug"): "text",
@@ -243,6 +269,7 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
         ),
         "135": ("existing_workspace_function_present",),
         "136": ("existing_guard_function_present",),
+        "137": ("workspace_lab_validation_function_present", "workspace_lab_count_guard_function_present"),
     }
     for version, function_keys in required_functions_by_migration.items():
         if version in migration_history:
@@ -285,14 +312,20 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
             blockers.append("public.lab_reservations must have RLS enabled and forced")
 
         constraints = set(snapshot["reservation_constraints"])
-        for constraint in (
-            "lab_reservations_valid_interval",
-            "lab_reservations_valid_labs",
-        ):
+        required_constraints = ["lab_reservations_valid_interval"]
+        if "137" not in migration_history:
+            required_constraints.append("lab_reservations_valid_labs")
+        elif "lab_reservations_valid_labs" in constraints:
+            blockers.append("migration 137 is recorded but legacy fixed constraint lab_reservations_valid_labs is still present")
+        for constraint in required_constraints:
             if constraint not in constraints:
-                blockers.append(
-                    f"public.lab_reservations is missing constraint {constraint}"
-                )
+                blockers.append(f"public.lab_reservations is missing constraint {constraint}")
+
+        if "137" in migration_history:
+            if "trg_validate_workspace_lab_reservation_labs" not in set(snapshot["reservation_triggers"]):
+                blockers.append("public.lab_reservations is missing trigger trg_validate_workspace_lab_reservation_labs")
+            if "trg_guard_workspace_lab_count_change" not in set(snapshot["workspace_triggers"]):
+                blockers.append("public.workspaces is missing trigger trg_guard_workspace_lab_count_change")
 
         policies = {
             str(row.get("policyname")): str(row.get("cmd"))
@@ -342,10 +375,16 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
         if not snapshot["functions"].get(key):
             blockers.append(f"required function {key} is missing")
 
-    for key in ("existing_manage_function_compatible",
-                "existing_workspace_function_compatible",
-                "existing_guard_function_compatible",
-                "existing_notification_function_compatible"):
+    compatibility_keys = [
+        "existing_manage_function_compatible", "existing_workspace_function_compatible",
+        "existing_guard_function_compatible", "existing_notification_function_compatible",
+    ]
+    if "137" in migration_history:
+        compatibility_keys.extend((
+            "workspace_lab_validation_function_compatible",
+            "workspace_lab_count_guard_function_compatible",
+        ))
+    for key in compatibility_keys:
         if not snapshot["functions"].get(key):
             blockers.append(f"existing ReservaLab function has incompatible return type: {key}")
 
@@ -375,6 +414,8 @@ def read_snapshot(api: ManagementAPI) -> dict:
             row.get("conname") for row in (api.query(_RESERVATION_CONSTRAINTS_SQL) or [])
         ] if reservation_exists else [],
         "reservation_policies": api.query(_RESERVATION_POLICIES_SQL) or [],
+        "reservation_triggers": [row.get("tgname") for row in (api.query(_RESERVATION_TRIGGERS_SQL) or [])] if reservation_exists else [],
+        "workspace_triggers": [row.get("tgname") for row in (api.query(_WORKSPACE_TRIGGERS_SQL) or [])],
     }
 
 
@@ -407,7 +448,7 @@ def main() -> int:
 
     print(
         "[production-schema-preflight] PASS: dependências, tipos, funções, "
-        "roles e índice RBAC compatíveis; lab_reservations ainda não existe."
+        "roles, índice RBAC e contrato ReservaLab compatíveis."
     )
     return 0
 
