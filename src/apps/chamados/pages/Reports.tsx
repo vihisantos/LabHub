@@ -495,7 +495,7 @@ export function Reports() {
           <div className="rounded-xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
             <h3 className="mb-1 text-xs font-semibold text-fg">Enviar resumo semanal por e-mail</h3>
             <p className="mb-3 text-[11px] text-fg-muted">
-              Envia o resumo dos últimos 7 dias. O serviço central do LabHub aplica intervalo mínimo de 10 minutos entre envios.
+              Envia o resumo dos últimos 7 dias. O envio só será liberado após a validação do domínio remetente e a ativação da configuração do serviço.
             </p>
             <label htmlFor="weekly-report-email" className="mb-2 block text-xs font-medium text-fg-muted">Destinatário</label>
             <input
@@ -516,7 +516,7 @@ export function Reports() {
                 setEmailFeedback('')
                 try {
                   await ticketService.sendWeeklyReportEmail({ workspace_id: workspace?.id, to: emailTo.trim() })
-                  setEmailFeedback('Relatório enviado com sucesso. Confira a caixa de entrada do destinatário.')
+                  setEmailFeedback('O Resend aceitou a solicitação. A entrega na caixa de entrada depende do provedor destinatário.')
                 } catch (sendError) {
                   setEmailFeedback(sendError instanceof Error ? sendError.message : 'Falha ao enviar o relatório')
                 } finally {
