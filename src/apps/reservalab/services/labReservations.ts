@@ -546,14 +546,30 @@ export async function updateLabReservation(
 ): Promise<LabReservation> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
+  // Read the original owner before editing. The owner is immutable and must
+  // survive every edit, reschedule, and status transition.
+  const { data: before, error: beforeError } = await db
+    .from('lab_reservations')
+    .select('created_by')
+    .eq('id', id)
+    .eq('workspace_id', wsId)
+    .single()
+  if (beforeError) throw beforeError
+  if (!before?.created_by) throw new Error('lab_reservation_owner_missing: a reserva não possui responsável válido; edição bloqueada.')
+
+  // Never accept created_by from callers, even if an untyped payload reaches this service.
+  const { created_by: _ignoredOwner, ...editableValues } = values as LabReservationInput & { created_by?: string }
   const { data, error } = await db
     .from('lab_reservations')
-    .update(values)
+    .update(editableValues)
     .eq('id', id)
     .eq('workspace_id', wsId)
     .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
     .single()
   if (error) throw error
+  if (!data?.created_by || data.created_by !== before.created_by) {
+    throw new Error('lab_reservation_owner_changed: a edição não preservou o responsável original.')
+  }
   return data as LabReservation
 }
 
