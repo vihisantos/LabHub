@@ -1880,6 +1880,8 @@ def test_weekly_email_token_invalido_retorna_401(client, fake_requests, monkeypa
 
 def test_weekly_email_sem_resend_key_retorna_400(client, fake_requests, monkeypatch):
     """Sem RESEND_API_KEY, o endpoint avisa para configurar (não quebra)."""
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route("GET", "chamados_tickets?select=status,priority", FakeResponse([]))
     monkeypatch.delenv("RESEND_API_KEY", raising=False)
@@ -1895,6 +1897,8 @@ def test_weekly_email_sem_resend_key_retorna_400(client, fake_requests, monkeypa
 
 
 def test_weekly_email_sem_destinatario_retorna_400(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
     monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route("GET", "chamados_tickets?select=status,priority", FakeResponse([]))
@@ -1912,6 +1916,8 @@ def test_weekly_email_sem_destinatario_retorna_400(client, fake_requests, api_mo
 
 
 def test_weekly_email_envia_resumo_e_responde_ok(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
     monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     """Com Resend configurado, o resumo é montado e o email disparado (POST api.resend.com)."""
     headers = _setup_auth(fake_requests, monkeypatch)
@@ -1953,6 +1959,8 @@ def test_weekly_email_envia_resumo_e_responde_ok(client, fake_requests, api_modu
 
 
 def test_weekly_email_filtra_por_workspace(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
     monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route(
@@ -1986,6 +1994,8 @@ def test_weekly_email_filtra_por_workspace(client, fake_requests, api_module, mo
 
 
 def test_weekly_email_falha_do_resend_retorna_502(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
     monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route("GET", "chamados_tickets?select=status,priority", FakeResponse([]))
