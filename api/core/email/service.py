@@ -1,8 +1,9 @@
 """Serviço central de e-mail do LabHub.
 
 Todos os módulos devem usar esta camada em vez de chamar provedores diretamente.
-O Redis aplica lock concorrente e cooldown distribuído; sem Redis o envio falha
-fechado para não transformar retries/serverless em disparos sem limite.
+O envio permanece desativado até EMAIL_SENDING_ENABLED=true, o remetente
+explícito estar configurado e o domínio desse remetente estar verificado.
+O Redis aplica lock concorrente e cooldown distribuído; sem Redis, falha fechado.
 """
 from __future__ import annotations
 
@@ -24,14 +25,12 @@ def send_email(
     requests_client=None, redis_client=None,
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS,
 ):
-    """Envia e-mail pelo Resend com cooldown e exclusão mútua distribuídos.
+    """Envia e-mail pelo Resend com ativação explícita e proteção distribuída.
 
     Retorna (ok, mensagem, metadados). Chaves não contêm e-mails ou IDs crus.
     """
     recipient = str(to or "").strip()
     subject = str(subject or "").strip()
-    # Evita regex com backtracking sobre entrada controlada pelo usuário.
-    # Limites explícitos também impedem payloads desproporcionais.
     if not recipient:
         return False, "Informe o destinatário do e-mail", {}
     if len(recipient) > 254 or recipient.count("@") != 1:
@@ -46,10 +45,16 @@ def send_email(
         return False, "Informe um endereço de e-mail válido", {}
     if not subject or not str(html or "").strip():
         return False, "Assunto e conteúdo do e-mail são obrigatórios", {}
+
+    # A configuração é opt-in: possuir uma API key não libera disparos.
+    if os.environ.get("EMAIL_SENDING_ENABLED", "").strip().lower() != "true":
+        return False, "Envio de e-mail desativado; aguarde a validação do domínio e a ativação da configuração.", {}
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
-    from_addr = os.environ.get("EMAIL_FROM", "").strip() or "LabHub <labhub@resend.dev>"
+    from_addr = os.environ.get("EMAIL_FROM", "").strip()
     if not api_key:
         return False, "RESEND_API_KEY não configurado no servidor", {}
+    if not from_addr or "@" not in from_addr:
+        return False, "EMAIL_FROM deve conter um remetente de domínio verificado", {}
     if redis_client is None:
         return False, "Serviço de proteção de envio indisponível; tente novamente mais tarde", {}
     if requests_client is None:
@@ -89,8 +94,8 @@ def send_email(
         try:
             redis_client.set(cooldown_key, "1", ex=max(1, int(cooldown_seconds)))
         except Exception:
-            # O e-mail já foi aceito: não repetir o POST. A resposta sinaliza
-            # sucesso; a expiração do lock limita a janela até o cooldown.
+            # O e-mail já foi aceito: não repetir o POST. O lock TTL limita
+            # temporariamente novas tentativas se o cooldown não persistir.
             return True, "", {"provider_id": provider_id, "cooldown_seconds": int(cooldown_seconds), "cooldown_persisted": False}
         return True, "", {"provider_id": provider_id, "cooldown_seconds": int(cooldown_seconds), "cooldown_persisted": True}
     except Exception:
