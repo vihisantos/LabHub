@@ -261,6 +261,7 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
 
     # Existing table + exact applied migration identity + foundational schema is valid.
     applied = dict(snapshot)
+    applied["columns"] = [*base_columns, {"table_name": "workspaces", "column_name": "lab_count", "udt_name": "int4"}]
     applied["relations"] = dict(snapshot["relations"], lab_reservations="lab_reservations")
     applied["migration_history"] = [
         {"version": "133", "filename": "133_lab_reservations.sql"},
