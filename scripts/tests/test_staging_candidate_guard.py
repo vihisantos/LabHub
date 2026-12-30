@@ -622,3 +622,44 @@ def test_migration_155_pre_repair_verifier_allows_only_missing_second_function_a
     api = FakeAPI()
     guard.verify_staging_waitlist_guard(api, allow_missing_public_rejection=True)
     assert api.calls == 2
+
+
+def test_migration_156_applied_without_fingerprint_requires_exact_catalog_adoption():
+    from ci.staging_candidate_guard import (
+        REPAIR_156,
+        plan,
+        should_reconcile_applied_repair_156,
+    )
+
+    name = REPAIR_156["filename"]
+    digest = "e" * 64
+    candidates = {"156": (name, digest, REPAIR_156["blob_sha1"])}
+    current = {"156": (name, digest)}
+    applied = [{"version": "156", "filename": name}]
+
+    # Exact applied SQL with no fingerprint is eligible for semantic
+    # catalog verification, and only then can the plan adopt it.
+    assert should_reconcile_applied_repair_156(candidates, current, applied, [])
+    assert plan(candidates, current, applied, [], "pull_request", {"156"}) == [
+        ("156", name, digest)
+    ]
+
+    # A conflicting fingerprint, altered SQL blob, wrong filename, or
+    # unapplied migration must never use the one-time repair path.
+    wrong_fingerprint = [{
+        "version": "156", "filename": name, "sha256": "f" * 64,
+    }]
+    assert not should_reconcile_applied_repair_156(
+        candidates, current, applied, wrong_fingerprint
+    )
+    wrong_blob = {"156": (name, digest, "a" * 40)}
+    assert not should_reconcile_applied_repair_156(
+        wrong_blob, current, applied, []
+    )
+    wrong_name = {"156": ("156_other.sql", digest, REPAIR_156["blob_sha1"])}
+    assert not should_reconcile_applied_repair_156(
+        wrong_name, {"156": ("156_other.sql", digest)}, applied, []
+    )
+    assert not should_reconcile_applied_repair_156(
+        candidates, current, [], []
+    )
