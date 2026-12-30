@@ -539,3 +539,86 @@ def test_main_guard_allows_only_proven_failure_before_staging_apply(
             guard.require_main_settled(
                 sha, api_url="https://api.github.com", repo="owner/repo", token="fake"
             )
+
+
+def test_migration_156_is_the_only_allowed_forward_repair_for_155():
+    import hashlib
+    from ci.staging_candidate_guard import REPAIR_156, RECONCILE_155
+
+    path = SCRIPTS.parent / "supabase" / "migrations" / REPAIR_156["filename"]
+    data = path.read_bytes()
+    blob = hashlib.sha1(
+        b"blob " + str(len(data)).encode() + b"\\0" + data,
+        usedforsecurity=False,
+    ).hexdigest()
+    assert blob == REPAIR_156["blob_sha1"]
+
+    old = RECONCILE_155["155"]
+    repair = REPAIR_156
+    candidates = {
+        "155": (old["filename"], old["current_sha256"], old["blob_sha1"]),
+        "156": (repair["filename"], "d" * 64, repair["blob_sha1"]),
+    }
+    current = {
+        "155": (old["filename"], old["current_sha256"]),
+        "156": (repair["filename"], "d" * 64),
+    }
+    applied = [{"version": "155", "filename": old["filename"]}]
+    fingerprints = [{
+        "version": "155", "filename": old["filename"],
+        "sha256": old["reserved_sha256"],
+    }]
+    assert plan(candidates, current, applied, fingerprints, "pull_request", {"155"}) == [
+        ("156", repair["filename"], "d" * 64)
+    ]
+
+    # A different file reusing version 156 cannot use the repair exception.
+    wrong_candidates = dict(candidates)
+    wrong_candidates["156"] = ("156_other.sql", "d" * 64, "f" * 40)
+    wrong_current = dict(current)
+    wrong_current["156"] = ("156_other.sql", "d" * 64)
+    with pytest.raises(ValueError, match="unmerged candidate"):
+        plan(wrong_candidates, wrong_current, applied, fingerprints, "pull_request", {"155"})
+
+
+def test_migration_155_pre_repair_verifier_allows_only_missing_second_function_and_trigger():
+    from ci import staging_candidate_guard as guard
+
+    first = {
+        "proname": "notify_lab_waitlist_on_release",
+        "pronargs": 0,
+        "return_type": "trigger",
+        "is_security_definer": True,
+        "has_safe_search_path": True,
+        "definition": """CREATE FUNCTION public.notify_lab_waitlist_on_release()
+          RETURNS trigger SECURITY DEFINER SET search_path TO 'public' AS $function$
+          BEGIN
+            IF OLD.status NOT IN ('ativa', 'pendente') THEN RETURN NEW; END IF;
+            SELECT 1 FROM public.lab_reservation_requests q WHERE q.status = 'pendente';
+            SELECT 1 FROM public.lab_reservation_maintenance_requests m;
+            PERFORM public.notification_create_with_outbox('{}'::jsonb, '{}'::jsonb);
+            FOR UPDATE;
+            RETURN NEW;
+          END $function$""",
+        "anon_execute": False,
+        "authenticated_execute": False,
+        "service_role_execute": True,
+    }
+
+    class FakeAPI:
+        def __init__(self):
+            self.calls = 0
+
+        def query(self, sql):
+            self.calls += 1
+            if "pg_get_functiondef(p.oid) AS definition" in sql:
+                return [first]
+            assert "pg_get_triggerdef(t.oid) AS definition" in sql
+            return []
+
+    with pytest.raises(ValueError, match="missing trigger function"):
+        guard.verify_staging_waitlist_guard(FakeAPI())
+
+    api = FakeAPI()
+    guard.verify_staging_waitlist_guard(api, allow_missing_public_rejection=True)
+    assert api.calls == 2
