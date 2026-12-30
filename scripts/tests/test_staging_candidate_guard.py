@@ -548,7 +548,7 @@ def test_migration_156_is_the_only_allowed_forward_repair_for_155():
     path = SCRIPTS.parent / "supabase" / "migrations" / REPAIR_156["filename"]
     data = path.read_bytes()
     blob = hashlib.sha1(
-        b"blob " + str(len(data)).encode() + b"\\0" + data,
+        b"blob " + str(len(data)).encode() + b"\0" + data,
         usedforsecurity=False,
     ).hexdigest()
     assert blob == REPAIR_156["blob_sha1"]
