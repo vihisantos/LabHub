@@ -184,7 +184,7 @@ describe('labReservations service', () => {
   })
 
   it('cria recorrência em lote por RPC transacional', async () => {
-    const series = [{ id: 'r1', status: 'pendente' }, { id: 'r2', status: 'pendente' }]
+    const series = [{ id: 'r1', created_by: 'user-1', status: 'pendente' }, { id: 'r2', created_by: 'user-1', status: 'pendente' }]
     mockRpc.mockResolvedValue({ data: series, error: null })
     const items = [input, { ...input, data: '2026-12-30' }]
     const rule = { frequency: 'weekly' as const, interval: 1 as const, until: '2027-01-06' }
