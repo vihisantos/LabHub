@@ -40,6 +40,14 @@ const actions: QuickAction[] = [
     openReservation: true,
   },
   {
+    label: 'Solicitar laboratório',
+    icon: <icons.ui.flaskConical size={18} />,
+    route: '/chamados-publico/reservalab',
+    color: '#0891b2',
+    appId: null,
+    requiresAppId: 'reservalab',
+  },
+  {
     label: 'PC Care',
     icon: <icons.nav.pcs size={18} />,
     route: '/pc-care',
@@ -74,7 +82,7 @@ export function QuickActions() {
   return (
     <div>
       <p className="mb-3 px-1 text-xs font-semibold text-fg-muted">Ações Rápidas</p>
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {visible.map((action) => (
           <button
             key={action.label}
