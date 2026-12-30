@@ -171,7 +171,11 @@ export async function createLabReservationSeries(
     p_recurrence_rule: recurrenceRule,
   })
   if (error) throw error
-  return (data ?? []) as LabReservation[]
+  const reservations = (data ?? []) as LabReservation[]
+  if (reservations.some((reservation) => !reservation.created_by)) {
+    throw new Error('lab_reservation_owner_missing: uma ocorrência da série foi criada sem responsável.')
+  }
+  return reservations
 }
 
 /** Consulta somente bloqueios ativos que cruzam o intervalo visível. */
@@ -535,6 +539,7 @@ export async function createLabReservation(
     .select('id,workspace_id,created_by,professor,assunto,finalidade,observacoes,alunos,data,horario_inicio,horario_fim,labs,status,created_at,updated_at,rejection_reason,decided_by,decided_at,recurrence_group_id,recurrence_rule,recurrence_until')
     .single()
   if (error) throw error
+  if (!data?.created_by) throw new Error('lab_reservation_owner_missing: o banco não retornou o responsável da reserva criada.')
   return data as LabReservation
 }
 
