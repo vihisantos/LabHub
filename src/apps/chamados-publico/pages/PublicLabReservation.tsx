@@ -93,8 +93,16 @@ export function PublicLabReservation() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    setLoading(true)
     setError('')
+    if (!workspaceId || !issued || !selectedWorkspace || form.labs.length === 0) {
+      setError('Selecione uma unidade e ao menos um laboratório. Aguarde o carregamento dos dados da unidade antes de enviar.')
+      return
+    }
+    if (form.horario_fim <= form.horario_inicio) {
+      setError('O horário de término precisa ser posterior ao horário de início.')
+      return
+    }
+    setLoading(true)
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       let accessToken: string | undefined
@@ -138,6 +146,7 @@ export function PublicLabReservation() {
       <input aria-hidden="true" tabIndex={-1} autoComplete="off" className="hidden" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
       {error && <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
       <div className="rounded-xl bg-input p-4 text-xs leading-5 text-fg-dim">O NSA é responsável por verificar se o solicitante é professor e se o pedido pode ser aprovado. Se você estiver conectado à sua conta LabHub, ela será vinculada como responsável principal; sem sessão, o NSA que aprovar ficará como responsável registrado. Alunos não podem solicitar ou reservar laboratórios diretamente. O LabHub não envia e-mails automaticamente.</div>
-      <button type="submit" disabled={loading || !workspaceId || !issued || form.labs.length === 0 || !selectedWorkspace} className="w-full rounded-xl bg-primary px-5 py-3.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50">{loading ? 'Enviando…' : 'Enviar solicitação para o NSA'}</button>
+      {!issued && workspaceId && !loadingContext && <p role="status" className="text-xs text-amber-600">A unidade ainda não terminou de carregar. Selecione-a novamente ou tente atualizar a página.</p>}
+      <button type="submit" disabled={loading || loadingContext || loadingWorkspaces} className="w-full rounded-xl bg-primary px-5 py-3.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50">{loading ? 'Enviando…' : 'Enviar solicitação para o NSA'}</button>
     </form></main>
 }
