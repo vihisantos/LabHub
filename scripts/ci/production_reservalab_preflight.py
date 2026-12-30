@@ -215,7 +215,6 @@ FROM pg_roles
 _REQUIRED_COLUMNS = {
     ("workspaces", "id"): "uuid",
     ("workspaces", "disabled_apps"): "jsonb",
-    ("workspaces", "lab_count"): "int4",
     ("profiles", "id"): "uuid",
     ("roles", "id"): "uuid",
     ("roles", "slug"): "text",
@@ -358,6 +357,9 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
             blockers.append(
                 f"public.{key[0]}.{key[1]} expected {expected_type}, found {actual or 'missing'}"
             )
+
+    if "137" in migration_history and columns.get(("workspaces", "lab_count")) != "int4":
+        blockers.append("public.workspaces.lab_count expected int4, found missing or incompatible")
 
     roles = snapshot["roles"]
     if int(roles.get("global_tec") or 0) != 1:
