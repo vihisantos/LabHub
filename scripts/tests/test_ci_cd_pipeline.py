@@ -288,6 +288,16 @@ def test_production_reservalab_preflight_uses_ledger_and_validates_existing_sche
     ]
     assert module.validate_snapshot(applied) == []
 
+    # Before migration 137, the fixed constraint remains the expected contract.
+    legacy = dict(applied)
+    legacy["migration_history"] = applied["migration_history"][:-1]
+    legacy["reservation_constraints"] = [
+        "lab_reservations_valid_interval", "lab_reservations_valid_labs"
+    ]
+    legacy["reservation_triggers"] = []
+    legacy["workspace_triggers"] = []
+    assert module.validate_snapshot(legacy) == []
+
     # Migration 137 intentionally replaces the fixed LAB01/LAB02 CHECK with
     # workspace-scoped validation and must not be rejected as schema drift.
     missing_trigger = dict(applied, reservation_triggers=[])
