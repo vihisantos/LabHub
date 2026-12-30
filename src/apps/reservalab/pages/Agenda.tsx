@@ -789,7 +789,7 @@ export function AgendaView() {
     setMaintenanceSaving(true)
     setFeedback('')
     try {
-      await createLabMaintenanceRequest(workspace.id, {
+      await createLabMaintenanceRequest(workspace.id, user?.id ?? '', {
         starts_on: maintenanceForm.starts_on,
         ends_on: repeating ? maintenanceForm.starts_on : maintenanceForm.ends_on,
         repeat_until: repeating ? maintenanceForm.repeat_until : null,
@@ -803,10 +803,25 @@ export function AgendaView() {
       setMaintenanceForm((current) => ({ ...current, reason: '', repeat_days: [], repeat_until: '' }))
       setFeedback('Solicitação enviada ao Apoio Acadêmico. O bloqueio só aparecerá na agenda após aprovação.')
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setFeedback(message.includes('lab_maintenance_request_forbidden')
-        ? 'Seu cargo não tem permissão para solicitar manutenção.'
-        : 'Não foi possível enviar a solicitação. Verifique os dados e tente novamente.')
+      const dbError = error && typeof error === 'object'
+        ? error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
+        : null
+      const message = [
+        typeof dbError?.code === 'string' ? dbError.code : null,
+        typeof dbError?.message === 'string' ? dbError.message : error instanceof Error ? error.message : String(error),
+        typeof dbError?.details === 'string' ? dbError.details : null,
+        typeof dbError?.hint === 'string' ? dbError.hint : null,
+      ].filter(Boolean).join(' · ')
+      console.error('Falha ao enviar solicitação de manutenção:', error)
+      setFeedback(message.includes('lab_maintenance_request_forbidden') || message.includes('lab_maintenance_request_forbidden')
+        ? 'Seu cargo não tem permissão para solicitar manutenção nesta unidade.'
+        : message.includes('lab_maintenance_auth_required') || message.includes('JWT')
+          ? 'Sua sessão não foi validada. Saia e entre novamente antes de solicitar.'
+          : message.includes('lab_reservation_block_lab_not_configured') || message.includes('lab_reservation_invalid_block_lab_id')
+            ? 'Um dos laboratórios selecionados não está configurado nesta unidade.'
+            : message
+              ? 'Falha ao enviar: ' + message.slice(0, 220)
+              : 'Não foi possível enviar a solicitação. Verifique os dados e tente novamente.')
     } finally {
       setMaintenanceSaving(false)
     }
