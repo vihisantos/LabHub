@@ -125,7 +125,7 @@ describe('labReservations service', () => {
   })
 
   it('cria com workspace explícito e deixa created_by para auth.uid() no banco', async () => {
-    const created = { id: 'r1', workspace_id: 'ws-1', ...input }
+    const created = { id: 'r1', workspace_id: 'ws-1', created_by: 'user-1', ...input }
     const q = builder({ data: created, error: null })
     mockFrom.mockReturnValue(q.query)
 
@@ -138,7 +138,7 @@ describe('labReservations service', () => {
 
   it('preserva IDs de laboratórios adicionais definidos pelo workspace', async () => {
     const campusWithFourLabs = { ...input, labs: ['LAB03', 'LAB04'] as typeof input.labs }
-    const created = { id: 'r4', workspace_id: 'ws-mooca', ...campusWithFourLabs }
+    const created = { id: 'r4', workspace_id: 'ws-mooca', created_by: 'user-1', ...campusWithFourLabs }
     const q = builder({ data: created, error: null })
     mockFrom.mockReturnValue(q.query)
 
