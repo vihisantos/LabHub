@@ -12,6 +12,7 @@ import {
   createLabReservationSeries,
   decideLabReservation,
   createLabReservation,
+  createLabMaintenanceRequest,
   fetchLabReservations,
   fetchLabReservationAudit,
   fetchLabReservationBlockAudit,
@@ -147,15 +148,39 @@ describe('labReservations service', () => {
     })
   })
 
-  it('edita usando simultaneamente id e workspace', async () => {
-    const updated = { id: 'r1', workspace_id: 'ws-1', ...input }
-    const q = builder({ data: updated, error: null })
-    mockFrom.mockReturnValue(q.query)
+  it('edita usando id e workspace e preserva o responsável original', async () => {
+    const owner = 'user-owner-1'
+    const updated = { id: 'r1', workspace_id: 'ws-1', created_by: owner, ...input }
+    const before = builder({ data: { created_by: owner }, error: null })
+    const after = builder({ data: updated, error: null })
+    mockFrom.mockReturnValueOnce(before.query).mockReturnValueOnce(after.query)
 
     await expect(updateLabReservation('ws-1', 'r1', input)).resolves.toEqual(updated)
-    expect(q.calls).toContainEqual(['eq', 'id', 'r1'])
-    expect(q.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
-    expect(q.calls).toContainEqual(['update', input])
+    expect(before.calls).toContainEqual(['select', 'created_by'])
+    expect(before.calls).toContainEqual(['eq', 'id', 'r1'])
+    expect(after.calls).toContainEqual(['eq', 'workspace_id', 'ws-1'])
+    expect(after.calls).toContainEqual(['update', input])
+  })
+
+  it('não permite editar reserva sem responsável original', async () => {
+    const before = builder({ data: { created_by: null }, error: null })
+    mockFrom.mockReturnValue(before.query)
+    await expect(updateLabReservation('ws-1', 'r1', input)).rejects.toThrow(/responsável válido/)
+    expect(mockFrom).toHaveBeenCalledTimes(1)
+  })
+
+  it('envia o responsável autenticado explicitamente ao solicitar manutenção', async () => {
+    const request = { id: 'm1', workspace_id: 'ws-1', created_by: 'user-1' }
+    const q = builder({ data: request, error: null })
+    mockFrom.mockReturnValue(q.query)
+    await expect(createLabMaintenanceRequest('ws-1', 'user-1', {
+      starts_on: '2026-12-30', ends_on: '2026-12-30', repeat_until: null,
+      repeat_days: [], horario_inicio: '07:00', horario_fim: '20:00',
+      labs: ['LAB01'], reason: 'Manutenção elétrica',
+    })).resolves.toEqual(request)
+    expect(q.calls.find(([method]) => method === 'insert')?.[1]).toMatchObject({
+      workspace_id: 'ws-1', created_by: 'user-1', reason: 'Manutenção elétrica',
+    })
   })
 
   it('cria recorrência em lote por RPC transacional', async () => {
