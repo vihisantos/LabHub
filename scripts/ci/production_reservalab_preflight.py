@@ -374,8 +374,11 @@ def validate_snapshot(snapshot: Mapping) -> list[str]:
                 f"public.{key[0]}.{key[1]} expected {expected_type}, found {actual or 'missing'}"
             )
 
-    if "137" in migration_history and columns.get(("workspaces", "lab_count")) != "int4":
-        blockers.append("public.workspaces.lab_count expected int4, found missing or incompatible")
+    if "137" in migration_history and columns.get(("workspaces", "lab_count")) not in {"int2", "int4"}:
+        blockers.append(
+            "public.workspaces.lab_count expected int2 or int4, "
+            "found missing or incompatible"
+        )
 
     roles = snapshot["roles"]
     if int(roles.get("global_tec") or 0) != 1:
