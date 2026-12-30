@@ -220,13 +220,16 @@ export async function fetchPendingLabMaintenanceRequests(
 
 export async function createLabMaintenanceRequest(
   workspaceId: string | undefined,
+  requesterUserId: string,
   values: LabReservationMaintenanceInput,
 ): Promise<LabReservationMaintenanceRequest> {
   const db = requireDb()
   const wsId = requireWorkspace(workspaceId)
+  const userId = String(requesterUserId ?? '').trim()
+  if (!userId) throw new Error('lab_maintenance_auth_required: sessão sem usuário autenticado.')
   const { data, error } = await db
     .from('lab_reservation_maintenance_requests')
-    .insert({ ...values, workspace_id: wsId })
+    .insert({ ...values, workspace_id: wsId, created_by: userId })
     .select('id,workspace_id,created_by,starts_on,ends_on,repeat_until,repeat_days,horario_inicio,horario_fim,labs,reason,status,rejection_reason,reviewed_by,reviewed_at,notify_professors,affected_reservation_ids,created_block_id,created_at,updated_at')
     .single()
   if (error) throw error
