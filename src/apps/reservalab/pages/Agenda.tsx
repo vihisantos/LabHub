@@ -404,7 +404,7 @@ export function AgendaView() {
       membershipService.can(user, 'reservelab.lab.manage', workspace.id),
     ]).then(([reserve, manage]) => {
       if (active) {
-        setCanReserve(reserve || manage)
+        setCanReserve(reserve)
         setCanManage(manage)
       }
     }).catch(() => {
@@ -813,7 +813,7 @@ export function AgendaView() {
         typeof dbError?.hint === 'string' ? dbError.hint : null,
       ].filter(Boolean).join(' · ')
       console.error('Falha ao enviar solicitação de manutenção:', error)
-      setFeedback(message.includes('lab_maintenance_request_forbidden') || message.includes('lab_maintenance_request_forbidden')
+      setFeedback(message.includes('lab_maintenance_request_forbidden')
         ? 'Seu cargo não tem permissão para solicitar manutenção nesta unidade.'
         : message.includes('lab_maintenance_auth_required') || message.includes('JWT')
           ? 'Sua sessão não foi validada. Saia e entre novamente antes de solicitar.'
