@@ -16,24 +16,24 @@ export function ReservaLabLayout() {
   const { level } = useModuleLevel('reservalab', { ignoreDisabledApps: true })
   const { user } = useAuth()
   const { workspace } = useWorkspace()
-  const [roleSlug, setRoleSlug] = useState<string | null>(null)
-  const [roleResolved, setRoleResolved] = useState(false)
+  // A resolução fica associada à identidade e à unidade atuais. Isso evita
+  // reutilizar por um render o cargo da unidade anterior ao abrir uma rota direta.
+  const roleKey = String(user?.id ?? '') + '|' + String(workspace?.id ?? '')
+  const [resolvedRole, setResolvedRole] = useState<{ key: string; slug: string | null } | null>(null)
+  const roleResolved = resolvedRole?.key === roleKey
+  const roleSlug = roleResolved ? resolvedRole.slug : null
 
   useEffect(() => {
     let active = true
-    setRoleResolved(false)
     if (!user || !workspace?.id) {
-      setRoleSlug(null)
-      setRoleResolved(true)
+      setResolvedRole({ key: roleKey, slug: null })
       return
     }
-    resolveActiveSlug(user, workspace.id).then((slug) => {
-      if (!active) return
-      setRoleSlug(slug)
-      setRoleResolved(true)
-    })
+    resolveActiveSlug(user, workspace.id)
+      .then((slug) => { if (active) setResolvedRole({ key: roleKey, slug }) })
+      .catch(() => { if (active) setResolvedRole({ key: roleKey, slug: null }) })
     return () => { active = false }
-  }, [user, workspace?.id])
+  }, [user, workspace?.id, roleKey])
 
   // Tema: o sub app NÃO manipula as classes do <html> — o tema escolhido no
   // perfil (dark/dim/light, gerido pelo themeStore no app principal) manda aqui.
