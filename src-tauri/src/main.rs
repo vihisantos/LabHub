@@ -835,6 +835,22 @@ fn check_usb_key(drive_letter: String) -> Result<bool, String> {
     Ok(has_usb_key(&drive_letter) && has_private_key(&drive_letter))
 }
 
+mod tv_database;
+#[tauri::command]
+fn tv_database_catalog_sync(snapshot: serde_json::Value) -> Result<(), String> {
+    tv_database::sync_catalog(snapshot)
+}
+
+#[tauri::command]
+fn tv_database_state_set(state: serde_json::Value) -> Result<(), String> {
+    tv_database::save_programming_state(state)
+}
+
+#[tauri::command]
+fn tv_database_snapshot() -> Result<serde_json::Value, String> {
+    tv_database::snapshot()
+}
+
 mod signed_updater;
 
 fn main() {
@@ -854,6 +870,9 @@ fn main() {
             programming_state_get,
             programming_state_set,
             programming_state_reset,
+            tv_database_catalog_sync,
+            tv_database_state_set,
+            tv_database_snapshot,
             tv_rotation_log,
             device_config_get,
             device_config_set,
