@@ -23,6 +23,7 @@ interface SavedState {
   fixed_round_cursor?: number
   content_shown?: number
   academic_round_exhausted?: boolean
+  priority_queue?: string[]
 }
 
 function emptyState(): SavedState {
@@ -46,7 +47,7 @@ function emptyState(): SavedState {
 const A = 'G:\\LabHub-TV\\Cursos\\Direito\\A.mp4'
 const B = 'G:\\LabHub-TV\\Cursos\\Biomedicina\\B.mp4'
 
-function rawFile(path: string, name: string) {
+function rawFile(path: string, name: string, modifiedAt?: number) {
   return {
     name,
     size: 2048,
@@ -55,6 +56,7 @@ function rawFile(path: string, name: string) {
     parentFolder: path.includes('Direito') ? 'Direito' : 'Biomedicina',
     file_type: 'video',
     isAvailable: true,
+    modifiedAt,
   }
 }
 
@@ -357,8 +359,8 @@ describe('descoberta periódica da biblioteca', () => {
     const freshB = 'G:/LabHub-TV/Fixos/novo-b.mp4'
     rig.files = [
       ...rig.files,
-      { ...rawFile(freshB, 'novo-b.mp4'), modifiedAt: 200 },
-      { ...rawFile(freshA, 'novo-a.mp4'), modifiedAt: 100 },
+      rawFile(freshB, 'novo-b.mp4', 200),
+      rawFile(freshA, 'novo-a.mp4', 100),
     ]
 
     await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIBRARY_REFRESH_MS) })
