@@ -133,6 +133,12 @@ class FakeEmailRedis:
         self.values[key] = value
         return "OK"
 
+    def eval(self, script, numkeys, key, token):
+        if self.values.get(key) == token:
+            del self.values[key]
+            return 1
+        return 0
+
 
 @pytest.fixture(scope="session")
 def api_module():
