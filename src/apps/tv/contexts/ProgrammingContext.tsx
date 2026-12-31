@@ -204,12 +204,12 @@ function isCoolingDown(
  */
 export function nextEligiblePosition(
   items: ProgrammingQueueItem[], start: number, history: Record<string, number>,
-  failed: string[], now = Date.now(), avoidCourseId?: string,
+  failed: string[], now = Date.now(), avoidCourseId?: string, excludedIds: string[] = [],
 ): number {
   const eligible: Array<{ index: number; last: number }> = []
   for (let i = start; i < items.length; i++) {
     const item = items[i]
-    if (failed.includes(item.id)) continue
+    if (failed.includes(item.id) || excludedIds.includes(item.id)) continue
     if (isCoolingDown(item, history, now)) continue
     eligible.push({ index: i, last: history[item.id] ?? -Infinity })
   }
@@ -543,8 +543,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
           if (restored.length > 0 || discovery.courses.length === 0) {
             setQueue(restored)
             const start = Math.min(saved.position, restored.length)
-            let eligible = nextEligiblePosition(restored, start, historyRef.current, restoredFailed)
-            if (eligible === restored.length) eligible = nextEligiblePosition(restored, 0, historyRef.current, restoredFailed)
+            let eligible = nextEligiblePosition(restored, start, historyRef.current, restoredFailed, Date.now(), undefined, saved.completed_ids ?? [])
+            if (eligible === restored.length) eligible = nextEligiblePosition(restored, 0, historyRef.current, restoredFailed, Date.now(), undefined, saved.completed_ids ?? [])
             setPosition(eligible)
             setAcademicCompleted(saved.academic_completed ?? 0)
             setCompletedIds(saved.completed_ids ?? [])
@@ -836,7 +836,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     }
 
     const next = nextEligiblePosition(
-      currentQueue, currentPosition + 1, historyRef.current, knownFailures, Date.now(), currentQueue[currentPosition]?.course_id,
+      currentQueue, currentPosition + 1, historyRef.current, knownFailures, Date.now(), currentQueue[currentPosition]?.course_id, completedIds,
     )
     if (next < currentQueue.length) {
       setPosition(next)
@@ -873,7 +873,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     } else {
       setPosition(nextEligiblePosition(playable, 0, historyRef.current, knownFailures))
     }
-  }, [applyPendingLibrary])
+  }, [applyPendingLibrary, completedIds])
 
   /**
    * Durante a espera, reaplica mudanças confirmadas e verifica se o cooldown
@@ -885,12 +885,16 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     const currentQueue = queueRef.current
     if (currentQueue.length === 0 || currentQueue[positionRef.current]) return
     const eligible = nextEligiblePosition(
-      currentQueue, 0, historyRef.current, failedIdsRef.current, Date.now(),
+      currentQueue, 0, historyRef.current, failedIdsRef.current, Date.now(), undefined, completedIds,
     )
     if (eligible < currentQueue.length && eligible !== positionRef.current) {
       setPosition(eligible)
+    } else if (eligible === currentQueue.length && completedIds.length > 0) {
+      setCompletedIds([])
+      const nextRound = nextEligiblePosition(currentQueue, 0, historyRef.current, failedIdsRef.current, Date.now())
+      if (nextRound < currentQueue.length) setPosition(nextRound)
     }
-  }, [applyPendingLibrary])
+  }, [applyPendingLibrary, completedIds])
 
   const playableFixed = useMemo(
     function() { return fixedContent.filter(function(f) { return !failedIds.includes(f.id) }) },
@@ -1044,14 +1048,22 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       setAcademicSinceLastFixed(value => value + 1)
       setAcademicSinceLastInformativo(value => value + 1)
       setCompletedIds(value => value.includes(id) ? value : [...value, id])
-      const nextPosition = nextEligiblePosition(
-        queueRef.current, positionRef.current, historyRef.current, failedIdsRef.current, now,
+      const nextCompleted = completedIds.includes(id) ? completedIds : [...completedIds, id]
+      setCompletedIds(nextCompleted)
+      const currentId = queueRef.current[positionRef.current]?.id
+      const start = currentId === id ? positionRef.current + 1 : positionRef.current
+      let nextPosition = nextEligiblePosition(
+        queueRef.current, start, historyRef.current, failedIdsRef.current, now, undefined, nextCompleted,
       )
+      if (nextPosition === queueRef.current.length && nextCompleted.length >= queueRef.current.length) {
+        setCompletedIds([])
+        nextPosition = nextEligiblePosition(queueRef.current, 0, historyRef.current, failedIdsRef.current, now)
+      }
       setPosition(nextPosition)
     } else {
       markSpecialContentCompleted(entry.category, id)
     }
-  }, [markSpecialContentCompleted])
+  }, [markSpecialContentCompleted, completedIds])
 
   /** Libera a cadência no limite da sequência (após a última fase). */
   const finishSpecialSequence = useCallback(function(category: SpecialCategory) {
