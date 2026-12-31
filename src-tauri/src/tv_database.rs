@@ -161,6 +161,11 @@ fn sync_catalog_on(connection: &Connection, snapshot: Value) -> Result<(), Strin
             params![state.to_string(), now],
         ).map_err(|e| e.to_string())?;
     }
+    transaction.execute(
+        "INSERT INTO app_state(key,value,updated_at) VALUES('catalog_initialized','true',?1)
+         ON CONFLICT(key) DO UPDATE SET value='true',updated_at=excluded.updated_at",
+        params![now],
+    ).map_err(|e| e.to_string())?;
     transaction.commit().map_err(|e| format!("Falha ao confirmar transação SQLite: {e}"))?;
     Ok(())
 }
@@ -236,9 +241,13 @@ fn snapshot_from_connection(connection: &Connection) -> Result<Value, String> {
     let state: Option<String> = connection.query_row(
         "SELECT value FROM app_state WHERE key='programming'", [], |row| row.get(0)
     ).optional().map_err(|e| e.to_string())?;
+    let catalog_initialized: Option<String> = connection.query_row(
+        "SELECT value FROM app_state WHERE key='catalog_initialized'", [], |row| row.get(0)
+    ).optional().map_err(|e| e.to_string())?;
 
     Ok(json!({
         "databasePath": database_path()?.to_string_lossy(),
+        "catalogInitialized": catalog_initialized.as_deref() == Some("true"),
         "media": media,
         "priorityQueue": queue,
         "history": history,
