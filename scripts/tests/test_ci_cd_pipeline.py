@@ -1010,4 +1010,3 @@ def test_read_only_production_preflight_does_not_require_shared_staging() -> Non
         if "staging-changes.txt" in line and "git diff --name-only" in line
     )
     assert ":(exclude)scripts/ci/production_reservalab_preflight.py" in staging_scope
-
