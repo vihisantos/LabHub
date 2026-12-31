@@ -14,6 +14,12 @@ class FakeRedis:
         self.values[key] = value
         return "OK"
 
+    def eval(self, script, numkeys, key, token):
+        if self.values.get(key) == token:
+            del self.values[key]
+            return 1
+        return 0
+
 
 class FakeResponse:
     ok = True
