@@ -428,18 +428,6 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       : currentPhase?.type === 'clock' ? 'Relógio'
       : currentPhase?.type === 'weather-enhanced' ? 'Clima' : '')
 
-  const diagnosticItem = currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo'
-    ? currentPhase.item
-    : currentPhase?.type === 'video' ? currentPhase.item : null
-  const diagnosticCategory = currentPhase?.type === 'fixed' ? 'fixed'
-    : currentPhase?.type === 'informativo' ? 'informativo'
-    : currentPhase?.type === 'video' ? 'academic'
-    : currentPhase?.type ?? 'idle'
-  const diagnosticName = diagnosticItem?.file_name
-    ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName
-      : currentPhase?.type === 'gallery' ? 'Galeria'
-      : currentPhase?.type === 'clock' ? 'Relógio'
-      : currentPhase?.type === 'weather-enhanced' ? 'Clima' : '')
 
   return (
     <div style={{
