@@ -187,9 +187,9 @@ O **LabHub TV** agora é um aplicativo Windows separado do PWA: a antiga rota `/
 
 **[⬇️ Baixar build assinado de teste do LabHub TV 2.5.0 (ZIP)](https://github.com/vihisantos/LabHub/actions/runs/53013343107)**
 
-- **Arquivo:** `LabHub-TV-2.5.0-x64-setup.exe` (26,5 MB).
-- **Release:** [`tv-v2.5.0-rc.1` — pré-lançamento](https://github.com/vihisantos/LabHub/releases/tag/tv-v2.5.0-rc.1).
-- **SHA-256:** `e1e5e34641074f6a1c536f8c97696be9bf9b893a8801ca25f700ffd031f9456c`.
+- **Arquivo:** `LabHub-TV-2.5.0-x64-setup.exe` (18,1 MB).
+- **Build:** commit `17a79863539fcb7ba74ad671f41c0b0bf95cbd55` (`main`, após a PR #631).
+- **SHA-256:** `9ed38b4b18d5dff512e132f9c839bf922c332017ac7137cab9c1b30f28e21bac`.
 
 O link abre a execução do build assinado no GitHub Actions. Na seção **Artifacts**, baixe `labhub-tv-signed-release` e extraia o ZIP para obter o instalador `.exe` e os arquivos de atualização assinada. Este artefato de teste fica disponível por 14 dias. Para reconstruir o instalador, utilize o [workflow manual de build assinado](https://github.com/vihisantos/LabHub/actions/workflows/desktop-signed-release.yml).
 
