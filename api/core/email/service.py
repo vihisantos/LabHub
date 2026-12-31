@@ -116,21 +116,20 @@ def send_email(
     finally:
         # Se o cooldown não persistiu após aceitação do provedor, mantém o lock
         # até o TTL como proteção contra reenvio duplicado.
-        if preserve_lock_until_ttl:
-            return
-        # Libera somente o lock adquirido por esta execução. O compare-and-delete
-        # atômico impede remover o lock de outro worker após expiração/renovação.
-        try:
-            redis_client.eval(
-                "if redis.call('get', KEYS[1]) == ARGV[1] then "
-                "return redis.call('del', KEYS[1]) else return 0 end",
-                1,
-                lock_key,
-                lock_token,
-            )
-        except Exception:
-            # O TTL de 30s é o fallback seguro se a liberação falhar.
-            pass
+        if not preserve_lock_until_ttl:
+            # Libera somente o lock adquirido por esta execução. O compare-and-delete
+            # atômico impede remover o lock de outro worker após expiração/renovação.
+            try:
+                redis_client.eval(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] then "
+                    "return redis.call('del', KEYS[1]) else return 0 end",
+                    1,
+                    lock_key,
+                    lock_token,
+                )
+            except Exception:
+                # O TTL de 30s é o fallback seguro se a liberação falhar.
+                pass
 
 
 # Templates hospedados no Resend. Permanecem em draft até a revisão visual
