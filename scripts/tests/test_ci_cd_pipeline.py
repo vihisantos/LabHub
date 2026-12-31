@@ -989,3 +989,17 @@ def test_migration_analyzer_does_not_allow_seasonal_exception_in_other_migration
     monkeypatch.setattr(analyzer, "added_lines", lambda *a: sql.splitlines())
     _files, _ack, blocked = analyzer.analyze("base", "head", tmp_path)
     assert any("[drop-dependency]" in item for item in blocked)
+
+def test_production_reservalab_preflight_success_message_reflects_table_state() -> None:
+    module = _load_module(
+        "production_reservalab_preflight_message_under_test",
+        "production_reservalab_preflight.py",
+    )
+
+    absent = module.success_message({"relations": {"lab_reservations": None}})
+    assert "public.lab_reservations ainda não existe" in absent
+
+    present = module.success_message({"relations": {"lab_reservations": "lab_reservations"}})
+    assert "public.lab_reservations validada" in present
+    assert "133–137" in present
+
