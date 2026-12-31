@@ -21,6 +21,13 @@ class FakeRedis:
         return 0
 
 
+class CooldownWriteFailRedis(FakeRedis):
+    def set(self, key, value, ex=None, nx=False):
+        if key.startswith("labhub:email:cooldown:"):
+            raise RuntimeError("Redis cooldown write failed")
+        return super().set(key, value, ex=ex, nx=nx)
+
+
 class FakeResponse:
     ok = True
     status_code = 200
@@ -100,6 +107,23 @@ def test_send_email_blocks_repeat_during_cooldown(monkeypatch):
     ok, error, _ = _send(redis=redis, requests=requests)
     assert ok is False
     assert "10 minutos" in error
+    assert len(requests.calls) == 1
+
+
+def test_send_email_preserves_lock_when_cooldown_write_fails(monkeypatch):
+    _enable_email(monkeypatch)
+    redis, requests = CooldownWriteFailRedis(), FakeRequests()
+
+    ok, error, metadata = _send(redis=redis, requests=requests)
+    assert ok is True
+    assert error == ""
+    assert metadata["cooldown_persisted"] is False
+    assert len(requests.calls) == 1
+    assert any(key.startswith("labhub:email:lock:v1:") for key in redis.values)
+
+    retry_ok, retry_error, _ = _send(redis=redis, requests=requests)
+    assert retry_ok is False
+    assert "envio em andamento" in retry_error
     assert len(requests.calls) == 1
 
 
