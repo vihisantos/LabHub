@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn empty_catalog_sync_removes_stale_media_without_erasing_history() {
         let connection = Connection::open_in_memory().expect("SQLite in-memory");
-        ensure_schema(&connection).expect("schema should be created");
+        ensure_schema(&connection, true).expect("schema should be created");
         sync_catalog_on(&connection, json!({
             "items": [{"id":"old","name":"old.mp4","path":"old","category":"academic","mediaType":"video","size":1}],
             "history": {"old": 123}
