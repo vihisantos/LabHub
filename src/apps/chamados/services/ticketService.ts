@@ -547,6 +547,14 @@ export const ticketService = {
   },
 
   /** Relatório agregado no servidor (período opcional em ISO: from/to). */
+  /** Envia o resumo semanal pelo serviço central de e-mail do Core. */
+  sendWeeklyReportEmail: async (params: { workspace_id?: string; to: string }): Promise<{ ok: boolean; total: number; sent_to: string; cooldown_seconds: number }> => {
+    return request<{ ok: boolean; total: number; sent_to: string; cooldown_seconds: number }>(
+      `${API_BASE}/reports/weekly-email`,
+      { method: 'POST', body: JSON.stringify(params) },
+    )
+  },
+
   getReports: async (params: { from?: string; to?: string; workspace_id?: string; technician?: string; status?: string; category?: string } = {}): Promise<ChamadosReport> => {
     const qs = new URLSearchParams()
     if (params.from) qs.set('from', params.from)

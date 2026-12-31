@@ -10,7 +10,6 @@ import {
 import { icons } from '../../../lib/icons'
 import type { ChamadosReport, ReportPeriodDays, TicketStatus } from '../types'
 import type { ReportTicket } from '../types/report'
-import { BottomSheet, SheetHeader } from '../../../platform/ui/BottomSheet'
 import { SheetOrDialog } from '../../../responsive'
 
 const PERIOD_OPTIONS: { label: string; days: ReportPeriodDays }[] = [
@@ -106,7 +105,9 @@ export function Reports() {
   const [drilldown, setDrilldown] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [emailDisabledOpen, setEmailDisabledOpen] = useState(false)
+  const [emailTo, setEmailTo] = useState('')
+  const [emailSending, setEmailSending] = useState(false)
+  const [emailFeedback, setEmailFeedback] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
 
   const load = useCallback(
@@ -492,39 +493,43 @@ export function Reports() {
           </SheetOrDialog>
 
           <div className="rounded-xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
-            <h3 className="mb-1 text-xs font-semibold text-fg">Enviar resumo semanal por email</h3>
+            <h3 className="mb-1 text-xs font-semibold text-fg">Enviar resumo semanal por e-mail</h3>
             <p className="mb-3 text-[11px] text-fg-muted">
-              O envio por e-mail está temporariamente desativado.
+              Envia o resumo dos últimos 7 dias. O envio só será liberado após a validação do domínio remetente e a ativação da configuração do serviço.
             </p>
+            <label htmlFor="weekly-report-email" className="mb-2 block text-xs font-medium text-fg-muted">Destinatário</label>
+            <input
+              id="weekly-report-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={emailTo}
+              onChange={(event) => { setEmailTo(event.target.value); setEmailFeedback('') }}
+              placeholder="nome@exemplo.com"
+              className="mb-3 h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-fg outline-none focus:border-amber-500"
+            />
             <button
               type="button"
-              onClick={() => setEmailDisabledOpen(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-amber-400"
+              disabled={emailSending || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTo.trim())}
+              onClick={async () => {
+                setEmailSending(true)
+                setEmailFeedback('')
+                try {
+                  await ticketService.sendWeeklyReportEmail({ workspace_id: workspace?.id, to: emailTo.trim() })
+                  setEmailFeedback('O Resend aceitou a solicitação. A entrega na caixa de entrada depende do provedor destinatário.')
+                } catch (sendError) {
+                  setEmailFeedback(sendError instanceof Error ? sendError.message : 'Falha ao enviar o relatório')
+                } finally {
+                  setEmailSending(false)
+                }
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <icons.ui.mail size={16} />
-              Enviar relatório semanal
+              {emailSending ? 'Enviando…' : 'Enviar relatório semanal'}
             </button>
+            {emailFeedback && <p role="status" aria-live="polite" className="mt-3 text-xs text-fg-muted">{emailFeedback}</p>}
           </div>
-
-          <BottomSheet open={emailDisabledOpen} onClose={() => setEmailDisabledOpen(false)}>
-            <SheetHeader
-              title="Envio desativado no momento"
-              subtitle="Relatórios por e-mail"
-              onClose={() => setEmailDisabledOpen(false)}
-            />
-            <div className="space-y-4 px-5 pb-6">
-              <p className="text-sm leading-relaxed text-fg-muted">
-                O relatório não foi enviado. Estamos configurando o remetente de e-mail do LabHub. Não é um problema com sua conta; o envio será liberado quando essa configuração estiver pronta.
-              </p>
-              <button
-                type="button"
-                onClick={() => setEmailDisabledOpen(false)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-amber-400"
-              >
-                Entendi
-              </button>
-            </div>
-          </BottomSheet>
 
           <button
             type="button"
