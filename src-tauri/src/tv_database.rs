@@ -205,7 +205,7 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
 
 pub fn reset_programming_state() -> Result<(), String> {
     let connection = open_database()?;
-    connection.execute_batch("DELETE FROM app_state; DELETE FROM priority_queue;")
+    connection.execute_batch("DELETE FROM app_state WHERE key='programming'; DELETE FROM priority_queue;")
         .map_err(|e| format!("Falha ao limpar checkpoint SQLite: {e}"))?;
     Ok(())
 }
