@@ -1,5 +1,5 @@
 //! Banco local SQLite do LabHub TV: catálogo, fila, histórico e checkpoint.
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf};
 
@@ -79,7 +79,7 @@ pub fn sync_catalog(snapshot: Value) -> Result<(), String> {
         let placeholders = vec!["?"; ids.len()].join(",");
         let sql = format!("DELETE FROM media WHERE id NOT IN ({placeholders})");
         let mut statement = transaction.prepare(&sql).map_err(|e| e.to_string())?;
-        statement.execute(rusqlite::params_from_iter(ids.iter())).map_err(|e| e.to_string())?;
+        statement.execute(rusqlite::params_from_iter(ids.iter().copied())).map_err(|e| e.to_string())?;
     }
 
     transaction.execute("DELETE FROM priority_queue", []).map_err(|e| e.to_string())?;
