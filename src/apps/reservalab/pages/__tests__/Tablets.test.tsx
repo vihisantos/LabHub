@@ -326,13 +326,13 @@ describe('TabletsView', () => {
 
     it('mantém reservas futuras no calendário', async () => {
       const futureStart = iso(1)
-      await screen.findByText('Reserva de Tablets')
       const futureDate = new Date(futureStart)
       const today = new Date()
       const future = makeReserva({ id: 'futura', sala: 'Sala Futura Calendário', horario_inicio: futureStart, horario_fim: iso(1, 12) })
       ;(fetchAllTabletReservas as any).mockResolvedValue([future])
       ;(fetchTabletReservas as any).mockResolvedValue([future])
       renderTablets()
+      await screen.findByText('Reserva de Tablets')
       if (futureDate.getMonth() !== today.getMonth() || futureDate.getFullYear() !== today.getFullYear()) {
         fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
       }
@@ -368,13 +368,13 @@ describe('TabletsView', () => {
 
     it('permite editar reserva futura diretamente pelo calendário', async () => {
       const futureStart = iso(1)
-      await screen.findByText('Reserva de Tablets')
       const futureDate = new Date(futureStart)
       const today = new Date()
       const future = makeReserva({ id: 'futura2', sala: 'Sala Futura', horario_inicio: futureStart, horario_fim: iso(1, 12) })
       ;(fetchAllTabletReservas as any).mockResolvedValue([future])
       ;(fetchTabletReservas as any).mockResolvedValue([future])
       renderTablets()
+      await screen.findByText('Reserva de Tablets')
       if (futureDate.getMonth() !== today.getMonth() || futureDate.getFullYear() !== today.getFullYear()) {
         fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
       }
