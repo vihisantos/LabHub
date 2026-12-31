@@ -63,9 +63,9 @@ function rawFile(path: string, name: string, modifiedAt?: number) {
 const INFO1 = 'G:\\LabHub-TV\\Informativos\\aviso1.png'
 const INFO2 = 'G:\\LabHub-TV\\Informativos\\aviso2.jpg'
 
-function fixedFile(path: string, name: string) {
+function fixedFile(path: string, name: string, modifiedAt?: number) {
   return {
-    ...rawFile(path, name),
+    ...rawFile(path, name, modifiedAt),
     relativePath: `Fixos/${name}`,
     parentFolder: 'Fixos',
   }
@@ -395,7 +395,7 @@ describe('descoberta periódica da biblioteca', () => {
     const freshB = 'G:/LabHub-TV/Fixos/novo-b.mp4'
     rig.files = [
       ...rig.files,
-      rawFile(freshB, 'novo-b.mp4', 200),
+      fixedFile(freshB, 'novo-b.mp4', 200),
       rawFile(freshA, 'novo-a.mp4', 100),
     ]
 
