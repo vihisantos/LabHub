@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import inventory from './fixtures/production-library-2026-12-31.json'
+import inventoryJson from './fixtures/production-library-2026-12-31.json?raw'
 import {
   buildLocalQueue,
   discoverLocalStructure,
@@ -8,13 +8,20 @@ import {
 import {
   completeRotationItem,
   emptyRotationState,
-  fixedCandidates,
-  informativoCandidates,
   reconcileRotation,
   recordPlayback,
   selectRotationItem,
+  type RotationCandidate,
 } from '../specialRotation'
 
+const inventory = JSON.parse(inventoryJson) as {
+  files: Array<{
+    relativePath: string
+    name: string
+    size: number
+    fileType: 'video' | 'image'
+  }>
+}
 const VIDEO_COOLDOWN_MS = 10 * 60_000
 const TEST_NOW = Date.parse('2026-12-31T18:00:00.000Z')
 
@@ -28,8 +35,20 @@ const files: LocalMediaFile[] = inventory.files.map((file) => ({
 
 const discovery = discoverLocalStructure(files)
 const academicQueue = buildLocalQueue(discovery.courses, [])
+const fixedCandidates: RotationCandidate[] = discovery.fixed.map((item) => ({
+  id: item.id,
+  name: item.file_name,
+  path: item.file_path,
+  type: item.file_type,
+}))
+const infoCandidates: RotationCandidate[] = discovery.informativos.map((item) => ({
+  id: item.id,
+  name: item.file_name,
+  path: item.file_path,
+  type: item.file_type,
+}))
 
-function completeOneFullRound(candidates: ReturnType<typeof fixedCandidates>) {
+function completeOneFullRound(candidates: RotationCandidate[]) {
   let state = reconcileRotation(emptyRotationState(), candidates)
   let history: Record<string, number> = {}
   const shown: string[] = []
@@ -47,7 +66,7 @@ function completeOneFullRound(candidates: ReturnType<typeof fixedCandidates>) {
   }
 
   expect(new Set(shown).size).toBe(candidates.length)
-  return { state, history, shown }
+  return { history, shown }
 }
 
 describe('LabHub TV — biblioteca real exportada (31/12/2026)', () => {
@@ -67,49 +86,21 @@ describe('LabHub TV — biblioteca real exportada (31/12/2026)', () => {
   })
 
   it('percorre todos os fixos e informativos uma vez sem reproduzir mídia', () => {
-    const fixed = fixedCandidates(discovery.fixed.map((item) => ({
-      id: item.id,
-      type: 'fixed' as const,
-      course_id: '',
-      course_name: '',
-      course_trailer: null,
-      file_path: item.file_path,
-      file_name: item.file_name,
-      file_type: item.file_type,
-      duration_seconds: item.duration_seconds,
-      is_trailer: false,
-      is_fixed: true,
-    })))
-    const informativos = informativoCandidates(discovery.informativos)
-
-    const fixedRound = completeOneFullRound(fixed)
-    const infoRound = completeOneFullRound(informativos)
+    const fixedRound = completeOneFullRound(fixedCandidates)
+    const infoRound = completeOneFullRound(infoCandidates)
 
     expect(fixedRound.shown).toHaveLength(7)
     expect(infoRound.shown).toHaveLength(6)
-    expect(fixedRound.history).toHaveProperty(fixed.find((item) => item.type === 'video')!.id)
-    expect(infoRound.history).toHaveProperty(informativos.find((item) => item.type === 'video')!.id)
-    expect(infoRound.history).not.toHaveProperty(informativos.find((item) => item.type === 'image')!.id)
+    expect(fixedRound.history).toHaveProperty(fixedCandidates.find((item) => item.type === 'video')!.id)
+    expect(infoRound.history).toHaveProperty(infoCandidates.find((item) => item.type === 'video')!.id)
+    expect(infoRound.history).not.toHaveProperty(infoCandidates.find((item) => item.type === 'image')!.id)
   })
 
   it('bloqueia os vídeos até 10 minutos e os libera no limite exato, sem bloquear imagem', () => {
-    const fixed = fixedCandidates(discovery.fixed.map((item) => ({
-      id: item.id,
-      type: 'fixed' as const,
-      course_id: '',
-      course_name: '',
-      course_trailer: null,
-      file_path: item.file_path,
-      file_name: item.file_name,
-      file_type: item.file_type,
-      duration_seconds: item.duration_seconds,
-      is_trailer: false,
-      is_fixed: true,
-    })))
-    const completed = completeOneFullRound(fixed)
+    const completed = completeOneFullRound(fixedCandidates)
     const blocked = selectRotationItem(
-      reconcileRotation(emptyRotationState(), fixed),
-      fixed,
+      reconcileRotation(emptyRotationState(), fixedCandidates),
+      fixedCandidates,
       completed.history,
       [],
       TEST_NOW + VIDEO_COOLDOWN_MS - 1,
@@ -118,8 +109,8 @@ describe('LabHub TV — biblioteca real exportada (31/12/2026)', () => {
     expect(blocked.id).toBeNull()
 
     const released = selectRotationItem(
-      reconcileRotation(emptyRotationState(), fixed),
-      fixed,
+      reconcileRotation(emptyRotationState(), fixedCandidates),
+      fixedCandidates,
       completed.history,
       [],
       TEST_NOW + VIDEO_COOLDOWN_MS,
@@ -127,7 +118,7 @@ describe('LabHub TV — biblioteca real exportada (31/12/2026)', () => {
     )
     expect(released.id).not.toBeNull()
 
-    const infoImage = informativoCandidates(discovery.informativos).filter((item) => item.type === 'image')
+    const infoImage = infoCandidates.filter((item) => item.type === 'image')
     expect(infoImage).toHaveLength(1)
     expect(selectRotationItem(
       reconcileRotation(emptyRotationState(), infoImage),
