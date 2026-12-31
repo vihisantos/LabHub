@@ -67,6 +67,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     isWaitingForEligible = false,
     markCurrentCompleted,
     markSpecialContentCompleted,
+    completePriorityItem,
     reportMediaFailure,
     failedIds = [],
   } = programming
@@ -267,7 +268,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   const handleContentCompleted = useCallback(function(failed?: boolean) {
     if (currentPhase?.type === 'priority') {
       if (failed) reportMediaFailure(currentPhase.entry.id)
-      programming.completePriorityItem(currentPhase.entry.id, !failed)
+      completePriorityItem(currentPhase.entry.id, !failed)
       setPhaseIdx(0)
       return
     }
@@ -282,7 +283,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       if (failedId) reportMediaFailure(failedId)
     }
     advancePhase()
-  }, [advancePhase, currentPhase, reportMediaFailure, markSpecialOnce, programming])
+  }, [advancePhase, currentPhase, reportMediaFailure, markSpecialOnce, completePriorityItem])
 
   // Fila vazia: pula a fase de vídeo para não prender o ciclo.
   useEffect(function() {
@@ -372,14 +373,14 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     const timer = setTimeout(function() {
       if (special) markSpecialOnce(special)
       if (priority) {
-        programming.completePriorityItem(priority.id, true)
+        completePriorityItem(priority.id, true)
         setPhaseIdx(0)
         return
       }
       advancePhase()
     }, currentPhaseDurationMs)
     return function() { clearTimeout(timer) }
-  }, [currentPhaseDurationMs, currentPhase, advancePhase, phaseIdx, markSpecialOnce, programming])
+  }, [currentPhaseDurationMs, currentPhase, advancePhase, phaseIdx, markSpecialOnce, completePriorityItem])
 
   // Sequência mudou: preserva o índice atual. Se ela encolheu a ponto de não
   // haver mais fase nele (ex.: galeria removida por falha de carregamento),
