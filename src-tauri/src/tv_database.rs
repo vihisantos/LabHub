@@ -301,6 +301,7 @@ mod tests {
         assert_eq!(snapshot["priorityQueue"][0], "media-1");
         assert_eq!(snapshot["history"]["old-media"], now - 1000);
         assert_eq!(snapshot["programmingState"]["priority_queue"][0], "media-1");
+        assert_eq!(snapshot["catalogInitialized"], true);
     }
 
     #[test]
