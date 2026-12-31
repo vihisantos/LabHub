@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use dirs;
+use notify::{RecursiveMode, Watcher};
+use tauri::{Emitter, Manager};
 mod usb_monitor;
 mod usb_auth;
 pub mod windows;  // Novo módulo para integração Windows nativa
@@ -837,6 +839,9 @@ fn check_usb_key(drive_letter: String) -> Result<bool, String> {
     Ok(has_usb_key(&drive_letter) && has_private_key(&drive_letter))
 }
 
+#[allow(dead_code)]
+struct TvLibraryWatcher(std::sync::Mutex<notify::RecommendedWatcher>);
+
 mod tv_database;
 #[tauri::command]
 fn tv_database_catalog_sync(snapshot: serde_json::Value) -> Result<(), String> {
@@ -863,6 +868,26 @@ fn main() {
     let builder = signed_updater::configure(tauri::Builder::default());
     builder
         .manage(embedded_key)
+        .setup(|app| {
+            if let Ok(config) = load_sync_config() {
+                let folder = Path::new(&config.sync_folder_path);
+                if !config.sync_folder_path.is_empty() && folder.is_dir() {
+                    let handle = app.handle().clone();
+                    if let Ok(mut watcher) = notify::recommended_watcher(
+                        move |event: notify::Result<notify::Event>| {
+                            if event.is_ok() {
+                                let _ = handle.emit("tv-library-changed", ());
+                            }
+                        },
+                    ) {
+                        if watcher.watch(folder, RecursiveMode::Recursive).is_ok() {
+                            let _ = app.manage(TvLibraryWatcher(std::sync::Mutex::new(watcher)));
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_synced_files,
             sync_drive_content,
