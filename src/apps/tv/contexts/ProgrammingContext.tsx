@@ -1047,7 +1047,6 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       setAcademicCompleted(value => value + 1)
       setAcademicSinceLastFixed(value => value + 1)
       setAcademicSinceLastInformativo(value => value + 1)
-      setCompletedIds(value => value.includes(id) ? value : [...value, id])
       const nextCompleted = completedIds.includes(id) ? completedIds : [...completedIds, id]
       setCompletedIds(nextCompleted)
       const currentId = queueRef.current[positionRef.current]?.id
