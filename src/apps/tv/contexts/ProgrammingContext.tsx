@@ -455,6 +455,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
         setReadError(null)
         const discovery = discoverLocalStructure(files)
+        const fixedItems = discovery.fixed.map(toFixedItem)
         const restoredPriority: PriorityQueueEntry[] = []
         const academicById = new Map(buildLocalQueue(discovery.courses, []).map(item => [item.id, item]))
         const fixedById = new Map(fixedItems.map(item => [item.id, item]))
@@ -478,7 +479,6 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         pendingFilesRef.current = null
         candidateFingerprintRef.current = null
 
-        const fixedItems = discovery.fixed.map(toFixedItem)
         setFixedContent(fixedItems)
         setInformativos(discovery.informativos)
         setGalleries(discovery.galleries)
@@ -980,32 +980,6 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     )
   }, [])
 
-  /** Remove uma novidade da fila somente depois da conclusão/falha efetiva. */
-  const completePriorityItem = useCallback(function(id: string, successful = true) {
-    const entry = priorityQueueRef.current.find(item => item.id === id)
-    if (!entry) return
-    const next = priorityQueueRef.current.filter(item => item.id !== id)
-    priorityQueueRef.current = next
-    setPriorityQueue(next)
-    if (!successful) return
-
-    const now = Date.now()
-    if (entry.category === 'academic') {
-      historyRef.current = recordPlayback(historyRef.current, id, entry.item.file_type, now, VIDEO_COOLDOWN_MS)
-      setLastVideoPlayedAt(historyRef.current)
-      setAcademicCompleted(value => value + 1)
-      setAcademicSinceLastFixed(value => value + 1)
-      setAcademicSinceLastInformativo(value => value + 1)
-      setCompletedIds(value => value.includes(id) ? value : [...value, id])
-      const nextPosition = nextEligiblePosition(
-        queueRef.current, positionRef.current, historyRef.current, failedIdsRef.current, now,
-      )
-      setPosition(nextPosition)
-    } else {
-      markSpecialContentCompleted(entry.category, id)
-    }
-  }, [markSpecialContentCompleted])
-
   /** Conclusão efetiva: só aqui a mídia entra no histórico e no cooldown. */
   const markSpecialContentCompleted = useCallback(function(category: SpecialCategory, id: string) {
     const now = Date.now()
@@ -1036,6 +1010,32 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       reason: 'conclusão efetiva registrada — próximo liberado no limite da sequência',
     })
   }, [])
+
+  /** Remove uma novidade da fila somente depois da conclusão/falha efetiva. */
+  const completePriorityItem = useCallback(function(id: string, successful = true) {
+    const entry = priorityQueueRef.current.find(item => item.id === id)
+    if (!entry) return
+    const next = priorityQueueRef.current.filter(item => item.id !== id)
+    priorityQueueRef.current = next
+    setPriorityQueue(next)
+    if (!successful) return
+
+    const now = Date.now()
+    if (entry.category === 'academic') {
+      historyRef.current = recordPlayback(historyRef.current, id, entry.item.file_type, now, VIDEO_COOLDOWN_MS)
+      setLastVideoPlayedAt(historyRef.current)
+      setAcademicCompleted(value => value + 1)
+      setAcademicSinceLastFixed(value => value + 1)
+      setAcademicSinceLastInformativo(value => value + 1)
+      setCompletedIds(value => value.includes(id) ? value : [...value, id])
+      const nextPosition = nextEligiblePosition(
+        queueRef.current, positionRef.current, historyRef.current, failedIdsRef.current, now,
+      )
+      setPosition(nextPosition)
+    } else {
+      markSpecialContentCompleted(entry.category, id)
+    }
+  }, [markSpecialContentCompleted])
 
   /** Libera a cadência no limite da sequência (após a última fase). */
   const finishSpecialSequence = useCallback(function(category: SpecialCategory) {
