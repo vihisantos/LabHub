@@ -147,7 +147,6 @@ interface ProgrammingContextValue {
   /** Fixos já concluídos nesta rodada. */
   completedFixedIds: string[]
   isFixedDue: boolean
-  informativoDue: boolean
   /** Informativos (Informativos/) — fase ocasional. */
   informativos: TvInformativo[]
   /** Próximo informativo da fila determinística (estável durante a fase). */
