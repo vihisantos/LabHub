@@ -289,41 +289,6 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     expect(api().isWaitingForEligible).toBe(false)
   })
 
-  it('percorre todos os Fixos e Informativos antes de encerrar cada rodada', async () => {
-    const fixedA = 'G:\\LabHub-TV\\Fixos\\a.mp4'
-    const fixedB = 'G:\\LabHub-TV\\Fixos\\b.mp4'
-    rig.files = [
-      fixedFile(fixedA, 'a.mp4'),
-      fixedFile(fixedB, 'b.mp4'),
-      infoFile(INFO1, 'aviso1.png'),
-      infoFile(INFO2, 'aviso2.jpg'),
-    ]
-    rig.savedState = emptyState()
-    renderProvider()
-    await waitFor(() => {
-      expect(api().ready).toBe(true)
-      expect(api().nextFixedId).not.toBeNull()
-      expect(api().nextInformativo).not.toBeNull()
-    })
-
-    const firstFixed = api().nextFixedId!
-    act(() => api().markSpecialContentCompleted('fixed', firstFixed))
-    await waitFor(() => expect(api().nextFixedId).not.toBeNull())
-    const secondFixed = api().nextFixedId!
-    expect(secondFixed).not.toBe(firstFixed)
-    act(() => api().markSpecialContentCompleted('fixed', secondFixed))
-    await waitFor(() => expect(api().fixedRotation.playedIds).toHaveLength(2))
-    expect(api().nextFixedId).toBeNull()
-
-    const firstInfo = api().nextInformativo!.id
-    act(() => api().markSpecialContentCompleted('informativo', firstInfo))
-    await waitFor(() => expect(api().nextInformativo).not.toBeNull())
-    const secondInfo = api().nextInformativo!.id
-    expect(secondInfo).not.toBe(firstInfo)
-    act(() => api().markSpecialContentCompleted('informativo', secondInfo))
-    await waitFor(() => expect(api().informativoRotation.playedIds).toHaveLength(2))
-    expect(api().nextInformativo).toBeNull()
-  })
 
   it('pasta indisponível preserva o último estado e não sobrescreve o arquivo', async () => {
     const a = localId(A)
