@@ -35,9 +35,19 @@
 | `TURNSTILE_REQUIRED` | Não (TV) | `1` = fail-closed quando `TURNSTILE_SECRET_KEY` estiver ausente (produção que exige o desafio). Sem ela, sem secret = fail-open com aviso em log (desenvolvimento/testes) |
 | `PUSH_ADVANCE_MINUTES` | Não | Janela de aviso de reserva (padrão 30) |
 | `PUSH_DEDUP_SECONDS` | Não | Janela de deduplicação de push (padrão 7200) |
-| `RESEND_API_KEY` | Não | Chave do Resend para e-mails |
-| `EMAIL_FROM` | Não | Remetente dos e-mails (padrão `LabHub <labhub@resend.dev>`) |
-| `REPORT_EMAIL_TO` | Não | Destinatário padrão do resumo semanal |
+| `EMAIL_SENDING_ENABLED` | Não | Deve ser `true` para liberar envios; ausente ou diferente mantém o serviço desativado |
+| `RESEND_API_KEY` | Não | Chave do Resend para o serviço central de e-mail do Core |
+| `EMAIL_FROM` | Não | Deve ser `LabHub <labhub@capybaraholding.com.br>`; remetente institucional oficial do produto |
+| `REPORT_EMAIL_TO` | Não | Destinatário padrão opcional do resumo semanal; a tela permite informar um destinatário |
+
+## Templates de e-mail (Resend)
+
+O Core disponibiliza `send_template_email` com os aliases `reservation_received`,
+`reservation_approved`, `reservation_rejected` e `reservation_reminder`.
+Os templates ficam hospedados no Resend; seus IDs são mantidos em
+`api/core/email/service.py`. Eles permanecem em rascunho até revisão visual
+e publicação explícita no Resend. `EMAIL_SENDING_ENABLED` continua desativado
+por padrão.
 
 ## Arquivos de configuração
 

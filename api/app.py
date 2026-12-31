@@ -74,6 +74,7 @@ from notification_periodic import (due_inventory_check, run_inventory_check,
                                    revalidate_inventory_event, INVENTORY_CONTEXTS)
 from core.notifications.queue import NotificationQueue
 from core.notifications.dispatcher import publish_pending, process_pending
+from core.email.service import send_email as _core_send_email
 from notification_tick import (
     TICK_PATH as _QSTASH_TICK_PATH,
     PERIODIC_BODY as _QSTASH_PERIODIC_BODY,
@@ -6461,27 +6462,19 @@ def chamados_transfer(ticket_id):
         return jsonify({'error': 'Erro interno'}), 500
 
 
-def _send_email_via_resend(to, subject, html):
-    """Envia email via Resend (API REST). Retorna (ok, erro)."""
-    api_key = os.environ.get('RESEND_API_KEY', '').strip()
-    from_addr = os.environ.get('EMAIL_FROM', '').strip() or 'LabHub <labhub@resend.dev>'
-    if not api_key:
-        return False, 'RESEND_API_KEY não configurado no servidor'
-    if not to:
-        return False, 'Informe o destinatário do email'
-    try:
-        resp = requests.post(
-            'https://api.resend.com/emails',
-            headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
-            json={'from': from_addr, 'to': [to], 'subject': subject, 'html': html},
-            timeout=15,
-        )
-        if not resp.ok:
-            return False, f'Resend retornou {resp.status_code}: {resp.text[:200]}'
-        return True, ''
-    except Exception as e:
-        logger.error('Erro ao enviar email via Resend: %s', e)
-        return False, 'Falha de rede ao enviar o email'
+def _send_email_via_resend(to, subject, html, *, actor_id='', workspace_id='', purpose='chamados.weekly_report'):
+    """Adaptador legado: todo envio passa pelo serviço de e-mail do Core."""
+    ok, error, _metadata = _core_send_email(
+        to=to,
+        subject=subject,
+        html=html,
+        purpose=purpose,
+        actor_id=actor_id,
+        workspace_id=workspace_id,
+        requests_client=requests,
+        redis_client=redis,
+    )
+    return ok, error
 
 
 @_route_once('/api/chamados/reports/weekly-email', methods=['POST'])
@@ -6532,11 +6525,15 @@ def chamados_reports_weekly_email():
         html = _build_weekly_report_html(report, workspace_name)
 
         to = str(body.get('to') or '').strip() or os.environ.get('REPORT_EMAIL_TO', '').strip()
-        ok, err = _send_email_via_resend(to, f'LabHub · Resumo semanal de chamados ({report["total"]})', html)
+        ok, err = _send_email_via_resend(
+            to, f'LabHub · Resumo semanal de chamados ({report["total"]})', html,
+            actor_id=str(user.get('id') or user.get('sub') or ''),
+            workspace_id=workspace_id or 'global',
+        )
         if not ok:
-            return jsonify({'error': err}), 400 if 'não configurado' in err or 'destinatário' in err else 502
+            return jsonify({'error': err}), (503 if 'desativado' in err or 'indisponível' in err else (429 if 'Limite de envio' in err or 'envio em andamento' in err else (400 if 'não configurado' in err or 'destinatário' in err or 'válido' in err else 502)))
 
-        return jsonify({'ok': True, 'total': report['total'], 'sent_to': to})
+        return jsonify({'ok': True, 'total': report['total'], 'sent_to': to, 'cooldown_seconds': 600})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
         return jsonify({'error': 'Erro interno'}), 500

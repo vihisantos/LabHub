@@ -26,6 +26,9 @@ describe('useUpcomingReservations', () => {
   })
 
   it('carrega apenas lab e tablet de hoje para o workspace', async () => {
+    // Fixa o relógio no meio do dia: o teste não deve falhar quando o CI roda perto da meia-noite.
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 15, 10, 0, 0))
     const today = new Date()
     const dateKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
     const start = new Date(Date.now() + 30 * 60 * 1000)
@@ -48,7 +51,8 @@ describe('useUpcomingReservations', () => {
       useUpcomingReservations('ws-1'),
     )
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
+      await Promise.resolve()
+      await Promise.resolve()
     })
 
     expect(result.current.labReservas).toHaveLength(1)

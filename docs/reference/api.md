@@ -158,7 +158,17 @@ Lista os campi disponíveis para o formulário público.
 
 ### POST /api/chamados/reports/weekly-email
 
-Envia por e-mail o resumo semanal dos chamados (últimos 7 dias). Exige usuário autenticado (Bearer do Supabase) e usa o Resend (`RESEND_API_KEY`).
+Envia por e-mail o resumo dos chamados dos últimos 7 dias. Exige usuário autenticado,
+perfil administrativo e a Action global `ticket.weeklyEmail`. Usa o serviço central
+de e-mail do Core (Resend), com destinatário informado na tela ou, se omitido,
+`REPORT_EMAIL_TO`. Aplica cooldown distribuído de 10 minutos por usuário,
+workspace e finalidade.
+
+O envio retorna `503` enquanto `EMAIL_SENDING_ENABLED` não for `true`, ou quando
+o remetente, a chave do Resend ou o Redis de proteção estiverem indisponíveis.
+Só habilite após verificar o domínio remetente no Resend. A resposta positiva
+confirma aceitação pelo provedor, não entrega na caixa de entrada. O destinatário
+não é restrito a domínios institucionais.
 
 ```json
 {
@@ -167,7 +177,11 @@ Envia por e-mail o resumo semanal dos chamados (últimos 7 dias). Exige usuário
 }
 ```
 
-**Resposta:** `200 { ok: true, total: 12, sent_to: "destinatario@email.com" }`
+**Resposta:** `200 { ok: true, total: 12, sent_to: "destinatario@email.com", cooldown_seconds: 600 }`
+
+**Erros:** `400` destinatário ausente/inválido ou configuração incompleta ·
+`401` não autenticado · `403` sem permissão · `429` cooldown ou envio concorrente ·
+`502` falha no provedor · `503` envio desativado ou proteção Redis indisponível.
 
 ## Notificações push
 

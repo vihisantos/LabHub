@@ -118,6 +118,28 @@ class FakeRequests:
         return [c for c in self.calls if c["method"] == method and url_part in c["url"]]
 
 
+class FakeEmailRedis:
+    """Redis mínimo para os testes do serviço central de e-mail."""
+
+    def __init__(self):
+        self.values = {}
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def set(self, key, value, ex=None, nx=False):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return "OK"
+
+    def eval(self, script, numkeys, key, token):
+        if self.values.get(key) == token:
+            del self.values[key]
+            return 1
+        return 0
+
+
 @pytest.fixture(scope="session")
 def api_module():
     # Reaproveita o módulo da API já carregado por outro arquivo de teste
@@ -1864,6 +1886,8 @@ def test_weekly_email_token_invalido_retorna_401(client, fake_requests, monkeypa
 
 def test_weekly_email_sem_resend_key_retorna_400(client, fake_requests, monkeypatch):
     """Sem RESEND_API_KEY, o endpoint avisa para configurar (não quebra)."""
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route("GET", "chamados_tickets?select=status,priority", FakeResponse([]))
     monkeypatch.delenv("RESEND_API_KEY", raising=False)
@@ -1878,7 +1902,10 @@ def test_weekly_email_sem_resend_key_retorna_400(client, fake_requests, monkeypa
     assert "RESEND_API_KEY" in resp.get_json()["error"]
 
 
-def test_weekly_email_sem_destinatario_retorna_400(client, fake_requests, monkeypatch):
+def test_weekly_email_sem_destinatario_retorna_400(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
+    monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route("GET", "chamados_tickets?select=status,priority", FakeResponse([]))
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
@@ -1895,6 +1922,9 @@ def test_weekly_email_sem_destinatario_retorna_400(client, fake_requests, monkey
 
 
 def test_weekly_email_envia_resumo_e_responde_ok(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
+    monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     """Com Resend configurado, o resumo é montado e o email disparado (POST api.resend.com)."""
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route(
@@ -1934,7 +1964,10 @@ def test_weekly_email_envia_resumo_e_responde_ok(client, fake_requests, api_modu
     assert email_calls[0]["kwargs"]["headers"]["Authorization"] == "Bearer re_test"
 
 
-def test_weekly_email_filtra_por_workspace(client, fake_requests, monkeypatch):
+def test_weekly_email_filtra_por_workspace(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
+    monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route(
         "GET",
@@ -1966,7 +1999,10 @@ def test_weekly_email_filtra_por_workspace(client, fake_requests, monkeypatch):
     assert "Anhembi" in email_calls[0]["kwargs"]["json"]["html"]
 
 
-def test_weekly_email_falha_do_resend_retorna_502(client, fake_requests, monkeypatch):
+def test_weekly_email_falha_do_resend_retorna_502(client, fake_requests, api_module, monkeypatch):
+    monkeypatch.setenv("EMAIL_SENDING_ENABLED", "true")
+    monkeypatch.setenv("EMAIL_FROM", "LabHub <labhub@capybaraholding.com.br>")
+    monkeypatch.setattr(api_module, "redis", FakeEmailRedis())
     headers = _setup_auth(fake_requests, monkeypatch)
     fake_requests.route("GET", "chamados_tickets?select=status,priority", FakeResponse([]))
     fake_requests.route(
