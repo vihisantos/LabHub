@@ -422,9 +422,13 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
           const sqliteSnapshot = await tauriInvoke<{ priorityQueue?: string[]; programmingState?: TauriProgrammingState | null }>('tv_database_snapshot')
           sqlitePriorityIds = sqliteSnapshot.priorityQueue ?? []
           const savedLooksEmpty = !saved || (
-            saved.cycle === 1 && saved.position === 0 && saved.academic_completed === 0
+            saved.cycle <= 1 && saved.position === 0 && saved.academic_completed === 0
+            && saved.academic_since_last_fixed === 0 && saved.academic_since_last_informativo === 0
             && (saved.pending_queue?.length ?? 0) === 0 && (saved.priority_queue?.length ?? 0) === 0
-            && !saved.library_version
+            && (saved.completed_ids?.length ?? 0) === 0 && (saved.completed_fixed_ids?.length ?? 0) === 0
+            && (saved.completed_informativo_ids?.length ?? 0) === 0 && (saved.fixed_round_ids?.length ?? 0) === 0
+            && (saved.informativo_round_ids?.length ?? 0) === 0 && (saved.content_shown ?? 0) === 0
+            && Object.keys(saved.last_video_played_at ?? {}).length === 0 && !saved.library_version
           )
           if (savedLooksEmpty && sqliteSnapshot.programmingState) saved = sqliteSnapshot.programmingState
         } catch {
