@@ -126,6 +126,15 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
          ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
         params![state.to_string(), now_ms()],
     ).map_err(|e| format!("Falha ao salvar checkpoint SQLite: {e}"))?;
+    connection.execute("DELETE FROM priority_queue", []).map_err(|e| e.to_string())?;
+    if let Some(queue) = state.get("priority_queue").and_then(Value::as_array) {
+        for (position, id) in queue.iter().filter_map(Value::as_str).enumerate() {
+            connection.execute(
+                "INSERT INTO priority_queue(position,media_id) VALUES(?1,?2)",
+                params![position as i64, id],
+            ).map_err(|e| format!("Falha ao atualizar fila prioritária SQLite: {e}"))?;
+        }
+    }
     if let Some(history) = state.get("last_video_played_at").and_then(Value::as_object) {
         for (id, played_at) in history {
             if let Some(timestamp) = played_at.as_i64() {
