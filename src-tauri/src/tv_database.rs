@@ -8,7 +8,7 @@ fn database_path() -> Result<PathBuf, String> {
     Ok(root.join("LabHub TV").join("library.sqlite3"))
 }
 
-fn ensure_schema(connection: &Connection) -> Result<(), String> {
+fn ensure_schema(connection: &Connection, verify_integrity: bool) -> Result<(), String> {
     connection.execute_batch(
         "CREATE TABLE IF NOT EXISTS media (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL,
@@ -26,10 +26,12 @@ fn ensure_schema(connection: &Connection) -> Result<(), String> {
             key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL
         );"
     ).map_err(|e| format!("Falha ao preparar schema SQLite: {e}"))?;
-    let integrity: String = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))
-        .map_err(|e| format!("Falha na verificação de integridade SQLite: {e}"))?;
-    if integrity != "ok" {
-        return Err(format!("SQLite quick_check retornou: {integrity}"));
+    if verify_integrity {
+        let integrity: String = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .map_err(|e| format!("Falha na verificação de integridade SQLite: {e}"))?;
+        if integrity != "ok" {
+            return Err(format!("SQLite quick_check retornou: {integrity}"));
+        }
     }
     Ok(())
 }
@@ -39,8 +41,10 @@ fn open_database() -> Result<Connection, String> {
     let parent = path.parent().ok_or("Caminho do banco inválido")?;
     fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta do banco: {e}"))?;
 
+    static DATABASE_INITIALIZED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    let first_open = DATABASE_INITIALIZED.get().is_none();
     let connection = Connection::open(&path).map_err(|e| format!("Falha ao abrir SQLite: {e}"))?;
-    if let Err(error) = ensure_schema(&connection) {
+    if let Err(error) = ensure_schema(&connection, first_open) {
         // O JSON legado continua sendo a cópia de recuperação do checkpoint.
         // Preservamos o arquivo danificado para diagnóstico e reconstruímos o banco.
         drop(connection);
@@ -49,14 +53,16 @@ fn open_database() -> Result<Connection, String> {
             .map_err(|e| format!("SQLite inválido ({error}); não foi possível preservar o arquivo: {e}"))?;
         let recovered = Connection::open(&path)
             .map_err(|e| format!("Falha ao recriar SQLite após corrupção: {e}"))?;
-        ensure_schema(&recovered)?;
+        ensure_schema(&recovered, true)?;
         recovered.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
         recovered.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
+        DATABASE_INITIALIZED.set(()).ok();
         return Ok(recovered);
     }
 
     connection.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
     connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
+    DATABASE_INITIALIZED.set(()).ok();
     Ok(connection)
 }
 
@@ -242,7 +248,7 @@ mod tests {
     #[test]
     fn embedded_schema_is_created_and_passes_integrity_check() {
         let connection = Connection::open_in_memory().expect("SQLite in-memory");
-        ensure_schema(&connection).expect("schema should be created and valid");
+        ensure_schema(&connection, true).expect("schema should be created and valid");
         let tables: Vec<String> = {
             let mut statement = connection.prepare(
                 "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
@@ -261,7 +267,7 @@ mod tests {
     #[test]
     fn catalog_sync_persists_media_queue_history_and_checkpoint() {
         let connection = Connection::open_in_memory().expect("SQLite in-memory");
-        ensure_schema(&connection).expect("schema should be created");
+        ensure_schema(&connection, true).expect("schema should be created");
         let now = now_ms();
         sync_catalog_on(&connection, json!({
             "items": [{
