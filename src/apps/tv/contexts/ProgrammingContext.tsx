@@ -157,6 +157,7 @@ interface ProgrammingContextValue {
   nextFixedId: string | null
   /** Fixos já concluídos nesta rodada. */
   completedFixedIds: string[]
+  completedIds: string[]
   isFixedDue: boolean
   /** Informativos (Informativos/) — fase ocasional. */
   informativos: TvInformativo[]
@@ -1295,6 +1296,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     fixedContent,
     nextFixedId,
     completedFixedIds,
+    completedIds,
     isFixedDue,
     informativoDue,
     informativos,
