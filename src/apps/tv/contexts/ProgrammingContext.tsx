@@ -745,21 +745,19 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     const academicById = new Map(available.map(item => [item.id, item]))
     const fixedById = new Map(nextFixed.map(item => [item.id, item]))
     const infoById = new Map(discovery.informativos.map(item => [item.id, item]))
-    const existingPriority = priorityQueueRef.current
-      .filter(entry => survivingIds.has(entry.id))
-      .map(entry => {
-        const academic = academicById.get(entry.id)
-        const fixed = fixedById.get(entry.id)
-        const info = infoById.get(entry.id)
-        if (academic) return { id: entry.id, category: 'academic' as const, item: academic }
-        if (fixed) return { id: entry.id, category: 'fixed' as const, item: fixed }
-        if (info) return { id: entry.id, category: 'informativo' as const, item: {
-          id: info.id, type: 'fixed' as const, file_path: info.file_path, file_name: info.file_name,
-          file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
-        } }
-        return null
-      })
-      .filter((entry): entry is PriorityQueueEntry => entry !== null)
+    const existingPriority: PriorityQueueEntry[] = []
+    for (const entry of priorityQueueRef.current) {
+      if (!survivingIds.has(entry.id)) continue
+      const academic = academicById.get(entry.id)
+      const fixed = fixedById.get(entry.id)
+      const info = infoById.get(entry.id)
+      if (academic) existingPriority.push({ id: entry.id, category: 'academic', item: academic })
+      else if (fixed) existingPriority.push({ id: entry.id, category: 'fixed', item: fixed })
+      else if (info) existingPriority.push({ id: entry.id, category: 'informativo', item: {
+        id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
+        file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
+      } })
+    }
     const existingPriorityIds = new Set(existingPriority.map(entry => entry.id))
     const newPriority: PriorityQueueEntry[] = []
     for (const file of newOrChangedFiles) {
@@ -1272,7 +1270,6 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     informativoDue,
     informativos,
     nextInformativo,
-    informativoDue,
     galleries,
     photosMap,
     ready,
