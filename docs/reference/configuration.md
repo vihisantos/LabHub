@@ -40,7 +40,16 @@
 | `EMAIL_FROM` | Não | Deve ser `LabHub <labhub@capybaraholding.com.br>`; remetente institucional oficial do produto |
 | `REPORT_EMAIL_TO` | Não | Destinatário padrão opcional do resumo semanal; a tela permite informar um destinatário |
 
-### Templates de e-mail (Resend)\n\nO Core disponibiliza `send_template_email` com os aliases `reservation_received`, `reservation_approved`, `reservation_rejected` e `reservation_reminder`. Os templates ficam hospedados no Resend; seus IDs são mantidos em `api/core/email/service.py`. Eles permanecem em rascunho até revisão visual e publicação explícita no Resend. `EMAIL_SENDING_ENABLED` continua desativado por padrão.\n\n## Arquivos de configuração
+## Templates de e-mail (Resend)
+
+O Core disponibiliza `send_template_email` com os aliases `reservation_received`,
+`reservation_approved`, `reservation_rejected` e `reservation_reminder`.
+Os templates ficam hospedados no Resend; seus IDs são mantidos em
+`api/core/email/service.py`. Eles permanecem em rascunho até revisão visual
+e publicação explícita no Resend. `EMAIL_SENDING_ENABLED` continua desativado
+por padrão.
+
+## Arquivos de configuração
 
 ### TypeScript
 
