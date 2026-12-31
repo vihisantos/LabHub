@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import inventoryJson from './fixtures/production-library-2026-12-31.json?raw'
+import { nextEligiblePosition } from '../../contexts/ProgrammingContext'
 import {
   buildLocalQueue,
   discoverLocalStructure,
@@ -83,6 +84,27 @@ describe('LabHub TV — biblioteca real exportada (31/12/2026)', () => {
     expect(discovery.informativos).toHaveLength(6)
     expect(discovery.galleries).toHaveLength(0)
     expect(discovery.totalContents).toBe(6)
+  })
+
+  it('percorre toda a fila acadêmica real sem repetir e respeita os 10 minutos', () => {
+    let history: Record<string, number> = {}
+    const shown: string[] = []
+
+    for (let index = 0; index < academicQueue.length; index += 1) {
+      const position = nextEligiblePosition(academicQueue, 0, history, [], TEST_NOW)
+      expect(position).toBeLessThan(academicQueue.length)
+      const item = academicQueue[position]
+      shown.push(item.id)
+      history = { ...history, [item.id]: TEST_NOW }
+    }
+
+    expect(new Set(shown).size).toBe(academicQueue.length)
+    expect(nextEligiblePosition(
+      academicQueue, 0, history, [], TEST_NOW + VIDEO_COOLDOWN_MS - 1,
+    )).toBe(academicQueue.length)
+    expect(nextEligiblePosition(
+      academicQueue, 0, history, [], TEST_NOW + VIDEO_COOLDOWN_MS,
+    )).toBe(0)
   })
 
   it('percorre todos os fixos e informativos uma vez sem reproduzir mídia', () => {
