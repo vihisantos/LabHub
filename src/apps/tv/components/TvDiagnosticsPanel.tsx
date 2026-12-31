@@ -190,7 +190,7 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
       </header>
 
       <div className="tv-diagnostics-panel__content">
-        <div className="tv-diagnostics-panel__statusbar">
+        <div className="tv-diagnostics-panel__statusbar" role="status" aria-live="polite">
           <span className={`tv-diagnostics-panel__status-dot ${programming.isWaitingForEligible ? 'is-waiting' : 'is-active'}`} />
           <span>{programming.isWaitingForEligible ? 'Aguardando conteúdo elegível' : 'Programação em execução'}</span>
           <span className="tv-diagnostics-panel__status-separator">·</span>
