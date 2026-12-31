@@ -111,9 +111,15 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
       const last = history[item.id]
       const remaining = item.type === 'video' && last !== undefined ? Math.max(0, last + COOLDOWN_MS - now) : 0
       const failed = programming.failedIds.includes(item.id)
-      return { ...item, remaining, last, failed }
+      const playedThisRound = item.category === 'academic'
+        ? programming.completedIds.includes(item.id)
+        : item.category === 'fixed'
+          ? programming.fixedRotation.playedIds.includes(item.id)
+          : programming.informativoRotation.playedIds.includes(item.id)
+      const priority = programming.priorityQueue.some(entry => entry.id === item.id)
+      return { ...item, remaining, last, failed, playedThisRound, priority }
     }).sort((a, b) => b.remaining - a.remaining || a.category.localeCompare(b.category))
-  }, [snapshot, programming.queue, programming.fixedContent, programming.informativos, programming.lastVideoPlayedAt, programming.failedIds, now])
+  }, [snapshot, programming.queue, programming.fixedContent, programming.informativos, programming.lastVideoPlayedAt, programming.failedIds, programming.completedIds, programming.fixedRotation, programming.informativoRotation, programming.priorityQueue, now])
 
   const counts = useMemo(() => {
     const rows = snapshot?.media ?? []
@@ -248,7 +254,7 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
                   <div style={{ color: '#94a3b8', fontSize: 10 }}>{categoryLabel(item.category)}{item.failed ? ' · falhou' : ''}</div>
                 </div>
                 <strong style={{ whiteSpace: 'nowrap', color: item.failed ? '#fca5a5' : item.remaining > 0 ? '#fbbf24' : '#86efac' }}>
-                  {item.failed ? 'Erro' : item.type === 'image' ? 'Sem cooldown' : formatRemaining(item.remaining)}
+                  {item.failed ? 'Erro' : item.remaining > 0 ? formatRemaining(item.remaining) : item.playedThisRound ? 'Já exibido na rodada' : item.priority ? 'Primeira reprodução pendente' : item.type === 'image' ? 'Sem cooldown' : 'Liberado'}
                 </strong>
               </div>
             ))}
