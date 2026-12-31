@@ -27,7 +27,7 @@ const TEST_NOW = Date.parse('2026-12-31T18:00:00.000Z')
 
 const files: LocalMediaFile[] = inventory.files.map((file) => ({
   name: file.name,
-  path: `G:\\LabHub-TV\\${file.relativePath.replace(/\//g, '\\\\')}`,
+  path: `G:/LabHub-TV/${file.relativePath}`,
   relativePath: file.relativePath,
   fileType: file.fileType,
   size: file.size,
