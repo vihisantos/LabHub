@@ -174,6 +174,8 @@ pub struct ProgrammingState {
     pub informativo_round_cursor: usize,
     #[serde(default)]
     pub next_informativo_id: Option<String>,
+    #[serde(default)]
+    pub priority_queue: Vec<String>,
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
