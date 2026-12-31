@@ -35,6 +35,7 @@ const { programming, academicItem } = vi.hoisted(() => {
       completePriorityItem: vi.fn(),
       currentItem: item as ProgrammingQueueItem | null,
       academicCompleted: 0,
+      completedIds: [] as string[],
       academicSinceLastFixed: 0,
       academicSinceLastInformativo: 0,
       lastVideoPlayedAt: {} as Record<string, number>,
@@ -156,6 +157,7 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     vi.useRealTimers()
     programming.queue = [academicItem]
     programming.priorityQueue = []
+    programming.completedIds = []
     programming.completePriorityItem.mockClear()
     programming.currentItem = academicItem
     programming.contentShown = 0
