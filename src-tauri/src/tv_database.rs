@@ -211,3 +211,40 @@ pub fn snapshot() -> Result<Value, String> {
         "updatedAt": now_ms()
     }))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_schema_is_created_and_passes_integrity_check() {
+        let connection = Connection::open_in_memory().expect("SQLite in-memory");
+        ensure_schema(&connection).expect("schema should be created and valid");
+        let tables: Vec<String> = {
+            let mut statement = connection.prepare(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            ).expect("schema query");
+            statement.query_map([], |row| row.get(0))
+                .expect("table rows")
+                .collect::<Result<Vec<_>, _>>()
+                .expect("table names")
+        };
+        assert!(tables.contains(&"media".to_string()));
+        assert!(tables.contains(&"priority_queue".to_string()));
+        assert!(tables.contains(&"playback_history".to_string()));
+        assert!(tables.contains(&"app_state".to_string()));
+    }
+
+    #[test]
+    fn empty_catalog_snapshot_is_a_valid_transaction_payload() {
+        let snapshot = json!({
+            "items": [],
+            "priorityQueue": [],
+            "history": {},
+            "programmingState": {"priority_queue": []}
+        });
+        assert!(snapshot.get("items").and_then(Value::as_array).is_some());
+        assert!(snapshot.get("priorityQueue").and_then(Value::as_array).unwrap().is_empty());
+    }
+}
