@@ -421,7 +421,12 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         try {
           const sqliteSnapshot = await tauriInvoke<{ priorityQueue?: string[]; programmingState?: TauriProgrammingState | null }>('tv_database_snapshot')
           sqlitePriorityIds = sqliteSnapshot.priorityQueue ?? []
-          if (!saved && sqliteSnapshot.programmingState) saved = sqliteSnapshot.programmingState
+          const savedLooksEmpty = !saved || (
+            saved.cycle === 1 && saved.position === 0 && saved.academic_completed === 0
+            && (saved.pending_queue?.length ?? 0) === 0 && (saved.priority_queue?.length ?? 0) === 0
+            && !saved.library_version
+          )
+          if (savedLooksEmpty && sqliteSnapshot.programmingState) saved = sqliteSnapshot.programmingState
         } catch {
           // O JSON legado continua sendo a fonte de recuperação quando SQLite não existe.
         }
