@@ -100,7 +100,9 @@ vi.mock('../../services/localProgramming', () => ({
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn().mockResolvedValue(''),
+  invoke: vi.fn(async (command: string) => command === 'tv_database_snapshot'
+    ? { databasePath: 'test.sqlite3', media: [], priorityQueue: [], history: {}, programmingState: null, updatedAt: Date.now() }
+    : ''),
 }))
 
 // O player expõe um botão que encerra a fase, simulando o fim do vídeo.
