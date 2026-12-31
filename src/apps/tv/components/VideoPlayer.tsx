@@ -8,6 +8,7 @@ interface VideoPlayerProps {
   contentType?: 'video' | 'image'
   /** `failed = true` indica erro de decodificação/leitura (não fim normal). */
   onEnd?: (failed?: boolean) => void
+  onFailure?: (reason: string) => void
   isPlaying?: boolean
   className?: string
   style?: React.CSSProperties
@@ -35,8 +36,8 @@ const FILL_STAGE: React.CSSProperties = {
 }
 
 export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
-  function VideoPlayer({ url, source = 'local', contentType, onEnd, isPlaying = true, className, style }, ref) {
-    const [error, setError] = useState<string | null>(null)
+  function VideoPlayer({ url, source = 'local', contentType, onEnd, onFailure, isPlaying = true, className, style }, ref) {
+    const failedRef = useRef(false)
     const [isLoaded, setIsLoaded] = useState(false)
     const videoRef = useRef<HTMLVideoElement>(null)
     const iframeRef = useRef<HTMLIFrameElement>(null)
@@ -76,25 +77,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
       setIsLoaded(true)
     }
 
-    // Um arquivo que o player não consegue abrir não pode travar a fila:
-    // as fases de vídeo não têm timer próprio, então sem este avanço o ciclo
-    // ficaria parado nessa tela de erro para sempre.
-    useEffect(function() {
-      if (!error) return
-      const timer = setTimeout(function() { onEnd?.(true) }, 3000)
-      return function() { clearTimeout(timer) }
-    }, [error, onEnd])
-
-    if (error) {
-      return (
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          height: '100%', color: '#ef4444', fontSize: '1rem',
-          ...style
-        }} className={className}>
-          {error}
-        </div>
-      )
+    // Falhas de mídia são silenciosas na tela: registra no diagnóstico e avança.
+    const failPlayback = (reason: string) => {
+      if (failedRef.current) return
+      failedRef.current = true
+      onFailure?.(reason)
+      onEnd?.(true)
     }
 
     /* Google Drive */
@@ -145,7 +133,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           loop={true}
           preload="auto"
           onEnded={() => onEnd?.()}
-          onError={() => setError('Erro ao carregar o vídeo')}
+          onError={() => failPlayback('Não foi possível carregar o vídeo')}
           onLoadStart={handleLoadStart}
           style={Object.assign({}, FILL_STAGE, { objectFit: 'fill' } as React.CSSProperties, style)}
           className={className}
@@ -163,10 +151,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
             key={url}
             src={url}
             alt=""
-            onError={(e) => {
-              console.warn('[VideoPlayer] erro ao carregar imagem local:', e)
-              setError('Erro ao carregar a imagem local')
-            }}
+            onError={() => failPlayback('Não foi possível carregar a imagem')}
             style={Object.assign({}, FILL_STAGE, {
               objectFit: 'contain',
               opacity: isLoaded ? 1 : 0,
@@ -189,10 +174,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           controls={false}
           preload="auto"
           onEnded={() => onEnd?.()}
-          onError={(e) => {
-            console.warn('[VideoPlayer] erro ao carregar arquivo local:', e)
-            setError('Erro ao carregar o arquivo local')
-          }}
+          onError={() => failPlayback('Arquivo ausente, excluído ou ilegível')}
           onLoadStart={handleLoadStart}
           style={Object.assign({}, FILL_STAGE, { objectFit: 'contain' } as React.CSSProperties, style)}
           className={className}
