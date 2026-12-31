@@ -182,9 +182,15 @@ describe('TabletsView', () => {
 
   it('abre criação a partir do dia selecionado e preenche a data automaticamente', async () => {
     renderTablets()
-    const tomorrow = new Date()
+    const today = new Date()
+    const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
-    const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.trim() === String(tomorrow.getDate()))
+    if (tomorrow.getMonth() !== today.getMonth() || tomorrow.getFullYear() !== today.getFullYear()) {
+      fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    }
+    const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) =>
+      button.querySelector('span')?.textContent?.trim() === String(tomorrow.getDate())
+    )
     expect(dayButton).toBeTruthy()
     fireEvent.click(dayButton!)
     fireEvent.click(await screen.findByRole('button', { name: /Criar reserva neste dia/ }))
@@ -319,12 +325,19 @@ describe('TabletsView', () => {
 
     it('mantém reservas futuras no calendário', async () => {
       const futureStart = iso(1)
+      const futureDate = new Date(futureStart)
+      const today = new Date()
       const future = makeReserva({ id: 'futura', sala: 'Sala Futura Calendário', horario_inicio: futureStart, horario_fim: iso(1, 12) })
       ;(fetchAllTabletReservas as any).mockResolvedValue([future])
       ;(fetchTabletReservas as any).mockResolvedValue([future])
       renderTablets()
-      const day = new Date(futureStart).getDate()
-      const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.includes(String(day)))
+      if (futureDate.getMonth() !== today.getMonth() || futureDate.getFullYear() !== today.getFullYear()) {
+        fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
+      }
+      const day = futureDate.getDate()
+      const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) =>
+        button.querySelector('span')?.textContent?.trim() === String(day)
+      )
       expect(dayButton).toBeTruthy()
       fireEvent.click(dayButton!)
       expect(await screen.findByText('Sala Futura Calendário')).toBeInTheDocument()
@@ -353,12 +366,19 @@ describe('TabletsView', () => {
 
     it('permite editar reserva futura diretamente pelo calendário', async () => {
       const futureStart = iso(1)
+      const futureDate = new Date(futureStart)
+      const today = new Date()
       const future = makeReserva({ id: 'futura2', sala: 'Sala Futura', horario_inicio: futureStart, horario_fim: iso(1, 12) })
       ;(fetchAllTabletReservas as any).mockResolvedValue([future])
       ;(fetchTabletReservas as any).mockResolvedValue([future])
       renderTablets()
-      const day = new Date(futureStart).getDate()
-      const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) => button.textContent?.includes(String(day)))
+      if (futureDate.getMonth() !== today.getMonth() || futureDate.getFullYear() !== today.getFullYear()) {
+        fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
+      }
+      const day = futureDate.getDate()
+      const dayButton = (await screen.findAllByTestId('tablet-calendar-day')).find((button) =>
+        button.querySelector('span')?.textContent?.trim() === String(day)
+      )
       fireEvent.click(dayButton!)
       fireEvent.click(await screen.findByText('Sala Futura'))
       expect(await screen.findByText('Editar')).toBeInTheDocument()
