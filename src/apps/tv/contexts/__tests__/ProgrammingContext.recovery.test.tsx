@@ -347,6 +347,31 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
 
 
 describe('descoberta periódica da biblioteca', () => {
+  it('prioriza mídia nova após duas leituras estáveis e restaura a fila por ID', async () => {
+    vi.useFakeTimers()
+    renderProvider()
+    await flushInitialLoad()
+    expect(api().priorityQueue).toHaveLength(0)
+
+    const freshA = 'G:/LabHub-TV/Cursos/Direito/novo-a.mp4'
+    const freshB = 'G:/LabHub-TV/Fixos/novo-b.mp4'
+    rig.files = [
+      ...rig.files,
+      { ...rawFile(freshB, 'novo-b.mp4'), modifiedAt: 200 },
+      { ...rawFile(freshA, 'novo-a.mp4'), modifiedAt: 100 },
+    ]
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIBRARY_REFRESH_MS) })
+    expect(api().priorityQueue).toHaveLength(0)
+
+    act(() => api().advance())
+    expect(api().priorityQueue.map(item => item.id)).toEqual([localId(freshA), localId(freshB)])
+    expect(rig.savedState?.priority_queue).toEqual([localId(freshA), localId(freshB)])
+
+    act(() => api().completePriorityItem(localId(freshA), true))
+    expect(api().priorityQueue.map(item => item.id)).toEqual([localId(freshB)])
+  })
+
   it('confirma duas leituras e incorpora a foto apenas após advance', async () => {
     vi.useFakeTimers()
     renderProvider()
