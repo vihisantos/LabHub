@@ -101,11 +101,15 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
   const media = useMemo(() => {
     const storedHistory = snapshot?.history ?? {}
     const history = Object.keys(storedHistory).length > 0 ? storedHistory : programming.lastVideoPlayedAt
-    const all = [
-      ...programming.queue.map(item => ({ id: item.id, name: item.file_name, category: 'academic', type: item.file_type })),
-      ...programming.fixedContent.map(item => ({ id: item.id, name: item.file_name, category: 'fixed', type: item.file_type })),
-      ...programming.informativos.map(item => ({ id: item.id, name: item.file_name, category: 'informativo', type: item.file_type })),
-    ]
+    const all = snapshot?.media?.length
+      ? snapshot.media.map(item => ({
+          id: item.id, name: item.name, category: item.category, type: item.mediaType,
+        }))
+      : [
+          ...programming.queue.map(item => ({ id: item.id, name: item.file_name, category: 'academic', type: item.file_type })),
+          ...programming.fixedContent.map(item => ({ id: item.id, name: item.file_name, category: 'fixed', type: item.file_type })),
+          ...programming.informativos.map(item => ({ id: item.id, name: item.file_name, category: 'informativo', type: item.file_type })),
+        ]
     const unique = new Map(all.map(item => [item.id, item]))
     return [...unique.values()].map(item => {
       const last = history[item.id]
