@@ -74,12 +74,16 @@ pub fn sync_catalog(snapshot: Value) -> Result<(), String> {
         ).map_err(|e| format!("Falha ao atualizar catálogo SQLite: {e}"))?;
     }
 
-    if !items.is_empty() {
+    if snapshot.get("items").and_then(Value::as_array).is_some() {
         let ids: Vec<&str> = items.iter().filter_map(|v| v.get("id").and_then(Value::as_str)).collect();
-        let placeholders = vec!["?"; ids.len()].join(",");
-        let sql = format!("DELETE FROM media WHERE id NOT IN ({placeholders})");
-        let mut statement = transaction.prepare(&sql).map_err(|e| e.to_string())?;
-        statement.execute(rusqlite::params_from_iter(ids.iter().copied())).map_err(|e| e.to_string())?;
+        if ids.is_empty() {
+            transaction.execute("DELETE FROM media", []).map_err(|e| e.to_string())?;
+        } else {
+            let placeholders = vec!["?"; ids.len()].join(",");
+            let sql = format!("DELETE FROM media WHERE id NOT IN ({placeholders})");
+            let mut statement = transaction.prepare(&sql).map_err(|e| e.to_string())?;
+            statement.execute(rusqlite::params_from_iter(ids.iter().copied())).map_err(|e| e.to_string())?;
+        }
     }
 
     transaction.execute("DELETE FROM priority_queue", []).map_err(|e| e.to_string())?;
@@ -122,6 +126,17 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
          ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
         params![state.to_string(), now_ms()],
     ).map_err(|e| format!("Falha ao salvar checkpoint SQLite: {e}"))?;
+    if let Some(history) = state.get("last_video_played_at").and_then(Value::as_object) {
+        for (id, played_at) in history {
+            if let Some(timestamp) = played_at.as_i64() {
+                connection.execute(
+                    "INSERT INTO playback_history(media_id,played_at) VALUES(?1,?2)
+                     ON CONFLICT(media_id) DO UPDATE SET played_at=excluded.played_at",
+                    params![id, timestamp],
+                ).map_err(|e| format!("Falha ao atualizar histórico SQLite: {e}"))?;
+            }
+        }
+    }
     Ok(())
 }
 
