@@ -60,8 +60,8 @@ def send_email(
     from_addr = os.environ.get("EMAIL_FROM", "").strip()
     if not api_key:
         return False, "RESEND_API_KEY não configurado no servidor", {}
-    if not from_addr or "@" not in from_addr:
-        return False, "EMAIL_FROM deve conter um remetente de domínio verificado", {}
+    if "labhub@capybaraholding.com.br" not in from_addr.lower():
+        return False, "EMAIL_FROM deve ser LabHub <labhub@capybaraholding.com.br>", {}
     if redis_client is None:
         return False, "Serviço de proteção de envio indisponível; tente novamente mais tarde", {}
     if requests_client is None:
@@ -115,3 +115,35 @@ def send_email(
         # O lock tem TTL curto. Não deletamos sem compare-and-delete para não
         # liberar acidentalmente o lock de outro worker.
         pass
+
+
+# Templates hospedados no Resend. Permanecem em draft até a revisão visual
+# e publicação explícita no painel; o serviço não os publica automaticamente.
+TEMPLATES = {
+    "reservation_received": "56a64662-81b1-44e9-a4ff-dbb8c3aca061",
+    "reservation_approved": "c8dbb2c5-15de-4687-a249-fb15a6a210bf",
+    "reservation_rejected": "791db0c6-c7bd-4894-9546-5dcd623430d8",
+    "reservation_reminder": "56edc00e-726b-4812-823e-f165f6a58397",
+}
+
+
+def send_template_email(
+    *, template: str, to: str, variables: dict, actor_id: str,
+    workspace_id: str = "global", requests_client=None, redis_client=None,
+    cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS,
+):
+    """Envia um template aprovado da biblioteca LabHub pelo Resend."""
+    template_id = TEMPLATES.get(str(template or "").strip())
+    if not template_id:
+        return False, "Template de e-mail desconhecido", {}
+    return send_email(
+        to=to,
+        purpose=f"template.{template}",
+        actor_id=actor_id,
+        workspace_id=workspace_id,
+        template_id=template_id,
+        variables=variables,
+        requests_client=requests_client,
+        redis_client=redis_client,
+        cooldown_seconds=cooldown_seconds,
+    )
