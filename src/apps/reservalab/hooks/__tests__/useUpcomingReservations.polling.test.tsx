@@ -53,7 +53,7 @@ describe('useUpcomingReservations — polling econômico', () => {
     mocks.fetchTabletReservas.mockImplementationOnce(
       () => new Promise((resolve) => { resolveTablet = resolve }),
     )
-    const { unmount } = renderHook(() => useUpcomingReservations('piracicaba', 'ws-1'))
+    const { unmount } = renderHook(() => useUpcomingReservations('ws-1'))
     await flushPromises()
     expect(mocks.fetchTabletReservas).toHaveBeenCalledTimes(1)
 
