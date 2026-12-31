@@ -13,6 +13,7 @@ import { UpdateBadge } from '../components/UpdateBadge'
 import { WeatherSlideEnhanced } from '../components/WeatherSlideEnhanced'
 import { ClockSlide } from '../components/ClockSlide'
 import { ScreenSaver } from '../components/ScreenSaver'
+import { TvDiagnosticsPanel } from '../components/TvDiagnosticsPanel'
 
 /**
  * Player de exibição da TV — modo LOCAL (Tauri Desktop).
@@ -390,6 +391,19 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
 
   const mainItem = isVideoPhase ? (currentPhase as PhaseVideo).item : null
 
+  const diagnosticItem = currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo'
+    ? currentPhase.item
+    : currentPhase?.type === 'video' ? currentPhase.item : null
+  const diagnosticCategory = currentPhase?.type === 'fixed' ? 'fixed'
+    : currentPhase?.type === 'informativo' ? 'informativo'
+    : currentPhase?.type === 'video' ? 'academic'
+    : currentPhase?.type ?? 'idle'
+  const diagnosticName = diagnosticItem?.file_name
+    ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName
+      : currentPhase?.type === 'gallery' ? 'Galeria'
+      : currentPhase?.type === 'clock' ? 'Relógio'
+      : currentPhase?.type === 'weather-enhanced' ? 'Clima' : '')
+
   return (
     <div style={{
       width: '100vw', height: '100vh', overflow: 'hidden',
@@ -563,6 +577,12 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       }} style={{ position: 'fixed', top: '1rem', right: '5rem', zIndex: 50, width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(255,255,255,0.92)', border: '1px solid rgba(15,23,42,0.12)', boxShadow: '0 2px 8px rgba(15,23,42,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#334155', cursor: 'pointer', transition: 'all 0.2s' }} title="Selecionar pasta do Google Drive">
         <Folder size={18} />
       </button>
+
+      <TvDiagnosticsPanel
+        currentName={diagnosticName}
+        currentCategory={diagnosticCategory}
+        currentPhase={currentPhase?.type ?? 'idle'}
+      />
 
       <UpdateBadge />
 
