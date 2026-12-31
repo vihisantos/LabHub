@@ -44,6 +44,7 @@ const { programming, academicItem } = vi.hoisted(() => {
       contentShown: 0,
       markContentShown: vi.fn(),
       fixedContent: [] as ProgrammingQueueItem[],
+      informativos: [] as TvInformativo[],
       nextFixedId: null as string | null,
       isFixedDue: false,
       nextInformativo: null as Record<string, unknown> | null,
