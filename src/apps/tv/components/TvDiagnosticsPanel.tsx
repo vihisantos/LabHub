@@ -29,6 +29,7 @@ interface Props {
   currentName: string
   currentCategory: string
   currentPhase: string
+  mediaErrors: Array<{ id: string; name: string; category: string; reason: string; at: number }>
 }
 
 interface Position { left: number; top: number }
@@ -47,7 +48,7 @@ function categoryLabel(category: string): string {
   return category
 }
 
-export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase }: Props) {
+export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase, mediaErrors }: Props) {
   const programming = useProgramming()
   const [open, setOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<DatabaseSnapshot | null>(null)
@@ -275,6 +276,22 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
               </div>
             ))}
             {programming.priorityQueue.length === 0 && <div className="tv-diagnostics-panel__empty">Nenhuma novidade aguardando a primeira reprodução.</div>}
+          </div>
+        </section>
+
+        <section className="tv-diagnostics-panel__section">
+          <div className="tv-diagnostics-panel__section-heading">
+            <h3>Falhas recentes de mídia</h3>
+            <span className="tv-diagnostics-panel__count">{mediaErrors.length} registradas</span>
+          </div>
+          <div className="tv-diagnostics-panel__queue">
+            {mediaErrors.map((failure, index) => (
+              <div className="tv-diagnostics-panel__queue-item" key={failure.id + ':' + failure.at + ':' + index}>
+                <span className="tv-diagnostics-panel__queue-index">{new Date(failure.at).toLocaleTimeString()}</span>
+                <span className="tv-diagnostics-panel__queue-name" title={failure.reason}>{failure.name} · {categoryLabel(failure.category)} — {failure.reason}</span>
+              </div>
+            ))}
+            {mediaErrors.length === 0 && <div className="tv-diagnostics-panel__empty">Nenhuma falha de reprodução nesta sessão.</div>}
           </div>
         </section>
 
