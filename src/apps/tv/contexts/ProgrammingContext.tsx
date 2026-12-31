@@ -20,6 +20,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import {
   listLocalMediaWithStatus,
   discoverLocalStructure,
@@ -677,7 +678,15 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       } finally { busy = false }
     }
     const timer = window.setInterval(() => { void poll() }, LIBRARY_REFRESH_MS)
-    return function() { cancelled = true; window.clearInterval(timer) }
+    let unlisten: (() => void) | null = null
+    void listen('tv-library-changed', function() { void poll() })
+      .then(function(stop) { unlisten = stop })
+      .catch(function(error) { console.warn('[Programming] watcher indisponível; polling permanece ativo:', error) })
+    return function() {
+      cancelled = true
+      window.clearInterval(timer)
+      unlisten?.()
+    }
   }, [ready])
 
   /* ── Ações ────────────────────────────────────────────────────────────── */
