@@ -608,6 +608,7 @@ async fn programming_state_set(state: ProgrammingState) -> Result<(), String> {
 async fn programming_state_reset() -> Result<(), String> {
     // Arquiva o estado anterior em vez de apagá-lo: um reset acidental não
     // destrói a última posição válida da programação.
+    tv_database::reset_programming_state()?;
     if let Some(path) = get_programming_state_path() {
         if path.exists() {
             let backup = backup_path(&path);
@@ -854,6 +855,11 @@ fn tv_database_state_set(state: serde_json::Value) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn tv_database_state_reset() -> Result<(), String> {
+    tv_database::reset_programming_state()
+}
+
+#[tauri::command]
 fn tv_database_snapshot() -> Result<serde_json::Value, String> {
     tv_database::snapshot()
 }
@@ -899,6 +905,7 @@ fn main() {
             programming_state_reset,
             tv_database_catalog_sync,
             tv_database_state_set,
+            tv_database_state_reset,
             tv_database_snapshot,
             tv_rotation_log,
             device_config_get,
