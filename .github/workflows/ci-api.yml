@@ -11,10 +11,10 @@ name: CI API (Python / Flask)
 # aqui — a cadeia é `migrations.yml`.
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
 
 concurrency:
   group: ci-api-${{ github.workflow }}-${{ github.ref }}
