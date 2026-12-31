@@ -8,13 +8,7 @@ fn database_path() -> Result<PathBuf, String> {
     Ok(root.join("LabHub TV").join("library.sqlite3"))
 }
 
-fn open_database() -> Result<Connection, String> {
-    let path = database_path()?;
-    let parent = path.parent().ok_or("Caminho do banco inválido")?;
-    fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta do banco: {e}"))?;
-    let connection = Connection::open(&path).map_err(|e| format!("Falha ao abrir SQLite: {e}"))?;
-    connection.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
-    connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
+fn ensure_schema(connection: &Connection) -> Result<(), String> {
     connection.execute_batch(
         "CREATE TABLE IF NOT EXISTS media (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL,
@@ -32,6 +26,37 @@ fn open_database() -> Result<Connection, String> {
             key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL
         );"
     ).map_err(|e| format!("Falha ao preparar schema SQLite: {e}"))?;
+    let integrity: String = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|e| format!("Falha na verificação de integridade SQLite: {e}"))?;
+    if integrity != "ok" {
+        return Err(format!("SQLite quick_check retornou: {integrity}"));
+    }
+    Ok(())
+}
+
+fn open_database() -> Result<Connection, String> {
+    let path = database_path()?;
+    let parent = path.parent().ok_or("Caminho do banco inválido")?;
+    fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta do banco: {e}"))?;
+
+    let connection = Connection::open(&path).map_err(|e| format!("Falha ao abrir SQLite: {e}"))?;
+    if let Err(error) = ensure_schema(&connection) {
+        // O JSON legado continua sendo a cópia de recuperação do checkpoint.
+        // Preservamos o arquivo danificado para diagnóstico e reconstruímos o banco.
+        drop(connection);
+        let quarantine = path.with_extension(format!("sqlite3.corrupt-{}", now_ms()));
+        fs::rename(&path, &quarantine)
+            .map_err(|e| format!("SQLite inválido ({error}); não foi possível preservar o arquivo: {e}"))?;
+        let recovered = Connection::open(&path)
+            .map_err(|e| format!("Falha ao recriar SQLite após corrupção: {e}"))?;
+        ensure_schema(&recovered)?;
+        recovered.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
+        recovered.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
+        return Ok(recovered);
+    }
+
+    connection.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
+    connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
     Ok(connection)
 }
 
