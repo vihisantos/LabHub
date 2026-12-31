@@ -182,6 +182,7 @@ describe('TabletsView', () => {
 
   it('abre criação a partir do dia selecionado e preenche a data automaticamente', async () => {
     renderTablets()
+    await screen.findByText('Reserva de Tablets')
     const today = new Date()
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
@@ -325,6 +326,7 @@ describe('TabletsView', () => {
 
     it('mantém reservas futuras no calendário', async () => {
       const futureStart = iso(1)
+      await screen.findByText('Reserva de Tablets')
       const futureDate = new Date(futureStart)
       const today = new Date()
       const future = makeReserva({ id: 'futura', sala: 'Sala Futura Calendário', horario_inicio: futureStart, horario_fim: iso(1, 12) })
@@ -366,6 +368,7 @@ describe('TabletsView', () => {
 
     it('permite editar reserva futura diretamente pelo calendário', async () => {
       const futureStart = iso(1)
+      await screen.findByText('Reserva de Tablets')
       const futureDate = new Date(futureStart)
       const today = new Date()
       const future = makeReserva({ id: 'futura2', sala: 'Sala Futura', horario_inicio: futureStart, horario_fim: iso(1, 12) })
