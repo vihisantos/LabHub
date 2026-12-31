@@ -1002,4 +1002,3 @@ def test_production_reservalab_preflight_success_message_reflects_table_state() 
     present = module.success_message({"relations": {"lab_reservations": "lab_reservations"}})
     assert "public.lab_reservations validada" in present
     assert "133–137" in present
-
