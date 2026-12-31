@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { useProgramming } from '../contexts/ProgrammingContext'\nimport './TvDiagnosticsPanel.css'
+import { useProgramming } from '../contexts/ProgrammingContext'
+import './TvDiagnosticsPanel.css'
 
 const SHORTCUT = 'Ctrl + Alt + F10'
 const COOLDOWN_MS = 10 * 60 * 1000
