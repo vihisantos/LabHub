@@ -108,10 +108,21 @@ fn sync_catalog_on(connection: &Connection, snapshot: Value) -> Result<(), Strin
         if ids.is_empty() {
             transaction.execute("DELETE FROM media", []).map_err(|e| e.to_string())?;
         } else {
-            let placeholders = vec!["?"; ids.len()].join(",");
-            let sql = format!("DELETE FROM media WHERE id NOT IN ({placeholders})");
-            let mut statement = transaction.prepare(&sql).map_err(|e| e.to_string())?;
-            statement.execute(rusqlite::params_from_iter(ids.iter().copied())).map_err(|e| e.to_string())?;
+            // Não gerar uma lista gigante de placeholders: bibliotecas maiores
+            // podem ultrapassar o limite de variáveis do SQLite.
+            transaction.execute_batch(
+                "CREATE TEMP TABLE IF NOT EXISTS current_media_ids (id TEXT PRIMARY KEY);
+                 DELETE FROM current_media_ids;"
+            ).map_err(|e| e.to_string())?;
+            for id in &ids {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO current_media_ids(id) VALUES(?1)",
+                    params![id],
+                ).map_err(|e| e.to_string())?;
+            }
+            transaction.execute(
+                "DELETE FROM media WHERE id NOT IN (SELECT id FROM current_media_ids)", []
+            ).map_err(|e| e.to_string())?;
         }
     }
 
