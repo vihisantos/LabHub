@@ -1,33 +1,12 @@
 name: Cloudflare Worker Preview Validation
 
-# This workflow validates Worker code only. Cloudflare Workers Builds publishes
-# branch-isolated Previews after Preview Builds are enabled in the dashboard.
-
+# Keep a lightweight check on every PR; skip only the expensive Worker build
+# when every changed file belongs exclusively to the LabHub TV desktop app.
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "index.html"
-      - "cloudflare.config.ts"
-      - "vite.config.ts"
-      - "tsconfig*.json"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/cloudflare-preview-deploy.yml"
   push:
     branches-ignore: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "index.html"
-      - "cloudflare.config.ts"
-      - "vite.config.ts"
-      - "tsconfig*.json"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/cloudflare-preview-deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -38,9 +17,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Determine Worker validation scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_worker: ${{ steps.classify.outputs.run_worker }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test TV change classifier
+        run: node --test scripts/ci/tv-change-scope.test.mjs
+      - name: Classify changed files
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci/tv-change-scope.mjs worker
+
   validate-worker:
     name: Test, typecheck and build Cloudflare Worker
-    if: github.repository == 'vihisantos/LabHub'
+    needs: scope
+    if: needs.scope.outputs.run_worker == 'true' && github.repository == 'vihisantos/LabHub'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -59,3 +62,21 @@ jobs:
         run: npx tsc -b --pretty false
       - name: Build Cloudflare Worker and Static Assets
         run: npm run build:cloudflare
+
+  worker-validation-gate:
+    name: Cloudflare Worker validation gate
+    if: always()
+    needs: [scope, validate-worker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce scope and validation result
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          RUN_WORKER: ${{ needs.scope.outputs.run_worker }}
+          WORKER_RESULT: ${{ needs.validate-worker.result }}
+        run: |
+          test "$SCOPE_RESULT" = success
+          case "$RUN_WORKER:$WORKER_RESULT" in
+            true:success|false:skipped) echo "Cloudflare Worker validation gate passed" ;;
+            *) echo "Invalid Worker validation outcome" >&2; exit 1 ;;
+          esac
