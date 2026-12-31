@@ -12,7 +12,7 @@ import type { ProgrammingQueueItem, TvInformativo } from '../../types'
  *   clima   → quando o conteúdo é múltiplo de 8 (antes do relógio)
  */
 
-const { programming, academicItem } = vi.hoisted(() => {
+const { programming, academicItem, testRuntime } = vi.hoisted(() => {
   const item: ProgrammingQueueItem = {
     id: 'content-1',
     type: 'academic',
@@ -28,6 +28,7 @@ const { programming, academicItem } = vi.hoisted(() => {
   }
 
   return {
+    testRuntime: { cloneProgrammingOnRender: false },
     academicItem: item,
     programming: {
       queue: [item],
@@ -92,7 +93,7 @@ const INFORMATIVO: TvInformativo = {
 }
 
 vi.mock('../../contexts/ProgrammingContext', () => ({
-  useProgramming: () => programming,
+  useProgramming: () => testRuntime.cloneProgrammingOnRender ? { ...programming } : programming,
 }))
 
 vi.mock('../../services/localProgramming', () => ({
@@ -157,6 +158,7 @@ function endPhase() {
 
 describe('TvDisplay — cadência dos slides especiais', () => {
   beforeEach(() => {
+    testRuntime.cloneProgrammingOnRender = false
     vi.useRealTimers()
     programming.queue = [academicItem]
     programming.priorityQueue = []
@@ -461,6 +463,31 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByTestId('clock-slide')).toBeInTheDocument()
     expect(programming.markContentShown).not.toHaveBeenCalled()
+  })
+
+
+  it('não reinicia o relógio quando o contexto atualiza durante a espera por cooldown', () => {
+    vi.useFakeTimers()
+    programming.queue = [academicItem]
+    programming.currentItem = null
+    programming.isWaitingForEligible = true
+    // Simula o provider criando um novo objeto de contexto em cada polling.
+    testRuntime.cloneProgrammingOnRender = true
+
+    const { rerender } = renderDisplay()
+    expect(screen.getByTestId('clock-slide')).toBeInTheDocument()
+
+    for (let second = 0; second < 11; second += 1) {
+      act(() => { vi.advanceTimersByTime(1_000) })
+      rerender(<TvDisplay deviceId="tv-1" />)
+      expect(screen.getByTestId('clock-slide')).toBeInTheDocument()
+    }
+
+    act(() => { vi.advanceTimersByTime(1_000) })
+    rerender(<TvDisplay deviceId="tv-1" />)
+
+    expect(screen.queryByTestId('clock-slide')).toBeNull()
+    expect(screen.getByTestId('weather-slide')).toBeInTheDocument()
   })
 
   it('retoma no meio do slide prolongado com vinheta antes do vídeo elegível', () => {
