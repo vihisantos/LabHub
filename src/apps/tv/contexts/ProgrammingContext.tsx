@@ -249,6 +249,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const [priorityQueue, setPriorityQueue] = useState<PriorityQueueEntry[]>([])
   const priorityQueueRef = useRef<PriorityQueueEntry[]>([])
   priorityQueueRef.current = priorityQueue
+  const sqliteMediaRef = useRef<Map<string, string>>(new Map())
+  const sqliteCatalogInitializedRef = useRef(false)
   const [position, setPosition] = useState(0)
   const historyRef = useRef<Record<string, number>>({})
   const [lastVideoPlayedAt, setLastVideoPlayedAt] = useState<Record<string, number>>({})
@@ -353,6 +355,9 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     })
     tauriInvoke<void>('tv_database_catalog_sync', {
       snapshot: { items, priorityQueue: priorityIds, history: historyRef.current, programmingState: state },
+    }).then(() => {
+      sqliteMediaRef.current = new Map(items.map(item => [item.id, item.fingerprint]))
+      sqliteCatalogInitializedRef.current = true
     }).catch((e) => console.warn('[Programming] falha ao sincronizar catálogo SQLite:', e))
   }, [])
 
@@ -419,8 +424,15 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         let saved = await loadPersistedState()
         let sqlitePriorityIds: string[] = []
         try {
-          const sqliteSnapshot = await tauriInvoke<{ priorityQueue?: string[]; programmingState?: TauriProgrammingState | null }>('tv_database_snapshot')
+          const sqliteSnapshot = await tauriInvoke<{
+            priorityQueue?: string[]
+            programmingState?: TauriProgrammingState | null
+            media?: Array<{ id: string; fingerprint?: string }>
+            catalogInitialized?: boolean
+          }>('tv_database_snapshot')
           sqlitePriorityIds = sqliteSnapshot.priorityQueue ?? []
+          sqliteMediaRef.current = new Map((sqliteSnapshot.media ?? []).map(item => [item.id, item.fingerprint ?? '']))
+          sqliteCatalogInitializedRef.current = sqliteSnapshot.catalogInitialized === true
           const savedLooksEmpty = !saved || (
             saved.cycle <= 1 && saved.position === 0 && saved.academic_completed === 0
             && saved.academic_since_last_fixed === 0 && saved.academic_since_last_informativo === 0
@@ -490,6 +502,26 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
             id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
             file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
           } })
+        }
+        if (sqliteCatalogInitializedRef.current) {
+          const restoredIds = new Set(restoredPriority.map(item => item.id))
+          const offlineChanges = files
+            .filter(file => sqliteMediaRef.current.get(localId(file.path)) !== mediaFingerprint(file))
+            .sort((a, b) => (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0) || a.path.localeCompare(b.path))
+          for (const file of offlineChanges) {
+            const id = localId(file.path)
+            if (restoredIds.has(id)) continue
+            const academic = academicById.get(id)
+            const fixed = fixedById.get(id)
+            const info = infoById.get(id)
+            if (academic) restoredPriority.push({ id, category: 'academic', item: academic })
+            else if (fixed) restoredPriority.push({ id, category: 'fixed', item: fixed })
+            else if (info) restoredPriority.push({ id, category: 'informativo', item: {
+              id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
+              file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
+            } })
+            restoredIds.add(id)
+          }
         }
         priorityQueueRef.current = restoredPriority
         setPriorityQueue(restoredPriority)
@@ -768,7 +800,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     setLibraryVersion(new Date().toISOString())
     const available = buildLocalQueue(discovery.courses, failures)
     const newOrChangedFiles = pending
-      .filter(file => previous.get(file.path) !== mediaFingerprint(file))
+      .filter(file => baseline.get(localId(file.path)) !== mediaFingerprint(file))
       .sort((a, b) => (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0) || a.path.localeCompare(b.path))
     const academicById = new Map(available.map(item => [item.id, item]))
     const fixedById = new Map(nextFixed.map(item => [item.id, item]))
