@@ -151,7 +151,7 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
   const onDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const active = drag.current
     if (!active || active.pointerId !== event.pointerId) return
-    const left = Math.max(0, Math.min(window.innerWidth - 340, active.left + event.clientX - active.x))
+    const left = Math.max(0, Math.min(window.innerWidth - 680, active.left + event.clientX - active.x))
     const top = Math.max(0, Math.min(window.innerHeight - 120, active.top + event.clientY - active.y))
     setPosition({ left, top })
   }
