@@ -82,8 +82,6 @@ export function DuplicateWorkspaceModal({ workspace, open, onClose, onCreated }:
                     name: name.trim(),
                     slug,
                     location: workspace.location,
-                    spreadsheet_url: workspace.spreadsheet_url,
-                    lab_count: workspace.lab_count ?? 2,
                     color: workspace.color || '',
                     disabled_apps: workspace.disabled_apps ?? [],
                   })

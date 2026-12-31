@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from _api_loader import load_reservalab_module
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
 
@@ -35,11 +36,7 @@ THIRD_SUB = {
 
 @pytest.fixture(scope="module")
 def rlab_module():
-    spec = importlib.util.spec_from_file_location("reservalab_api_push", RESERVALAB_API)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["reservalab_api_push"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    return load_reservalab_module()
 
 
 def test_push_notify_passa_copia_do_vapid_claims_por_envio(rlab_module, monkeypatch):

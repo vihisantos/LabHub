@@ -45,7 +45,7 @@ jobs:
             # Mudanças no workflow/testes exigem validação isolada, mas não
             # devem tocar o banco compartilhado. Staging de PR só roda quando
             # migrations, runner ou lógica operacional de CI realmente mudam.
-            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci .github/workflows/migrations.yml .github/workflows/migrations-production.yml ':(exclude)scripts/ci/desktop_scope.py' > "$RUNNER_TEMP/staging-changes.txt"
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- supabase/migrations scripts/migrate.py scripts/migrate scripts/ci .github/workflows/migrations.yml .github/workflows/migrations-production.yml ':(exclude)scripts/ci/desktop_scope.py' ':(exclude)scripts/ci/production_reservalab_preflight.py' ':(exclude).github/workflows/migrations.yml' > "$RUNNER_TEMP/staging-changes.txt"
             if [ -s "$RUNNER_TEMP/staging-changes.txt" ]; then
               echo "staging_required=true" >> "$GITHUB_OUTPUT"
             else
@@ -61,7 +61,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     concurrency:
       group: migrations-validate-${{ github.ref }}
       # Não cancelar a validação anterior quando a PR recebe novos commits:
@@ -142,7 +142,7 @@ jobs:
     needs: [scope, validate]
     if: needs.validate.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && needs.scope.outputs.staging_required == 'true' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     concurrency:
       group: migrations-delivery
       cancel-in-progress: false

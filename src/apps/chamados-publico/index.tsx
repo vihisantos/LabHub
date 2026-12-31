@@ -6,6 +6,7 @@ import { TicketForm } from './pages/TicketForm'
 import { TicketSuccess } from './pages/TicketSuccess'
 import { TrackPage } from './pages/TrackPage'
 import { FeedbackPage } from './pages/FeedbackPage'
+import { PublicLabReservation } from './pages/PublicLabReservation'
 
 function RedirectToNew() {
   const location = useLocation()
@@ -15,6 +16,7 @@ function RedirectToNew() {
 export function ChamadosPublicApp() {
   return (
     <Routes>
+      <Route path="reservalab" element={<PublicLabReservation />} />
       <Route element={<PublicLayout />}>
         <Route index element={<RedirectToNew />} />
         <Route path="room/:roomId" element={<RoomAssets />} />

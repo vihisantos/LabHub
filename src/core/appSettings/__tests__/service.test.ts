@@ -100,7 +100,7 @@ import { appSettingsService, deepMerge } from '../service'
 function setWorkspace(id: string | null) {
   workspaceStore.set(
     id
-      ? { id, name: id, slug: id, location: '', spreadsheet_url: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }
+      ? { id, name: id, slug: id, location: '', color: '', disabled_apps: [], created_at: '', updated_at: '' }
       : null,
     false,
     [],

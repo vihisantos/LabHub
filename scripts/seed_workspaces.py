@@ -94,7 +94,6 @@ def upsert_workspace(base, service_key, campi):
         "name": campi["name"],
         "slug": campi["slug"],
         "location": campi["location"],
-        "spreadsheet_url": "",
         "color": "",
         "disabled_apps": [],
     }

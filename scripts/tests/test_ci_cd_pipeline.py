@@ -204,8 +204,15 @@ def test_m04_mandatory_delivery_order_is_explicit() -> None:
     assert prod_indexes == sorted(prod_indexes)
 
 
-def test_production_reservalab_preflight_is_catalog_only_and_fail_closed() -> None:
-    module = _load_module("production_reservalab_preflight_under_test", "production_reservalab_preflight.py")
+def test_production_reservalab_preflight_uses_ledger_and_validates_existing_schema() -> None:
+    module = _load_module(
+        "production_reservalab_preflight_under_test",
+        "production_reservalab_preflight.py",
+    )
+    base_columns = [
+        {"table_name": table, "column_name": column, "udt_name": kind}
+        for (table, column), kind in module._REQUIRED_COLUMNS.items()
+    ]
     snapshot = {
         "relations": {
             "lab_reservations": None,
@@ -216,10 +223,7 @@ def test_production_reservalab_preflight_is_catalog_only_and_fail_closed() -> No
             "memberships": "memberships",
             "membership_overrides": "membership_overrides",
         },
-        "columns": [
-            {"table_name": table, "column_name": column, "udt_name": kind}
-            for (table, column), kind in module._REQUIRED_COLUMNS.items()
-        ],
+        "columns": base_columns,
         "roles": {"global_tec": 1, "global_adm": 1},
         "role_permission_unique": {"has_role_permission_unique": True},
         "functions": {
@@ -227,22 +231,134 @@ def test_production_reservalab_preflight_is_catalog_only_and_fail_closed() -> No
             "is_super_admin": True,
             "user_belongs_to_workspace": True,
             "notification_create_with_outbox": True,
+            # The empty-ledger baseline has no ReservaLab migrations recorded,
+            # so these optional objects are not required by validate_snapshot.
+            # Model them as present to keep the test focused on the ledger gate;
+            # dedicated regressions below assert missing functions are blocked.
+            "existing_manage_function_present": True,
+            "existing_notification_function_present": True,
+            "workspace_lab_validation_function_present": True,
+            "workspace_lab_count_guard_function_present": True,
+            "workspace_lab_validation_function_compatible": True,
+            "workspace_lab_count_guard_function_compatible": True,
+            "existing_workspace_function_present": True,
+            "existing_guard_function_present": True,
             "existing_manage_function_compatible": True,
             "existing_workspace_function_compatible": True,
             "existing_guard_function_compatible": True,
             "existing_notification_function_compatible": True,
         },
         "database_roles": {"anon_role": 1, "authenticated_role": 1, "service_role": 1},
+        "migration_history": [],
+        "reservation_columns": [],
+        "reservation_relation": {},
+        "reservation_constraints": [],
+        "reservation_policies": [],
+        "reservation_triggers": [],
+        "workspace_triggers": [],
     }
     assert module.validate_snapshot(snapshot) == []
 
-    incompatible = dict(snapshot)
-    incompatible["relations"] = dict(snapshot["relations"], lab_reservations="lab_reservations")
-    assert any("already exists" in item for item in module.validate_snapshot(incompatible))
+    # Existing table + exact applied migration identity + foundational schema is valid.
+    applied = dict(snapshot)
+    applied["columns"] = [*base_columns, {"table_name": "workspaces", "column_name": "lab_count", "udt_name": "int2"}]
+    applied["relations"] = dict(snapshot["relations"], lab_reservations="lab_reservations")
+    applied["migration_history"] = [
+        {"version": "133", "filename": "133_lab_reservations.sql"},
+        {"version": "134", "filename": "134_lab_reservations_past_time_guard.sql"},
+        {"version": "135", "filename": "135_restore_reservalab_workspace_enabled.sql"},
+        {"version": "136", "filename": "136_restore_reservalab_conflict_guard.sql"},
+        {"version": "137", "filename": "137_workspace_lab_count.sql"},
+    ]
+    applied["reservation_columns"] = [
+        {"column_name": name, "udt_name": kind, "is_nullable": nullable}
+        for name, (kind, nullable) in module._REQUIRED_RESERVATION_COLUMNS.items()
+    ]
+    applied["reservation_relation"] = {
+        "relrowsecurity": True,
+        "relforcerowsecurity": True,
+    }
+    applied["reservation_constraints"] = ["lab_reservations_valid_interval"]
+    applied["reservation_triggers"] = ["trg_validate_workspace_lab_reservation_labs"]
+    applied["workspace_triggers"] = ["trg_guard_workspace_lab_count_change"]
+    applied["reservation_policies"] = [
+        {"policyname": "lab_reservations_select", "cmd": "SELECT"},
+        {"policyname": "lab_reservations_insert", "cmd": "INSERT"},
+        {"policyname": "lab_reservations_update", "cmd": "UPDATE"},
+    ]
+    assert module.validate_snapshot(applied) == []
+    integer_lab_count = dict(applied, columns=[
+        *base_columns, {"table_name": "workspaces", "column_name": "lab_count", "udt_name": "int4"}
+    ])
+    assert module.validate_snapshot(integer_lab_count) == []
+
+    # Before migration 137, the fixed constraint remains the expected contract.
+    legacy = dict(applied)
+    legacy["migration_history"] = applied["migration_history"][:-1]
+    legacy["reservation_constraints"] = [
+        "lab_reservations_valid_interval", "lab_reservations_valid_labs"
+    ]
+    legacy["reservation_triggers"] = []
+    legacy["workspace_triggers"] = []
+    assert module.validate_snapshot(legacy) == []
+
+    # Migration 137 intentionally replaces the fixed LAB01/LAB02 CHECK with
+    # workspace-scoped validation and must not be rejected as schema drift.
+    missing_trigger = dict(applied, reservation_triggers=[])
+    assert any("trg_validate_workspace_lab_reservation_labs" in item
+               for item in module.validate_snapshot(missing_trigger))
+    missing_workspace_column = dict(applied, columns=[
+        row for row in applied["columns"]
+        if (row["table_name"], row["column_name"]) != ("workspaces", "lab_count")
+    ])
+    assert any("workspaces.lab_count" in item
+               for item in module.validate_snapshot(missing_workspace_column))
+
+    # A pre-existing table without a matching ledger row is never auto-adopted.
+    untracked = dict(applied)
+    untracked["migration_history"] = []
+    assert any(
+        "migration 133 is not recorded" in item
+        for item in module.validate_snapshot(untracked)
+    )
+
+    # A ledger filename mismatch remains a hard blocker.
+    wrong_identity = dict(applied)
+    wrong_identity["migration_history"] = [
+        {"version": "133", "filename": "133_unrelated.sql"}
+    ]
+    assert any(
+        "ledger identity mismatch" in item
+        for item in module.validate_snapshot(wrong_identity)
+    )
+
+    # A matching ledger row cannot hide a malformed or weakened table.
+    malformed = dict(applied)
+    malformed["reservation_columns"] = [
+        row for row in applied["reservation_columns"]
+        if row["column_name"] != "created_by"
+    ]
+    assert any(
+        "lab_reservations.created_by" in item
+        for item in module.validate_snapshot(malformed)
+    )
+
+    # Recorded repair migrations must not conceal missing functions.
+    missing_function = dict(applied)
+    missing_function["functions"] = dict(
+        applied["functions"], existing_guard_function_present=False
+    )
+    assert any(
+        "function existing_guard_function_present is missing" in item
+        for item in module.validate_snapshot(missing_function)
+    )
 
     missing_role = dict(snapshot)
     missing_role["roles"] = {"global_tec": 0, "global_adm": 1}
-    assert any("global role slug='tec'" in item for item in module.validate_snapshot(missing_role))
+    assert any(
+        "global role slug='tec'" in item
+        for item in module.validate_snapshot(missing_role)
+    )
 
     workflow_step = _step("production", "Production ReservaLab schema preflight")
     assert workflow_step["run"] == "python scripts/ci/production_reservalab_preflight.py"
@@ -873,3 +989,24 @@ def test_migration_analyzer_does_not_allow_seasonal_exception_in_other_migration
     monkeypatch.setattr(analyzer, "added_lines", lambda *a: sql.splitlines())
     _files, _ack, blocked = analyzer.analyze("base", "head", tmp_path)
     assert any("[drop-dependency]" in item for item in blocked)
+
+def test_production_reservalab_preflight_success_message_reflects_table_state() -> None:
+    module = _load_module(
+        "production_reservalab_preflight_message_under_test",
+        "production_reservalab_preflight.py",
+    )
+
+    absent = module.success_message({"relations": {"lab_reservations": None}})
+    assert "public.lab_reservations ainda não existe" in absent
+
+    present = module.success_message({"relations": {"lab_reservations": "lab_reservations"}})
+    assert "public.lab_reservations validada" in present
+    assert "133–137" in present
+
+def test_read_only_production_preflight_does_not_require_shared_staging() -> None:
+    """Preflight read-only não altera banco; validação isolada basta."""
+    staging_scope = next(
+        line for line in WORKFLOW_TEXT.splitlines()
+        if "staging-changes.txt" in line and "git diff --name-only" in line
+    )
+    assert ":(exclude)scripts/ci/production_reservalab_preflight.py" in staging_scope

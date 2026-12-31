@@ -376,9 +376,10 @@ class TestMatrizEActionCoerentes:
         assert "tv" not in conteudo and "reservalab" not in conteudo, (
             "lider segue sem TV e sem ReservaLab (escopo de unidade, nao alvo desta tarefa)"
         )
-        assert "UNMAPPED_SLUGS" in matriz and "'opv', 'est', 'adm'" in matriz, (
-            "opv/est/adm seguem sem linha na matriz (divida tecnica registrada)"
+        assert "UNMAPPED_SLUGS" in matriz and "['opv', 'est']" in matriz, (
+            "opv/est seguem sem linha na matriz; adm possui acesso ReservaLab explícito"
         )
+        assert "adm: { reservalab: 'full' }" in matriz
 
 
 class TestHarnessSql:

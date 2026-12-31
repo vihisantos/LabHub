@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from _api_loader import load_reservalab_module
 RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 ROOT_API = Path(__file__).resolve().parents[1] / "app.py"
 RBAC_MODULE = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "rbac.py"
@@ -89,12 +90,7 @@ def _make_jwt(payload: dict, secret: str = SUPABASE_JWT_SECRET) -> str:
 @pytest.fixture(scope="session")
 def rbac_module():
     """Load the RBAC engine (registering auth first via reservalab app)."""
-    key = "reservalab_api"
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, RESERVALAB_API)
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[key] = mod
-        spec.loader.exec_module(mod)
+    load_reservalab_module()
     rkey = "rbac"
     if rkey in sys.modules:
         return sys.modules[rkey]

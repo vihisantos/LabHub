@@ -23,6 +23,7 @@ function thenable<T>(json: T) {
 }
 
 let dbResult: { data: unknown; error: unknown }
+let overrideResult: { data: unknown; error: unknown }
 let chain: {
   table?: string
   selection?: string
@@ -35,8 +36,13 @@ function mockDb() {
   mockFrom.mockImplementation((table: string) => ({
     select: (selection: string) => {
       chain = { table, selection, filters: {} }
+      const result = table === 'membership_overrides' ? overrideResult : dbResult
       const node: Record<string, unknown> = {
-        ...thenable(dbResult),
+        ...thenable(result),
+        maybeSingle: () => {
+          if (throwOnBuild) throw new Error('boom')
+          return thenable(result)
+        },
         eq: (column: string, value: unknown) => {
           chain.filters[column] = value
           return node
@@ -88,6 +94,7 @@ function user(overrides: Partial<User> = {}): User {
 beforeEach(() => {
   vi.clearAllMocks()
   dbResult = { data: [{ id: 'rp-1' }], error: null }
+  overrideResult = { data: null, error: null }
   chain = { filters: {} }
   throwOnBuild = false
   mockDb()
@@ -97,6 +104,31 @@ describe('membershipService.can — RBAC 2.0 por Action', () => {
   it('Caso 5 — membership ativa + role com a Action => true', async () => {
     const { membershipService } = await loadService()
     await expect(membershipService.can(user(), 'stock.item.create', WS_A)).resolves.toBe(true)
+  })
+
+  it('override deny prevalece sobre grant da role', async () => {
+    overrideResult = { data: { effect: 'deny' }, error: null }
+    const { membershipService } = await loadService()
+    await expect(membershipService.can(user(), 'stock.item.create', WS_A)).resolves.toBe(false)
+    expect(chain.table).toBe('membership_overrides')
+    expect(chain.filters.membership_id).toBe('m-1')
+    expect(chain.filters.action).toBe('stock.item.create')
+    expect(mockFrom).toHaveBeenCalledTimes(1)
+  })
+
+  it('override allow concede a Action mesmo sem grant da role', async () => {
+    overrideResult = { data: { effect: 'allow' }, error: null }
+    dbResult = { data: [], error: null }
+    const { membershipService } = await loadService()
+    await expect(membershipService.can(user(), 'stock.item.create', WS_A)).resolves.toBe(true)
+    expect(mockFrom).toHaveBeenCalledTimes(1)
+  })
+
+  it('erro ao consultar override falha fechado', async () => {
+    overrideResult = { data: null, error: { message: 'permission denied' } }
+    const { membershipService } = await loadService()
+    await expect(membershipService.can(user(), 'stock.item.create', WS_A)).resolves.toBe(false)
+    expect(mockFrom).toHaveBeenCalledTimes(1)
   })
 
   it('consulta role_permissions com role/action/scope corretos (sessão do usuário)', async () => {

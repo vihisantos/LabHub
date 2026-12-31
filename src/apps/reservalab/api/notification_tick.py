@@ -11,7 +11,7 @@ import uuid
 import time
 
 TICK_PATH = "/api/notifications/qstash/tick"
-TICK_URL = f"https://lab-hub-pi.vercel.app{TICK_PATH}"
+TICK_URL = f"https://labhub.capybaraholding.com.br{TICK_PATH}"
 TICK_BODY = b'{"job":"labhub-notifications","version":1}'
 PERIODIC_BODY = b'{"job":"labhub-notifications-periodic","version":1}'
 
@@ -41,7 +41,7 @@ def periodic_producers_enabled() -> bool:
 
 
 PHOTO_PURGE_PATH = "/api/chamados/photos/qstash/purge"
-PHOTO_PURGE_URL = f"https://lab-hub-pi.vercel.app{PHOTO_PURGE_PATH}"
+PHOTO_PURGE_URL = f"https://labhub.capybaraholding.com.br{PHOTO_PURGE_PATH}"
 PHOTO_PURGE_BODY = b'{"job":"labhub-chamados-photos-purge","version":1}'
 PHOTO_PURGE_DRY_BODY = b'{"job":"labhub-chamados-photos-dry-run","version":1}'
 

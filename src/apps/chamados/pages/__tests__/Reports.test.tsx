@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 
 const mockGetReports = vi.hoisted(() => vi.fn())
+const mockSendWeeklyReportEmail = vi.hoisted(() => vi.fn())
 const mockUser = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }))
 
 const REPORT = vi.hoisted(() => ({
@@ -53,7 +54,7 @@ vi.mock('../../../../core/auth/useAuth', () => ({
   useAuth: () => ({ user: mockUser.current }),
 }))
 vi.mock('../../services/ticketService', () => ({
-  ticketService: { getReports: mockGetReports },
+  ticketService: { getReports: mockGetReports, sendWeeklyReportEmail: mockSendWeeklyReportEmail },
 }))
 vi.mock('../../../../core/workspaces/WorkspaceContext', () => ({
   useWorkspace: () => ({ workspace: { id: 'ws-a', name: 'Anhembi Piracicaba' } }),
@@ -124,22 +125,25 @@ describe('Reports — relatório de chamados', () => {
   })
 })
 
-describe('Reports — envio por email desativado', () => {
+describe('Reports — envio por e-mail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetReports.mockResolvedValue(REPORT)
+    mockSendWeeklyReportEmail.mockResolvedValue({ ok: true, total: 3, sent_to: 'admin@example.com', cooldown_seconds: 600 })
   })
 
-  it('informa que o envio está pausado e explica que o relatório não foi enviado', async () => {
+  it('envia o resumo para o destinatário informado e apresenta confirmação', async () => {
     mockUser.current = { id: 'u-1', name: 'Vitor', email: 'vitor@labhub.app' }
     render(<Reports />)
     await act(async () => {})
 
-    expect(screen.getByText('O envio por e-mail está temporariamente desativado.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar relatório semanal' }))
-    expect(screen.getByText('Envio desativado no momento')).toBeInTheDocument()
-    expect(screen.getByText(/O relatório não foi enviado/)).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText('email@exemplo.com')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Destinatário'), { target: { value: 'admin@example.com' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar relatório semanal' }))
+    })
+
+    expect(mockSendWeeklyReportEmail).toHaveBeenCalledWith({ workspace_id: 'ws-a', to: 'admin@example.com' })
+    expect(screen.getByText(/O Resend aceitou a solicitação/)).toBeInTheDocument()
   })
 })
 

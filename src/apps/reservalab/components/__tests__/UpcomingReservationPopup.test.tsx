@@ -28,7 +28,7 @@ vi.mock('@/core/workspaces/WorkspaceContext', () => ({
 
 vi.mock('@/apps/reservalab/hooks/useUpcomingReservations', () => ({
   useUpcomingReservations: () => ({
-    labReservas: [{ label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
+    labReservas: [{ id: 'lab-123', label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
     tabletReservas: [],
   }),
 }))
@@ -62,7 +62,7 @@ describe('UpcomingReservationPopup', () => {
     render(<UpcomingReservationPopup />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver reservas' }))
-    expect(mockNavigate).toHaveBeenCalledWith('/reservalab')
+    expect(mockNavigate).toHaveBeenCalledWith('/reservalab?reservationId=lab-123&date=2026-09-11')
   })
 
   it('"Dispensar" fecha o pop-up', () => {

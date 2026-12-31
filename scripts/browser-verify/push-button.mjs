@@ -3,12 +3,12 @@
  * Loga com o usuário de teste, navega até /chamados/settings e clica no botão.
  *
  * Uso: node scripts/browser-verify/push-button.mjs
- * Env: BASE_URL (default https://lab-hub-pi.vercel.app)
+ * Env: BASE_URL (default https://labhub.capybaraholding.com.br)
  */
 import { chromium } from '@playwright/test'
 import { readFileSync, mkdirSync } from 'node:fs'
 
-const BASE = process.env.BASE_URL || 'https://lab-hub-pi.vercel.app'
+const BASE = process.env.BASE_URL || 'https://labhub.capybaraholding.com.br'
 const [username, password] = readFileSync('.playwright-creds', 'utf8').trim().split(';')
 mkdirSync('test-results/push', { recursive: true })
 

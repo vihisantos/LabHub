@@ -21,6 +21,7 @@ interface Workspace {
   name: string
   slug: string
   location: string
+  /** @deprecated Fonte Excel/SharePoint removida do ReservaLab; não ler nem escrever. */
   spreadsheet_url: string | null
   lab_count: number
   color: string | null

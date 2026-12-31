@@ -16,6 +16,7 @@ interface WorkspaceContextValue {
   setWorkspace: (workspace: Workspace, opts?: { persist?: boolean }) => void
   clearPreference: () => void
   reload: () => void
+  loadError?: boolean
 }
 
 const STORAGE_KEY = 'labhub_active_workspace'
@@ -33,6 +34,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setWorkspace: () => {},
   clearPreference: () => {},
   reload: () => {},
+  loadError: false,
 })
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -41,6 +43,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspaceState] = useState<Workspace | null>(null)
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [pendingSelection, setPendingSelection] = useState(false)
 
   // Controla se o usuário já escolheu um workspace nesta sessão. Impede que o
@@ -72,81 +75,81 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async () => {
     setLoading(true)
-    await workspaceService.syncFromSupabase()
-    const all = workspaceService.getAll()
-    setWorkspaces(all)
+    setLoadError(false)
+    try {
+      await workspaceService.syncFromSupabase()
+      const all = workspaceService.getAll()
+      setWorkspaces(all)
 
-    const assigned = selectAssignedWorkspaces(all, user)
+      const assigned = selectAssignedWorkspaces(all, user)
 
-    if (user && user.status !== 'active') {
-      // Firewall Etapa 7: usuário ainda aguardando aprovação NUNCA chega ao
-      // gate de seleção de workspace (a tela de espera é renderizada pelo
-      // AuthGuard no App). workspace_ids vazio + filtro estrito já dariam o
-      // estado seguro; aqui garantimos explicitamente, independente de dados.
-      setWorkspaceState(null)
-      setPendingSelection(false)
-      setLoading(false)
-      return
-    }
-
-    if (user && user.membershipsLoaded !== true) {
-      // Memberships ainda não carregadas (ou falha): o gate permanece em
-      // `loading` e nenhuma visibilidade é decidida (§3.2). A re-tentativa vem
-      // pelo ciclo de auth (refreshProfile republica ao carregar).
-      setWorkspaceState(null)
-      setPendingSelection(false)
-      return
-    }
-
-    if (user) {
-      // Nova sessão (primeiro load ou troca de usuário) → volta a exigir seleção
-      if (selectionRef.current.userId !== user.id) {
-        selectionRef.current = { userId: user.id, done: false }
-      }
-
-      let prefId: string | null = null
-      try {
-        prefId = localStorage.getItem(getPreferenceKey(user.id))
-      } catch {
-        /* localStorage unavailable — no persisted preference */
-      }
-      const pref = prefId ? assigned.find((w) => w.id === prefId) : undefined
-      if (pref) {
-        selectionRef.current.done = true
-        setWorkspaceState(pref)
+      if (user && user.status !== 'active') {
+        // Usuário aguardando aprovação nunca chega ao gate de workspace.
+        setWorkspaceState(null)
         setPendingSelection(false)
-      } else if (user.is_super_admin) {
-        // Super admin sempre escolhe (e pode criar) o workspace ao entrar,
-        // mesmo com apenas um ambiente — cada workspace é uma escola.
-        // Só na primeira vez da sessão: se já escolheu, mantém — o gate não
-        // reabre por re-renders de identidade do auth.
-        if (!selectionRef.current.done) {
+        return
+      }
+
+      if (user && user.membershipsLoaded !== true) {
+        // Não decide acesso com memberships pendentes. O provider encerra o
+        // próprio loading; AppGuard mantém o gate fechado e oferece retry após
+        // o timeout de verificação do Auth.
+        setWorkspaceState(null)
+        setPendingSelection(false)
+        return
+      }
+
+      if (user) {
+        if (selectionRef.current.userId !== user.id) {
+          selectionRef.current = { userId: user.id, done: false }
+        }
+
+        let prefId: string | null = null
+        try {
+          prefId = localStorage.getItem(getPreferenceKey(user.id))
+        } catch {
+          /* localStorage unavailable — no persisted preference */
+        }
+        const pref = prefId ? assigned.find((w) => w.id === prefId) : undefined
+        if (pref) {
+          selectionRef.current.done = true
+          setWorkspaceState(pref)
+          setPendingSelection(false)
+        } else if (user.is_super_admin) {
+          if (!selectionRef.current.done) {
+            setWorkspaceState(null)
+            setPendingSelection(true)
+          }
+        } else if (assigned.length === 1) {
+          selectionRef.current.done = true
+          setWorkspaceState(assigned[0])
+          try {
+            localStorage.setItem(STORAGE_KEY, assigned[0].slug)
+          } catch {
+            /* localStorage unavailable — auto-select works in memory */
+          }
+          setPendingSelection(false)
+        } else if (assigned.length > 1) {
           setWorkspaceState(null)
           setPendingSelection(true)
+        } else {
+          setWorkspaceState(null)
+          setPendingSelection(false)
         }
-      } else if (assigned.length === 1) {
-        selectionRef.current.done = true
-        setWorkspaceState(assigned[0])
-        try {
-          localStorage.setItem(STORAGE_KEY, assigned[0].slug)
-        } catch {
-          /* localStorage unavailable — auto-select works in memory */
-        }
-        setPendingSelection(false)
-      } else if (assigned.length > 1) {
-        // Sem preferência persistida: força o gate de seleção
-        setWorkspaceState(null)
-        setPendingSelection(true)
       } else {
         setWorkspaceState(null)
         setPendingSelection(false)
       }
-    } else {
+    } catch {
+      // Falha de rede/sincronização não pode deixar o provider em loading nem
+      // reutilizar uma unidade possivelmente obsoleta. O acesso fica fechado.
       setWorkspaceState(null)
+      setWorkspaces([])
       setPendingSelection(false)
+      setLoadError(true)
+    } finally {
+      setLoading(false)
     }
-
-    setLoading(false)
   }, [user])
 
   useEffect(() => {
@@ -176,10 +179,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   const refreshWorkspaces = useCallback(async () => {
-    await workspaceService.syncFromSupabase()
-    const all = workspaceService.getAll()
-    setWorkspaces(all)
-    setWorkspaceState((prev) => (prev ? all.find((w) => w.id === prev.id) ?? prev : prev))
+    setLoading(true)
+    setLoadError(false)
+    try {
+      await workspaceService.syncFromSupabase()
+      const all = workspaceService.getAll()
+      setWorkspaces(all)
+      setWorkspaceState((prev) => (prev ? all.find((w) => w.id === prev.id) ?? prev : prev))
+    } catch {
+      setWorkspaceState(null)
+      setWorkspaces([])
+      setPendingSelection(false)
+      setLoadError(true)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   const value: WorkspaceContextValue = {
@@ -191,6 +205,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setWorkspace,
     clearPreference,
     reload: load,
+    loadError,
   }
 
   const isPublicChamados = location.pathname.startsWith('/chamados-publico')
@@ -200,6 +215,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const isAdminArea = location.pathname.startsWith('/admin')
 
   const isAuthArea = /^\/(login|approval-pending)\/?$/i.test(location.pathname)
+
+  if (loadError) {
+    return (
+      <WorkspaceContext.Provider value={value}>
+        <div role="alert" className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface px-6 text-center">
+          <div>
+            <p className="text-sm font-semibold text-fg">Não foi possível carregar as unidades</p>
+            <p className="mt-1 max-w-md text-xs text-fg-muted">A sincronização com o Supabase falhou. Nenhum workspace será liberado até a validação ser concluída.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-60"
+          >
+            {loading ? 'Verificando...' : 'Tentar novamente'}
+          </button>
+        </div>
+      </WorkspaceContext.Provider>
+    )
+  }
 
   if (user?.status === 'active' && pendingSelection && !loading && !isPublicChamados && !isAdminArea && !isAuthArea) {
     return (

@@ -64,6 +64,22 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_desktop_workflow_definition_is_ci_only(self):
+        self.write(".github/workflows/ci-desktop.yml", "workflow-only change")
+        self.check(False)
+
+    def test_dashboard_and_coordinator_platform_ui_are_web_only(self):
+        for path in ("src/platform/Dashboard/QuickActions.tsx",
+                     "src/platform/Coordinator/tabs/CoordinatorReservaLabTab.tsx",
+                     "src/platform/Coordinator/tabs/__tests__/CoordinatorReservaLabTab.test.tsx"):
+            self.write(path, "web-only platform UI")
+        self.check(False)
+
+    def test_core_permissions_are_web_only_for_tv(self):
+        self.write("src/core/permissions/service.ts", "new")
+        self.write("src/core/permissions/__tests__/leadership.test.ts", "new")
+        self.check(False)
+
     def test_admin_is_web_only(self):
         for path in ("src/apps/admin/pages/UserDetailPage.tsx",
                      "src/apps/admin/components/__tests__/NotificationRulesTab.test.tsx"):
@@ -178,7 +194,7 @@ class DesktopScopeTests(unittest.TestCase):
     def test_desktop_config_and_workflow(self):
         self.write("vite.desktop.config.ts", "changed")
         self.write(".github/workflows/ci-desktop.yml", "changed")
-        self.check(True, ".github/workflows/ci-desktop.yml")
+        self.check(True, "vite.desktop.config.ts")
 
     def test_rename_out_of_desktop(self):
         self.git("mv", "src-tauri/src/main.rs", "src/apps/chamados/main.rs")

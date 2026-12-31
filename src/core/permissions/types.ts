@@ -7,17 +7,12 @@ export interface Role {
   isDefault: boolean
   /** Id do usuário (profile) que lidera o setor do cargo */
   leaderId?: string
-  /**
-   * FASE 4/5 (RBAC 2.0): classificação do CARGO como de liderança.
-   * "Liderar" é propriedade do cargo, independente de qualquer acesso por app.
-   * Ausente em cargos antigos até o migrate() backfill.
-   */
+  /** FASE 4/5 (RBAC 2.0): classificação do CARGO como de liderança. */
   isLeadership?: boolean
   /** Nível hierárquico para ordenação entre cargos de liderança (0 executante, 1 líder, 2 coordenador). */
   leadershipLevel?: number
 }
 
-/** Níveis de liderança do RBAC 2.0. (const object — erasableSyntaxOnly não permite enum) */
 export const LeadershipLevel = {
   None: 0,
   Leader: 1,
@@ -30,25 +25,6 @@ export const LEADERSHIP_LEVEL_LABELS: Record<number, string> = {
   [LeadershipLevel.Coordinator]: 'Coordenador multiunidades',
 }
 
-/**
- * Cargos padrão — o admin absoluto (is_super_admin) não tem cargo.
- * Acesso administrativo ao app "admin" só existe via is_super_admin.
- * Ids fixos (determinísticos) para funcionarem entre dispositivos.
- *
- * ── Onde a visibilidade de módulo vive agora (F2-D-N2) ──────────────────────
- * Este objeto NÃO tem mais `appAccess`, e isso é intencional. Ele serve só para
- * NOME e identidade de cargo (rótulos em telas admin, `resolveRoleId`, badges).
- * A visibilidade de módulo é resolvida pela matriz RBAC2
- * (`core/permissions/moduleVisibility.ts`), a partir de membership ativa →
- * `roles.slug` → matriz, somada a `workspace.disabled_apps` e ao bypass de super
- * admin. A autorização de operação é por Action (`useCanAccessAction`).
- *
- * A remoção de `appAccess` foi feita depois que o F2-D-N1 encerrou a ÚLTIMA
- * leitura viva da cadeia legada (`buildPushUser`). Nada aqui é mais consultado
- * pelo banco — a tabela `public.roles` (036) tem shape RBAC2 (`slug`,
- * `workspace_id`, `is_system`) e a coleção local está em
- * `LOCAL_ONLY_COLLECTIONS` (lib/sync.ts), logo nunca sincroniza.
- */
 export const DEFAULT_ROLES: Role[] = [
   {
     id: 'role-technician',
@@ -86,24 +62,33 @@ export const DEFAULT_ROLES: Role[] = [
     isLeadership: true,
     leadershipLevel: LeadershipLevel.Coordinator,
   },
+  {
+    id: 'role-apoio-academico',
+    key: 'apoio_academico',
+    name: 'Apoio Acadêmico',
+    description: 'NSA: chamados, avaliações e administração das reservas de laboratório',
+    isDefault: false,
+    isLeadership: false,
+    leadershipLevel: LeadershipLevel.None,
+  },
 ]
 
-/** Mapeamento de valores legados da coluna profiles.role → id de cargo. Admin virou técnico. */
+/** Mapeamento de valores legados da coluna profiles.role → id de cargo. */
 export const LEGACY_ROLE_TO_ID: Record<string, string> = {
   admin: 'role-technician',
   technician: 'role-technician',
   viewer: 'role-viewer',
   lider: 'role-lider',
   coordinator: 'role-coordinator',
+  apoio_academico: 'role-apoio-academico',
+  'role-apoio-academico': 'role-apoio-academico',
 }
 
-/** Normaliza qualquer referência de cargo (id novo ou valor legado) para o id estável. */
 export function resolveRoleId(value: string | null | undefined): string {
   if (!value) return 'role-viewer'
   return LEGACY_ROLE_TO_ID[value] ?? value
 }
 
-/** Paleta para badges de cargo (Tailwind exige classes estáticas). */
 export const ROLE_BADGE_COLORS: string[] = [
   'bg-blue-500/15 text-blue-600 dark:text-blue-400',
   'bg-slate-500/15 text-fg-muted',

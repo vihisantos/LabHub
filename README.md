@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://lab-hub-pi.vercel.app">
+  <a href="https://labhub.capybaraholding.com.br">
     <img src="https://img.shields.io/badge/Acessar-Aplica%C3%A7%C3%A3o-10b981?style=for-the-badge&logo=vercel&logoColor=white" alt="Acessar aplicação" />
   </a>
   <a href="https://github.com/vihisantos/LabHub/releases/download/tv-v2.5.0-rc.1/LabHub-TV-2.5.0-x64-setup.exe">
@@ -159,16 +159,16 @@ O Estoque controla níveis de inventário, movimentações, kits e contagens cí
 > Gestão de reservas de laboratórios e de tablets.  
 > **Cor:** índigo · **Rota:** `/reservalab` · **Código:** `src/apps/reservalab`
 
-O ReservaLab reúne a ocupação dos laboratórios e o empréstimo de tablets em um calendário único. As reservas de laboratório vêm de uma planilha Excel no SharePoint (somente leitura); as de tablet são gerenciadas no Supabase.
+O ReservaLab reúne a ocupação dos laboratórios e o empréstimo de tablets em um calendário único. As reservas de laboratório são gerenciadas no Supabase, isoladas por workspace e protegidas por RLS; as de tablet mantêm fluxo e persistência próprios.
 
 - **Reservas de laboratório** — visualização por dia e por semana.
 - **Reservas de tablet** — CRUD completo, com modal de cadastro e erros em linha.
 - **Dashboard de ocupação** — totais, média diária e taxa de ocupação.
 - **Notificações push** — lembretes configuráveis antes do início da reserva (padrão de 30 minutos).
-- **Múltiplos laboratórios** — quantidade configurável por campus (`lab_count`).
+- **Agenda de laboratórios** — Lab 1 e Lab 2, com reservas individuais ou conjuntas por workspace.
 - **Limpeza automática** — remoção de reservas de tablet canceladas há mais de 30 dias.
 
-**Dados:** API Flask (leitura do SharePoint), Supabase (tablets, inscrições/dedup de Push e lembretes) e Upstash Redis opcional (apenas cache/rate-limit legados). O ReservaLab hospeda o backend Flask principal do projeto, responsável por todas as rotas `/api/*`.
+**Dados:** Supabase PostgreSQL (reservas de laboratório, tablets, inscrições, notificações e lembretes), API Flask compartilhada do Core e Upstash Redis opcional para operações distribuídas legadas. O ReservaLab consome o runtime Flask compartilhado; o Core é responsável pelas rotas gerais `/api/*`.
 
 [Documentação do ReservaLab →](docs/apps/reservalab/README.md)
 
@@ -263,7 +263,6 @@ flowchart LR
         SB[("Supabase<br/>PostgreSQL + RLS")]
         FL["API Flask"]
         RD[("Upstash Redis")]
-        SP[("SharePoint")]
         CLD[("Cloudinary")]
     end
 
@@ -277,7 +276,6 @@ flowchart LR
     PT --> SB
     FL --> SB
     FL --> RD
-    FL --> SP
     NOTIF --> RD
 
     subgraph TVDESKTOP["TV institucional — Windows"]
@@ -294,9 +292,9 @@ flowchart LR
 | Padrão | Aplicações | Caminho |
 |--------|------------|---------|
 | **Local-first com sincronização** | PC Care, Estoque | Interface → serviço → `localStorage` → engine de sync → Supabase |
-| **Mediado pela API** | Chamados, ReservaLab | Interface → API Flask → Supabase / SharePoint |
+| **Mediado pela API** | Chamados e operações públicas do ReservaLab | Interface → API Flask compartilhada → Supabase |
 | **Acesso remoto direto** | Tablets do ReservaLab, Patrimônio | Interface → cliente Supabase → RLS |
-| **Fonte externa** | ReservaLab | Interface → API Flask → planilha no SharePoint → cache |
+| **Reservas de laboratório** | ReservaLab | Interface → Supabase PostgreSQL → RLS por workspace |
 | **Mídia institucional local** | LabHub TV Desktop | Google Drive para computador → pasta sincronizada → player Tauri 2 |
 
 ### Sincronização offline-first
