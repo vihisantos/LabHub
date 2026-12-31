@@ -12,7 +12,7 @@
   <a href="https://labhub.capybaraholding.com.br">
     <img src="https://img.shields.io/badge/Acessar-Aplica%C3%A7%C3%A3o-10b981?style=for-the-badge&logo=vercel&logoColor=white" alt="Acessar aplicação" />
   </a>
-  <a href="https://github.com/vihisantos/LabHub/actions/runs/53013343107">
+  <a href="https://github.com/vihisantos/LabHub/actions/runs/53054064941">
     <img src="https://img.shields.io/badge/TV%20Desktop-Baixar%20para%20Windows-2F6BFF?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar LabHub TV Desktop para Windows" />
   </a>
   <img src="https://img.shields.io/github/actions/workflow/status/vihisantos/LabHub/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI" />
@@ -185,7 +185,7 @@ O **LabHub TV** agora é um aplicativo Windows separado do PWA: a antiga rota `/
 - **Ativação por pendrive USB autorizado** — validação local, armazenamento protegido no Windows e reativação quando necessária.
 - **Instalador Windows** — pacote NSIS personalizado com a identidade **LabHub TV · by Vihisantos** e autostart configurável.
 
-**[⬇️ Baixar build assinado de teste do LabHub TV 2.5.0 (ZIP)](https://github.com/vihisantos/LabHub/actions/runs/53013343107)**
+**[⬇️ Baixar build assinado de teste do LabHub TV 2.5.0 (ZIP)](https://github.com/vihisantos/LabHub/actions/runs/53054064941)**
 
 - **Arquivo:** `LabHub-TV-2.5.0-x64-setup.exe` (18,1 MB).
 - **Build:** commit `17a79863539fcb7ba74ad671f41c0b0bf95cbd55` (`main`, após a PR #631).
