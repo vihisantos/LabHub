@@ -117,7 +117,7 @@ fn sync_catalog_on(connection: &Connection, snapshot: Value) -> Result<(), Strin
             for id in &ids {
                 transaction.execute(
                     "INSERT OR IGNORE INTO current_media_ids(id) VALUES(?1)",
-                    params![id],
+                    params![*id],
                 ).map_err(|e| e.to_string())?;
             }
             transaction.execute(
@@ -161,15 +161,17 @@ fn sync_catalog_on(connection: &Connection, snapshot: Value) -> Result<(), Strin
 
 pub fn save_programming_state(state: Value) -> Result<(), String> {
     let connection = open_database()?;
-    connection.execute(
+    let transaction = connection.unchecked_transaction().map_err(|e| e.to_string())?;
+    transaction.execute(
         "INSERT INTO app_state(key,value,updated_at) VALUES('programming',?1,?2)
          ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
         params![state.to_string(), now_ms()],
     ).map_err(|e| format!("Falha ao salvar checkpoint SQLite: {e}"))?;
-    connection.execute("DELETE FROM priority_queue", []).map_err(|e| e.to_string())?;
+
+    transaction.execute("DELETE FROM priority_queue", []).map_err(|e| e.to_string())?;
     if let Some(queue) = state.get("priority_queue").and_then(Value::as_array) {
         for (position, id) in queue.iter().filter_map(Value::as_str).enumerate() {
-            connection.execute(
+            transaction.execute(
                 "INSERT INTO priority_queue(position,media_id) VALUES(?1,?2)",
                 params![position as i64, id],
             ).map_err(|e| format!("Falha ao atualizar fila prioritária SQLite: {e}"))?;
@@ -178,7 +180,7 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
     if let Some(history) = state.get("last_video_played_at").and_then(Value::as_object) {
         for (id, played_at) in history {
             if let Some(timestamp) = played_at.as_i64() {
-                connection.execute(
+                transaction.execute(
                     "INSERT INTO playback_history(media_id,played_at) VALUES(?1,?2)
                      ON CONFLICT(media_id) DO UPDATE SET played_at=excluded.played_at",
                     params![id, timestamp],
@@ -186,6 +188,7 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
             }
         }
     }
+    transaction.commit().map_err(|e| format!("Falha ao confirmar checkpoint SQLite: {e}"))?;
     Ok(())
 }
 
