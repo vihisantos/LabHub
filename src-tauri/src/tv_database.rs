@@ -198,6 +198,13 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
     Ok(())
 }
 
+pub fn reset_programming_state() -> Result<(), String> {
+    let connection = open_database()?;
+    connection.execute_batch("DELETE FROM app_state; DELETE FROM priority_queue;")
+        .map_err(|e| format!("Falha ao limpar checkpoint SQLite: {e}"))?;
+    Ok(())
+}
+
 pub fn snapshot() -> Result<Value, String> {
     let connection = open_database()?;
     snapshot_from_connection(&connection)
