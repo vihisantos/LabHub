@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn catalog_sync_handles_more_than_one_thousand_media_rows() {
         let connection = Connection::open_in_memory().expect("SQLite in-memory");
-        ensure_schema(&connection).expect("schema should be created");
+        ensure_schema(&connection, true).expect("schema should be created");
         let items: Vec<Value> = (0..1200).map(|index| json!({
             "id": format!("media-{index}"),
             "name": format!("video-{index}.mp4"),
