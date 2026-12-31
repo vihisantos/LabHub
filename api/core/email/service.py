@@ -20,7 +20,8 @@ def _key_part(value: str) -> str:
 
 
 def send_email(
-    *, to: str, subject: str, html: str, purpose: str,
+    *, to: str, subject: str = "", html: str = "", purpose: str,
+    template_id: str | None = None, variables: dict | None = None,
     actor_id: str, workspace_id: str = "global",
     requests_client=None, redis_client=None,
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS,
@@ -43,7 +44,13 @@ def send_email(
         or ".." in recipient
     ):
         return False, "Informe um endereço de e-mail válido", {}
-    if not subject or not str(html or "").strip():
+    template_mode = bool(str(template_id or "").strip())
+    if template_mode:
+        if not isinstance(variables, dict):
+            return False, "As variáveis do template devem ser um objeto", {}
+        if html:
+            return False, "Informe template_id ou HTML, não ambos", {}
+    elif not subject or not str(html or "").strip():
         return False, "Assunto e conteúdo do e-mail são obrigatórios", {}
 
     # A configuração é opt-in: possuir uma API key não libera disparos.
@@ -82,7 +89,11 @@ def send_email(
         response = requests_client.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={"from": from_addr, "to": [recipient], "subject": subject, "html": html},
+            json=(
+                {"from": from_addr, "to": [recipient], "template": {"id": template_id, "variables": variables or {}}}
+                if template_mode else
+                {"from": from_addr, "to": [recipient], "subject": subject, "html": html}
+            ),
             timeout=15,
         )
         if not response.ok:
