@@ -139,7 +139,7 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
     }
   }, [snapshot, programming.queue.length, programming.fixedContent.length, programming.informativos.length, programming.galleries.length])
 
-  const onDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const onDragStart = (event: ReactPointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('button')) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: position.left, top: position.top }
