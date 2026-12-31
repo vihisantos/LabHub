@@ -19,6 +19,8 @@ interface SavedState {
   informativo_round_ids?: string[]
   next_informativo_id?: string | null
   last_video_played_at?: Record<string, number>
+  fixed_round_ids?: string[]
+  fixed_round_cursor?: number
   content_shown?: number
   academic_round_exhausted?: boolean
 }
