@@ -765,6 +765,10 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     const currentPosition = positionRef.current
     const knownFailures = failedIdsRef.current
     const previous = new Map(appliedFilesRef.current.map(f => [f.path, mediaFingerprint(f)]))
+    const previousById = new Map(appliedFilesRef.current.map(f => [localId(f.path), mediaFingerprint(f)]))
+    const baseline = previousById.size > 0
+      ? previousById
+      : sqliteCatalogInitializedRef.current ? sqliteMediaRef.current : previousById
     const changed = new Set(pending.filter(f => previous.get(f.path) !== mediaFingerprint(f)).map(f => localId(f.path)))
     const survivingIds = new Set(pending.map(f => localId(f.path)))
     const failures = knownFailures.filter(id => survivingIds.has(id) && !changed.has(id))
