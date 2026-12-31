@@ -72,6 +72,10 @@ fn string_field<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
 /// Atualiza o catálogo e os dados operacionais numa transação única.
 pub fn sync_catalog(snapshot: Value) -> Result<(), String> {
     let connection = open_database()?;
+    sync_catalog_on(&connection, snapshot)
+}
+
+fn sync_catalog_on(connection: &Connection, snapshot: Value) -> Result<(), String> {
     let transaction = connection.unchecked_transaction().map_err(|e| e.to_string())?;
     let now = now_ms();
 
@@ -176,6 +180,10 @@ pub fn save_programming_state(state: Value) -> Result<(), String> {
 
 pub fn snapshot() -> Result<Value, String> {
     let connection = open_database()?;
+    snapshot_from_connection(&connection)
+}
+
+fn snapshot_from_connection(connection: &Connection) -> Result<Value, String> {
     let mut media_statement = connection.prepare(
         "SELECT id,name,path,category,media_type,size,modified_at,fingerprint FROM media ORDER BY category,name"
     ).map_err(|e| e.to_string())?;
@@ -237,14 +245,41 @@ mod tests {
     }
 
     #[test]
-    fn empty_catalog_snapshot_is_a_valid_transaction_payload() {
-        let snapshot = json!({
-            "items": [],
-            "priorityQueue": [],
-            "history": {},
-            "programmingState": {"priority_queue": []}
-        });
-        assert!(snapshot.get("items").and_then(Value::as_array).is_some());
-        assert!(snapshot.get("priorityQueue").and_then(Value::as_array).unwrap().is_empty());
+    fn catalog_sync_persists_media_queue_history_and_checkpoint() {
+        let connection = Connection::open_in_memory().expect("SQLite in-memory");
+        ensure_schema(&connection).expect("schema should be created");
+        let now = now_ms();
+        sync_catalog_on(&connection, json!({
+            "items": [{
+                "id": "media-1", "name": "new.mp4", "path": "C:/TV/new.mp4",
+                "category": "academic", "mediaType": "video", "size": 1234,
+                "modifiedAt": now, "fingerprint": "fp-1"
+            }],
+            "priorityQueue": ["media-1"],
+            "history": {"old-media": now - 1000},
+            "programmingState": {"priority_queue": ["media-1"]}
+        })).expect("catalog transaction");
+
+        let snapshot = snapshot_from_connection(&connection).expect("diagnostic snapshot");
+        assert_eq!(snapshot["media"][0]["id"], "media-1");
+        assert_eq!(snapshot["priorityQueue"][0], "media-1");
+        assert_eq!(snapshot["history"]["old-media"], now - 1000);
+        assert_eq!(snapshot["programmingState"]["priority_queue"][0], "media-1");
+    }
+
+    #[test]
+    fn empty_catalog_sync_removes_stale_media_without_erasing_history() {
+        let connection = Connection::open_in_memory().expect("SQLite in-memory");
+        ensure_schema(&connection).expect("schema should be created");
+        sync_catalog_on(&connection, json!({
+            "items": [{"id":"old","name":"old.mp4","path":"old","category":"academic","mediaType":"video","size":1}],
+            "history": {"old": 123}
+        })).expect("initial sync");
+        sync_catalog_on(&connection, json!({
+            "items": [], "priorityQueue": [], "history": {}
+        })).expect("empty sync");
+        let snapshot = snapshot_from_connection(&connection).expect("diagnostic snapshot");
+        assert!(snapshot["media"].as_array().unwrap().is_empty());
+        assert_eq!(snapshot["history"]["old"], 123);
     }
 }
