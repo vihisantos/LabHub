@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixture sintética e genérica para validar descoberta e reconciliação de uma biblioteca mutável. Não representa nem depende da biblioteca de produção.",
+  "files": [
+    {
+      "relativePath": "Cursos/Curso Alfa/VINHETA.mp4",
+      "name": "VINHETA.mp4",
+      "size": 1200000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    },
+    {
+      "relativePath": "Cursos/Curso Alfa/conteudo-01.mp4",
+      "name": "conteudo-01.mp4",
+      "size": 5200000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    },
+    {
+      "relativePath": "Cursos/Curso Beta/conteudo-02.mp4",
+      "name": "conteudo-02.mp4",
+      "size": 6400000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    },
+    {
+      "relativePath": "Fixos/institucional-01.mp4",
+      "name": "institucional-01.mp4",
+      "size": 3300000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    },
+    {
+      "relativePath": "Fixos/institucional-02.mp4",
+      "name": "institucional-02.mp4",
+      "size": 4100000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    },
+    {
+      "relativePath": "Informativos/aviso-01.mp4",
+      "name": "aviso-01.mp4",
+      "size": 2100000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    },
+    {
+      "relativePath": "Clima/ceu-limpo.mp4",
+      "name": "ceu-limpo.mp4",
+      "size": 900000,
+      "fileType": "video",
+      "modifiedAt": 1000
+    }
+  ]
+}
