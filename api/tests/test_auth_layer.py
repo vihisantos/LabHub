@@ -21,6 +21,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
+from _api_loader import load_reservalab_module
 
 RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 ROOT_API = Path(__file__).resolve().parents[1] / "app.py"
@@ -128,11 +129,14 @@ def _make_expired_jwt(payload: dict) -> str:
 
 @pytest.fixture(scope="session")
 def reservalab_module():
-    """Load the reservalab Flask app module (once per session)."""
-    key = "reservalab_api"
+    return load_reservalab_module()
+@pytest.fixture(scope="session")
+def root_api_module():
+    """Load the root Flask API module (once per session)."""
+    key = "root_api"
     if key in sys.modules:
         return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, RESERVALAB_API)
+    spec = importlib.util.spec_from_file_location(key, ROOT_API)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[key] = mod
     spec.loader.exec_module(mod)
@@ -271,22 +275,6 @@ class TestRequireAuth:
         resp = root_client.get("/api/chamados/fake-id")
         assert resp.status_code == 401
 
-    def test_tv_cloudinary_delete_no_token_returns_401(self, root_client):
-        resp = root_client.post("/api/tv/cloudinary/delete", json={"image_url": "https://test.com/img.jpg"})
-        assert resp.status_code == 401
-
-    def test_tv_youtube_fetch_no_token_returns_401(self, root_client):
-        resp = root_client.post("/api/tv/youtube/fetch", json={"url": "https://www.youtube.com/watch?v=test"})
-        assert resp.status_code == 401
-
-    def test_tv_youtube_search_no_token_returns_401(self, root_client):
-        resp = root_client.post("/api/tv/youtube/search", json={"q": "test"})
-        assert resp.status_code == 401
-
-    def test_tv_calendar_extract_no_token_returns_401(self, root_client):
-        resp = root_client.post("/api/tv/calendar/extract", json={"url": "https://example.com/x.pdf"})
-        assert resp.status_code == 401
-
     def test_admin_wipe_no_token_returns_401(self, root_client):
         resp = root_client.post("/api/admin/wipe")
         assert resp.status_code == 401
@@ -380,46 +368,6 @@ class TestRequireAdmin:
 
 # ── Tests: Module authorization ───────────────────────────────────────────────
 
-class TestRequireModule:
-    """require_module blocks access when module is disabled."""
-
-    def _auth_headers(self, fake_requests):
-        profile = {
-            "id": "user-1",
-            "email": "test@test.com",
-            "name": "Test User",
-            "role": "technician",
-            "is_super_admin": True,
-            "workspace_ids": ["ws-test"],
-            "status": "active",
-        }
-        _patch_supabase_profile(fake_requests, profile)
-        token = _make_jwt({"sub": "user-1"})
-        return {"Authorization": f"Bearer {token}"}
-
-    def test_cloudinary_delete_no_workspace_returns_403(self, root_client, fake_requests, monkeypatch):
-        """Without workspace context, require_workspace returns 403 (SEC-04)."""
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        resp = root_client.post(
-            "/api/tv/cloudinary/delete",
-            json={"image_url": "https://test.com/img.jpg"},
-            headers=headers,
-        )
-        assert resp.status_code == 403
-
-    def test_cloudinary_delete_tv_enabled_allowed(self, root_client, fake_requests, monkeypatch):
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        _patch_workspace(fake_requests)
-        resp = root_client.post(
-            "/api/tv/cloudinary/delete",
-            json={"image_url": "https://test.com/img.jpg", "workspace_id": "ws-test"},
-            headers=headers,
-        )
-        assert resp.status_code != 403
-
-
 # ── Tests: Public endpoints remain public ─────────────────────────────────────
 
 class TestPublicEndpoints:
@@ -429,10 +377,10 @@ class TestPublicEndpoints:
         resp = reservalab_client.get("/api/health")
         assert resp.status_code == 200
 
-    def test_reservas_is_public(self, reservalab_client, fake_requests):
-        fake_requests.route("GET", "/rest/v1/tablet_reservations", FakeResponse([]))
+    def test_reservas_legacy_endpoint_is_retired(self, reservalab_client):
         resp = reservalab_client.get("/api/reservas")
-        assert resp.status_code == 200
+        assert resp.status_code == 410
+        assert resp.get_json()["error"] == "legacy_reservas_endpoint_retired"
 
     def test_chamados_create_is_public(self, root_client, fake_requests):
         fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{"id": "ws-a", "name": "Test", "slug": "test"}]))
@@ -451,6 +399,65 @@ class TestPublicEndpoints:
         fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([]))
         resp = root_client.get("/api/chamados/workspaces")
         assert resp.status_code == 200
+
+
+class TestPublicReservaLabRequests:
+    def _payload(self, workspace_id, issued):
+        return {
+            "workspace_id": workspace_id,
+            "form_issued_at_signed": issued,
+            "requester_name": "Professora Exemplo",
+            "requester_email": "professora@universidade.edu.br",
+            "professor": "Professora Exemplo",
+            "assunto": "Aula prática",
+            "finalidade": "Atividade curricular no laboratório de informática.",
+            "observacoes": "",
+            "alunos": 25,
+            "data": "2099-05-20",
+            "horario_inicio": "08:00",
+            "horario_fim": "10:00",
+            "labs": ["LAB01"],
+            "website": "",
+        }
+
+    def test_public_context_only_returns_enabled_reservalab_workspace(self, root_client, fake_requests):
+        fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{
+            "id": "11111111-1111-4111-8111-111111111111", "name": "Piracicaba",
+            "lab_count": 2, "disabled_apps": [],
+        }]))
+        response = root_client.get("/api/public/reservalab/context?workspace_id=11111111-1111-4111-8111-111111111111")
+        assert response.status_code == 200
+        assert response.json["workspace"]["name"] == "Piracicaba"
+        assert response.json["form_issued_at_signed"]
+
+    def test_public_create_stores_only_hash_and_returns_tracking_token(self, root_client, root_api_module, fake_requests, monkeypatch):
+        workspace_id = "11111111-1111-4111-8111-111111111111"
+        fake_requests.route("GET", "/rest/v1/workspaces", FakeResponse([{
+            "id": workspace_id, "lab_count": 2, "disabled_apps": [],
+        }]))
+        fake_requests.route("POST", "/rest/v1/lab_reservation_requests", FakeResponse([{"id": "request-1"}]))
+        monkeypatch.setattr(root_api_module, "_verify_form_issued", lambda *_args: int(time.time()) - 5)
+        monkeypatch.setattr(root_api_module, "_check_rate_limit", lambda *_args, **_kwargs: True)
+        monkeypatch.setattr(root_api_module, "_get_client_ip", lambda: "127.0.0.1")
+        response = root_client.post("/api/public/reservalab/requests", json=self._payload(workspace_id, "signed"))
+        assert response.status_code == 201
+        token = response.json["tracking_token"]
+        assert len(token) >= 32
+        saved = fake_requests.calls_for("POST", "/rest/v1/lab_reservation_requests")[0]["kwargs"]["json"]
+        assert saved["tracking_token_hash"] == hashlib.sha256(token.encode()).hexdigest()
+        assert "tracking_token" not in saved
+
+    def test_public_status_requires_own_high_entropy_token(self, root_client, fake_requests):
+        token = "a" * 43
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        fake_requests.route("GET", f"tracking_token_hash=eq.{digest}", FakeResponse([{
+            "id": "request-1", "requester_name": "Professora Exemplo", "status": "pendente",
+        }]))
+        response = root_client.get("/api/public/reservalab/requests/status", headers={"X-Reservation-Tracking-Token": token})
+        assert response.status_code == 200
+        assert response.json["request"]["status"] == "pendente"
+        invalid = root_client.get("/api/public/reservalab/requests/status", headers={"X-Reservation-Tracking-Token": "short"})
+        assert invalid.status_code == 404
 
 
 # ── Tests: Cron endpoints ────────────────────────────────────────────────────
@@ -953,33 +960,6 @@ class TestPushSubscribeUntrusted:
 
 # ── Tests: Cloudinary delete requires workspace (SEC-04) ────────────────────
 
-class TestCloudinaryDeleteWorkspace:
-    """tv/cloudinary/delete now requires workspace context."""
-
-    def test_cloudinary_delete_no_workspace_returns_403(self, root_client, fake_requests, monkeypatch):
-        """Without workspace, cloudinary/delete now returns 403 (require_workspace)."""
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        profile = {
-            "id": "user-1",
-            "email": "test@test.com",
-            "name": "Test User",
-            "role": "technician",
-            "is_super_admin": False,
-            "workspace_ids": ["ws-test"],
-            "status": "active",
-        }
-        _patch_supabase_profile(fake_requests, profile)
-        token = _make_jwt({"sub": "user-1"})
-        resp = root_client.post(
-            "/api/tv/cloudinary/delete",
-            json={"image_url": "https://test.com/img.jpg"},
-            headers={"Authorization": f"Bearer {token}"},
-        )
-        assert resp.status_code == 403
-
-
-# ── Tests: JWT hardening (SEC-05) ──────────────────────────────────────────
-
 class TestJWTHardening:
     """JWT validation rejects tokens with missing/invalid claims."""
 
@@ -1067,40 +1047,13 @@ class TestCodeQLHardening:
         token = _make_jwt({"sub": "user-1"})
         return {"Authorization": f"Bearer {token}"}
 
-    def test_tv_calendar_extract_ssrf_blocked_for_internal_ips(self, root_client, fake_requests, monkeypatch):
-        """Endpoints que baixam recursos externos bloqueiam localhost e IPs privados."""
-        headers = self._tv_auth_headers(fake_requests, monkeypatch)
-        for unsafe_url in (
-            "http://127.0.0.1:8080/secret",
-            "http://localhost:5000/internal",
-            "http://169.254.169.254/latest/meta-data/",
-            "http://10.0.0.1/admin.pdf",
-            "http://192.168.1.1/router",
-            "file:///etc/passwd",
-            "ftp://files.example.com/test.pdf",
-        ):
-            resp = root_client.post("/api/tv/calendar/extract", json={"url": unsafe_url, "workspace_id": "ws-test"}, headers=headers)
-            assert resp.status_code == 400
-            data = resp.get_json()
-            assert "SSRF" in data.get("error", "")
-
-    def test_tv_calendar_extract_empty_url_returns_400(self, root_client, fake_requests, monkeypatch):
-        headers = self._tv_auth_headers(fake_requests, monkeypatch)
-        resp = root_client.post("/api/tv/calendar/extract", json={"url": "", "workspace_id": "ws-test"}, headers=headers)
-        assert resp.status_code == 400
-        assert "URL do PDF é obrigatória" in resp.get_json().get("error", "")
-
-    def test_error_responses_do_not_leak_exception_internals(self, reservalab_client, reservalab_module, monkeypatch):
-        """Erros 500 retornam mensagens genéricas e seguras, sem str(e) cru."""
-        def raise_boom(*args, **kwargs):
-            raise RuntimeError("Database connection string leaked: secret_pass@host")
-
-        monkeypatch.setattr(reservalab_module, "_parse_spreadsheet", raise_boom)
+    def test_paused_reservas_endpoint_does_not_expose_internal_details(self, reservalab_client):
+        """A rota desativada retorna resposta estável, sem detalhes internos."""
         resp = reservalab_client.get("/api/reservas?workspace=invalid")
-        assert resp.status_code == 500
+        assert resp.status_code == 410
         data = resp.get_json()
-        assert "secret_pass" not in str(data)
-        assert data.get("error") == "Erro ao processar reservas"
+        assert "secret" not in str(data).lower()
+        assert data.get("error") == "legacy_reservas_endpoint_retired"
 
 
 # ── Tests: JWKS real cryptographic verification ──────────────────────────────
@@ -1538,93 +1491,3 @@ class TestAppNotifications:
         ids = [n["id"] for n in resp.get_json()["notifications"]]
         assert "exclusive" in ids, "super admin deve ver target_super_admin=true"
         assert "global" in ids
-
-
-# ── Tests: TV youtube + calendar/extract (Fase 0 hardening) ──────────────────
-
-class TestTvYoutubeCalendarModule:
-    """TV music/calendar endpoints now require auth + workspace + module 'tv'."""
-
-    def _auth_headers(self, fake_requests):
-        profile = {
-            "id": "user-1",
-            "email": "test@test.com",
-            "name": "Test User",
-            "role": "technician",
-            "is_super_admin": False,
-            "workspace_ids": ["ws-test"],
-            "status": "active",
-        }
-        _patch_supabase_profile(fake_requests, profile)
-        token = _make_jwt({"sub": "user-1"})
-        return {"Authorization": f"Bearer {token}"}
-
-    @pytest.mark.parametrize("path", [
-        "/api/tv/youtube/fetch",
-        "/api/tv/youtube/search",
-        "/api/tv/calendar/extract",
-    ])
-    def test_sem_workspace_retorna_403(self, root_client, fake_requests, monkeypatch, path):
-        """require_workspace rejeita sem workspace_id no corpo."""
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        resp = root_client.post(path, json={"url": "https://www.youtube.com/watch?v=test"}, headers=headers)
-        assert resp.status_code == 403
-
-    @pytest.mark.parametrize("path", [
-        "/api/tv/youtube/fetch",
-        "/api/tv/youtube/search",
-        "/api/tv/calendar/extract",
-    ])
-    def test_modulo_tv_desabilitado_retorna_403(self, root_client, fake_requests, monkeypatch, path):
-        """require_module_auth('tv') bloqueia com o módulo desabilitado."""
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        _patch_workspace(
-            fake_requests,
-            ws={"id": "ws-test", "name": "Test WS", "slug": "test", "disabled_apps": ["tv"]},
-        )
-        resp = root_client.post(
-            path,
-            json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "workspace_id": "ws-test"},
-            headers=headers,
-        )
-        assert resp.status_code == 403
-
-    def test_youtube_fetch_autenticado_chega_ao_handler(self, root_client, fake_requests, monkeypatch):
-        """Auth+workspace+módulo ok ⇒ passa dos guards e valida o campo (400)."""
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        _patch_workspace(fake_requests)
-        resp = root_client.post(
-            "/api/tv/youtube/fetch",
-            json={"workspace_id": "ws-test"},
-            headers=headers,
-        )
-        assert resp.status_code == 400
-        assert resp.get_json()["error"] == "URL é obrigatória"
-
-    def test_youtube_search_autenticado_chega_ao_handler(self, root_client, fake_requests, monkeypatch):
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        _patch_workspace(fake_requests)
-        resp = root_client.post(
-            "/api/tv/youtube/search",
-            json={"workspace_id": "ws-test"},
-            headers=headers,
-        )
-        assert resp.status_code == 400
-        assert resp.get_json()["error"] == "Informe o nome da música"
-
-    def test_calendar_extract_autenticado_chega_ao_handler(self, root_client, fake_requests, monkeypatch):
-        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
-        headers = self._auth_headers(fake_requests)
-        _patch_workspace(fake_requests)
-        resp = root_client.post(
-            "/api/tv/calendar/extract",
-            json={"workspace_id": "ws-test"},
-            headers=headers,
-        )
-        assert resp.status_code == 400
-        assert resp.get_json()["error"] == "URL do PDF é obrigatória"
-

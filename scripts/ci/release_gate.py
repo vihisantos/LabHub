@@ -17,7 +17,7 @@
 
 Identidade de workflow
     A decisão de obsolescência usa SOMENTE execuções do workflow canônico
-    ``.github/workflows/migrations.yml`` (descoberto pelo ``path`` na API, não
+    ``.github/workflows/migrations-production.yml`` (descoberto pelo ``path`` na API, não
     pelo nome). Outros workflows do mesmo commit — CI, CodeQL, Vercel — não
     têm permissão para invalidar esta promoção, mesmo com IDs maiores.
 
@@ -49,7 +49,7 @@ from migrate.environment import (  # noqa: E402
 
 # Identidade confiável do pipeline: o PATH é estável mesmo se o nome do
 # workflow for renomeado. Nunca usamos a listagem global de runs.
-_MIGRATIONS_WORKFLOW_PATH = ".github/workflows/migrations.yml"
+_MIGRATIONS_WORKFLOW_PATH = ".github/workflows/migrations-production.yml"
 _EXPECTED_STAGING_FINGERPRINT = hashlib.sha256(
     EXPECTED_PROJECT_REFS[STAGING].encode("utf-8")
 ).hexdigest()[:12]

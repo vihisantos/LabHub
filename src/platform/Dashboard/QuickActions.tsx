@@ -13,6 +13,7 @@ type QuickAction = {
   appId: string | null
   /** Ação só aparece se este app não estiver desabilitado no workspace. */
   requiresAppId?: string
+  openReservation?: boolean
 }
 
 const actions: QuickAction[] = [
@@ -29,6 +30,22 @@ const actions: QuickAction[] = [
     route: '/reservalab',
     color: '#6366f1',
     appId: 'reservalab',
+  },
+  {
+    label: 'Nova Reserva',
+    icon: <icons.ui.calendar size={18} />,
+    route: '/reservalab',
+    color: '#0d9488',
+    appId: 'reservalab',
+    openReservation: true,
+  },
+  {
+    label: 'Solicitar laboratório',
+    icon: <icons.ui.flaskConical size={18} />,
+    route: '/chamados-publico/reservalab',
+    color: '#0891b2',
+    appId: null,
+    requiresAppId: 'reservalab',
   },
   {
     label: 'PC Care',
@@ -65,13 +82,13 @@ export function QuickActions() {
   return (
     <div>
       <p className="mb-3 px-1 text-xs font-semibold text-fg-muted">Ações Rápidas</p>
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {visible.map((action) => (
           <button
             key={action.label}
             type="button"
-            onClick={() => navigate(action.route)}
-            className="flex flex-col items-center gap-2 rounded-xl bg-quick-card p-3 shadow-[var(--shadow-card)] transition-all hover:shadow-[var(--shadow-elevated)] active:scale-[0.97]"
+            onClick={() => action.openReservation ? navigate(action.route, { state: { openReservationForm: true } }) : navigate(action.route)}
+            className="grinch-corner-card grinch-quick-action-card flex flex-col items-center gap-2 rounded-xl bg-quick-card p-3 shadow-[var(--shadow-card)] transition-all hover:shadow-[var(--shadow-elevated)] active:scale-[0.97]"
           >
             <div
               data-testid="quick-icon"

@@ -4,6 +4,7 @@ import { authService } from '../../core/auth/service'
 import type { Accent, ThemePreference } from '../../core/auth/types'
 import { ACCENTS, THEMES, accentColor } from '../../core/theme/constants'
 import { seasonalThemeService, type SeasonalThemeState } from '../../core/theme/seasonalThemeService'
+import { isSupportedSeasonalTheme } from '../../core/theme/seasonalResolver'
 import { themeStore } from '../../core/theme/store'
 import { useTheme } from '../../lib/ThemeContext'
 import { BottomSheet, SheetHeader } from '../ui/BottomSheet'
@@ -58,11 +59,12 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
   const lockMessage = activeEvent?.id === 'grinchhub'
     ? 'CONFISCADO PELO GRINCH'
     : activeEvent?.lock_message?.trim() || 'BLOQUEADO POR EVENTO'
+  const appearanceLocked = seasonalActive
   const accent = accentColor(currentUser.accent)
   const seasonalChoices = seasonalState.events.filter((event) => event.enabled)
 
   async function changeTheme(theme: ThemePreference) {
-    if (seasonalActive) return
+    if (appearanceLocked) return
     setSaving(true)
     setFeedback(null)
     try {
@@ -91,7 +93,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
     }
   }
 
-  async function changePersonalSeasonal(theme: 'grinch' | null) {
+  async function changePersonalSeasonal(theme: 'grinch' | 'anono' | 'halloween' | null) {
     if (!currentUser.is_super_admin || seasonalActive) return
     setSaving(true)
     setFeedback(null)
@@ -110,7 +112,7 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
       <div className="space-y-5 overflow-y-auto px-5 pb-8">
         <section className="rounded-xl bg-card p-4 shadow-[var(--shadow-card)]">
           <h3 className="mb-3 text-sm font-semibold text-fg">Aparência padrão</h3>
-          {seasonalActive ? <SeasonalLock message={lockMessage} /> : (
+          {appearanceLocked ? <SeasonalLock message={lockMessage} /> : (
             <div className="grid grid-cols-3 gap-2">
               {THEMES.map((item) => {
                 const Icon = item.icon
@@ -200,12 +202,12 @@ export function AppearanceSheet({ open, onClose }: AppearanceSheetProps) {
                   <button
                     key={event.id}
                     type="button"
-                    disabled={saving || event.theme_key !== 'grinch'}
+                    disabled={saving || !isSupportedSeasonalTheme(event.theme_key)}
                     aria-pressed={currentUser.seasonal_theme_preference === event.theme_key}
-                    onClick={() => event.theme_key === 'grinch' && void changePersonalSeasonal('grinch')}
+                    onClick={() => isSupportedSeasonalTheme(event.theme_key) && void changePersonalSeasonal(event.theme_key)}
                     className={`min-h-11 w-full rounded-xl px-3 text-left text-sm ${currentUser.seasonal_theme_preference === event.theme_key ? 'ring-2 ring-[var(--accent)] bg-[var(--accent)]/10' : 'bg-input text-fg-muted'} disabled:opacity-50`}
                   >
-                    {event.label}{event.theme_key !== 'grinch' ? ' · visual ainda não implementado' : ''}
+                    {event.label}{!isSupportedSeasonalTheme(event.theme_key) ? ' · visual ainda não implementado' : ''}
                   </button>
                 ))}
               </div>

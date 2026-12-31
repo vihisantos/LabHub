@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../../core/notifications/useNotifications'
 import { useAuth } from '../../core/auth/AuthContext'
+import { usePasswordChangeRequired } from '../../core/auth/usePasswordChangeRequired'
 import { useFastSync } from '../../lib/useFastSync'
 import { useOnlineSync } from '../../lib/useOnlineSync'
 import { PushNotificationButton } from '../../apps/reservalab/components/PushNotificationButton'
@@ -45,6 +46,7 @@ export function HomeView() {
   const navigate = useNavigate()
   const { unreadCount } = useNotifications()
   const { user } = useAuth()
+  const passwordChangeRequired = usePasswordChangeRequired(user?.id)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [greeting] = useState(getGreeting)
@@ -98,9 +100,10 @@ export function HomeView() {
                 data-tour="profile"
                 onClick={() => setProfileOpen(true)}
                 title="Meu perfil"
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-card p-0.5 transition-colors hover:bg-input"
+                className="relative flex h-12 w-12 items-center justify-center rounded-full bg-card p-0.5 transition-colors hover:bg-input"
               >
                 <UserAvatar user={user} size={44} />
+                {passwordChangeRequired && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-amber-500" aria-label="Senha temporária: altere sua senha" />}
               </button>
             )}
           </div>
@@ -141,7 +144,7 @@ export function HomeView() {
 
       <PushNotificationButton />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
-      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} passwordChangeRequired={passwordChangeRequired} />
     </div>
   )
 }

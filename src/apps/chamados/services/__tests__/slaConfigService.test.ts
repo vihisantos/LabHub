@@ -55,6 +55,7 @@ function mockDb() {
           if (throwOnBuild) throw new Error('boom')
           return node
         },
+        maybeSingle: () => Promise.resolve({ data: null, error: null }),
       }
       return node
     },
@@ -186,7 +187,8 @@ describe('slaConfigService — RBAC 2.0 por Action na escrita (F2-D-G)', () => {
 
     // Nenhuma tabela de perfis/app_access foi lida: quem decide é
     // role_permissions (mesma cadeia do RLS via user_has_action).
-    expect(mockFrom).toHaveBeenCalledTimes(1)
+    expect(mockFrom).toHaveBeenCalledTimes(2)
+    expect(mockFrom.mock.calls.map(([table]) => table)).toEqual(['membership_overrides', 'role_permissions'])
     expect(chainTable).toBe('role_permissions')
   })
 })

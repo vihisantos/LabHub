@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { WorkspaceProvider, useWorkspace } from '../WorkspaceContext'
 import type { User } from '../../auth/types'
@@ -95,7 +95,6 @@ function makeWorkspace(id: string, name = id): Workspace {
     name,
     slug: id,
     location: '',
-    spreadsheet_url: '',
     color: '',
     disabled_apps: [],
     created_at: '',
@@ -209,17 +208,33 @@ describe('WorkspaceContext — usuários e seus workspaces (fonte: memberships)'
     expect(screen.getByTestId('probe').dataset.workspace).toBe('ws-mooca')
   })
 
-  it('memberships ainda não carregadas ⇒ gate em loading, nada decidido', async () => {
+  it('falha na sincronização Supabase bloqueia a unidade e oferece retry', async () => {
+    mockUseAuth.mockReturnValue({ user: memberUser(['ws-sjc']) })
+    mockSync.mockRejectedValueOnce(new Error('network unavailable'))
+
+    renderProvider()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as unidades')
+    expect(screen.queryByTestId('probe')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    await waitFor(() => expect(screen.getByTestId('probe').dataset.loading).toBe('false'))
+    expect(screen.getByTestId('probe').dataset.workspace).toBe('ws-sjc')
+    expect(screen.getByTestId('probe').dataset.assigned).toBe('ws-sjc')
+    expect(mockGateProps.current).toBeNull()
+  })
+
+  it('falha ao carregar memberships encerra loading sem decidir acesso nem abrir gate', async () => {
     mockUseAuth.mockReturnValue({
       user: makeUser({ memberships: undefined, membershipsLoaded: false, workspace_ids: ['ws-sjc'] }),
     })
 
     renderProvider()
 
-    // Loading NÃO resolve (permanece true) — e mesmo a coluna legada
-    // preenchida não abre gate, workspace ou lista.
-    await waitFor(() => expect(screen.getByTestId('probe').dataset.assigned).toBe(''))
-    expect(screen.getByTestId('probe').dataset.loading).toBe('true')
+    // A falha não pode prender a aplicação em loading; memberships continuam
+    // sendo a única fonte de autorização e a coluna legada não abre acesso.
+    await waitFor(() => expect(screen.getByTestId('probe').dataset.loading).toBe('false'))
+    expect(screen.getByTestId('probe').dataset.assigned).toBe('')
     expect(mockGateProps.current).toBeNull()
     expect(screen.getByTestId('probe').dataset.workspace).toBe('')
     expect(screen.getByTestId('probe').dataset.pending).toBe('false')

@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mockSupabaseState = vi.hoisted(() => ({
   defaultDb: {
     auth: {
+      getUser: vi.fn(),
+      setSession: vi.fn(),
       signInWithPasskey: vi.fn(),
       registerPasskey: vi.fn(),
       passkey: {
@@ -11,6 +13,7 @@ const mockSupabaseState = vi.hoisted(() => ({
         delete: vi.fn(),
       },
     },
+    functions: { invoke: vi.fn() },
   },
 }))
 
@@ -28,6 +31,37 @@ async function loadService() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockSupabaseState.defaultDb.auth.getUser.mockResolvedValue({ data: { user: { id: 'u1', app_metadata: {} } }, error: null })
+  mockSupabaseState.defaultDb.functions.invoke.mockResolvedValue({ data: { ok: true, session: { access_token: 'access', refresh_token: 'refresh' } }, error: null })
+  mockSupabaseState.defaultDb.auth.setSession.mockResolvedValue({ data: { session: {} }, error: null })
+})
+
+
+describe('securityService — troca de senha', () => {
+  it('lê a pendência em app_metadata, não em user_metadata', async () => {
+    mockSupabaseState.defaultDb.auth.getUser.mockResolvedValue({
+      data: { user: { id: 'u1', app_metadata: { must_change_password: true }, user_metadata: { must_change_password: false } } }, error: null,
+    })
+    const { securityService } = await loadService()
+    await expect(securityService.getPasswordChangeRequired()).resolves.toBe(true)
+  })
+
+  it('chama a Edge Function e atualiza a sessão após sucesso', async () => {
+    const { securityService } = await loadService()
+    await securityService.changePassword('SenhaAtual123!', 'NovaSenha123!ABC')
+    expect(mockSupabaseState.defaultDb.functions.invoke).toHaveBeenCalledWith('change-password', {
+      body: { currentPassword: 'SenhaAtual123!', newPassword: 'NovaSenha123!ABC' },
+    })
+    expect(mockSupabaseState.defaultDb.auth.setSession).toHaveBeenCalledWith({ access_token: 'access', refresh_token: 'refresh' })
+    expect(mockSupabaseState.defaultDb.auth.getUser).toHaveBeenCalled()
+  })
+
+  it('não atualiza a sessão se a Edge Function falhar', async () => {
+    mockSupabaseState.defaultDb.functions.invoke.mockResolvedValue({ data: null, error: { message: 'Senha atual incorreta.' } })
+    const { securityService } = await loadService()
+    await expect(securityService.changePassword('errada', 'NovaSenha123!ABC')).rejects.toThrow('Senha atual incorreta.')
+    expect(mockSupabaseState.defaultDb.auth.setSession).not.toHaveBeenCalled()
+  })
 })
 
 describe('securityService — passkeys', () => {
@@ -37,6 +71,13 @@ describe('securityService — passkeys', () => {
     const res = await securityService.signInWithPasskey()
     expect(res.ok).toBe(true)
     expect(res.error).toBeUndefined()
+  })
+
+  it('traduz quando Passkeys estão desabilitadas no Supabase', async () => {
+    mockSupabaseState.defaultDb.auth.signInWithPasskey.mockResolvedValue({ data: {}, error: { code: 'passkey_disabled', message: 'disabled' } })
+    const { securityService } = await loadService()
+    const res = await securityService.signInWithPasskey()
+    expect(res.error).toContain('Authentication > Passkeys')
   })
 
   it('signInWithPasskey retorna erro quando o Supabase falha', async () => {
@@ -77,11 +118,10 @@ describe('securityService — passkeys', () => {
     expect(list[1].friendlyName).toBe('Passkey')
   })
 
-  it('listPasskeys retorna [] quando há erro', async () => {
-    mockSupabaseState.defaultDb.auth.passkey.list.mockResolvedValue({ data: null, error: { message: 'boom' } })
+  it('não confunde falha de consulta com lista vazia', async () => {
+    mockSupabaseState.defaultDb.auth.passkey.list.mockResolvedValue({ data: null, error: { code: 'passkey_disabled', message: 'passkey_disabled' } })
     const { securityService } = await loadService()
-    const list = await securityService.listPasskeys()
-    expect(list).toEqual([])
+    await expect(securityService.listPasskeys()).rejects.toThrow('Authentication > Passkeys')
   })
 
   it('renamePasskey envia passkeyId e friendlyName', async () => {
@@ -106,13 +146,22 @@ describe('securityService — passkeys', () => {
 
 describe('browserSupportsPasskey', () => {
   it('retorna true quando PublicKeyCredential existe', async () => {
-    ;(globalThis as any).PublicKeyCredential = class {}
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
+    Object.defineProperty(window, 'PublicKeyCredential', { configurable: true, value: class {} })
     const { browserSupportsPasskey } = await loadService()
     expect(browserSupportsPasskey()).toBe(true)
   })
 
+  it('retorna false fora de contexto seguro', async () => {
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false })
+    Object.defineProperty(window, 'PublicKeyCredential', { configurable: true, value: class {} })
+    const { browserSupportsPasskey } = await loadService()
+    expect(browserSupportsPasskey()).toBe(false)
+  })
+
   it('retorna false quando PublicKeyCredential não existe', async () => {
-    delete (globalThis as any).PublicKeyCredential
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
+    delete (window as unknown as { PublicKeyCredential?: unknown }).PublicKeyCredential
     const { browserSupportsPasskey } = await loadService()
     expect(browserSupportsPasskey()).toBe(false)
   })

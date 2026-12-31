@@ -5,6 +5,7 @@ import { stockService } from '../../apps/stock/services/stockService'
 import { ticketService } from '../../apps/chamados/services/ticketService'
 import { useModuleVisibilities } from '../../core/permissions/useModuleVisibility'
 import { icons } from '../../lib/icons'
+import { GrinchWreathFrame } from '../GrinchHub/GrinchDecorations'
 
 interface ModuleStat {
   id: string
@@ -113,12 +114,13 @@ export function ModuleStats() {
           const [primary, ...rest] = mod.stats
           return (
             <li key={mod.id}>
-              <button
-                type="button"
-                data-tour={`module-${mod.id}`}
-                onClick={() => navigate(mod.route)}
-                className="group flex w-full items-center gap-3 rounded-2xl bg-module-card p-3.5 text-left shadow-[var(--shadow-card)] ring-1 ring-line transition-all hover:shadow-[var(--shadow-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.98] motion-reduce:active:scale-100"
-              >
+              <GrinchWreathFrame>
+                <button
+                  type="button"
+                  data-tour={`module-${mod.id}`}
+                  onClick={() => navigate(mod.route)}
+                  className="group flex w-full items-center gap-3 rounded-2xl bg-module-card p-3.5 text-left shadow-[var(--shadow-card)] ring-1 ring-line transition-all hover:shadow-[var(--shadow-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.98] motion-reduce:active:scale-100"
+                >
                 <span
                   data-testid="mod-icon"
                   aria-hidden="true"
@@ -157,7 +159,8 @@ export function ModuleStats() {
                     ))}
                   </span>
                 )}
-              </button>
+                </button>
+              </GrinchWreathFrame>
             </li>
           )
         })}

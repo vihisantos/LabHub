@@ -34,7 +34,7 @@ _COMMENT_RE = re.compile(r"^\s*--")
 # EXECUTEs estáticos (literal ou dollar-quote) podem ser inspecionados pelo
 # próprio scan; EXECUTE de expressão/variável não pode ser verificado -> block.
 _DYNAMIC_SQL_RE = re.compile(
-    r"\bEXECUTE\s+(?!PROCEDURE\b|FUNC(?:TION)?\b|\$|'|\")|\bEXECUTE\s*\(",
+    r"\bEXECUTE\s+(?!PROCEDURE\b|FUNC(?:TION)?\b|ON\s+FUNCTION\b|\$|'|\")|\bEXECUTE\s*\(",
     re.IGNORECASE,
 )
 _BLOCK_PATTERNS = (
@@ -107,6 +107,81 @@ def added_lines(base: str, head: str, root: Path, path: str) -> list[str]:
     return lines
 
 
+def _is_verified_seasonal_check_replacement(sql: str, path: str) -> bool:
+    """Allow only the reviewed v2 preference CHECK expansion in migration 132.
+
+    PostgreSQL requires replacing a CHECK constraint to expand its accepted
+    values. This exception is bound to one table, one constraint and one
+    column; all other DROP CONSTRAINT operations remain blocked.
+    """
+    if path != "supabase/migrations/132_halloween_seasonal_theme.sql":
+        return False
+    normalized = sql.lower()
+    drop = re.search(
+        r"alter table public\.profiles drop constraint if exists "
+        r"profiles_seasonal_theme_preference_v2_valid\b",
+        normalized,
+    )
+    add = re.search(
+        r"alter table public\.profiles add constraint "
+        r"profiles_seasonal_theme_preference_v2_valid check "
+        r"\(\s*seasonal_theme_preference_v2 is null or "
+        r"seasonal_theme_preference_v2 in "
+        r"\(\s*'grinch'\s*,\s*'anono'\s*,\s*'halloween'\s*\)\s*\)",
+        normalized,
+    )
+    return bool(drop and add and normalized.count("drop constraint") == 1
+                and normalized.count("add constraint") == 1)
+
+
+def _is_verified_reservalab_workspace_lab_count_replacement(sql: str, path: str) -> bool:
+    """Allow only migration 137's fixed-ID CHECK removal plus dynamic workspace guards."""
+    if path != "supabase/migrations/137_workspace_lab_count.sql":
+        return False
+    normalized = sql.lower()
+    required = (
+        "alter table public.workspaces drop constraint if exists workspaces_lab_count_range",
+        "alter table public.workspaces add constraint workspaces_lab_count_range",
+        "check (lab_count between 1 and 20)",
+        "alter table public.lab_reservations drop constraint if exists lab_reservations_valid_labs",
+        "create or replace function public.validate_workspace_lab_reservation_labs()",
+        "create trigger trg_validate_workspace_lab_reservation_labs",
+        "create or replace function public.guard_workspace_lab_count_change()",
+        "create trigger trg_guard_workspace_lab_count_change",
+        "cardinality(new.labs) > v_lab_count",
+        "lab_reservation_lab_not_configured",
+        "new.lab_count < old.lab_count",
+        "lab_reservation_count_below_active_reservations",
+    )
+    return (
+        all(item in normalized for item in required)
+        and normalized.count("drop constraint") == 2
+        and normalized.count("add constraint") == 1
+    )
+
+
+def _is_verified_reservalab_approval_constraint_replacement(sql: str, path: str) -> bool:
+    """Allow only migration 147's exact approval-status CHECK replacement."""
+    if path != "supabase/migrations/147_lab_reservation_approval_workflow.sql":
+        return False
+    normalized = sql.lower()
+    required = (
+        "drop constraint if exists lab_reservations_status_check",
+        "add constraint lab_reservations_status_check",
+    )
+    status_check = (
+        "add constraint lab_reservations_status_check check "
+        "(status in ('pendente', 'ativa', 'rejeitada', 'cancelada', 'concluida'))"
+        in normalized
+    )
+    return (
+        all(item in normalized for item in required)
+        and status_check
+        and normalized.count("drop constraint") == 1
+        and normalized.count("add constraint") == 1
+    )
+
+
 def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], list[str]]:
     """Retorna (arquivos com achados, notas informativas, achados bloqueantes)."""
     blocked: list[str] = []
@@ -135,9 +210,21 @@ def analyze(base: str, head: str, root: Path) -> tuple[list[str], list[str], lis
         # linhas separadas e SQL dentro de DO $$ ... $$.
         joined = _normalize("\n".join(added))
         if joined:
+            safe_constraint_replacement = (
+                _is_verified_seasonal_check_replacement(joined, path)
+                or _is_verified_reservalab_workspace_lab_count_replacement(joined, path)
+                or _is_verified_reservalab_approval_constraint_replacement(joined, path)
+            )
+            if safe_constraint_replacement:
+                findings = [
+                    item for item in findings
+                    if "[drop-dependency]" not in item
+                ]
             found_kinds = {item.split("[", 1)[1].split("]", 1)[0] for item in findings}
             for pattern, kind in _BLOCK_PATTERNS:
                 if kind not in found_kinds and pattern.search(joined):
+                    if kind == "drop-dependency" and safe_constraint_replacement:
+                        continue
                     findings.append(f"{path}:bloco [{kind}] {joined[:160]}")
             for match in _UPDATE_RE.finditer(joined):
                 if not _WHERE_RE.search(match.group(0)):

@@ -28,12 +28,15 @@ O presente arquivo (`docs/architecture/rbac2.0-actions-catalog.md`) é o **únic
 - público: `TicketForm.tsx`, `RoomTicketForm.tsx`, `TrackPage.tsx`, `FeedbackPage.tsx`, `TicketSuccess.tsx`
 - API Flask: `api/app.py` (POST/GET/PATCH/DELETE `/api/chamados`, `/events`, `/reports`, `/weekly-email`, endpoints públicos por token)
 
-### TV (`src/apps/tv/**` + `src/pages/MusicRequest.tsx` + `api/app.py`)
-- services: `supabase.ts`, `calendarService.ts`
-- hooks: `useMusicRequests.ts`, `useDevices.ts`, `usePlaylists.ts`, `useEvents.ts`, `useGallery.ts`, `useAnnouncements.ts`, `useUrgentAnnouncements.ts`, `useMusicQueues.ts`, `useAllMusicTracks.ts`, `useNowPlaying.ts`
-- pages/components: `Admin.tsx`, `TvDisplay.tsx`, `MusicRequestManager.tsx`, `MusicQueuePlayer.tsx`, `DeviceManager.tsx`, `EventManager.tsx`, `PlaylistManager.tsx`, `QueueManager.tsx`, `GalleryManager.tsx`, `AnnouncementManager.tsx`
-- API Flask: `api/app.py` (`/api/tv/activation/*`, `/api/tv/devices/*`, `/api/tv/cloudinary/delete`, `/api/tv/source/fetch`, `/api/admin/app-data/purge`)
-- RLS: `supabase/migrations/019_tv_music_requests.sql`, `030_tv_device_identity.sql`, `032_tv_app_data_purge.sql`, `033_workspace_isolation_hardening.sql`, `028_authorization_consolidation.sql`
+### TV Desktop (`src/tv-desktop/**` + `src/apps/tv/**`)
+
+- Runtime local: `DesktopApp.tsx`, ativação USB/Rust, `TvDisplay.tsx`, `ProgrammingContext`, `localProgramming.ts`, `playerSettings.ts`, `specialRotation.ts`, `VideoPlayer`, `PhotoSlideshow`, `ClockSlide`, `WeatherSlideEnhanced`, `ScreenSaver` e `useSignedTvUpdate`.
+- O player descobre mídia do Google Drive local e mantém programação/estado local; não usa Supabase para ativar ou reproduzir conteúdo.
+- Serviços/tipos remanescentes de `src/apps/tv` são compatibilidade histórica/compartilhada e não devem ser removidos sem confirmar consumidores externos.
+- API Flask preservada temporariamente: `GET /api/tv/chamados/display` (consumidor legado) e `GET /api/tv/health` (monitoramento a confirmar).
+- A antiga TV Web, seus hooks/componentes sem consumidores, endpoints remotos de ativação/YouTube/calendário/fontes/galeria, purge administrativo e automação remota foram removidos na PR #644.
+- `src/pages/MusicRequest.tsx` e as rotas públicas de pedidos permanecem separadas do player Tauri.
+- RLS e migrations `tv_*` são histórico; esta PR não apaga schema nem dados.
 
 ### Estoque (`src/apps/stock/**` + `src/apps/reservalab/api/app.py` para push)
 - services: `stockService.ts`, `movementService.ts`, `kitService.ts`, `inventoryService.ts`, `stockMaintenanceService.ts`, `stockPhotoService.ts`, `expiryAlerts.ts`
@@ -56,7 +59,7 @@ O presente arquivo (`docs/architecture/rbac2.0-actions-catalog.md`) é o **únic
 - auth/permissions: `adminService.ts`, `permissions/service.ts`, `permissions/types.ts`, `usePermissions.ts`, `auth/AdminGuard.tsx`, `auth/AppGuard.tsx`
 - pages: `UsersPage`, `UserDetailPage`, `RequestsPage`, `RolesPage`, `WorkspacesPage`, `NotificationsPage`, `SettingsPage`, `BackupsPage`, `LogsPage`, `ProfilePage`
 - workspaces: `workspaces/service.ts`, `workspaces/backupService.ts`, `workspaces/duplicateStructure.ts`, `workspaces/store.ts`
-- API Flask (admin): `api/app.py` (`/api/admin/backups/*`, `/api/admin/workspaces/<id>/delete`, `/api/admin/audit-logs`, `/api/admin/wipe`, `/api/admin/app-data/purge`)
+- API Flask (admin): `api/app.py` (`/api/admin/backups/*`, `/api/admin/workspaces/<id>/delete`, `/api/admin/audit-logs`, `/api/admin/wipe`). Purge de dados da antiga TV Web removido na PR #644.
 - RLS: `supabase/migrations/007_admin_manage_profiles.sql`, `006_fix_rls_policies.sql`, `009_workspace_isolation.sql`
 
 ### Transversal
@@ -130,17 +133,17 @@ Classificação: `ACTION` (capacidade controlável) · `RULE` (regra de negócio
 | `music.request` | Pedir música (rota `/pedir-musica`, só AuthGuard) | `useMusicRequests.request` `hooks/useMusicRequests.ts:50-77` → `createMusicRequest` `services/supabase.ts:443-459`; rota `src/App.tsx:78-82` (sem AppGuard) | tv_music_requests | próprio / ws (insert RLS `auth.uid()=requested_by`, `019:34-38`) | cria pedido status `pending`; sem notificação | `ACTION` (independente do app) |
 | `music.moderate` (aprove/reject) | Aprovar / recusar música | `useMusicRequests.approve/reject` `hooks/useMusicRequests.ts:80-127`; RLS update **is_super_admin only** `019:41-50` | tv_music_requests, tv_music_queues, tv_music_tracks | workspace | aprovação cria fila/track; rejeição só status | `ACTION` (**restrita**) |
 | `tv.manage` | Autoridade de escrita do app TV do workspace (content, playlists, anúncios, galerias, filas, música, estações e schedules) | RLS `tv_can_manage_workspace` `030:64-69` -> `user_can_manage_tv` (`077:152-170`, único `EXISTS` sobre `memberships` ativa JOIN `role_permissions`); ~22 policies + `station_begin_mutation` (`060:110`) + RPCs de schedule (`062`, `064`); UI `useCanAccessAction('tv.manage')` em `src/apps/tv/pages/Admin.tsx:86` e `src/apps/tv/contexts/MusicPlayerCommandContext.tsx:69` | todas as `tv_*` | workspace | insert/update/delete em `tv_*` + comandos de estação | `ACTION` (modulo) |
-| `tv.content.manage` | CRUD de conteúdo (eventos, playlists, anúncios, galerias, filas) | managers → `services/supabase.ts` (ex.: `:37-43` events, `:90-96` playlists, `:198-204` announcements, `:251-257` galleries, queues); RLS `tv_can_manage_workspace` `030:64-69` | tv_events, tv_playlists, tv_announcements, tv_galleries, tv_gallery_photos, tv_music_queues | workspace | inserções/atualizações/exclusões; foto exclui via Cloudinary (`:342-367`) | `ACTION` |
-| `tv.urgentAnnouncement` | Criar / dispensar anúncio urgente | `useUrgentAnnouncements.ts:75-122`; RLS `030:207-215` | tv_urgent_announcements | workspace | insert / `is_active=false` | `ACTION` (alto impacto) |
+| `tv.content.manage` | Action histórica de gestão de conteúdo da antiga TV Web | Sem UI/hooks/endpoints de gestão runtime após PR #644; RLS/migrations `030` preservadas | tv_events, tv_playlists, tv_announcements, tv_galleries, tv_gallery_photos, tv_music_queues | workspace | Contratos de banco históricos | `ACTION` |
+| `tv.urgentAnnouncement` | Action histórica de anúncio urgente da antiga TV Web | Hook/UI removidos na PR #644; RLS/migration `030` preservada | tv_urgent_announcements | workspace | Contrato de banco histórico | `ACTION` (alto impacto) |
 | `tv.device.manage` | Gerir dispositivos kiosk (rename/move/remove/provision) | `useDevices.ts:25-53`; `services/supabase.ts:416-430`; provisão `api/app.py:1107-1204,1207-1296,1299-1373` | tv_devices, tv_activation_codes | workspace | provisão cria kiosk GoTrue; RLS `tv_can_manage_workspace`/`tv_device_owned` `030:220-228` | `ADMIN`/`ACTION` (provisão) |
 | `tv.playback.control` | Controle de playback (broadcast Realtime) | `MusicPlayerContext.tsx:98-107`; `MusicRequestManager.handlePlayNext` `:39-51`; `MusicQueuePlayer.tsx:92-96` | (sem rows) | dispositivo | muda estado do player + broadcast | `RULE`/`ACTION` (sem DB; canal autenticado) |
-| `tv.purge` | Apagar dados de conteúdo do app | `api/app.py:2780-2856` (`POST /api/admin/app-data/purge`); RPC service_role `032` | tv_* | workspace | backup+delete+audit transacional (`032:152` advisory lock) | `ADMIN` |
+| `tv.purge` | Action histórica de purge de conteúdo | Sem endpoint runtime desde PR #644; migration/RPC 032 preservadas como histórico | tv_* | workspace | Contrato SQL histórico de backup+delete+audit | `ADMIN` |
 | `tv.settings.manage` | Configurar TV por workspace | `appRegistry` `configurable:true/clearable:true` (`appRegistry.ts:71-74`); `TvSettingsPanel` | workspace_app_settings | workspace | grava settings (`updated_by`) | `ADMIN` |
 
 **Notas TV**
 - **`music.request` pode ser concedido sem liberar o app TV inteiro** (rota `/pedir-musica` é só AuthGuard — qualquer autenticado pode pedir música hoje, `src/App.tsx:78-82`).
 - **`music.moderate` será extremamente restrito.** A moderação futura terá **proteção de concorrência** (duas pessoas não moderam a mesma música; sem aprovação+recusa concorrentes) — isso é **regra de domínio/concurrency, NÃO Action**. Hoje **não existe** lock (o único advisory lock do domínio TV é no purge, `032:152`); aprovação é sequência não-atômica cliente (fetch→createQueue→createTracks→update) e pode gerar **efeito parcial** quando o usuário é membro do ws mas não super admin (track inserida, request segue pending — `useMusicRequests.approve` `:80-117`).
-- **`tv.manage` é a única Action de TV que o banco REALMENTE aplica.** As demais (`tv.content.manage`, `tv.urgentAnnouncement`, `tv.device.manage`, `tv.settings.manage`, `music.moderate`) estão semeadas mas mortas: nenhuma policy, RPC ou `useCanAccessAction` as lê. `tv.settings.manage` e `tv.purge` não são lidas por nada — settings e purge são guardados por `admin.app.purge` via `can_manage_workspace_apps` (`076:75-99`).
+- **`tv.manage` é a única Action de TV que o banco REALMENTE aplica.** As demais (`tv.content.manage`, `tv.urgentAnnouncement`, `tv.device.manage`, `tv.settings.manage`, `music.moderate`) estão semeadas mas sem consumidor runtime. `tv.settings.manage`, `tv.purge` e `admin.app.purge` permanecem como Actions históricas; os endpoints de gestão/purge da antiga TV Web foram removidos na PR #644.
 - **Quem recebe `tv.manage`:** `opv` e `adm` (migration `077`) e **`tec`** (migration `086`). A `077` semeia `opv`/`adm` e ABORTAVA se `tec` recebesse (decisão da `059:19-26`, mass-grant de escrita de TV a todos os técnicos); a `086` INVERTEU essa decisão como PRODUTO, porque a matriz de visibilidade passou a abrir a TV em `full` para o técnico e `full` sem autoridade de escrita seria uma tela inerte. `vis` e `coordinator` continuam BLOQUEADOS: veem a TV com `read` e não ganham nenhuma escrita. A trava anti-mass-grant da `086` mantém o mesmo alcance (`tv.manage` só pode existir em `opv`/`adm`/`tec`, escopo `workspace`).
 - **TV é o único app sem `requireWrite('tv')`** (0 ocorrências em `src/apps/tv`). Todo write depende de RLS.
 - `tv.playback.control` não grava no banco — é **RULE/INTERNAL** (não vira permission).
@@ -202,7 +205,9 @@ Classificação: `ACTION` (capacidade controlável) · `RULE` (regra de negócio
 
 | Action | Descrição | Evidência | Entidade | Scope | Side Effect | Classificação |
 |---|---|---|---|---|---|---|
-| `reservelab.lab.view` | Ver reservas de laboratório (planilha) | `Reservas.tsx:239-261`; `services/api.ts:12-15`; `GET /api/reservas` (`src/apps/reservalab/api/app.py:406-458`, **sem auth decorator**) | workspaces.spreadsheet_url | público (slug) | lê planilha externa | `PUBLIC` (leitura pública por design) |
+| `reservelab.lab.view` | Ver reservas de laboratório (Supabase) | `Agenda.tsx`; `services/labReservations.ts`; RLS `lab_reservations_select` (migration 133) | lab_reservations | workspace (membership ativa) | leitura isolada por workspace | leitura (App Access + RLS) |
+| `reservelab.lab.reserve` | Criar e alterar/cancelar reserva própria | `Agenda.tsx`; `createLabReservation` / owner-scoped update; RLS `lab_reservations_insert/update` (migration 133) | lab_reservations | workspace | cria e gerencia somente reservas com `created_by = auth.uid()`; trigger bloqueia conflitos | `ACTION` — NSA/Técnico (`tec`) |
+| `reservelab.lab.manage` | Gerenciar qualquer reserva de laboratório | `Agenda.tsx`; `updateLabReservation` / `cancelLabReservation`; RLS `lab_reservations_update` (migration 133) | lab_reservations | workspace | atualiza/cancela reservas de qualquer autor (soft update) | `ACTION` — Admin de Workspace (`adm`) |
 | `reservelab.tablet.view` | Ver reservas de tablets | `services/supabase.ts:16-38`; RLS `028:214-221` | tablet_reservations | workspace | leitura | leitura (implícita pelo App Access) |
 | `reservelab.tablet.reserve` | Reservar tablet | `Tablets.tsx:126-135`; `services/supabase.ts:40-45`; UI gate `getLevel==='full'` `Tablets.tsx:51`; RLS insert membro `028:223-230` | tablet_reservations | workspace | cria reserva | `ACTION` |
 | `reservelab.tablet.cancel` | Cancelar reserva de tablet | `Tablets.tsx:150-157`; `services/supabase.ts:52-55` (hard delete); RLS delete/update delegam a `user_can_cancel_tablet_reservation` (`050`), agora RBAC 2.0 (`078`) | tablet_reservations | workspace | hard delete (sem soft) | `ACTION` (definida em `078`, default `tec`) |
@@ -210,7 +215,7 @@ Classificação: `ACTION` (capacidade controlável) · `RULE` (regra de negócio
 | `reservelab.dashboard.view` | Ver dashboard | `Dashboard.tsx:30-53`; `AppGuard 'reservalab'` `src/App.tsx:104-110`; `'dash'` → só dashboard (`ReservaLabLayout.tsx:17-23`) | dashboard | workspace | leitura | leitura (constraint de nível `dash`) |
 
 **Notas ReservaLab**
-- **Deve continuar protegido por Membership/App Access** (decisão já tomada) — AppGuard `reservalab`, níveis `dash/read/full`. A leitura de **lab (planilha) é pública por design** (`/api/reservas` sem auth, por slug); **não** vira Action privada. Os tablets (escrita) são o alvo das capabilities.
+- **Reservas de laboratório agora são privadas e isoladas por workspace** (migration 133): a antiga leitura pública da planilha deixa de ser fonte de verdade. `reservelab.lab.view` é leitura por membership ativa; `reservelab.lab.reserve` autoriza criação pelo NSA/Técnico (`tec`); `reservelab.lab.manage` autoriza o ADM (`adm`) a editar/cancelar qualquer reserva; o Técnico (`tec`) altera/cancela apenas as próprias via `reservelab.lab.reserve` + `created_by = auth.uid()`. A RLS valida as Actions e o trigger serializa gravações por workspace para bloquear conflitos, inclusive quando os dois laboratórios são selecionados.
 - `reservelab.tablet.cancel` resolvido (PR-4D-A): a migração `078` redefine `user_can_cancel_tablet_reservation` para autorizar **só** por Action RBAC 2.0 (`reservelab.tablet.cancel`) + membership ativa — o ramo legado de `profiles.app_access` do `050` é removido. Seeding de fábrica: cargo `tec` (único com a Action). A UI segue exigindo App Access `full`; o side effect continua **hard delete sem soft** (`services/supabase.ts:52-55`). O bypass de `is_super_admin()` no topo das policies é mantido.
 - ReservaLab não é `configurable` no registry (não tem `settings`/`clearable`), mas **está** em `APPS_CONFIGURABLE` (`apps.ts:6-8`, exclui só `admin`/`dashboard`) → pode ser ativado/desativado por workspace.
 
@@ -237,7 +242,7 @@ Classificação: `ACTION` (capacidade controlável) · `RULE` (regra de negócio
 | `admin.backup.delete` / `prune` | Excluir/podar backups | `api/app.py:3265-3286,3366-3388` | workspace_backups | global | remove/expira | `ADMIN` |
 | `admin.audit.view` | Ver trilha de auditoria | `api/app.py:3391-3412` (`GET /api/admin/audit-logs`); `BackupsPage.tsx:116-149` | workspace_audit_logs | global | leitura | `ADMIN` |
 | `admin.logs.view/clear` | Ver/limpar logs locais | `useLogs.ts:31-34`; `LogsPage.tsx:71,99` | audit_logs (local-only) | dispositivo | limpa local | `ADMIN` (local-only) |
-| `admin.app.purge` | Purga de dados de app (ex.: TV) | `api/app.py:2780-2856`; `_require_workspace_app_manager` `:2795` | tv_* / app_data_backups / audit | workspace | backup+delete+audit | `ADMIN` (workspace manager) |
+| `admin.app.purge` | Action histórica de purge de dados de app | Sem endpoint runtime desde PR #644; seed histórico preservado | tv_* / app_data_backups / audit | workspace | Contrato SQL histórico | `ADMIN` (workspace manager) |
 | `admin.system.wipe` | Wipe global (destrutivo) | `POST /api/admin/wipe` `api/app.py:2625-2666`; `SettingsPage.tsx:17-34`; `reset.ts:17-30` | tabelas operacionais + local | global | apaga tabelas stock/pcare/TV + local | `ADMIN` (alta criticidade) |
 
 **Notas Admin**
@@ -286,7 +291,7 @@ Regra: **não transformar cada GET em Action.** A leitura ficará implícita pel
 | `ticket.view` | Sim, se houver escopo (ex.: técnico só vê *assigned*) | `own` / `assigned` / `workspace` |
 | `stock.view` | **Não** — leitura implícita pelo App Access | workspace |
 | `pcare.view` | **Não** — implícita | workspace |
-| `reservelab.lab.view` | **Não como Action privada** — é pública (planilha) | público |
+| `reservelab.lab.view` | Leitura por membership ativa no workspace (Supabase/RLS) | privada por workspace |
 | `reservelab.tablet.view` | Não — implícita | workspace |
 | `music.request.view` (ver próprio pedido) | Não formalmente hoje | próprio |
 
@@ -352,7 +357,7 @@ Separar claramente **evidência atual** vs **proposta futura**.
 | `tv.purge` | workspace | `workspace` |
 | `stock.*` | workspace | `workspace` |
 | `pcare.*` | workspace | `workspace` |
-| `reservelab.lab.view` | público (slug) | público |
+| `reservelab.lab.view` | membership ativa + RLS em `lab_reservations` | privada por workspace |
 | `reservelab.tablet.reserve/cancel` | workspace | `workspace` |
 | `admin.*` | global | `global` (super admin) / `workspace` (purga de app) |
 
@@ -369,7 +374,7 @@ Três camadas distintas (não criar " líder" como cargo global mágico):
 - Hoje: gate único `is_super_admin` (`AdminGuard.tsx:19`; backend `_require_super_admin` `api/app.py`).
 
 ### Workspace Admin (administrativo dentro do workspace)
-- `tv.purge`, `tv.settings.manage`, `admin.app.purge` — já existe o conceito `_require_workspace_app_manager` (`api/app.py:2692-2705`): super admin **ou** `profile.role='admin'` (legado).
+- `tv.purge`, `tv.settings.manage`, `admin.app.purge` — Actions históricas mantidas no catálogo; o gateway e as rotas de purge da antiga TV Web foram removidos na PR #644.
 - **Proposta:** no RBAC 2.0, "admin deste workspace" via membership (permissão `admin.workspace.manage` por membership).
 
 ### Líder (delegação a subordinados — futuro)
@@ -507,7 +512,7 @@ Procurar operações onde duas pessoas agem sobre a mesma entidade.
 | PC Care | `pcare.export` | ACTION/leitura | Não | read | workspace | Sim |
 | PC Care | `pcare.import` | ACTION | Não | full | workspace | Sim |
 | PC Care | `pcare.data.clear` | INTERNAL | Não | full (device) | dispositivo | Não |
-| ReservaLab | `reservelab.lab.view` | PUBLIC | Não | — | público | — |
+| ReservaLab | `reservelab.lab.view` | membership ativa | Sim | RLS `lab_reservations_select` | workspace | — |
 | ReservaLab | `reservelab.tablet.view` | leitura | Não | read | workspace | — |
 | ReservaLab | `reservelab.tablet.reserve` | ACTION | Sim | full (A DEFINIR) | workspace | Sim |
 | ReservaLab | `reservelab.tablet.cancel` | ACTION | Não | full (UI) — Action `078` | workspace | Sim |
@@ -543,7 +548,7 @@ Procurar operações onde duas pessoas agem sobre a mesma entidade.
 | `stock.view` / `pcare.view` (genérico) | Leitura implícita pelo App Access (§6). |
 | `tv.playback.control` | Controle de playback é RULE/estado de player sem escrita em banco (§4.2). |
 | `pcare.action_log.log` | Log interno; hoje morto e sem guard; auditoria é infraestrutura, não permissão. |
-| `reservelab.lab.view` (como privada) | É **public by design** (planilha externa); não deve virar capability protegida. |
+| `reservelab.lab.view` | **Privada por workspace** desde a migration 133; a fonte Excel/SharePoint foi aposentada. |
 | `admin.backup.prune` (separado) | Podem ser derivados de `admin.backup.*` ou efeito automático (TTL); não multiplicar. |
 
 ---

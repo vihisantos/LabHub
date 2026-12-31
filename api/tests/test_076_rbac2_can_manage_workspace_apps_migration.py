@@ -308,13 +308,12 @@ class TestEscopoNaoAlterado:
         assert not re.search(r"\bp\.role\b", body)
         assert not re.search(r"\bpr\.role\b", body)
 
-    def test_nao_altera_a_api(self):
-        """F2-C removeu o fallback legacy `role == 'admin'` da API: o gateway
-        `_require_workspace_app_manager` responde apenas a `admin.app.purge`."""
+    def test_rotas_de_purge_da_tv_web_foram_removidas_da_api(self):
+        """O contrato de autorização permanece no histórico SQL; os endpoints HTTP legados saíram."""
         app = _read(API_APP)
-        assert "role != 'admin'" not in app
-        assert "return str(user.get('role') or '') == 'admin'" not in app
-        assert f"'{ACTION}'" in app
+        assert "/api/admin/app-data/describe" not in app
+        assert "/api/admin/app-data/purge" not in app
+        assert "_require_workspace_app_manager" not in app
 
     def test_nao_toca_tv_nem_reservalab(self, body):
         for other in (

@@ -8,8 +8,6 @@ export function WorkspacesPage() {
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
   const [location, setLocation] = useState('')
-  const [spreadsheetUrl, setSpreadsheetUrl] = useState('')
-  const [labCount, setLabCount] = useState(2)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [duplicateTarget, setDuplicateTarget] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -23,9 +21,9 @@ export function WorkspacesPage() {
     setError('')
     try {
       if (editingId) {
-        await update(editingId, { name: name.trim(), slug, location: location.trim(), spreadsheet_url: spreadsheetUrl.trim(), lab_count: labCount })
+        await update(editingId, { name: name.trim(), slug, location: location.trim() })
       } else {
-        await create({ name: name.trim(), slug, location: location.trim(), spreadsheet_url: spreadsheetUrl.trim(), lab_count: labCount })
+        await create({ name: name.trim(), slug, location: location.trim(),  })
       }
     } catch {
       setError('Falha ao salvar no servidor. Tente novamente.')
@@ -34,8 +32,6 @@ export function WorkspacesPage() {
 
     setName('')
     setLocation('')
-    setSpreadsheetUrl('')
-    setLabCount(2)
     setEditingId(null)
     setShowForm(false)
   }
@@ -45,8 +41,6 @@ export function WorkspacesPage() {
     if (ws) {
       setName(ws.name)
       setLocation(ws.location)
-      setSpreadsheetUrl(ws.spreadsheet_url || '')
-      setLabCount(ws.lab_count ?? 2)
       setEditingId(id)
       setShowForm(true)
     }
@@ -61,7 +55,7 @@ export function WorkspacesPage() {
         </div>
         <button
           type="button"
-          onClick={() => { setShowForm(!showForm); setEditingId(null); setName(''); setLocation(''); setSpreadsheetUrl(''); setLabCount(2) }}
+          onClick={() => { setShowForm(!showForm); setEditingId(null); setName(''); setLocation(''); }}
           className="flex items-center gap-1.5 rounded-lg bg-slate-500 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-segmented"
         >
           <icons.ui.plus size={14} />
@@ -93,31 +87,10 @@ export function WorkspacesPage() {
               className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg focus:border-slate-500 focus:outline-none"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-fg-muted">Link da Planilha (ReservaLab)</label>
-            <input
-              type="url"
-              value={spreadsheetUrl}
-              onChange={(e) => setSpreadsheetUrl(e.target.value)}
-              placeholder="https://anhembi.sharepoint.com/.../planilha.xlsx"
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg focus:border-slate-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-fg-muted">Quantidade de labs (ReservaLab)</label>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              value={labCount}
-              onChange={(e) => setLabCount(Math.min(50, Math.max(1, parseInt(e.target.value) || 1)))}
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg focus:border-slate-500 focus:outline-none"
-            />
-          </div>
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => { setShowForm(false); setEditingId(null); setLabCount(2) }}
+              onClick={() => { setShowForm(false); setEditingId(null); }}
               className="flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-fg"
             >
               Cancelar
@@ -141,9 +114,6 @@ export function WorkspacesPage() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-fg">{ws.name}</p>
               <p className="text-[11px] text-fg-muted">{ws.location || 'Sem localização'}</p>
-              {ws.spreadsheet_url && (
-                <p className="mt-0.5 truncate text-[10px] text-indigo-500">{ws.spreadsheet_url}</p>
-              )}
             </div>
             <div className="flex gap-1">
               <button

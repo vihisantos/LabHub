@@ -1,41 +1,53 @@
-import sys, os, re, secrets, hashlib, json, socket, ipaddress, time, functools, math, hmac, base64, uuid
+import sys, os, re, secrets, hashlib, json, ipaddress, time, functools, math, hmac, base64, uuid, importlib.util
 from datetime import datetime, timedelta, timezone, date
-from io import BytesIO
-from urllib.parse import urlparse, parse_qs, quote, urljoin, unquote
+from zoneinfo import ZoneInfo
+from urllib.parse import urlparse, parse_qs, quote, unquote
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')))
-from app import (
-    app,
-    _SUPABASE_URL,
-    _SUPABASE_SERVICE_KEY,
-    _supabase_headers,
-    _target_subs,
-    _push_notify_subs_dedup,
-    _MODULE_PUSH_ACTIONS,
-    _queue_push_event,
-    _internal_push_check,
-    _parse_spreadsheet,
-    _check_pending_users,
-    push_notify,
-    _push_outcome,
-    PUSH_ACCEPTED,
-    PUSH_REJECTED,
-    PUSH_UNKNOWN,
-    redis,
-    logger,
+_RESERVALAB_API_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), '..', 'src', 'apps', 'reservalab', 'api')
+)
+sys.path.insert(0, _RESERVALAB_API_DIR)
+
+# O nome legado `app` é parte do contrato: root API e ReservaLab compartilham
+# a mesma instância Flask. Carregamos o arquivo correto explicitamente para não
+# reutilizar por engano outro app.py que já esteja em sys.modules.
+_RESERVALAB_API_NAME = 'app'
+_RESERVALAB_API_FILE = os.path.join(_RESERVALAB_API_DIR, 'app.py')
+_reservalab_api = sys.modules.get(_RESERVALAB_API_NAME)
+if (
+    _reservalab_api is None
+    or os.path.abspath(getattr(_reservalab_api, '__file__', '')) != os.path.abspath(_RESERVALAB_API_FILE)
+):
+    _reservalab_spec = importlib.util.spec_from_file_location(
+        _RESERVALAB_API_NAME, _RESERVALAB_API_FILE
+    )
+    if _reservalab_spec is None or _reservalab_spec.loader is None:
+        raise ImportError('Não foi possível carregar a API do ReservaLab')
+    _reservalab_api = importlib.util.module_from_spec(_reservalab_spec)
+    sys.modules[_RESERVALAB_API_NAME] = _reservalab_api
+    _reservalab_spec.loader.exec_module(_reservalab_api)
+
+for _reservalab_export in (
+    'app', '_SUPABASE_URL', '_SUPABASE_SERVICE_KEY', '_supabase_headers',
+    '_target_subs', '_push_notify_subs_dedup', '_MODULE_PUSH_ACTIONS',
+    '_queue_push_event', '_internal_push_check', '_check_pending_users',
+    'push_notify', '_push_outcome', 'PUSH_ACCEPTED', 'PUSH_REJECTED',
+    'PUSH_UNKNOWN', 'redis', 'logger', '_REJECTABLE_STATUS',
+    '_REJECTED_STATUS', '_REJECT_BAN_DURATION', '_auth_admin_ban',
+    '_profiles_patch', '_log_rejection_audit',
+):
+    globals()[_reservalab_export] = getattr(_reservalab_api, _reservalab_export)
+
+# Vercel's Python builder requires a statically visible top-level WSGI export.
+app = _reservalab_api.app
+from core.security.external_sources import (
     _is_safe_url,
-    # #193: helpers genéricos de fetch externo endurecido (SSRF), compartilhados
-    # com o módulo legado deste arquivo. A dependência fica na direção que já
-    # existia (api → reservalab); o inverso criaria import circular.
     _ext_validate_source_url,
     _ext_fetch_source_bytes,
-    _cache_path,
-    _REJECTABLE_STATUS,
-    _REJECTED_STATUS,
-    _REJECT_BAN_DURATION,
-    _auth_admin_ban,
-    _profiles_patch,
-    _log_rejection_audit,
+    EXT_SOURCE_MAX_URL_LEN,
+    EXT_SOURCE_MAX_BYTES,
+    EXT_SOURCE_TIMEOUT,
+    EXT_SOURCE_MAX_REDIRECTS,
 )
 from core.security.auth import (
     require_auth,
@@ -62,11 +74,13 @@ from notification_periodic import (due_inventory_check, run_inventory_check,
                                    revalidate_inventory_event, INVENTORY_CONTEXTS)
 from core.notifications.queue import NotificationQueue
 from core.notifications.dispatcher import publish_pending, process_pending
+from core.email.service import send_email as _core_send_email
 from notification_tick import (
     TICK_PATH as _QSTASH_TICK_PATH,
     PERIODIC_BODY as _QSTASH_PERIODIC_BODY,
     tick_destination as _qstash_tick_destination,
     periodic_producers_enabled as _periodic_producers_enabled,
+    record_periodic_heartbeat as _record_periodic_heartbeat,
     verify_signed_tick as _verify_qstash_tick,
     request_tick_for_created_ticket as _request_tick_for_created_ticket,
     request_tick_for_chamados_event as _request_tick_for_chamados_event,
@@ -78,6 +92,10 @@ from notification_tick import (
 from core.utils.datetime import parse_iso as _parse_iso
 from modules.admin.membership_roles import membership_role_slug as _membership_role_slug
 from modules.admin.rejection import classify_rejection_status as _classify_rejection_status
+from modules.admin.audit_routes import register_admin_audit_routes
+from modules.admin.backup_list_routes import register_admin_backup_list_routes
+from modules.admin.backup_routes import register_admin_backup_routes
+from modules.admin.rejection_routes import register_admin_rejection_routes
 from modules.admin.membership import membership_rpc_error_message as _membership_rpc_error_message
 from modules.admin.audit import actor_display_name as _admin_actor_display_name
 from modules.admin.access import is_super_admin as _is_super_admin_policy
@@ -100,15 +118,9 @@ from modules.admin.backup_ids import is_valid_backup_id as _is_valid_backup_id
 from modules.admin.membership_validation import validate_membership_workspace_id as _validate_membership_workspace_id
 from modules.admin.membership_payloads import build_membership_rpc_payload as _build_membership_rpc_payload
 from modules.admin.membership_errors import membership_rpc_failure as _membership_rpc_failure
+from modules.admin.membership_routes import register_admin_membership_routes
 from modules.admin.backup_validation import is_valid_workspace_backup_data as _is_valid_workspace_backup_data
 from modules.admin.backups import is_backup_expired as _is_backup_expired
-from modules.admin.app_data import build_app_data_purge_payload as _build_app_data_purge_payload
-from modules.admin.app_data_errors import app_data_purge_error_response as _app_data_purge_error_response
-from modules.admin.app_data_input import validate_app_data_purge_input as _validate_app_data_purge_input
-from modules.admin.app_data_describe import build_app_data_describe_payload as _build_app_data_describe_payload
-from modules.admin.app_data_actor import app_data_actor_name as _app_data_actor_name
-from modules.admin.app_data_purge_rpc import build_app_data_purge_rpc_payload as _build_app_data_purge_rpc_payload
-from modules.admin.app_data_describe_rpc import build_app_data_describe_rpc_payload as _build_app_data_describe_rpc_payload
 from modules.chamados.photo_purge_parent_snapshot import merge_photo_event_parent_snapshot as _merge_photo_event_parent_snapshot
 from modules.chamados.ticket_schema import (
     CHAMADOS_PRIORITIES,
@@ -141,6 +153,7 @@ from modules.chamados.reports import (
     _service_minutes_by_ticket,
     _time_to_first_assignment_minutes,
 )
+from modules.chamados.report_email import build_weekly_report_html as _build_weekly_report_html
 from modules.chamados.events import (
     event_id as _chamados_event_id,
     parse_event_datetime as _events_parse_event_datetime,
@@ -152,7 +165,12 @@ from modules.chamados.validation import validate_field_length as _validate_field
 from modules.admin.backup_payloads import build_workspace_backup_payload, build_workspace_audit_payload
 from modules.chamados.photo_purge_parent_validation import photo_purge_parents_unchanged
 from modules.chamados.photo_purge_update import build_photo_purge_update
+from modules.core.route_registry import register_route_once as _register_route_once
 from modules.core.cloudinary_destroy import build_cloudinary_destroy_signature
+from modules.core.cloudinary_media import (
+    cloudinary_public_id as _cloudinary_public_id_from_url,
+    is_valid_photo as _is_valid_photo_value,
+)
 from modules.chamados.tracking import (
     TRACKING_RATE_WINDOW,
     TRACKING_RATE_MAX,
@@ -167,6 +185,10 @@ from modules.tv.parsing import (
     _tv_parse_events_xlsx,
     iso_duration_to_seconds,
     parse_youtube_url,
+)
+from modules.tv.chamados_projection import (
+    project_tv_ticket as _tv_project_ticket,
+    summarize_tv_chamados as _tv_chamados_summary,
 )
 
 from modules.chamados.workflow import (schedule as _schedule_chamado_workflow,
@@ -268,32 +290,12 @@ def _push_store_available():
 
 
 def _route_once(rule, **options):
-    """Registro idempotente de rotas: este arquivo é carregado pelos testes via
-    importlib.exec_module sobre o mesmo objeto `app` (singleton do ReservaLab,
-    issue #413). Sem isso, re-executar o arquivo levantaria AssertionError ao
-    re-registrar endpoints já existentes no Flask.
+    """Registro idempotente no singleton Flask importado do ReservaLab.
 
-    Fail-loud preservado: se o MESMO endpoint aparecer em uma rota DIFERENTE
-    (colisão real, ex. erro de copy-paste), levanta AssertionError — o mesmo
-    comportamento do `@app.route` padrão. Só é tolerada a re-execução com a
-    MESMA rota e endpoint.
+    A implementação compartilhada recebe o app explicitamente; este wrapper
+    mantém compatibilidade com decorators, testes e consumidores existentes.
     """
-    def decorator(f):
-        endpoint = options.pop('endpoint', None) or getattr(f, '__name__', 'route')
-        if endpoint in app.view_functions:
-            same_rule = any(
-                r.endpoint == endpoint and r.rule == rule
-                for r in app.url_map.iter_rules()
-            )
-            if same_rule:
-                return f
-            raise AssertionError(
-                f'colisão de endpoint: {endpoint!r} já registrado em rota '
-                f'diferente (tentando registrar {rule!r})'
-            )
-        app.add_url_rule(rule, endpoint=endpoint, view_func=f, **options)
-        return f
-    return decorator
+    return _register_route_once(app, rule, **options)
 
 import requests
 from collections import defaultdict
@@ -614,28 +616,9 @@ def _get_client_ip() -> str:
 # ── Cloudinary (helpers compartilhados) ──
 
 def _cloudinary_public_id(image_url: str) -> str | None:
-    """Extrai o public_id de uma URL do Cloudinary (folder/public_id.sem_ext).
-
-    Usa apenas operações de string (sem regex) para evitar ReDoS com URLs
-    controladas pelo usuário.
-    """
+    """Extrai o public_id de uma URL do Cloudinary (folder/public_id.sem_ext)."""
     cloud_name = os.environ.get('VITE_CLOUDINARY_CLOUD_NAME') or os.environ.get('CLOUDINARY_CLOUD_NAME', '')
-    prefix = f'https://res.cloudinary.com/{cloud_name}/image/upload/'
-    if not cloud_name or not isinstance(image_url, str) or not image_url.startswith(prefix):
-        return None
-    raw = image_url[len(prefix):]
-    # Remove o prefixo de versão opcional (ex.: v1234567890/)
-    slash = raw.find('/')
-    if raw[:1] == 'v' and slash > 0 and raw[1:slash].isdigit():
-        raw = raw[slash + 1:]
-    # Remove query string e fragmento
-    raw = raw.split('?', 1)[0].split('#', 1)[0]
-    # Remove a extensão de imagem
-    for ext in ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.pdf', '.heic', '.heif', '.avif', '.bmp', '.tif', '.tiff', '.ico'):
-        if raw.lower().endswith(ext):
-            raw = raw[:-len(ext)]
-            break
-    return raw or None
+    return _cloudinary_public_id_from_url(image_url, cloud_name)
 
 
 def _cloudinary_destroy(image_url: str) -> bool:
@@ -671,572 +654,8 @@ def _cloudinary_destroy(image_url: str) -> bool:
 
 def _is_valid_photo(value: str) -> bool:
     """Aceita base64 (fallback) ou URL do Cloudinary. Rejeita URLs arbitrárias."""
-    value = (value or '').strip()
-    if not value:
-        return True
-    if value.startswith('data:image/'):
-        return True
     cloud_name = os.environ.get('VITE_CLOUDINARY_CLOUD_NAME') or os.environ.get('CLOUDINARY_CLOUD_NAME', '')
-    if cloud_name and value.startswith(f'https://res.cloudinary.com/{cloud_name}/image/upload/'):
-        return True
-    return False
-
-
-# ── TV: YouTube API ──
-
-@_route_once('/api/tv/youtube/fetch', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-def tv_youtube_fetch():
-    try:
-        data = request.get_json()
-        url = (data or {}).get('url', '')
-        if not url:
-            return jsonify({'error': 'URL é obrigatória'}), 400
-
-        parsed = parse_youtube_url(url)
-        if not parsed:
-            return jsonify({'error': 'URL do YouTube inválida'}), 400
-
-        api_key = os.environ.get('YOUTUBE_API_KEY')
-        if not api_key:
-            return jsonify({'error': 'YouTube API key não configurada'}), 500
-
-        tracks = []
-
-        if parsed['type'] == 'playlist':
-            playlist_id = parsed['playlistId']
-            pl_url = (
-                f'https://www.googleapis.com/youtube/v3/playlistItems'
-                f'?part=snippet,contentDetails&playlistId={playlist_id}'
-                f'&maxResults=50&key={api_key}'
-            )
-            resp = requests.get(pl_url, timeout=15)
-            if not resp.ok:
-                return jsonify({'error': f'Erro YouTube API: {resp.status_code}'}), 502
-            pl_data = resp.json()
-
-            items = pl_data.get('items', [])
-            video_ids = [
-                item['contentDetails']['videoId']
-                for item in items if 'contentDetails' in item
-            ]
-
-            if not video_ids:
-                return jsonify({'tracks': []})
-
-            vid_url = (
-                f'https://www.googleapis.com/youtube/v3/videos'
-                f'?part=snippet,contentDetails&id={",".join(video_ids)}&key={api_key}'
-            )
-            vresp = requests.get(vid_url, timeout=15)
-            if vresp.ok:
-                vdata = vresp.json()
-                vid_map = {}
-                for vitem in vdata.get('items', []):
-                    vid = vitem.get('id', '')
-                    title = vitem.get('snippet', {}).get('title', 'Sem título')
-                    dur = iso_duration_to_seconds(
-                        vitem.get('contentDetails', {}).get('duration', '')
-                    )
-                    vid_map[vid] = {'title': title, 'duration': dur}
-
-                for vid in video_ids:
-                    info = vid_map.get(vid, {'title': 'Sem título', 'duration': 0})
-                    tracks.append({
-                        'videoId': vid,
-                        'title': info['title'],
-                        'duration': info['duration'],
-                    })
-            else:
-                for vid in video_ids:
-                    tracks.append({'videoId': vid, 'title': 'Carregando...', 'duration': 0})
-        else:
-            video_id = parsed['videoId']
-            vid_url = (
-                f'https://www.googleapis.com/youtube/v3/videos'
-                f'?part=snippet,contentDetails&id={video_id}&key={api_key}'
-            )
-            resp = requests.get(vid_url, timeout=15)
-            if not resp.ok:
-                return jsonify({'error': f'Erro YouTube API: {resp.status_code}'}), 502
-            vdata = resp.json()
-            items = vdata.get('items', [])
-            if items:
-                item = items[0]
-                tracks.append({
-                    'videoId': video_id,
-                    'title': item.get('snippet', {}).get('title', 'Sem título'),
-                    'duration': iso_duration_to_seconds(
-                        item.get('contentDetails', {}).get('duration', '')
-                    ),
-                })
-
-        return jsonify({'tracks': tracks})
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/tv/youtube/search', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-def tv_youtube_search():
-    """Busca músicas no YouTube por nome (sem precisar colar URL)."""
-    try:
-        data = request.get_json() or {}
-        q = str(data.get('q', '')).strip()
-        if not q:
-            return jsonify({'error': 'Informe o nome da música'}), 400
-        max_results = max(1, min(int(data.get('maxResults', 8)), 20))
-
-        api_key = os.environ.get('YOUTUBE_API_KEY')
-        if not api_key:
-            return jsonify({'error': 'YouTube API key não configurada'}), 500
-
-        url = (
-            'https://www.googleapis.com/youtube/v3/search'
-            f'?part=snippet&type=video&videoCategoryId=10'
-            f'&q={quote(q)}&maxResults={max_results}&key={api_key}'
-        )
-        resp = requests.get(url, timeout=15)
-        if not resp.ok:
-            return jsonify({'error': f'Erro YouTube API: {resp.status_code}'}), 502
-        data_resp = resp.json()
-
-        results = []
-        for item in data_resp.get('items', []):
-            snippet = item.get('snippet', {})
-            video_id = item.get('id', {}).get('videoId', '')
-            if not video_id:
-                continue
-            thumbnails = snippet.get('thumbnails', {})
-            thumb = thumbnails.get('medium') or thumbnails.get('default') or {}
-            results.append({
-                'videoId': video_id,
-                'title': snippet.get('title', 'Sem título'),
-                'channel': snippet.get('channelTitle', ''),
-                'thumbnail': thumb.get('url', ''),
-            })
-
-        return jsonify({'results': results})
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/tv/calendar/extract', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-def tv_calendar_extract():
-    try:
-        data = request.get_json() or {}
-        pdf_url = data.get('url', '')
-        semester_code = data.get('semester_code', '26/2')
-        end_date_str = data.get('end_date', '2026-12-18')
-
-        if not pdf_url or not isinstance(pdf_url, str):
-            return jsonify({'error': 'URL do PDF é obrigatória'}), 400
-
-        # Proteção SSRF em profundidade: HTTPS only + DNS validando todos os IPs
-        # resolvidos + revalidação em cada redirect (allow_redirects=False).
-        if not _tv_validate_source_url(pdf_url):
-            return jsonify({'error': 'URL inválida ou não permitida (proteção SSRF)'}), 400
-
-        # Download PDF (streamado, teto de 8 MB, até 3 redirects revalidados)
-        pdf_data, fetch_err = _tv_fetch_source_bytes(pdf_url)
-        if pdf_data is None:
-            return jsonify({'error': fetch_err or 'Falha ao baixar PDF'}), 502
-
-        from pypdf import PdfReader
-        import io
-
-        pdf_file = io.BytesIO(pdf_data)
-        reader = PdfReader(pdf_file)
-
-        full_text = []
-        for i, page in enumerate(reader.pages):
-            txt = page.extract_text()
-            if txt:
-                full_text.append(txt)
-
-        text_content = "\n".join(full_text)
-
-        # Parse linear determinístico sem regex para capturar itens no formato "DD - Titulo" ou "DD a DD - Titulo" (elimina ReDoS)
-        lines = text_content.split('\n')
-        extracted_events = []
-
-        months_map = {
-            'janeiro': 1, 'fevereiro': 2, 'março': 3, 'marco': 3, 'abril': 4,
-            'maio': 5, 'junho': 6, 'julho': 7, 'agosto': 8, 'setembro': 9,
-            'outubro': 10, 'novembro': 11, 'dezembro': 12
-        }
-
-        current_month = 8 # Padrão 2º semestre (agosto)
-
-        for line in lines:
-            line_clean = line.strip()
-            if not line_clean:
-                continue
-
-            # Verificar se é cabeçalho de mês
-            for m_name, m_num in months_map.items():
-                if m_name in line_clean.lower():
-                    current_month = m_num
-                    break
-
-            # Divisão determinística por hífens/travessões sem backtracking polinomial
-            day_part = None
-            title_part = None
-            for sep in (' - ', ' – ', ' — ', '-', '–', '—'):
-                if sep in line_clean:
-                    left, right = line_clean.split(sep, 1)
-                    left = left.strip()
-                    right = right.strip()
-                    if left and left[:1].isdigit():
-                        day_part = left
-                        title_part = right
-                        break
-
-            if day_part and title_part:
-                # Limpar encoding e ruídos comuns
-                title_part = title_part.encode('latin1', 'ignore').decode('utf-8', 'ignore') if not any(c in title_part for c in 'ãõçáéíóú') else title_part
-
-                extracted_events.append({
-                    'id': f'cal_{len(extracted_events) + 1}',
-                    'day_part': day_part,
-                    'title': title_part,
-                    'month': current_month,
-                    'semester_code': semester_code,
-                    'is_academic_calendar': True
-                })
-
-        expires_at = f"{end_date_str}T23:59:59Z"
-
-        return jsonify({
-            'success': True,
-            'semester_code': semester_code,
-            'expires_at': expires_at,
-            'total_events': len(extracted_events),
-            'events': extracted_events
-        })
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-# ── TV Corporativa — fonte Excel/SharePoint (fase 1: link anônimo) ────────────
-# Credenciais Microsoft NUNCA chegam ao frontend; o download é sempre server-side.
-# Evolução para links privados (Graph/app-only) será um PR separado.
-
-TV_SOURCE_MAX_URL_LEN = 2048
-TV_SOURCE_MAX_BYTES = 8 * 1024 * 1024  # 8 MB
-TV_SOURCE_TIMEOUT = (10, 30)  # (conexão, leitura)
-TV_SOURCE_MAX_REDIRECTS = 3
-TV_SOURCE_PREVIEW_CAP = 100
-TV_REFRESH_MIN, TV_REFRESH_MAX = 60, 3600
-
-
-def _tv_validate_source_url(url):
-    """Valida a URL da fonte com proteção SSRF em profundidade.
-
-    Camadas: string/tamanho → HTTPS only → `_is_safe_url` (herdada do ReservaLab:
-    bloqueia localhost, IPs literais privados/loopback/link-local/reservados e
-    esquemas não-HTTP) → resolução DNS validando TODOS os IPs retornados.
-
-    A implementação mora em `_ext_validate_source_url` (módulo legado do
-    ReservaLab, que este arquivo já importa) desde a #193: uma proteção SSRF
-    duplicada diverge, e a que diverge é a que esquece um hop de redirect. Esta
-    função continua existindo com o mesmo nome e a mesma semântica — só delega,
-    e o limite continua sendo o da TV.
-    """
-    return _ext_validate_source_url(url, TV_SOURCE_MAX_URL_LEN)
-
-
-def _tv_fetch_source_bytes(url):
-    """Baixa o arquivo da fonte com revalidação SSRF a cada hop de redirect.
-
-    Retorna (bytes | None, erro | None). Redirects são seguidos manualmente
-    (limite TV_SOURCE_MAX_REDIRECTS) para impedir redirecionamento para hosts
-    internos. O download é streamado com teto de tamanho.
-
-    Delega para `_ext_fetch_source_bytes` (ver `_tv_validate_source_url`) com os
-    limites da TV.
-    """
-    return _ext_fetch_source_bytes(
-        url,
-        max_bytes=TV_SOURCE_MAX_BYTES,
-        timeout=TV_SOURCE_TIMEOUT,
-        max_redirects=TV_SOURCE_MAX_REDIRECTS,
-    )
-
-
-def _tv_cache_key(workspace_id, event_source_cfg):
-    """Chave inclui workspace E hash da configuração: trocar a URL/aba muda a
-    chave, então alterar a configuração invalida o cache naturalmente."""
-    cfg_hash = hashlib.sha256(json.dumps(
-        event_source_cfg, sort_keys=True, ensure_ascii=False,
-    ).encode('utf-8')).hexdigest()[:12]
-    return f'tv_source_{workspace_id}_{cfg_hash}'
-
-
-def _tv_cache_read(cache_key, ttl_seconds):
-    """Lê cache Redis/arquivo no padrão ReservaLab. Retorna (fresh, stale)."""
-    payload = None
-    if redis:
-        try:
-            raw = redis.get(f'cache:{cache_key}')
-            if raw:
-                payload = json.loads(raw) if isinstance(raw, str) else raw
-        except Exception as exc:
-            logger.error("Erro ao ler cache Redis (tv_source): %s", exc)
-    if payload is None:
-        try:
-            path = _cache_path(cache_key)
-            if os.path.exists(path):
-                with open(path, 'r', encoding='utf-8') as fh:
-                    payload = json.load(fh)
-        except Exception as exc:
-            logger.error("Erro ao ler cache em arquivo (tv_source): %s", exc)
-    if not isinstance(payload, dict):
-        return None, None
-    ts = payload.get('timestamp', 0)
-    data = payload.get('data')
-    fresh = data if ts and time.time() - ts < ttl_seconds else None
-    stale = data if ts and data is not None else None
-    return fresh, stale
-
-
-def _tv_cache_write(cache_key, data, ttl_seconds):
-    """Grava cache (Redis + arquivo) com TTL dinâmico limitado por constantes."""
-    payload = {'data': data, 'timestamp': time.time()}
-    ttl_seconds = max(TV_REFRESH_MIN, min(TV_REFRESH_MAX, int(ttl_seconds)))
-    if redis:
-        try:
-            redis.set(f'cache:{cache_key}', json.dumps(payload, ensure_ascii=False), ex=ttl_seconds)
-        except Exception as exc:
-            logger.error("Erro ao salvar cache Redis (tv_source): %s", exc)
-    try:
-        with open(_cache_path(cache_key), 'w', encoding='utf-8') as fh:
-            json.dump(payload, fh, ensure_ascii=False)
-    except Exception as exc:
-        logger.error("Erro ao salvar cache em arquivo (tv_source): %s", exc)
-
-
-def _get_tv_app_settings(workspace_id):
-    """Lê workspace_app_settings do workspace autenticado (service key, server-side).
-
-    O cliente nunca envia settings/workspace como autoridade — o identificador
-    vem exclusivamente de g.workspace_id, resolvido pelo require_workspace.
-    """
-    try:
-        url = (
-            f"{_SUPABASE_URL}/rest/v1/workspace_app_settings"
-            f"?workspace_id=eq.{workspace_id}&app_id=eq.tv&select=settings"
-        )
-        resp = requests.get(url, headers=_supabase_headers(), timeout=10)
-        if resp.ok:
-            rows = resp.json() or []
-            if rows and isinstance(rows[0].get('settings'), dict):
-                return rows[0]['settings']
-    except Exception as exc:
-        logger.error("Erro ao ler tv app settings: %s", exc)
-    return {}
-
-
-def _tv_source_response(payload, status_code=200):
-    body = dict(payload)
-    events = body.get('events')
-    if isinstance(events, list) and len(events) > TV_SOURCE_PREVIEW_CAP:
-        body['totalEvents'] = len(events)
-        body['events'] = events[:TV_SOURCE_PREVIEW_CAP]
-    return jsonify(body), status_code
-
-
-@_route_once('/api/tv/source/fetch', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-def tv_source_fetch():
-    """Testa/normaliza a fonte configurada do workspace autenticado.
-
-    Não persiste eventos (sem import neste PR); retorna preview + contagens.
-    Em falha de rede serve o último resultado válido (stale) quando houver.
-    """
-    if not _check_rate_limit(_get_client_ip()):
-        return jsonify({'error': 'Muitas requisições. Tente novamente mais tarde.'}), 429
-    try:
-        # Identificadores do corpo do cliente são ignorados de propósito:
-        # autoridade = token JWT + membership (require_workspace) apenas.
-        settings = _get_tv_app_settings(g.workspace_id)
-        source = settings.get('eventSource') or {}
-        if not source.get('enabled') or not source.get('url'):
-            return jsonify({'ok': False, 'error': 'Fonte externa não configurada para este workspace'}), 400
-
-        display = settings.get('display') or {}
-        try:
-            refresh = int(display.get('refreshIntervalSeconds') or 300)
-        except (TypeError, ValueError):
-            refresh = 300
-        ttl = max(TV_REFRESH_MIN, min(TV_REFRESH_MAX, refresh))
-        cache_key = _tv_cache_key(g.workspace_id, source)
-
-        url = source['url']
-        if not _tv_validate_source_url(url):
-            return jsonify({'ok': False, 'error': 'URL configurada é inválida ou não permitida (proteção SSRF)'}), 400
-
-        # Dentro do TTL responde do cache sem tocar a rede.
-        fresh, _stale = _tv_cache_read(cache_key, ttl)
-        if fresh:
-            return _tv_source_response({'ok': True, 'freshness': 'fresh', **fresh})
-
-        content, fetch_error = _tv_fetch_source_bytes(url)
-        synced_at = datetime.now(timezone.utc).isoformat()
-
-        if fetch_error is None and content:
-            parsed = _tv_parse_events_xlsx(content, source.get('sheetName'), source.get('fieldMap'))
-            if parsed.get('error'):
-                _fresh, stale = _tv_cache_read(cache_key, ttl)
-                if stale:
-                    return _tv_source_response({
-                        'ok': True, 'freshness': 'stale', 'warning': parsed['error'], **stale,
-                    })
-                return jsonify({'ok': False, 'error': parsed['error']}), 502
-            payload = {
-                'events': parsed['events'],
-                'validCount': parsed['validCount'],
-                'ignoredCount': parsed['ignoredCount'],
-                'syncedAt': synced_at,
-                'source': 'sharepoint_excel',
-            }
-            _tv_cache_write(cache_key, payload, ttl)
-            return _tv_source_response({'ok': True, 'freshness': 'fresh', **payload})
-
-        _fresh, stale = _tv_cache_read(cache_key, ttl)
-        if stale:
-            return _tv_source_response({
-                'ok': True, 'freshness': 'stale', 'warning': fetch_error, **stale,
-            })
-        return jsonify({'ok': False, 'error': fetch_error or 'Falha ao obter a fonte'}), 502
-
-    except Exception as exc:
-        logger.error("Erro em /api/tv/source/fetch: %s", exc)
-        return jsonify({'ok': False, 'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/tv/youtube/live', methods=['GET'])
-def tv_youtube_live():
-    """
-    Verifica se o canal da faculdade está ao vivo no YouTube.
-    Usa um channel_id fixo ou configurado como variável de ambiente.
-    """
-    try:
-        api_key = os.environ.get('YOUTUBE_API_KEY')
-        if not api_key:
-            return jsonify({'isLive': False, 'error': 'API key não configurada'}), 200
-
-        channel_id = os.environ.get('YOUTUBE_CHANNEL_ID', '')
-        if not channel_id:
-            return jsonify({'isLive': False, 'error': 'Channel ID não configurado'}), 200
-
-        # YouTube Data API v3: search for active live broadcasts
-        search_url = (
-            f'https://www.googleapis.com/youtube/v3/search'
-            f'?part=snippet&channelId={channel_id}'
-            f'&eventType=live&type=video'
-            f'&order=date&maxResults=1&key={api_key}'
-        )
-
-        resp = requests.get(search_url, timeout=10)
-        if not resp.ok:
-            return jsonify({'isLive': False, 'error': f'YouTube API erro: {resp.status_code}'}), 200
-
-        data = resp.json()
-        items = data.get('items', [])
-
-        if not items:
-            return jsonify({'isLive': False})
-
-        live_item = items[0]
-        snippet = live_item.get('snippet', {})
-        video_id = live_item.get('id', {}).get('videoId', '')
-
-        # Buscar estatísticas (viewer count)
-        stats_url = (
-            f'https://www.googleapis.com/youtube/v3/videos'
-            f'?part=liveStreamingDetails,snippet'
-            f'&id={video_id}&key={api_key}'
-        )
-        stats_resp = requests.get(stats_url, timeout=10)
-        viewer_count = None
-        if stats_resp.ok:
-            stats_data = stats_resp.json()
-            stats_items = stats_data.get('items', [])
-            if stats_items:
-                live_details = stats_items[0].get('liveStreamingDetails', {})
-                viewer_count = live_details.get('concurrentViewers')
-                if viewer_count is not None:
-                    viewer_count = int(viewer_count)
-
-        return jsonify({
-            'isLive': True,
-            'channelTitle': snippet.get('channelTitle', ''),
-            'videoId': video_id,
-            'title': snippet.get('title', ''),
-            'thumbnailUrl': snippet.get('thumbnails', {}).get('high', {}).get('url', ''),
-            'viewerCount': viewer_count,
-        })
-
-    except Exception as e:
-        logger.error("Erro em tv_youtube_live: %s", e)
-        return jsonify({'isLive': False, 'error': 'Erro interno'}), 200
-
-
-@_route_once('/api/tv/cloudinary/delete', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-@require_action_rbac('tv.content.manage', scope='workspace')
-def tv_cloudinary_delete():
-    """
-    Deleta uma imagem do Cloudinary pelo seu secure_url.
-    Requer CLOUDINARY_API_KEY e CLOUDINARY_API_SECRET configurados no ambiente.
-    Auth required, TV module required.
-    """
-    try:
-        data = request.get_json() or {}
-        image_url = data.get('image_url', '')
-        if not image_url:
-            return jsonify({'success': False, 'error': 'image_url é obrigatório'}), 400
-
-        cloud_name = os.environ.get('VITE_CLOUDINARY_CLOUD_NAME') or os.environ.get('CLOUDINARY_CLOUD_NAME', '')
-
-        if not cloud_name:
-            return jsonify({'success': False, 'error': 'Cloudinary cloud_name não configurado'}), 200
-
-        if not os.environ.get('CLOUDINARY_API_KEY') or not os.environ.get('CLOUDINARY_API_SECRET'):
-            return jsonify({'success': False, 'error': 'Cloudinary API key/secret não configurados'}), 200
-
-        public_id = _cloudinary_public_id(image_url)
-        if not public_id:
-            return jsonify({'success': False, 'error': 'URL não é uma imagem do Cloudinary válida'}), 200
-
-        destroyed = _cloudinary_destroy(image_url)
-        return jsonify({
-            'success': destroyed,
-            'result': 'ok' if destroyed else 'not_found',
-            'public_id': public_id,
-        })
-
-    except Exception as e:
-        logger.error("Erro em tv_cloudinary_delete: %s", e)
-        return jsonify({'success': False, 'error': 'Erro interno'}), 200
+    return _is_valid_photo_value(value, cloud_name)
 
 
 @_route_once('/api/tv/health', methods=['GET'])
@@ -1250,98 +669,10 @@ def tv_health():
     })
 
 
-# ── TV: Código de ativação do app desktop ──
-
-def _generate_activation_code():
-    """Código de 6 caracteres sem caracteres ambíguos (0/O, 1/I)."""
-    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    return ''.join(secrets.choice(alphabet) for _ in range(6))
-
-
 def _require_supabase():
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
         return None
     return True
-
-
-# ── TV: identidade do kiosk (usuário GoTrue sem senha + sessão via token_hash) ──
-
-_TV_DEVICE_EMAIL_DOMAIN = 'devices.labhub.local'
-_uuid_re = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
-
-
-def _tv_device_email(device_id: str) -> str:
-    """E-mail determinístico do usuário GoTrue do kiosk (sem senha permanente)."""
-    return f'kiosk-{device_id.lower()}@{_TV_DEVICE_EMAIL_DOMAIN}'
-
-
-def _provision_tv_device_session(device_id: str):
-    """
-    Cria (ou reutiliza) o usuário GoTrue do kiosk e gera um token_hash de
-    magiclink de uso único. O app desktop troca o token por sessão com
-    supabase.auth.verifyOtp({ token_hash, type: 'magiclink' }).
-
-    Retorna (token_hash, auth_user_id). Levanta RuntimeError em falha.
-    """
-    email = _tv_device_email(device_id)
-
-    # 1) Usuário SEM senha (não autentica por password; só via magiclink).
-    #    422 "already registered" é aceitável: reativação do mesmo device.
-    create_resp = requests.post(
-        f'{_SUPABASE_URL}/auth/v1/admin/users',
-        headers={**_supabase_headers(), 'Content-Type': 'application/json'},
-        json={
-            'email': email,
-            'email_confirm': True,
-            'user_metadata': {'role': 'tv_device', 'device_id': device_id},
-        },
-        timeout=10,
-    )
-    if create_resp.status_code not in (200, 201, 422):
-        raise RuntimeError(f'Falha ao criar identidade da TV ({create_resp.status_code})')
-
-    # 2) Magic link server-side → extrai token_hash do action_link.
-    link_resp = requests.post(
-        f'{_SUPABASE_URL}/auth/v1/admin/generate_link',
-        headers={**_supabase_headers(), 'Content-Type': 'application/json'},
-        json={'type': 'magiclink', 'email': email},
-        timeout=10,
-    )
-    if not link_resp.ok:
-        raise RuntimeError(f'Falha ao gerar sessão da TV ({link_resp.status_code})')
-    payload = link_resp.json() or {}
-    action_link = payload.get('action_link') or (payload.get('properties') or {}).get('action_link') or ''
-    token_hash = (parse_qs(urlparse(action_link).query).get('token') or [None])[0]
-    if not token_hash:
-        raise RuntimeError('action_link sem token')
-    auth_user_id = payload.get('id') or (payload.get('user') or {}).get('id')
-    if not auth_user_id:
-        raise RuntimeError('generate_link sem user.id')
-    return token_hash, auth_user_id
-
-
-def _upsert_tv_device_row(device_id: str, name: str, workspace_id: str, auth_user_id: str) -> bool:
-    """Registra/atualiza a linha do device (service_role; RLS não se aplica)."""
-    up_resp = requests.post(
-        f'{_SUPABASE_URL}/rest/v1/tv_devices',
-        headers={**_supabase_headers(), 'Prefer': 'resolution=merge-duplicates,return=minimal'},
-        json={
-            'id': device_id,
-            'name': name,
-            'workspace_id': workspace_id,
-            'user_id': auth_user_id,
-            'last_seen': datetime.now(timezone.utc).isoformat(),
-        },
-        timeout=10,
-    )
-    return up_resp.ok
-
-
-def _validate_device_id(device_id):
-    """Valida UUID vindo do cliente; retorna string normalizada ou None."""
-    if not isinstance(device_id, str) or not _uuid_re.match(device_id.strip()):
-        return None
-    return device_id.strip().lower()
 
 
 def require_module(workspace, module_id):
@@ -1369,357 +700,24 @@ def require_module(workspace, module_id):
     return None
 
 
-@_route_once('/api/tv/activation/create', methods=['POST'])
-def tv_activation_create():
-    """
-    Gera um código de ativação para o app desktop da TV.
-    Requer o token de acesso do usuário logado (Supabase) via Bearer.
-    O código é vinculado ao primeiro workspace do usuário (ou ao escolhido,
-    se super admin), tem validade de 24h e uso único.
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        token = (request.headers.get('Authorization') or '').replace('Bearer ', '').strip()
-        if not token:
-            return jsonify({'error': 'Token de autenticação ausente'}), 401
-
-        # 1. Valida o JWT do usuário via Supabase Auth
-        auth_resp = requests.get(
-            f'{_SUPABASE_URL}/auth/v1/user',
-            headers={'apikey': _SUPABASE_SERVICE_KEY, 'Authorization': f'Bearer {token}'},
-            timeout=10,
-        )
-        if not auth_resp.ok:
-            return jsonify({'error': 'Sessão inválida ou expirada. Faça login novamente.'}), 401
-        auth_user = auth_resp.json()
-        user_id = auth_user.get('id')
-        if not user_id:
-            return jsonify({'error': 'Usuário não identificado'}), 401
-
-        # 2. Perfil do usuário (workspaces atribuídos)
-        prof_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/profiles?id=eq.{quote(user_id)}',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        if not prof_resp.ok or not prof_resp.json():
-            return jsonify({'error': 'Perfil não encontrado'}), 404
-        profile = prof_resp.json()[0]
-        is_super_admin = bool(profile.get('is_super_admin'))
-        # Workspaces pela mesma fonte membership-based do auth layer
-        # (9.2-D.1-TV); a coluna legada nunca decide. Fail-closed: vazio ⇒ 400.
-        member_ws_ids = _get_user_workspace_ids(user_id)
-
-        # 3. Workspace alvo
-        body = request.get_json() or {}
-        workspace_id = None
-        if is_super_admin and body.get('workspace_id'):
-            workspace_id = body.get('workspace_id')
-        elif member_ws_ids:
-            workspace_id = member_ws_ids[0]
-        if not workspace_id:
-            return jsonify({'error': 'Este usuário não tem workspace atribuído'}), 400
-
-        ws_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        if not ws_resp.ok or not ws_resp.json():
-            return jsonify({'error': 'Workspace não encontrado'}), 400
-
-        device_name = str(body.get('device_name') or '').strip()[:60] or None
-
-        # 4. Gera código único (tentativas em caso de colisão)
-        expires_at = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
-        inserted = None
-        for _ in range(5):
-            code = _generate_activation_code()
-            ins_resp = requests.post(
-                f'{_SUPABASE_URL}/rest/v1/tv_activation_codes',
-                headers={**_supabase_headers(), 'Prefer': 'return=representation'},
-                json={
-                    'code': code,
-                    'workspace_id': workspace_id,
-                    'user_id': user_id,
-                    'device_name': device_name,
-                    'status': 'pending',
-                    'expires_at': expires_at,
-                },
-                timeout=10,
-            )
-            if ins_resp.ok:
-                inserted = ins_resp.json()[0]
-                break
-            # PostgREST devolve 409 em violação de unique (colisão de código)
-            if ins_resp.status_code != 409:
-                return jsonify({'error': f'Erro ao criar o código: {ins_resp.status_code}'}), 500
-        if not inserted:
-            return jsonify({'error': 'Não foi possível gerar um código único'}), 500
-
-        return jsonify({
-            'success': True,
-            'code': inserted.get('code'),
-            'expires_at': inserted.get('expires_at'),
-            'workspace_id': workspace_id,
-            'device_name': device_name,
-        })
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+# Wrappers de compatibilidade da TV usam os limites definidos no Core.
+TV_SOURCE_MAX_URL_LEN = EXT_SOURCE_MAX_URL_LEN
+TV_SOURCE_MAX_BYTES = EXT_SOURCE_MAX_BYTES
+TV_SOURCE_TIMEOUT = EXT_SOURCE_TIMEOUT
+TV_SOURCE_MAX_REDIRECTS = EXT_SOURCE_MAX_REDIRECTS
 
 
-@_route_once('/api/tv/activation/redeem', methods=['POST'])
-def tv_activation_redeem():
-    """
-    Valida e consome um código de ativação (chamado pelo app desktop, anon).
-    Provisiona a identidade do kiosk (usuário GoTrue sem senha + vínculo em
-    tv_devices) e retorna token_hash para o device obter sessão própria.
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        if not _check_rate_limit(f'tv-redeem:{_get_client_ip()}'):
-            return jsonify({'error': 'Muitas tentativas. Aguarde alguns minutos.'}), 429
-
-        body = request.get_json() or {}
-        code = str(body.get('code') or '').strip().upper()
-        if not code:
-            return jsonify({'error': 'Informe o código de ativação'}), 400
-        device_id = _validate_device_id(body.get('device_id'))
-        if not device_id:
-            return jsonify({'error': 'device_id inválido'}), 400
-
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/tv_activation_codes?code=eq.{quote(code)}&select=*',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao validar o código'}), 502
-        rows = resp.json()
-        if not rows:
-            return jsonify({'error': 'Código inválido. Verifique e tente novamente.'}), 404
-
-        row = rows[0]
-        if row.get('status') != 'pending':
-            return jsonify({'error': 'Código já utilizado'}), 400
-
-        expires_at = row.get('expires_at')
-        if expires_at:
-            try:
-                exp = datetime.fromisoformat(expires_at.replace('Z', '+00:00'))
-                if exp < datetime.now(timezone.utc):
-                    return jsonify({'error': 'Código expirado. Gere um novo no painel.'}), 400
-            except Exception:
-                pass
-
-        workspace_id = row.get('workspace_id')
-        ws_resp = requests.get(
-            f"{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}",
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        workspace = ws_resp.json()[0] if ws_resp.ok and ws_resp.json() else None
-        if not workspace:
-            return jsonify({'error': 'Workspace do código não encontrado'}), 500
-
-        # Provisiona identidade ANTES de consumir o código: se a infra falhar,
-        # o código permanece utilizável.
-        try:
-            token_hash, auth_user_id = _provision_tv_device_session(device_id)
-        except RuntimeError as e:
-            logger.error("Erro ao provisionar identidade da TV: %s", e)
-            return jsonify({'error': 'Falha ao provisionar a identidade da TV'}), 502
-
-        device_name = (
-            str(body.get('device_name') or '').strip()[:60]
-            or (row.get('device_name') or '').strip()
-            or 'TV Desktop'
-        )
-        if not _upsert_tv_device_row(device_id, device_name, workspace_id, auth_user_id):
-            return jsonify({'error': 'Falha ao registrar o dispositivo'}), 502
-
-        # Consome o código (uso único)
-        requests.patch(
-            f"{_SUPABASE_URL}/rest/v1/tv_activation_codes?id=eq.{quote(row['id'])}",
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json={'status': 'used', 'used_at': datetime.now(timezone.utc).isoformat()},
-            timeout=10,
-        )
-
-        return jsonify({
-            'success': True,
-            'code': code,
-            'workspace': workspace,
-            'device_name': device_name,
-            'token_hash': token_hash,
-        })
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+def _tv_validate_source_url(url):
+    return _ext_validate_source_url(url, TV_SOURCE_MAX_URL_LEN)
 
 
-@_route_once('/api/tv/devices/provision', methods=['POST'])
-def tv_device_provision():
-    """
-    Provisiona identidade + sessão de kiosk a partir do painel web
-    (fluxo de configuração com login humano). Requer Bearer do usuário;
-    autorização igual à geração de códigos (super admin em qualquer
-    workspace; membro apenas no próprio).
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        token = _get_token_from_request()
-        if not token:
-            return jsonify({'error': 'Token de autenticação ausente'}), 401
-
-        auth_resp = requests.get(
-            f'{_SUPABASE_URL}/auth/v1/user',
-            headers={'apikey': _SUPABASE_SERVICE_KEY, 'Authorization': f'Bearer {token}'},
-            timeout=10,
-        )
-        if not auth_resp.ok:
-            return jsonify({'error': 'Sessão inválida ou expirada. Faça login novamente.'}), 401
-        user_id = (auth_resp.json() or {}).get('id')
-        if not user_id:
-            return jsonify({'error': 'Usuário não identificado'}), 401
-
-        prof_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/profiles?id=eq.{quote(user_id)}',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        if not prof_resp.ok or not prof_resp.json():
-            return jsonify({'error': 'Perfil não encontrado'}), 404
-        profile = prof_resp.json()[0]
-        # Mesma fonte membership-based do auth layer (9.2-D.1-TV); fail-closed.
-        member_ws_ids = _get_user_workspace_ids(user_id)
-        is_super_admin = bool(profile.get('is_super_admin'))
-
-        body = request.get_json() or {}
-        workspace_id = body.get('workspace_id')
-        device_id = _validate_device_id(body.get('device_id'))
-        if not workspace_id or not device_id:
-            return jsonify({'error': 'workspace_id e device_id são obrigatórios'}), 400
-
-        if not is_super_admin and workspace_id not in member_ws_ids:
-            return jsonify({'error': 'Sem permissão neste workspace'}), 403
-
-        ws_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,name,slug,location',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        workspace = ws_resp.json()[0] if ws_resp.ok and ws_resp.json() else None
-        if not workspace:
-            return jsonify({'error': 'Workspace não encontrado'}), 400
-
-        try:
-            token_hash, auth_user_id = _provision_tv_device_session(device_id)
-        except RuntimeError as e:
-            logger.error("Erro ao provisionar identidade da TV: %s", e)
-            return jsonify({'error': 'Falha ao provisionar a identidade da TV'}), 502
-
-        device_name = str(body.get('device_name') or '').strip()[:60] or 'TV Desktop'
-        if not _upsert_tv_device_row(device_id, device_name, workspace_id, auth_user_id):
-            return jsonify({'error': 'Falha ao registrar o dispositivo'}), 502
-
-        return jsonify({
-            'success': True,
-            'workspace': workspace,
-            'device_name': device_name,
-            'token_hash': token_hash,
-        })
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/tv/devices', methods=['GET'])
-def tv_devices_list():
-    """Lista as TVs acessíveis ao usuário (fluxo de escolha de TV no desktop).
-
-    Com workspace_id filtra apenas aquele workspace; sem, traz todos os
-    acessíveis (super admin: todas; membro: apenas dos seus workspaces).
-    Autorização igual ao provision (fail-closed, membership).
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        token = _get_token_from_request()
-        if not token:
-            return jsonify({'error': 'Token de autenticação ausente'}), 401
-
-        auth_resp = requests.get(
-            f'{_SUPABASE_URL}/auth/v1/user',
-            headers={'apikey': _SUPABASE_SERVICE_KEY, 'Authorization': f'Bearer {token}'},
-            timeout=10,
-        )
-        if not auth_resp.ok:
-            return jsonify({'error': 'Sessão inválida ou expirada. Faça login novamente.'}), 401
-        user_id = (auth_resp.json() or {}).get('id')
-        if not user_id:
-            return jsonify({'error': 'Usuário não identificado'}), 401
-
-        workspace_id = (request.args.get('workspace_id') or '').strip()
-
-        prof_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/profiles?id=eq.{quote(user_id)}',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        if not prof_resp.ok or not prof_resp.json():
-            return jsonify({'error': 'Perfil não encontrado'}), 404
-        profile = prof_resp.json()[0]
-        member_ws_ids = _get_user_workspace_ids(user_id)
-        is_super_admin = bool(profile.get('is_super_admin'))
-
-        if workspace_id:
-            if not is_super_admin and workspace_id not in member_ws_ids:
-                return jsonify({'error': 'Sem permissão neste workspace'}), 403
-            ws_filter = f'workspace_id=eq.{quote(workspace_id)}'
-        elif is_super_admin:
-            ws_filter = ''
-        else:
-            if not member_ws_ids:
-                return jsonify({'devices': []})
-            ws_filter = f'workspace_id=in.({",".join(sorted(member_ws_ids))})'
-
-        select_qs = 'select=id,name,workspace_id,last_seen,created_at'
-        order_qs = 'order=created_at.asc'
-        query_parts = [p for p in (ws_filter, select_qs, order_qs) if p]
-        devices_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/tv_devices?{"&".join(query_parts)}',
-            headers=_supabase_headers(),
-            timeout=10,
-        )
-        if not devices_resp.ok:
-            return jsonify({'error': 'Erro ao listar os dispositivos'}), 502
-        devices = [dict(d) for d in (devices_resp.json() or [])]
-
-        ws_names = {}
-        ws_ids = {d.get('workspace_id') for d in devices if d.get('workspace_id')}
-        if ws_ids:
-            ws_resp = requests.get(
-                f'{_SUPABASE_URL}/rest/v1/workspaces?id=in.({",".join(sorted(ws_ids))})&select=id,name',
-                headers=_supabase_headers(),
-                timeout=10,
-            )
-            if ws_resp.ok:
-                ws_names = {w.get('id'): w.get('name') for w in (ws_resp.json() or [])}
-        for d in devices:
-            d['workspace_name'] = ws_names.get(d.get('workspace_id'), '')
-        return jsonify({'devices': devices})
-
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+def _tv_fetch_source_bytes(url):
+    return _ext_fetch_source_bytes(
+        url,
+        max_bytes=TV_SOURCE_MAX_BYTES,
+        timeout=TV_SOURCE_TIMEOUT,
+        max_redirects=TV_SOURCE_MAX_REDIRECTS,
+    )
 
 
 # ── TV: snapshot TV-safe do Dashboard de Chamados ──
@@ -1771,61 +769,6 @@ def _resolve_tv_device_workspace(user_id) -> str | None:
         return None
     workspace_id = rows[0].get('workspace_id')
     return str(workspace_id) if workspace_id else None
-
-
-def _tv_project_ticket(row: dict) -> dict:
-    """Serializer allowlist do chamado para TV — campos explícitos, nunca bruto.
-
-    Proibidos por design (presentes no banco, ausentes aqui): reportedBy,
-    reportedByEmail, problemDescription, assetPatrimony/asset*, photos,
-    statusNote, assignedTo*, feedbackComment/feedbackAt/feedbackRating,
-    id, roomId, workspace_id e metadados.
-    """
-    return {
-        'ticketNumber': row.get('ticketNumber'),
-        'roomName': row.get('roomName') or '',
-        'problemArea': row.get('problemArea') or '',
-        'problemCategory': row.get('problemCategory') or '',
-        'priority': row.get('priority') or 'normal',
-        'status': row.get('status') or 'aberto',
-        'createdAt': row.get('createdAt'),
-        'resolvedAt': row.get('resolvedAt'),
-    }
-
-
-def _tv_chamados_summary(active_rows: list, window_rows: list) -> dict:
-    """Métricas agregadas sem nomes: contagens da fila ativa + janela de histórico."""
-    open_count = sum(1 for t in active_rows if t.get('status') == 'aberto')
-    in_progress = sum(1 for t in active_rows if t.get('status') in _CHAMADOS_ACTIVE_STATUSES[1:])
-    high_priority = sum(1 for t in active_rows if t.get('priority') in _CHAMADOS_HIGH_PRIORITIES)
-
-    resolution_total_s = 0.0
-    resolution_count = 0
-    rating_sum = 0.0
-    rating_count = 0
-    for t in window_rows:
-        if t.get('resolvedAt') and t.get('createdAt'):
-            created = _parse_iso(t['createdAt'], 'createdAt')
-            resolved = _parse_iso(t['resolvedAt'], 'resolvedAt')
-            if created and resolved:
-                resolution_total_s += max(0.0, (resolved - created).total_seconds())
-                resolution_count += 1
-        rating = t.get('feedbackRating')
-        if rating:
-            try:
-                rating_sum += float(rating)
-                rating_count += 1
-            except (TypeError, ValueError):
-                pass
-
-    return {
-        'total': len(active_rows),
-        'open': open_count,
-        'inProgress': in_progress,
-        'highPriority': high_priority,
-        'avgResolutionHours': round(resolution_total_s / resolution_count / 3600, 1) if resolution_count else None,
-        'satisfaction': round(rating_sum / rating_count, 2) if rating_count else None,
-    }
 
 
 @_route_once('/api/tv/chamados/display', methods=['GET'])
@@ -1880,186 +823,6 @@ def tv_chamados_display():
 
     except Exception as exc:
         logger.error("Erro em /api/tv/chamados/display: %s", exc)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-# ── TV: Auto-advance autoritativo da estação (Fase 2.14) ──
-#
-# Autoridade: Station/DB decide quando a fila avança (função
-# station_auto_advance). O Desktop NUNCA calcula a próxima faixa localmente:
-# onEnd vira apenas um SINAL de conclusão que chega aqui e é validado com o
-# relógio do servidor.
-#
-#   Station/DB = autoridade → servidor = controlador → Desktop = executor
-#   → Realtime = sinal (o RPC retorna o novo estado; o Desktop re-emite o sync).
-#
-# Segurança:
-#   * Workspace NUNCA vem do cliente — resolvido pelo vínculo de dispositivo
-#     (tv_devices.user_id) do usuário autenticado, como em chamados/display.
-#   * device_id (se enviado) precisa pertencer ao próprio usuário/workspace.
-#   * Chave/hash de idempotência são calculados DENTRO do shim SQL.
-
-AUTO_ADVANCE_RATE_LIMIT_PER_HOUR = 120  # 1 fim-de-faixa/min + margem
-
-
-@_route_once('/api/tv/station/auto-advance', methods=['POST'])
-@require_auth
-def tv_station_auto_advance():
-    """Sinal de conclusão de faixa do Desktop → transição autoritativa.
-
-    Executa station_auto_advance no workspace do dispositivo autenticado.
-    Retorna {status: applied|replayed|no_op|conflict, result?, reason?}.
-    Payload aceito: {current_snapshot_track_id?, device_id?}. Qualquer outro
-    campo (workspace, idempotency_key, request_hash, expected_sequence,
-    next_track, position) é IGNORADO — jamais vira parâmetro do RPC.
-    """
-    if not _require_supabase():
-        return _supabase_unavailable()
-    try:
-        workspace_id = _resolve_tv_device_workspace(g.user_id)
-        if not workspace_id:
-            return jsonify({'error': 'Sessão não corresponde a um dispositivo TV válido'}), 403
-
-        if not _check_rate_limit(f'tv-station-auto-advance:{workspace_id}:{_get_client_ip()}', AUTO_ADVANCE_RATE_LIMIT_PER_HOUR):
-            return jsonify({'error': 'Muitas requisições. Aguarde alguns instantes.'}), 429
-
-        body = request.get_json(silent=True) or {}
-        current_track = body.get('current_snapshot_track_id')
-        if current_track is not None:
-            current_track = _validate_device_id(str(current_track))
-            if not current_track:
-                return jsonify({'error': 'current_snapshot_track_id inválido'}), 400
-
-        device_id = body.get('device_id')
-        if device_id:
-            device_id = _validate_device_id(device_id)
-            if not device_id:
-                return jsonify({'error': 'device_id inválido'}), 400
-            device_resp = requests.get(
-                f'{_SUPABASE_URL}/rest/v1/tv_devices'
-                f'?id=eq.{quote(device_id)}&user_id=eq.{quote(g.user_id)}'
-                f'&workspace_id=eq.{quote(workspace_id)}&select=id',
-                headers=_supabase_headers(),
-                timeout=10,
-            )
-            if not device_resp.ok or not device_resp.json():
-                return jsonify({'error': 'Dispositivo não pertence a este workspace'}), 403
-
-        resp = _rpc('station_auto_advance', {
-            'p_workspace': workspace_id,
-            'p_current_snapshot_track_id': current_track,
-        })
-
-        if resp.status_code == 200:
-            data = resp.json() or {}
-            payload = {'status': data.get('status') or 'no_op'}
-            if data.get('reason'):
-                payload['reason'] = data.get('reason')
-            if isinstance(data.get('result'), dict):
-                payload['result'] = data.get('result')
-            if data.get('status') in ('applied', 'replayed'):
-                logger.info(
-                    "[tv-station] auto-advance %s ws=%s device=%s track=%s",
-                    data.get('status'), workspace_id,
-                    device_id or (g.user_id or '')[:8], current_track or '',
-                )
-            return jsonify(payload)
-
-        text = resp.text or ''
-        logger.warning("[tv-station] auto-advance rpc %s: %s", resp.status_code, text[:300])
-        if '"40900"' in text or 'SEQUENCE_CONFLICT' in text:
-            return jsonify({'status': 'conflict'})
-        return jsonify({'error': 'Falha ao avançar a estação'}), 502
-
-    except Exception as exc:
-        logger.error("Erro em /api/tv/station/auto-advance: %s", exc)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/tv/station/auto-advance/backstop', methods=['POST'])
-@require_cron
-def tv_station_auto_advance_backstop():
-    """Backstop por cron (*/5): avança quaisquer estações atrasadas.
-
-    Varre tv_station state=eq.playing e tenta o auto-advance de cada uma SEM
-    current_snapshot_track_id (o shim valida o tempo decorrido internamente e
-    responde no_op NOT_ELAPSED na maioria das vezes). Cobre falha de rede/fim
-    de faixa perdido pelo Desktop em até 5 minutos.
-    """
-    if not _require_supabase():
-        return _supabase_unavailable()
-    try:
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/tv_station?state=eq.playing&select=workspace_id',
-            headers=_supabase_headers(),
-            timeout=30,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao listar estações em reprodução'}), 502
-        workspaces = sorted({str(w.get('workspace_id')) for w in (resp.json() or []) if w.get('workspace_id')})
-
-        tallies = {'checked': len(workspaces), 'applied': 0, 'replayed': 0, 'no_op': 0, 'conflict': 0, 'errors': 0}
-        details = []
-        for ws in workspaces:
-            rpc_resp = _rpc('station_auto_advance', {'p_workspace': ws})
-            if rpc_resp.status_code == 200:
-                data = rpc_resp.json() or {}
-                status = data.get('status') or 'no_op'
-                tallies[status if status in tallies else 'no_op'] += 1
-                if status in ('applied', 'replayed'):
-                    logger.info("[tv-station] backstop %s ws=%s", status, ws)
-                    details.append({'workspace_id': ws, 'status': status})
-            elif '"40900"' in rpc_resp.text or 'SEQUENCE_CONFLICT' in rpc_resp.text:
-                tallies['conflict'] += 1
-                details.append({'workspace_id': ws, 'status': 'conflict'})
-            else:
-                tallies['errors'] += 1
-                logger.warning("[tv-station] backstop rpc %s ws=%s: %s", rpc_resp.status_code, ws, rpc_resp.text[:300])
-                details.append({'workspace_id': ws, 'status': 'error'})
-
-        logger.info("[tv-station] backstop: %s", tallies)
-        return jsonify({'ok': True, **tallies, 'details': details})
-
-    except Exception as exc:
-        logger.error("Erro em /api/tv/station/auto-advance/backstop: %s", exc)
-        return jsonify({'error': 'Erro interno'}), 500
-
-# ── TV: relatório de falha de mídia na estação (Fase 1.5 / B1) ──
-#
-# Endpoint análogo a /api/tv/station/auto-advance: device-auth, workspace
-# resolvido pelo vínculo de dispositivo, rate-limited. Chama
-# station_report_track_failure (service_role) com a faixa que falhou.
-
-@_route_once('/api/tv/station/report-failure', methods=['POST'])
-@require_auth
-def tv_station_report_failure():
-    if not _require_supabase():
-        return _supabase_unavailable()
-    try:
-        workspace_id = _resolve_tv_device_workspace(g.user_id)
-        if not workspace_id:
-            return jsonify({'error': 'Sessão não corresponde a um dispositivo TV válido'}), 403
-
-        if not _check_rate_limit(f'tv-station-report-failure:{workspace_id}:{_get_client_ip()}', AUTO_ADVANCE_RATE_LIMIT_PER_HOUR):
-            return jsonify({'error': 'Muitas requisições. Aguarde alguns instantes.'}), 429
-
-        body = request.get_json(silent=True) or {}
-        current_track = body.get('current_snapshot_track_id')
-        if current_track is not None:
-            current_track = _validate_device_id(str(current_track))
-            if not current_track:
-                return jsonify({'error': 'current_snapshot_track_id inválido'}), 400
-
-        resp = _rpc('station_report_track_failure', {
-            'p_workspace': workspace_id,
-            'p_snapshot_track_id': current_track,
-        })
-        if resp.status_code == 200:
-            return jsonify(resp.json() or {})
-        logger.warning('[tv-station] report-failure rpc %s: %s', resp.status_code, (resp.text or '')[:300])
-        return jsonify({'error': 'Falha ao reportar falha de mídia'}), 502
-    except Exception as exc:
-        logger.error('Erro em /api/tv/station/report-failure: %s', exc)
         return jsonify({'error': 'Erro interno'}), 500
 
 
@@ -4036,6 +2799,208 @@ def chamados_reports():
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Solicitações públicas de reserva do ReservaLab (validação manual pelo NSA)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@_route_once('/api/public/reservalab/workspaces', methods=['GET'])
+def public_reservalab_workspaces():
+    if not _require_supabase():
+        return jsonify({'error': 'Supabase não configurado.'}), 503
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?select=id,name,lab_count,disabled_apps&order=name',
+            headers=_supabase_headers(), timeout=10,
+        )
+        if not resp.ok:
+            return jsonify({'error': 'Não foi possível listar as unidades.'}), 502
+        rows = [
+            {'id': row['id'], 'name': row['name'], 'lab_count': int(row.get('lab_count') or 0)}
+            for row in (resp.json() or [])
+            if 'reservelab' not in (row.get('disabled_apps') or []) and int(row.get('lab_count') or 0) > 0
+        ]
+        return jsonify({'workspaces': rows})
+    except Exception as exc:
+        logger.warning('Falha ao listar unidades públicas ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível listar as unidades.'}), 503
+
+
+@_route_once('/api/public/reservalab/context', methods=['GET'])
+def public_reservalab_context():
+    workspace_id = (request.args.get('workspace_id') or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', workspace_id):
+        return jsonify({'error': 'Selecione uma unidade válida.'}), 400
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,name,lab_count,disabled_apps',
+            headers=_supabase_headers(), timeout=10,
+        )
+        rows = resp.json() if resp.ok else []
+        if not rows:
+            return jsonify({'error': 'Unidade não encontrada.'}), 404
+        if 'reservelab' in (rows[0].get('disabled_apps') or []) or int(rows[0].get('lab_count') or 0) < 1:
+            return jsonify({'error': 'ReservaLab não está disponível nesta unidade.'}), 403
+        return jsonify({'workspace': {'id': rows[0]['id'], 'name': rows[0]['name'], 'lab_count': rows[0].get('lab_count') or 0},
+                        'form_issued_at_signed': _sign_form_issued(workspace_id, int(time.time()))})
+    except Exception as exc:
+        logger.warning('Falha ao carregar contexto público ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível carregar a unidade.'}), 503
+
+
+@_route_once('/api/public/reservalab/requests', methods=['POST'])
+def public_reservalab_request_create():
+    body = request.get_json(silent=True) or {}
+    workspace_id = str(body.get('workspace_id') or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', workspace_id):
+        return jsonify({'error': 'Unidade inválida.'}), 400
+    if (body.get('website') or '').strip():
+        return jsonify({'status': 'ok'}), 200
+    issued = _verify_form_issued(workspace_id, body.get('form_issued_at_signed'))
+    if issued is None or time.time() - issued < 2:
+        return jsonify({'error': 'Aguarde alguns segundos e tente novamente.'}), 400
+    if not _check_rate_limit(f'labresreq:ip:{workspace_id}:{_get_client_ip()}', max_requests=8, window_seconds=3600):
+        return jsonify({'error': 'Muitas solicitações. Tente novamente mais tarde.'}), 429
+
+    def clean(key, limit, required=True):
+        value = body.get(key)
+        value = value.strip() if isinstance(value, str) else ''
+        if required and not value:
+            raise ValueError(key)
+        if len(value) > limit:
+            raise ValueError(key)
+        return value
+
+    try:
+        name = clean('requester_name', 120)
+        email = clean('requester_email', 254).lower()
+        professor = clean('professor', 120)
+        assunto = clean('assunto', 160)
+        finalidade = clean('finalidade', 2000)
+        observacoes = clean('observacoes', 2000, False)
+        # Evita regex com quantificadores sobre entrada pública. A validação
+        # explícita é linear e mantém limites compatíveis com endereços comuns.
+        local, separator, domain = email.partition('@')
+        labels = domain.split('.') if separator else []
+        valid_local_chars = set("abcdefghijklmnopqrstuvwxyz0123456789.!#$%&'*+/=?^_`{|}~-")
+        valid_domain_chars = set("abcdefghijklmnopqrstuvwxyz0123456789-")
+        if (
+            not separator
+            or '@' in domain
+            or not local
+            or len(local) > 64
+            or not domain
+            or len(domain) > 253
+            or local.startswith('.')
+            or local.endswith('.')
+            or '..' in local
+            or any(ch not in valid_local_chars for ch in local)
+            or len(labels) < 2
+            or any(
+                not label
+                or len(label) > 63
+                or label.startswith('-')
+                or label.endswith('-')
+                or any(ch not in valid_domain_chars for ch in label)
+                for label in labels
+            )
+        ):
+            raise ValueError('email')
+        data_value = clean('data', 10)
+        requested_date = date.fromisoformat(data_value)
+        today_sp = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+        if requested_date < today_sp:
+            raise ValueError('data')
+        start = clean('horario_inicio', 5)
+        end = clean('horario_fim', 5)
+        start_time = datetime.strptime(start, '%H:%M').time()
+        end_time = datetime.strptime(end, '%H:%M').time()
+        if start_time < datetime.strptime('07:00', '%H:%M').time() or end_time > datetime.strptime('20:00', '%H:%M').time() or end_time <= start_time:
+            raise ValueError('horario')
+        if requested_date == today_sp and start_time <= datetime.now(ZoneInfo('America/Sao_Paulo')).time().replace(tzinfo=None):
+            raise ValueError('horario_passado')
+        labs = body.get('labs')
+        if not isinstance(labs, list) or not 1 <= len(labs) <= 2 or len(set(labs)) != len(labs) or any(not re.fullmatch(r'LAB[0-9]{2}', str(x)) for x in labs):
+            raise ValueError('labs')
+        alunos = body.get('alunos')
+        if alunos in ('', None): alunos = None
+        else:
+            alunos = int(alunos)
+            if not 1 <= alunos <= 200: raise ValueError('alunos')
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({'error': 'Confira os campos, a data, os horários e os laboratórios.'}), 400
+
+    try:
+        workspace_resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=id,lab_count,disabled_apps',
+            headers=_supabase_headers(), timeout=10,
+        )
+        workspace_rows = workspace_resp.json() if workspace_resp.ok else []
+        if not workspace_rows:
+            return jsonify({'error': 'Unidade não encontrada.'}), 404
+        if 'reservelab' in (workspace_rows[0].get('disabled_apps') or []):
+            return jsonify({'error': 'ReservaLab não está disponível nesta unidade.'}), 403
+        lab_count = int(workspace_rows[0].get('lab_count') or 0)
+        if any(int(lab[3:]) > lab_count for lab in labs):
+            return jsonify({'error': 'Um dos laboratórios não está disponível nesta unidade.'}), 400
+
+        # Se a solicitação vier de uma sessão autenticada válida, preserva o autor
+        # da solicitação. O corpo público nunca pode escolher esse identificador.
+        requester_user_id = None
+        auth_token = _get_token_from_request()
+        if auth_token:
+            try:
+                auth_payload = _verify_jwt(auth_token)
+            except Exception:
+                auth_payload = None
+            if isinstance(auth_payload, dict) and auth_payload.get('sub'):
+                requester_user_id = str(auth_payload['sub'])
+
+        tracking_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
+        payload = {
+            'workspace_id': workspace_id, 'tracking_token_hash': token_hash,
+            'requester_user_id': requester_user_id,
+            'requester_name': name, 'requester_email': email, 'professor': professor,
+            'assunto': assunto, 'finalidade': finalidade, 'observacoes': observacoes,
+            'alunos': alunos, 'data': data_value, 'horario_inicio': start,
+            'horario_fim': end, 'labs': labs, 'status': 'pendente',
+        }
+        created = requests.post(
+            f'{_SUPABASE_URL}/rest/v1/lab_reservation_requests',
+            headers={**_supabase_headers(), 'Prefer': 'return=representation'},
+            json=payload, timeout=10,
+        )
+        if not created.ok:
+            logger.error('Falha ao registrar solicitação pública ReservaLab: %s', created.text[:500])
+            return jsonify({'error': 'Não foi possível registrar a solicitação. Tente novamente.'}), 503
+        row = (created.json() or [{}])[0]
+        return jsonify({'request_id': row.get('id'), 'tracking_token': tracking_token, 'status': 'pendente'}), 201
+    except Exception as exc:
+        logger.error('Erro ao criar solicitação pública ReservaLab: %s', exc)
+        return jsonify({'error': 'Serviço temporariamente indisponível.'}), 503
+
+
+@_route_once('/api/public/reservalab/requests/status', methods=['GET'])
+def public_reservalab_request_status():
+    tracking_token = request.headers.get('X-Reservation-Tracking-Token', '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', tracking_token or ''):
+        return jsonify({'error': 'Solicitação não encontrada.'}), 404
+    token_hash = hashlib.sha256(tracking_token.encode()).hexdigest()
+    try:
+        resp = requests.get(
+            f'{_SUPABASE_URL}/rest/v1/lab_reservation_requests?tracking_token_hash=eq.{token_hash}'
+            '&select=id,requester_name,professor,assunto,data,horario_inicio,horario_fim,labs,status,rejection_reason,created_at,decided_at',
+            headers=_supabase_headers(), timeout=10,
+        )
+        rows = resp.json() if resp.ok else []
+        if not rows:
+            return jsonify({'error': 'Solicitação não encontrada.'}), 404
+        return jsonify({'request': rows[0]})
+    except Exception as exc:
+        logger.warning('Falha ao consultar solicitação pública ReservaLab: %s', exc)
+        return jsonify({'error': 'Não foi possível consultar a solicitação.'}), 503
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Endpoints públicos do chamado (acesso do professor via tracking token)
 # ──────────────────────────────────────────────────────────────────────────────
 #
@@ -5723,7 +4688,7 @@ def chamados_reminders_check():
 def _safe_push_action_url(value) -> bool:
     """Aceita rotas internas do PWA sem afrouxar proteção de URLs externas.
 
-    `_is_safe_url` do ReservaLab foi feito para fetch externo e exige
+    `_is_safe_url` do Core é usado para validar fetch externo e exige
     http(s) absoluto. Links do PWA são root-relative, como /chamados/tickets/id.
     """
     if not isinstance(value, str) or not value:
@@ -5788,8 +4753,8 @@ def _created_push_still_actionable(action_url, workspace_id):
 
 # Only these explicitly opted-in operational events can populate the bell.
 _PERIODIC_BELL_LEVELS = {
-    ('reservalab', 'tablet'): 'full',
-    ('reservalab', 'lab-reserva'): 'full',
+    ('reservelab', 'tablet'): 'full',
+    ('reservelab', 'lab-reserva'): 'lab',
     ('stock', 'overdue'): None,
     ('stock', 'stock-expiry'): None,
     ('pc-care', 'pcare-part'): None,
@@ -5804,13 +4769,18 @@ def _persist_periodic_bell(event_id, payload, title, message, action_url):
         raise ValueError('invalid periodic bell scope')
     # The existing outbox owns delivery. This INSERT must NOT create a
     # second outbox event. Stable ID + conflict ignore makes retry idempotent.
+    target_user = payload.get('target_user_id')
+    targeted_lab_reminder = module == 'reservelab' and context == 'lab-reserva' and target_user
     row = {
         'id': f'periodic:{module}:{context}:{event_id}',
         'title': title, 'body': message, 'module': module,
-        'workspace_id': workspace, 'audience': 'workspace',
+        'workspace_id': workspace,
+        'audience': 'user' if targeted_lab_reminder else 'workspace',
         'type': 'maintenance' if module == 'pc-care' else ('asset' if module == 'stock' else 'system'),
         'severity': 'warning', 'action_url': action_url,
     }
+    if targeted_lab_reminder:
+        row['target_user_id'] = str(target_user)
     if not _require_supabase():
         raise RuntimeError('bell database unavailable')
     response = requests.post(
@@ -5871,6 +4841,8 @@ def _periodic_bell_authorizer(user_id):
         pair = (parts[1], parts[2])
         if pair not in _PERIODIC_BELL_LEVELS:
             return False
+        if row.get('audience') == 'user' and str(row.get('target_user_id') or '') != str(user_id):
+            return False
         member = memberships.get(str(row.get('workspace_id')))
         if not member:
             return False
@@ -5882,40 +4854,135 @@ def _periodic_bell_authorizer(user_id):
     return allowed
 
 
-def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None):
-    """Fresh per-campus source read; never substitute the global spreadsheet.
-    Reuse a successful snapshot for at most 30s within this worker batch only.
-    An unavailable/invalid source is a retry, not a confirmed cancellation.
+def _lab_reservation_event_current(workspace_id, reservation_id, expected_status, expected_updated_at):
+    """Descarta Push obsoleto se a reserva foi alterada após o evento entrar no outbox."""
+    try:
+        workspace_uuid = str(uuid.UUID(str(workspace_id)))
+        reservation_uuid = str(uuid.UUID(str(reservation_id)))
+        expected = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+        if expected.tzinfo is None:
+            raise ValueError('timezone required')
+        expected = expected.astimezone(timezone.utc)
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('invalid lab reservation event identity') from exc
+    if not _require_supabase():
+        raise RuntimeError('lab reservation event revalidation unavailable')
+    response = requests.get(
+        f'{_SUPABASE_URL}/rest/v1/lab_reservations',
+        params={
+            'id': f'eq.{reservation_uuid}',
+            'workspace_id': f'eq.{workspace_uuid}',
+            'select': 'id,status,updated_at',
+        },
+        headers=_supabase_headers(), timeout=8,
+    )
+    if not response.ok:
+        raise RuntimeError('lab reservation event revalidation failed')
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) > 1:
+        raise RuntimeError('invalid lab reservation event response')
+    if not rows:
+        return False
+    row = rows[0]
+    if str(row.get('id')) != reservation_uuid or str(row.get('status')) != str(expected_status):
+        return False
+    try:
+        actual = datetime.fromisoformat(str(row['updated_at']).replace('Z', '+00:00'))
+        if actual.tzinfo is None:
+            raise ValueError('timezone required')
+        actual = actual.astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('invalid current lab reservation timestamp') from exc
+    return abs((actual - expected).total_seconds()) <= 1
+
+
+def _lab_reminder_current(workspace_id, reservation_id, expires_at, snapshots=None, expected_updated_at=None):
+    """Revalida somente as reservas do dia do lembrete, sem fallback de planilha.
+
+    O snapshot é limitado por workspace/dia e dura no máximo 30s. A versão
+    updated_at também invalida eventos quando os detalhes mudam sem reagendamento.
     """
-    if not workspace_id or not reservation_id:
-        raise ValueError('lab reminder missing identity or scope')
-    cached = snapshots.get(workspace_id) if snapshots is not None else None
+    if not workspace_id or not reservation_id or not expires_at:
+        raise ValueError('lab reminder missing identity, scope or start time')
+    try:
+        campus_tz = ZoneInfo('America/Sao_Paulo')
+        expected = datetime.fromisoformat(str(expires_at).replace('Z', '+00:00'))
+        if expected.tzinfo is None:
+            expected = expected.replace(tzinfo=campus_tz)
+        else:
+            expected = expected.astimezone(campus_tz)
+    except (TypeError, ValueError) as exc:
+        raise ValueError('invalid lab reservation reminder start time') from exc
+
+    reminder_day = expected.date().isoformat()
+    snapshot_key = f'{workspace_id}:{reminder_day}'
+    cached = snapshots.get(snapshot_key) if snapshots is not None else None
     if cached is not None and time.monotonic() - cached[0] <= 30:
-        rows = cached[1]
+        rows_by_id = cached[1]
     else:
         if not _require_supabase():
             raise RuntimeError('lab revalidation unavailable')
         response = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces',
-            params={'id': f'eq.{workspace_id}', 'select': 'id,spreadsheet_url,lab_count'},
+            f'{_SUPABASE_URL}/rest/v1/lab_reservations',
+            params={
+                'workspace_id': f'eq.{workspace_id}',
+                'data': f'eq.{reminder_day}',
+                'status': 'eq.ativa',
+                'select': 'id,data,horario_inicio,updated_at',
+            },
             headers=_supabase_headers(), timeout=8,
         )
         if not response.ok:
-            raise RuntimeError('lab workspace revalidation failed')
-        workspaces = response.json()
-        if not isinstance(workspaces, list):
-            raise RuntimeError('invalid lab workspace response')
-        if not workspaces or not workspaces[0].get('spreadsheet_url'):
-            return False
-        workspace = workspaces[0]
-        today, upcoming = _parse_spreadsheet(
-            workspace['spreadsheet_url'], lab_count=int(workspace.get('lab_count') or 2), strict=True,
-        )
-        rows = [*today, *upcoming]
+            raise RuntimeError('lab reservation revalidation failed')
+        rows = response.json()
+        if not isinstance(rows, list):
+            raise RuntimeError('invalid lab reservation response')
+        rows_by_id = {str(row.get('id')): row for row in rows if row.get('id')}
         if snapshots is not None:
-            snapshots[workspace_id] = (time.monotonic(), rows)
-    # reservation_id covers date, time, lab(s), professor and booker.
-    return any(str(row.get('reservation_id') or '') == str(reservation_id) for row in rows)
+            snapshots[snapshot_key] = (time.monotonic(), rows_by_id)
+
+    row = rows_by_id.get(str(reservation_id))
+    if not row:
+        return False
+    try:
+        actual = datetime.fromisoformat(
+            str(row['data'])[:10] + 'T' + str(row['horario_inicio'])[:8]
+        ).replace(tzinfo=campus_tz)
+        if abs((actual - expected).total_seconds()) > 60:
+            return False
+        if expected_updated_at:
+            expected_version = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+            actual_version = datetime.fromisoformat(str(row.get('updated_at') or '').replace('Z', '+00:00'))
+            if expected_version.tzinfo is None or actual_version.tzinfo is None:
+                raise ValueError('timezone required')
+            if abs((actual_version.astimezone(timezone.utc) - expected_version.astimezone(timezone.utc)).total_seconds()) > 1:
+                return False
+        return True
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('invalid lab reservation reminder identity') from exc
+
+
+def _lab_waitlist_event_current(workspace_id, waitlist_id):
+    """Confirma no Postgres que o intervalo da lista de espera continua livre."""
+    try:
+        workspace_uuid = str(uuid.UUID(str(workspace_id)))
+        waitlist_uuid = str(uuid.UUID(str(waitlist_id)))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('invalid lab waitlist event identity') from exc
+    if not _require_supabase():
+        raise RuntimeError('lab waitlist revalidation unavailable')
+    response = requests.post(
+        f'{_SUPABASE_URL}/rest/v1/rpc/lab_waitlist_event_is_current',
+        headers=_supabase_headers(),
+        json={'p_workspace_id': workspace_uuid, 'p_waitlist_id': waitlist_uuid},
+        timeout=8,
+    )
+    if not response.ok:
+        raise RuntimeError('lab waitlist revalidation failed')
+    result = response.json()
+    if not isinstance(result, bool):
+        raise RuntimeError('invalid lab waitlist revalidation response')
+    return result
 
 
 def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
@@ -5925,7 +4992,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
 
     title = str(payload.get('title') or 'LabHub')[:160]
     message = str(payload.get('body') or '')[:2000]
-    module = payload.get('module') or None
+    module = str(payload.get('module') or '').strip().lower() or None
     workspace_id = payload.get('workspace_id') or None
     user_id = payload.get('target_user_id') or None
     role = payload.get('target_role') or None
@@ -5956,7 +5023,7 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if datetime.now(timezone.utc) >= expires_at:
             return True  # obsolete reservation: do not deliver after its start
 
-    if module == 'reservalab' and context == 'tablet' and payload.get('reservation_id'):
+    if module == 'reservelab' and context == 'tablet' and payload.get('reservation_id'):
         # A queued tablet reminder must not outlive a cancellation, reschedule
         # or campus transfer. A failed read leaves the event available for retry.
         try:
@@ -5986,17 +5053,35 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         if current_start != expires_at:
             return True
 
-    if module == 'reservalab' and context == 'lab-reserva' and payload.get('reservation_id'):
+    if module == 'reservelab' and context == 'lab-waitlist-available':
+        if not payload.get('waitlist_id'):
+            raise ValueError('waitlist notification missing identity')
+        if not _lab_waitlist_event_current(workspace_id, payload['waitlist_id']):
+            logger.info('[notifications] aviso de lista de espera obsoleto descartado: %s', event_id)
+            return True
+
+    if module == 'reservelab' and context == 'lab-reserva' and payload.get('reservation_id'):
         if not payload.get('expires_at'):
             raise ValueError('lab reminder missing start time')
-        if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots):
+        if not _lab_reminder_current(workspace_id, payload['reservation_id'], expires_at, lab_snapshots, expected_updated_at=payload.get('updated_at')):
             return True
         # Source reads can take time; recheck before publishing the reminder.
         if datetime.now(timezone.utc) >= expires_at:
             return True
 
-    # Preserve the operational recipient restriction of the legacy reminder.
-    if module == 'reservalab' and context in ('lab-reserva', 'tablet'):
+    if module == 'reservelab' and context in ('lab-created', 'lab-updated'):
+        if not _lab_reservation_event_current(
+            workspace_id,
+            payload.get('reservation_id'),
+            payload.get('reservation_status'),
+            payload.get('updated_at'),
+        ):
+            return True
+
+    # Lab operations are delivered only to users with full ReservaLab access.
+    if module == 'reservelab' and context in ('lab-reserva', 'lab-created', 'lab-updated'):
+        min_level = 'lab'
+    elif module == 'reservelab' and context == 'tablet':
         min_level = 'full'
 
     if module == 'auth' and context == 'pending-user':
@@ -6034,14 +5119,15 @@ def _deliver_outbox_notification(event_id, payload, *, lab_snapshots=None):
         eligible_admins = None
 
     targeting_module = module
-    if module and module not in _MODULE_PUSH_ACTIONS:
+    known_push_modules = {'chamados', 'reservelab', 'stock', 'pc-care', 'tv'}
+    if module and module not in known_push_modules:
         # Eventos de autenticação/aprovação são direcionados ao usuário e não
         # dependem de Action de um módulo de produto. Outros módulos sem regra
         # RBAC cadastrada falham fechados em vez de virar broadcast.
         if user_id or target_super_admin is True:
             targeting_module = None
         else:
-            raise ValueError('módulo sem política RBAC de Push')
+            raise ValueError(f'módulo sem política RBAC de Push: {module!r}; disponíveis={sorted(_MODULE_PUSH_ACTIONS)}')
     strict_stock_movement = module == 'stock' and context in ('stock-loan', 'stock-return')
     if strict_stock_movement and not workspace_id:
         raise ValueError('movimento de estoque sem campus')
@@ -6268,10 +5354,10 @@ def notifications_qstash_tick():
                 results[inventory_kind] = {'error': 'check failed'}
         try:
             outcome = _internal_push_check(strict_scope=True)
-            results['reservalab'] = outcome if isinstance(outcome, dict) else {'error': 'invalid result'}
+            results['reservelab'] = outcome if isinstance(outcome, dict) else {'error': 'invalid result'}
         except Exception as exc:
             logger.warning('[notifications] reservation periodic failed: %s', type(exc).__name__)
-            results['reservalab'] = {'error': 'check failed'}
+            results['reservelab'] = {'error': 'check failed'}
         queued = sum(int(result.get('queued') or 0) for result in results.values())
         delivery, code = ({'status': 'not_needed'}, 200)
         if queued:
@@ -6279,6 +5365,14 @@ def notifications_qstash_tick():
         failed = (queue_code != 200 or code != 200 or workflow_result.get('error')
                   or workflow_result.get('reconcile_error')
                   or any(result.get('error') for result in results.values()))
+        if not failed:
+            try:
+                # Only the signed periodic schedule can establish ownership.
+                # Event wake-ups use TICK_BODY and never update this heartbeat.
+                _record_periodic_heartbeat(redis)
+            except Exception as exc:
+                logger.warning('[notifications] heartbeat QStash indisponível: %s', type(exc).__name__)
+                failed = True
         return jsonify({
             'status': 'error' if failed else 'ok',
             'periodic': results,
@@ -6558,59 +5652,8 @@ def admin_wipe():
         return jsonify({'error': 'Erro interno'}), 500
 
 
-# ── App data purge (TV) ──────────────────────────────────────────────────────
-#
-# Fluxo do PR 5: describe (contagens reais) → backup obrigatório → purge
-# transacional → audit. Toda a lógica destrutiva vive em UMA função SQL
-# (public.purge_tv_app_data, migration 032) executada via rpc: ou tudo
-# acontece (backup + deletes + audit) ou nada acontece.
-#
-# Autorização: @require_auth + @require_workspace validam identidade e
-# membership; o gate de gerência resolve a Action 'admin.app.purge' (escopo
-# workspace) no RBAC 2.0 (memberships/role_permissions) — super admin ⇒ allow;
-# default deny. Não há fallback por profile.role (F2-C: RBAC 2.0 ON-only).
-#
-# Workspace NUNCA vem do corpo como autoridade: g.workspace_id é resolvido e
-# validado pelo require_workspace (membership contra o JWT); o valor é apenas
-# repassado às funções SQL, que escopam todos os predicates por ele.
-
-APP_DATA_PURGE_MAX_ROWS = 50000
-APP_DATA_PURGE_MAX_BYTES = 32 * 1024 * 1024  # 32 MB de JSONB
-
-SUPPORTED_PURGE_APPS = ('tv',)
-
-
-def _require_workspace_app_manager():
-    """403 a menos que o usuário tenha permissão de gerência do app do workspace.
-
-    Autoridade única do RBAC 2.0 (ON-only): resolve 'admin.app.purge' no
-    workspace via rbac_can — super admin ⇒ allow (bypass); permissões/overrides
-    das tabelas RBAC; default deny. Nenhum fallback por profile.role.
-
-    Retorna Response de erro ou None.
-    """
-    user = getattr(g, 'user', None) or {}
-    result = rbac_two_can(user, getattr(g, 'workspace_id', None), 'admin.app.purge', scope='workspace')
-    if result:
-        return None
-    return _forbidden('Permissão insuficiente')
-
-
-def _validate_purge_app_id():
-    """Valida appId/app_id do corpo contra os apps suportados hoje (apenas tv).
-
-    Retorna (app_id, error_response). Campos workspace_id/workspace no corpo são
-    ignorados como autoridade — quem manda é g.workspace_id.
-    """
-    body = request.get_json(silent=True) or {}
-    app_id, error_kind, error_message = _validate_app_data_purge_input(
-        body, g.workspace_id, SUPPORTED_PURGE_APPS
-    )
-    if error_kind in ('required', 'unsupported'):
-        return None, (jsonify({'error': error_message}), 400)
-    if error_kind == 'workspace':
-        return None, _forbidden(error_message)
-    return app_id, None
+def _supabase_unavailable():
+    return jsonify({'error': 'Supabase não configurado'}), 503
 
 
 def _rpc(function_name: str, params: dict):
@@ -6621,98 +5664,6 @@ def _rpc(function_name: str, params: dict):
         json=params,
         timeout=60,
     )
-
-
-def _supabase_unavailable():
-    return jsonify({'error': 'Supabase não configurado'}), 503
-
-
-@_route_once('/api/admin/app-data/describe', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-@require_action_rbac('admin.app.purge', scope='workspace')
-def admin_app_data_describe():
-    """Contagens reais dos dados de conteúdo da TV do workspace autenticado.
-
-    Body: {"appId": "tv"} (obrigatório; outros apps → 400).
-    Resposta: { ok, appId, workspaceId, tables:{...}, total }
-    """
-    manager_err = _require_workspace_app_manager()
-    if manager_err:
-        return manager_err
-
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return _supabase_unavailable()
-
-    app_id, err = _validate_purge_app_id()
-    if err:
-        return err
-
-    try:
-        resp = _rpc('describe_tv_app_data', _build_app_data_describe_rpc_payload(g.workspace_id))
-        if resp.status_code != 200:
-            logger.error("[app-data] describe rpc %s: %s", resp.status_code, resp.text[:300])
-            return jsonify({'error': 'Não foi possível calcular as contagens'}), 502
-        data = resp.json() or {}
-        return jsonify(_build_app_data_describe_payload(app_id, g.workspace_id, data))
-    except Exception as e:
-        logger.error("[app-data] describe error: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/app-data/purge', methods=['POST'])
-@require_auth
-@require_workspace
-@require_module_auth('tv')
-@require_action_rbac('admin.app.purge', scope='workspace')
-def admin_app_data_purge():
-    """Limpa os dados de conteúdo da TV do workspace autenticado.
-
-    Ordem garantida server-side (uma única transação SQL):
-      contagens → guarda de tamanho → BACKUP → DELETEs → AUDIT.
-    Backup falhou/estourou limite ⇒ nada é apagado.
-
-    Body: {"appId": "tv"}. workspace_id do corpo nunca é autoridade.
-    Concorrência: advisory lock por workspace dentro da função SQL serializa
-    purges simultâneos (o segundo executa depois e encontra zero linhas).
-    """
-    manager_err = _require_workspace_app_manager()
-    if manager_err:
-        return manager_err
-
-    if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
-        return _supabase_unavailable()
-
-    app_id, err = _validate_purge_app_id()
-    if err:
-        return err
-
-    actor = g.user or {}
-    actor_name = _app_data_actor_name(actor)
-
-    try:
-        resp = _rpc('purge_tv_app_data', _build_app_data_purge_rpc_payload(
-            g.workspace_id, g.user_id, actor_name, APP_DATA_PURGE_MAX_ROWS, APP_DATA_PURGE_MAX_BYTES,
-        ))
-
-        if resp.status_code == 200:
-            data = resp.json() or {}
-            payload = _build_app_data_purge_payload(app_id, data)
-            total = payload['totalDeleted']
-            logger.info(
-                "[app-data] purge ws=%s app=%s total=%s backup=%s audit=%s actor=%s",
-                g.workspace_id, app_id, total, payload.get('backupId'), payload.get('auditId'), g.user_id,
-            )
-            return jsonify(payload)
-
-        text = resp.text or ''
-        logger.error("[app-data] purge rpc %s: %s", resp.status_code, text[:300])
-        error_payload, error_status = _app_data_purge_error_response(text)
-        return jsonify(error_payload), error_status
-    except Exception as e:
-        logger.error("[app-data] purge error: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
 
 
 @_route_once('/api/chamados/<ticket_id>/events', methods=['GET'])
@@ -7511,113 +6462,19 @@ def chamados_transfer(ticket_id):
         return jsonify({'error': 'Erro interno'}), 500
 
 
-def _send_email_via_resend(to, subject, html):
-    """Envia email via Resend (API REST). Retorna (ok, erro)."""
-    api_key = os.environ.get('RESEND_API_KEY', '').strip()
-    from_addr = os.environ.get('EMAIL_FROM', '').strip() or 'LabHub <labhub@resend.dev>'
-    if not api_key:
-        return False, 'RESEND_API_KEY não configurado no servidor'
-    if not to:
-        return False, 'Informe o destinatário do email'
-    try:
-        resp = requests.post(
-            'https://api.resend.com/emails',
-            headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
-            json={'from': from_addr, 'to': [to], 'subject': subject, 'html': html},
-            timeout=15,
-        )
-        if not resp.ok:
-            return False, f'Resend retornou {resp.status_code}: {resp.text[:200]}'
-        return True, ''
-    except Exception as e:
-        logger.error('Erro ao enviar email via Resend: %s', e)
-        return False, 'Falha de rede ao enviar o email'
-
-
-def _build_weekly_report_html(report, workspace_name):
-    """Monta o HTML do resumo semanal de chamados (usado no email)."""
-    total = report.get('total', 0)
-    by_status = report.get('byStatus', {})
-    by_room = report.get('byRoom', []) or []
-    by_tech = report.get('byTechnician', []) or []
-    feedback = report.get('feedback', {})
-
-    status_rows = ''.join(
-        f'<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;color:#374151">{label}</td>'
-        f'<td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;color:#111827;text-align:right;font-weight:600">{by_status.get(status, 0)}</td></tr>'
-        for status, label in [
-            ('aberto', 'Abertos'),
-            ('a_caminho', 'Técnico a caminho'),
-            ('em_atendimento', 'Em atendimento'),
-            ('resolvido', 'Resolvidos'),
-            ('fechado', 'Fechados'),
-        ]
+def _send_email_via_resend(to, subject, html, *, actor_id='', workspace_id='', purpose='chamados.weekly_report'):
+    """Adaptador legado: todo envio passa pelo serviço de e-mail do Core."""
+    ok, error, _metadata = _core_send_email(
+        to=to,
+        subject=subject,
+        html=html,
+        purpose=purpose,
+        actor_id=actor_id,
+        workspace_id=workspace_id,
+        requests_client=requests,
+        redis_client=redis,
     )
-
-    room_rows = ''.join(
-        f'<tr><td style="padding:5px 12px;border-bottom:1px solid #e5e7eb;color:#374151">{room}</td>'
-        f'<td style="padding:5px 12px;border-bottom:1px solid #e5e7eb;color:#111827;text-align:right;font-weight:600">{count}</td></tr>'
-        for room, count in by_room[:8]
-    ) or '<tr><td style="padding:6px 12px;color:#6b7280">Sem chamados no período</td></tr>'
-
-    tech_rows = ''.join(
-        f'<tr><td style="padding:5px 12px;border-bottom:1px solid #e5e7eb;color:#374151">{t["name"]}</td>'
-        f'<td style="padding:5px 12px;border-bottom:1px solid #e5e7eb;color:#111827;text-align:right">{t["resolved"]} resolvido(s)</td></tr>'
-        for t in by_tech[:6]
-    ) or '<tr><td style="padding:6px 12px;color:#6b7280">Nenhum técnico com chamados no período</td></tr>'
-
-    avg = report.get('avgResolutionHours')
-    avg_txt = f'{avg}h' if avg is not None else '—'
-    fb_count = feedback.get('count', 0)
-    fb_avg = feedback.get('average')
-    fb_txt = f'{fb_avg:.1f} / 5 ({fb_count} avaliações)' if fb_avg is not None else f'{fb_count} avaliações' if fb_count else 'Sem avaliações'
-
-    ws_name = workspace_name or 'todas as unidades'
-
-    return f"""\
-<!DOCTYPE html>
-<html lang="pt-BR">
-<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif">
-  <div style="max-width:560px;margin:24px auto;background:#ffffff;border-radius:12px;overflow:hidden">
-    <div style="background:linear-gradient(135deg,#f59e0b,#ea580c);padding:24px 28px">
-      <h1 style="margin:0;color:#ffffff;font-size:20px">LabHub · Resumo Semanal</h1>
-      <p style="margin:6px 0 0;color:#fef3c7;font-size:13px">{ws_name}</p>
-    </div>
-    <div style="padding:24px 28px">
-      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
-        <tr>
-          <td style="text-align:center;background:#fef3c7;border-radius:8px;padding:14px">
-            <p style="margin:0;font-size:28px;font-weight:700;color:#111827">{total}</p>
-            <p style="margin:2px 0 0;font-size:12px;color:#6b7280">chamados na semana</p>
-          </td>
-          <td style="width:12px"></td>
-          <td style="text-align:center;background:#ecfdf5;border-radius:8px;padding:14px">
-            <p style="margin:0;font-size:28px;font-weight:700;color:#111827">{avg_txt}</p>
-            <p style="margin:2px 0 0;font-size:12px;color:#6b7280">tempo médio de resolução</p>
-          </td>
-        </tr>
-      </table>
-
-      <h2 style="margin:0 0 8px;font-size:15px;color:#111827">Por status</h2>
-      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">{status_rows}</table>
-
-      <h2 style="margin:0 0 8px;font-size:15px;color:#111827">Top salas</h2>
-      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">{room_rows}</table>
-
-      <h2 style="margin:0 0 8px;font-size:15px;color:#111827">Técnicos</h2>
-      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">{tech_rows}</table>
-
-      <p style="margin:0;font-size:13px;color:#374151">
-        Satisfação dos professores: <strong>{fb_txt}</strong>
-      </p>
-    </div>
-    <div style="padding:14px 28px;background:#f9fafb;border-top:1px solid #e5e7eb">
-      <p style="margin:0;font-size:11px;color:#9ca3af">Gerado automaticamente pelo LabHub · {datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M UTC')}</p>
-    </div>
-  </div>
-</body>
-</html>
-"""
+    return ok, error
 
 
 @_route_once('/api/chamados/reports/weekly-email', methods=['POST'])
@@ -7668,11 +6525,15 @@ def chamados_reports_weekly_email():
         html = _build_weekly_report_html(report, workspace_name)
 
         to = str(body.get('to') or '').strip() or os.environ.get('REPORT_EMAIL_TO', '').strip()
-        ok, err = _send_email_via_resend(to, f'LabHub · Resumo semanal de chamados ({report["total"]})', html)
+        ok, err = _send_email_via_resend(
+            to, f'LabHub · Resumo semanal de chamados ({report["total"]})', html,
+            actor_id=str(user.get('id') or user.get('sub') or ''),
+            workspace_id=workspace_id or 'global',
+        )
         if not ok:
-            return jsonify({'error': err}), 400 if 'não configurado' in err or 'destinatário' in err else 502
+            return jsonify({'error': err}), (503 if 'desativado' in err or 'indisponível' in err else (429 if 'Limite de envio' in err or 'envio em andamento' in err else (400 if 'não configurado' in err or 'destinatário' in err or 'válido' in err else 502)))
 
-        return jsonify({'ok': True, 'total': report['total'], 'sent_to': to})
+        return jsonify({'ok': True, 'total': report['total'], 'sent_to': to, 'cooldown_seconds': 600})
     except Exception as e:
         logger.error("Erro interno na API: %s", e)
         return jsonify({'error': 'Erro interno'}), 500
@@ -7852,272 +6713,36 @@ def _require_super_admin():
     return None
 
 
-@_route_once('/api/admin/backups', methods=['GET'])
-@require_auth
-def admin_backups_list():
-    """List non-expired workspace backups. Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?expires_at=gt.{datetime.now(timezone.utc).isoformat()}'
-            f'&select=*&order=created_at.desc',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao buscar backups'}), 502
-        return jsonify({'backups': resp.json() or []})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/backups/prune', methods=['POST'])
-@require_auth
-@require_action_rbac('admin.backup.delete', scope='global')
-def admin_backups_prune():
-    """Delete expired backups. Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        resp = requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?expires_at=lt.{datetime.now(timezone.utc).isoformat()}',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao limpar backups'}), 502
-        return jsonify({'ok': True})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/backups/<backup_id>/restore', methods=['POST'])
-@require_auth
-@require_action_rbac('admin.backup.restore', scope='global')
-def admin_backups_restore(backup_id):
-    """Restore a workspace from backup. Super_admin only.
-
-    Flow: validate → read backup → check TTL → upsert workspace →
-          audit log → delete consumed backup → return success.
-    """
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_backup_id(backup_id):
-        return jsonify({'error': 'ID de backup inválido'}), 400
-    try:
-        # 1. Read backup
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?id=eq.{quote(backup_id)}&select=*',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao buscar backup'}), 502
-        rows = resp.json() or []
-        if not rows:
-            return jsonify({'error': 'Backup não encontrado'}), 404
-
-        backup = rows[0]
-        expires_at = backup.get('expires_at', '')
-        if _is_backup_expired(expires_at, datetime.now(timezone.utc)):
-            return jsonify({'error': 'Backup expirado'}), 410
-
-        workspace_data = backup.get('workspace_data')
-        if not _is_valid_workspace_backup_data(workspace_data):
-            return jsonify({'error': 'Dados do backup inválidos'}), 422
-
-        # 2. Restore workspace via upsert
-        upsert_resp = requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspaces',
-            headers={**_supabase_headers(), 'Prefer': 'resolution=merge-duplicates,return=minimal'},
-            json=workspace_data,
-            timeout=15,
-        )
-        if not upsert_resp.ok:
-            return jsonify({'error': 'Falha ao restaurar workspace'}), 502
-
-        # 3. Audit log
-        user = g.user or {}
-        actor_name = _admin_actor_display_name(user)
-        requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=build_workspace_audit_payload(
-                action='restore',
-                workspace_id=workspace_data.get('id'),
-                workspace_name=workspace_data.get('name'),
-                actor_id=g.user_id,
-                actor_name=actor_name,
-            ),
-            timeout=15,
-        )
-
-        # 4. Delete consumed backup
-        requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups?id=eq.{quote(backup_id)}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-
-        return jsonify({'ok': True, 'workspace_id': workspace_data.get('id')})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/backups/<backup_id>', methods=['DELETE'])
-@require_auth
-@require_action_rbac('admin.backup.delete', scope='global')
-def admin_backups_delete(backup_id):
-    """Delete a specific backup. Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_backup_id(backup_id):
-        return jsonify({'error': 'ID de backup inválido'}), 400
-    try:
-        resp = requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups?id=eq.{quote(backup_id)}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao excluir backup'}), 502
-        return jsonify({'ok': True})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/audit-logs', methods=['GET'])
-@require_auth
-@require_action_rbac('admin.audit.view', scope='global')
-def admin_audit_logs_list():
-    """List workspace audit logs (last 100). Super_admin only."""
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    try:
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs'
-            f'?select=*&order=created_at.desc&limit=100',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not resp.ok:
-            return jsonify({'error': 'Erro ao buscar logs'}), 502
-        return jsonify({'logs': resp.json() or []})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/workspaces/<workspace_id>/delete', methods=['POST'])
-@require_auth
-@require_action_rbac('admin.workspace.delete', scope='global')
-def admin_workspace_delete_with_backup(workspace_id):
-    """Delete a workspace with backup + audit. Super_admin only.
-
-    Atomic flow: validate → backup → delete workspace → audit → prune.
-    """
-    admin_err = _require_super_admin()
-    if admin_err:
-        return admin_err
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(workspace_id):
-        return jsonify({'error': 'ID de workspace inválido'}), 400
-
-    try:
-        # 1. Fetch workspace data for backup
-        ws_resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}&select=*',
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if not ws_resp.ok:
-            return jsonify({'error': 'Erro ao buscar workspace'}), 502
-        ws_rows = ws_resp.json() or []
-        if not ws_rows:
-            return jsonify({'error': 'Workspace não encontrado'}), 404
-
-        ws_data = ws_rows[0]
-        ws_name = ws_data.get('name', '')
-
-        # 2. Create backup
-        expires_at = (datetime.now(timezone.utc) + timedelta(days=_BACKUP_TTL_DAYS)).isoformat()
-        user = g.user or {}
-        actor_name = _admin_actor_display_name(user)
-        backup_resp = requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=build_workspace_backup_payload(
-                workspace_id=workspace_id,
-                workspace_name=ws_name,
-                workspace_data=ws_data,
-                deleted_by=g.user_id,
-                deleted_by_name=actor_name,
-                expires_at=expires_at,
-            ),
-            timeout=15,
-        )
-        if not backup_resp.ok:
-            return jsonify({'error': 'Falha ao criar backup'}), 502
-
-        # 3. Delete workspace
-        del_resp = requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspaces?id=eq.{quote(workspace_id)}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-        if not del_resp.ok:
-            return jsonify({'error': 'Falha ao excluir workspace'}), 502
-
-        # 4. Audit log
-        requests.post(
-            f'{_SUPABASE_URL}/rest/v1/workspace_audit_logs',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            json=build_workspace_audit_payload(
-                action='delete',
-                workspace_id=workspace_id,
-                workspace_name=ws_name,
-                actor_id=g.user_id,
-                actor_name=actor_name,
-            ),
-            timeout=15,
-        )
-
-        # 5. Prune expired (best-effort)
-        requests.delete(
-            f'{_SUPABASE_URL}/rest/v1/workspace_backups'
-            f'?expires_at=lt.{datetime.now(timezone.utc).isoformat()}',
-            headers={**_supabase_headers(), 'Prefer': 'return=minimal'},
-            timeout=15,
-        )
-
-        return jsonify({'ok': True, 'backup_name': ws_name})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+# Mutating backup/workspace routes are registered in the focused Admin module.
+_admin_backup_route_handlers = register_admin_backup_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_action_rbac=require_action_rbac,
+    require_super_admin=_require_super_admin,
+    require_supabase=_require_supabase,
+    jsonify=jsonify,
+    get_requests=lambda: requests,
+    supabase_url=_SUPABASE_URL,
+    supabase_headers=_supabase_headers,
+    quote=quote,
+    datetime=datetime,
+    timedelta=timedelta,
+    timezone=timezone,
+    logger=logger,
+    g=g,
+    is_valid_backup_id=_is_valid_backup_id,
+    is_valid_admin_uuid=_is_valid_admin_uuid,
+    is_valid_workspace_backup_data=_is_valid_workspace_backup_data,
+    is_backup_expired=_is_backup_expired,
+    actor_display_name=_admin_actor_display_name,
+    build_workspace_backup_payload=build_workspace_backup_payload,
+    build_workspace_audit_payload=build_workspace_audit_payload,
+    backup_ttl_days=_BACKUP_TTL_DAYS,
+)
+admin_backups_prune = _admin_backup_route_handlers["admin_backups_prune"]
+admin_backups_restore = _admin_backup_route_handlers["admin_backups_restore"]
+admin_backups_delete = _admin_backup_route_handlers["admin_backups_delete"]
+admin_workspace_delete_with_backup = _admin_backup_route_handlers["admin_workspace_delete_with_backup"]
 
 
 # ── Admin: memberships do usuário (RBAC 2.0) ──
@@ -8144,116 +6769,55 @@ def admin_workspace_delete_with_backup(workspace_id):
 # conceder acesso. Super-admin-only (plataforma).
 
 
-def _admin_membership_rpc_error(resp, log_tag):
-    """Extrai a mensagem de erro da RPC (sem vazar SQL) para mapeamento."""
-    msg = _membership_rpc_error_message(resp)
-    logger.error("[admin] %s rpc %s: %s", log_tag, resp.status_code, (resp.text or '')[:300])
-    return msg
+_admin_membership_route_handlers = register_admin_membership_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_admin=require_admin,
+    request=request,
+    jsonify=jsonify,
+    logger=logger,
+    require_supabase=_require_supabase,
+    is_valid_admin_uuid=_is_valid_admin_uuid,
+    validate_membership_workspace_id=_validate_membership_workspace_id,
+    membership_role_slug=_membership_role_slug,
+    rpc=_rpc,
+    build_membership_rpc_payload=_build_membership_rpc_payload,
+    membership_rpc_failure=_membership_rpc_failure,
+    membership_rpc_error_message=_membership_rpc_error_message,
+    uuid_re=_UUID_RE,
+)
+admin_upsert_membership = _admin_membership_route_handlers["admin_upsert_membership"]
+admin_remove_membership = _admin_membership_route_handlers["admin_remove_membership"]
+admin_set_manager = _admin_membership_route_handlers["admin_set_manager"]
 
+_admin_audit_route_handlers = register_admin_audit_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    require_action_rbac=require_action_rbac,
+    jsonify=jsonify,
+    logger=logger,
+    require_super_admin=_require_super_admin,
+    require_supabase=_require_supabase,
+    get_requests=lambda: requests,
+    supabase_url=_SUPABASE_URL,
+    supabase_headers=_supabase_headers,
+)
+admin_audit_logs_list = _admin_audit_route_handlers["admin_audit_logs_list"]
 
-@_route_once('/api/admin/users/<user_id>/membership', methods=['POST'])
-@require_auth
-@require_admin
-def admin_upsert_membership(user_id):
-    """Cria ou atualiza a membership de UMA unidade (migration 072).
-
-    Body: {"workspace_id": uuid, "role": "role-technician"}.
-    Sempre ativa (reativa suspensas/removidas); managed_by preservado.
-    Exige conta active — pending não recebe acesso (403).
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-    try:
-        body = request.get_json(silent=True) or {}
-        workspace_id = body.get('workspace_id')
-        if not _validate_membership_workspace_id(workspace_id):
-            return jsonify({'error': 'workspace_id inválido'}), 400
-        slug = _membership_role_slug(body.get('role'))
-        if not slug:
-            return jsonify({'error': 'Cargo desconhecido ou sem representação no servidor'}), 400
-
-        resp = _rpc('admin_upsert_membership', _build_membership_rpc_payload(
-            'upsert', user_id, workspace_id, role_slug=slug
-        ))
-        if resp.status_code != 200:
-            msg = _admin_membership_rpc_error(resp, 'upsert_membership')
-            error_message, error_status = _membership_rpc_failure('upsert', msg)
-            return jsonify({'error': error_message}), error_status
-        return jsonify({'ok': True, 'membership': resp.json() or {}})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/users/<user_id>/membership', methods=['DELETE'])
-@require_auth
-@require_admin
-def admin_remove_membership(user_id):
-    """Remove a membership de UMA unidade (migration 072).
-
-    Body: {"workspace_id": uuid}. Idempotente (inexistente → removed=false).
-    Dependentes de managed_by caem para NULL (FK 045). Não exige conta
-    active (limpeza só reduz acesso).
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-    try:
-        body = request.get_json(silent=True) or {}
-        workspace_id = body.get('workspace_id')
-        if not _validate_membership_workspace_id(workspace_id):
-            return jsonify({'error': 'workspace_id inválido'}), 400
-
-        resp = _rpc('admin_remove_membership', _build_membership_rpc_payload(
-            'remove', user_id, workspace_id
-        ))
-        if resp.status_code != 200:
-            msg = _admin_membership_rpc_error(resp, 'remove_membership')
-            error_message, error_status = _membership_rpc_failure('remove', msg)
-            return jsonify({'error': error_message}), error_status
-        return jsonify({'ok': True, 'removed': bool(resp.json())})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
-
-
-@_route_once('/api/admin/users/<user_id>/manager', methods=['POST'])
-@require_auth
-@require_admin
-def admin_set_manager(user_id):
-    """Define/limpa o responsável (managed_by) da membership da unidade (072).
-
-    Body: {"workspace_id": uuid, "manager_membership_id": uuid|null}.
-    Guarda estrutural no trigger 045 (mesma unidade, gestor ativo, sem
-    ciclo) — violações viram 400. Exige conta active.
-    """
-    if not _require_supabase():
-        return jsonify({'error': 'Supabase não configurado'}), 503
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-    try:
-        body = request.get_json(silent=True) or {}
-        workspace_id = body.get('workspace_id')
-        if not _validate_membership_workspace_id(workspace_id):
-            return jsonify({'error': 'workspace_id inválido'}), 400
-        manager_id = body.get('manager_membership_id')
-        if manager_id is not None and (not isinstance(manager_id, str) or not _UUID_RE.match(manager_id)):
-            return jsonify({'error': 'manager_membership_id inválido'}), 400
-
-        resp = _rpc('admin_set_manager', _build_membership_rpc_payload(
-            'set_manager', user_id, workspace_id, manager_id=manager_id
-        ))
-        if resp.status_code != 200:
-            msg = _admin_membership_rpc_error(resp, 'set_manager')
-            error_message, error_status = _membership_rpc_failure('set_manager', msg)
-            return jsonify({'error': error_message}), error_status
-        return jsonify({'ok': True, 'membership': resp.json() or {}})
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+_admin_backup_list_route_handlers = register_admin_backup_list_routes(
+    route_once=_route_once,
+    require_auth=require_auth,
+    jsonify=jsonify,
+    logger=logger,
+    require_super_admin=_require_super_admin,
+    require_supabase=_require_supabase,
+    get_requests=lambda: requests,
+    supabase_url=_SUPABASE_URL,
+    supabase_headers=_supabase_headers,
+    datetime=datetime,
+    timezone=timezone,
+)
+admin_backups_list = _admin_backup_list_route_handlers["admin_backups_list"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -8287,156 +6851,32 @@ def admin_set_manager(user_id):
 # este módulo e o contrário criaria import circular. A semântica é idêntica.
 
 
-@_route_once('/api/admin/users/<user_id>/reject', methods=['POST'])
-@require_auth
-@require_admin
-def admin_reject_user(user_id):
-    """Rejeita uma conta pendente: status terminal + identidade Auth desativada.
-
-    Super-admin-only (require_admin). Só transiciona `pending` -> `rejected`.
-    `rejected` -> `rejected` é idempotente (200, sem nova escrita); qualquer
-    outro estado (`active`, `blocked`) é 409 — não há transição silenciosa.
-    O profile NUNCA é apagado e `auth.users` NUNCA é apagado.
-    """
-    if not _require_supabase():
-        return _supabase_unavailable()
-    if not _is_valid_admin_uuid(user_id):
-        return jsonify({'error': 'ID de usuário inválido'}), 400
-
-    actor = g.user or {}
-
-    try:
-        # 1. Carrega o alvo (service_role, ignora RLS).
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/profiles',
-            params={'id': f'eq.{user_id}', 'select': 'id,email,name,status'},
-            headers=_supabase_headers(),
-            timeout=30,
-        )
-        if not resp.ok:
-            logger.error("[reject] leitura do profile falhou: %s %s",
-                         resp.status_code, resp.text[:300])
-            return jsonify({'error': 'Não foi possível ler a conta'}), 502
-        rows = resp.json() or []
-        if not rows:
-            return jsonify({'error': 'Conta não encontrada'}), 404
-
-        target = rows[0]
-        current = target.get('status')
-
-        # 2. Valida a transição.
-        rejection_status = _classify_rejection_status(
-            current, _REJECTED_STATUS, _REJECTABLE_STATUS
-        )
-        if rejection_status == 'idempotent':
-            return jsonify({
-                'ok': True,
-                'status': _REJECTED_STATUS,
-                'idempotent': True,
-            })
-        if rejection_status == 'conflict':
-            return jsonify({
-                'error': ('Conta não está pendente; rejeição só se aplica a '
-                          'contas aguardando decisão'),
-                'status': current,
-            }), 409
-
-        # 3. pending -> rejected. A escrita é CONDICIONAL: a condição
-        #    `status = 'pending'` mora no próprio UPDATE (PostgREST), então o
-        #    banco decide atomicamente. A leitura acima serve apenas para
-        #    classificar o caso (404 / idempotente / 409) e para a auditoria —
-        #    NÃO é a garantia da transição (isso seria TOCTOU).
-        upd = _profiles_patch(user_id, {
-            'status': _REJECTED_STATUS,
-            'updated_at': datetime.now(timezone.utc).isoformat(),
-        }, expected_status=_REJECTABLE_STATUS)
-        if not upd.ok:
-            logger.error("[reject] update do profile falhou: %s %s",
-                         upd.status_code, upd.text[:300])
-            return jsonify({'error': 'Não foi possível rejeitar a conta'}), 502
-
-        # 3b. HTTP 200 NAO significa transição: a condição pode não ter casado
-        #     porque outro fluxo (ex.: aprovação) mudou o registro. Nesse caso
-        #     NÃO bane — banir aqui poderia banir uma conta já aprovada.
-        try:
-            updated_rows = upd.json() or []
-        except Exception:  # noqa: BLE001 - resposta inesperada do PostgREST
-            updated_rows = []
-        if not updated_rows:
-            logger.warning(
-                "[reject] transicao condicional nao casou (id=%s, status lido=%s); "
-                "conflito concorrente, sem ban", user_id, current)
-            fresh = requests.get(
-                f'{_SUPABASE_URL}/rest/v1/profiles',
-                params={'id': f'eq.{user_id}', 'select': 'id,status'},
-                headers=_supabase_headers(),
-                timeout=30,
-            )
-            fresh_rows = (fresh.json() if fresh.ok else []) or []
-            if not fresh_rows:
-                return jsonify({'error': 'Conta não encontrada'}), 404
-            now = fresh_rows[0].get('status')
-            if _classify_rejection_status(
-                    now, _REJECTED_STATUS, _REJECTABLE_STATUS
-            ) == 'idempotent':
-                return jsonify({
-                    'ok': True,
-                    'status': _REJECTED_STATUS,
-                    'idempotent': True,
-                })
-            return jsonify({
-                'error': ('Conta não está pendente; rejeição só se aplica a '
-                          'contas aguardando decisão'),
-                'status': now,
-            }), 409
-
-        # 4. Desativa a identidade Auth (nunca apaga).
-        ban = _auth_admin_ban(user_id, _REJECT_BAN_DURATION)
-        if not ban.ok:
-            auth_err = (ban.text or '')[:300]
-            logger.error("[reject] desativacao do Auth falhou: %s %s",
-                         ban.status_code, auth_err)
-            # 4b. COMPENSAÇÃO: volta o status anterior para não deixar a conta
-            #     rejeitada pela metade (e ainda visível/recuperável na fila).
-            #     Também condicional: só reverte se a linha ainda estiver no
-            #     estado que NÓS gravamos.
-            back = _profiles_patch(user_id, {
-                'status': current,
-                'updated_at': datetime.now(timezone.utc).isoformat(),
-            }, expected_status=_REJECTED_STATUS)
-            try:
-                back_rows = (back.json() if back.ok else []) or []
-            except Exception:  # noqa: BLE001
-                back_rows = []
-            if back.ok and back_rows:
-                return jsonify({
-                    'error': 'Não foi possível desativar a identidade da conta',
-                    'auth_disabled': False,
-                    'rolled_back': True,
-                }), 502
-            # Compensação falhou: fail-closed. O profile segue `rejected` e o
-            # require_auth já o nega — a conta NÃO fica operacional no LabHub.
-            return jsonify({
-                'error': 'Rejeição aplicada, mas a identidade não pôde ser '
-                         'desativada nem revertida; conta não tem acesso ao LabHub',
-                'auth_disabled': False,
-                'rolled_back': False,
-            }), 502
-
-        # 5. Auditoria (não derruba a operação; o estado já está correto).
-        audited = _log_rejection_audit(actor, target, current)
-
-        return jsonify({
-            'ok': True,
-            'status': _REJECTED_STATUS,
-            'auth_disabled': True,
-            'audited': audited,
-        })
-    except Exception as e:
-        logger.error("Erro interno na API: %s", e)
-        return jsonify({'error': 'Erro interno'}), 500
+# Route: /api/admin/users/<user_id>/reject — implementation in rejection_routes.py.
+_admin_rejection_route_handlers = register_admin_rejection_routes(
+    _route_once=_route_once,
+    require_auth=require_auth,
+    require_admin=require_admin,
+    jsonify=jsonify,
+    logger=logger,
+    _require_supabase=_require_supabase,
+    _supabase_unavailable=_supabase_unavailable,
+    _is_valid_admin_uuid=_is_valid_admin_uuid,
+    g=g,
+    get_requests=lambda: requests,
+    _SUPABASE_URL=_SUPABASE_URL,
+    _supabase_headers=_supabase_headers,
+    datetime=datetime,
+    timezone=timezone,
+    _classify_rejection_status=_classify_rejection_status,
+    _REJECTED_STATUS=_REJECTED_STATUS,
+    _REJECTABLE_STATUS=_REJECTABLE_STATUS,
+    _profiles_patch=_profiles_patch,
+    _auth_admin_ban=_auth_admin_ban,
+    _REJECT_BAN_DURATION=_REJECT_BAN_DURATION,
+    _log_rejection_audit=_log_rejection_audit,
+)
+admin_reject_user = _admin_rejection_route_handlers["admin_reject_user"]
 
 
 if __name__ == '__main__':
     app.run(debug=False, host='0.0.0.0', port=5000, use_reloader=False)
-

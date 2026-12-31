@@ -334,17 +334,13 @@ describe('addGalleryPhoto', () => {
 })
 
 describe('deleteGalleryPhoto', () => {
-  it('deleta foto pelo id', async () => {
-    // Mock fetch para evitar chamada real
-    const originalFetch = global.fetch
-    global.fetch = vi.fn().mockResolvedValue({
-      json: () => Promise.resolve({ success: true }),
-    } as Response)
-
+  it('deleta somente o registro local da galeria, sem chamar endpoint Cloudinary legado', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch')
     state.result = { data: null, error: null }
-    await deleteGalleryPhoto('p-1')
+    await deleteGalleryPhoto('p-1', 'https://res.cloudinary.com/example/image/upload/pic.jpg')
 
-    global.fetch = originalFetch
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
     expect(lastCall('delete')).toBeDefined()
     expect(lastCall('eq')?.a).toEqual(['id', 'p-1'])
   })

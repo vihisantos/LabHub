@@ -11,15 +11,63 @@ import { useWorkspace } from '../../core/workspaces/WorkspaceContext'
 import { WorkspaceSwitcherSheet } from '../WorkspaceSwitcher/WorkspaceSwitcherSheet'
 import { BottomSheet } from '../ui/BottomSheet'
 import { AvatarIcon } from './UserAvatar'
+import { GrinchProfileBannerOrnaments } from './GrinchProfileDecorations'
 import { SecuritySheet } from './SecuritySheet'
 import { usePushNotifications } from '../../lib/usePushNotifications'
 import { buildPushUser } from '../../lib/buildPushUser'
 import { defaultDb as supabase } from '../../lib/supabase'
 import { membershipService } from '../../core/memberships/service'
+import { getCoordinatorScope, getTeamByManagerMembership } from '../../core/permissions/coordinatorService'
+
+interface ManagedPerson {
+  id: string
+  name: string
+  avatar?: string
+}
+
+/** Bolinhas com a foto de quem a pessoa gerencia numa unidade. */
+function ManagedPeopleBubbles({ people }: { people: ManagedPerson[] }) {
+  const visible = people.slice(0, 8)
+  const extra = people.length - visible.length
+  return (
+    <div className="mt-2">
+      <p className="text-[11px] text-fg-muted">
+        Gerencia {people.length} {people.length === 1 ? 'pessoa' : 'pessoas'}
+      </p>
+      <div className="mt-1.5 flex items-center" aria-label={`Equipe gerenciada: ${people.map((p) => p.name).join(', ')}`}>
+        {visible.map((person, index) => (
+          person.avatar ? (
+            <img
+              key={person.id}
+              src={person.avatar}
+              alt={person.name}
+              title={person.name}
+              className={`h-7 w-7 rounded-full border-2 border-card object-cover ${index > 0 ? '-ml-2' : ''}`}
+            />
+          ) : (
+            <span
+              key={person.id}
+              title={person.name}
+              className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-[var(--accent-strong)] text-[11px] font-bold text-white ${index > 0 ? '-ml-2' : ''}`}
+            >
+              {person.name.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+          )
+        ))}
+        {extra > 0 && (
+          <span className="-ml-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-input text-[10px] font-semibold text-fg-dim">
+            +{extra}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
 
 interface ProfileSheetProps {
   open: boolean
   onClose: () => void
+  passwordChangeRequired?: boolean
 }
 
 type Feedback = { type: 'success' | 'error'; message: string } | null
@@ -31,13 +79,14 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">{children}</p>
 }
 
-export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
+export function ProfileSheet({ open, onClose, passwordChangeRequired = false }: ProfileSheetProps) {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
   const [institutionalEmail, setInstitutionalEmail] = useState(user?.institutionalEmail || '')
   const [profileNote, setProfileNote] = useState(user?.profile_note || '')
+  const [bannerOverlayEnabled, setBannerOverlayEnabled] = useState(user?.banner_overlay_enabled ?? false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
@@ -49,6 +98,54 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const { workspace, assignedWorkspaces } = useWorkspace()
   const [workspaceRoles, setWorkspaceRoles] = useState<Map<string, { slug: string; name: string }>>(new Map())
   const [workspaceManagers, setWorkspaceManagers] = useState<Map<string, { name: string; role: string | null }>>(new Map())
+  const [managedPeople, setManagedPeople] = useState<Map<string, ManagedPerson[]>>(new Map())
+
+  // Quem coordena ou lidera vê, em cada unidade, as pessoas que gerencia.
+  // Coordenador Multiunidade: lideranças diretas + equipes delas (escopo
+  // server-side). Liderança: a própria equipe. Fail-closed: sem escopo,
+  // sem bolinhas.
+  useEffect(() => {
+    let cancelled = false
+    // Never render another account's team while the new scope is loading.
+    setManagedPeople(new Map())
+    if (!user || user.membershipsLoaded !== true) {
+      setManagedPeople(new Map())
+      return
+    }
+    void (async () => {
+      const byWorkspace = new Map<string, ManagedPerson[]>()
+      const add = (workspaceId: string, person: ManagedPerson) => {
+        if (person.id === user.id) return
+        const list = byWorkspace.get(workspaceId) ?? []
+        if (!list.some((p) => p.id === person.id)) list.push(person)
+        byWorkspace.set(workspaceId, list)
+      }
+      const scope = await getCoordinatorScope()
+      for (const unit of scope) {
+        for (const leader of unit.leaders) {
+          if (leader.profile) add(unit.unitId, leader.profile)
+          for (const member of leader.members) {
+            if (member.profile) add(unit.unitId, member.profile)
+          }
+        }
+      }
+      const leaderMemberships = (user.memberships ?? []).filter(
+        (membership) =>
+          membership.status === 'active' &&
+          workspaceRoles.get(membership.role_id)?.slug === 'lider',
+      )
+      await Promise.all(
+        leaderMemberships.map(async (membership) => {
+          const team = await getTeamByManagerMembership(membership.id)
+          for (const member of team) {
+            if (member.profile) add(membership.workspace_id, member.profile)
+          }
+        }),
+      )
+      if (!cancelled) setManagedPeople(byWorkspace)
+    })()
+    return () => { cancelled = true }
+  }, [user?.id, user?.membershipsLoaded, user?.memberships, workspaceRoles])
 
 
   useEffect(() => {
@@ -185,6 +282,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setName(user?.name || '')
     setInstitutionalEmail(user?.institutionalEmail || '')
     setProfileNote(user?.profile_note || '')
+    setBannerOverlayEnabled(user?.banner_overlay_enabled ?? false)
     setFeedback(null)
     setEditing(true)
   }
@@ -193,6 +291,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
     setName(user?.name || '')
     setInstitutionalEmail(user?.institutionalEmail || '')
     setProfileNote(user?.profile_note || '')
+    setBannerOverlayEnabled(user?.banner_overlay_enabled ?? false)
     setFeedback(null)
     setEditing(false)
   }
@@ -224,6 +323,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
   const nomeAlterado = name.trim() !== user.name
   const emailAlterado = institutionalEmail.trim() !== emailInstitucional
   const recadoAlterado = profileNote.trim() !== (user.profile_note?.trim() || '')
+  const sobreposicaoAlterada = bannerOverlayEnabled !== (user.banner_overlay_enabled ?? false)
 
   async function handleSave() {
     const trimmedName = name.trim()
@@ -244,6 +344,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
         name: trimmedName,
         institutionalEmail: trimmedEmail || null,
         ...(recadoAlterado ? { profile_note: profileNote.trim() || null } : {}),
+        ...(sobreposicaoAlterada ? { banner_overlay_enabled: bannerOverlayEnabled } : {}),
       })
       setEditing(false)
       flash('Perfil atualizado!')
@@ -284,12 +385,15 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
       <BottomSheet open={open && !appearanceOpen} onClose={onClose}>
       <div data-testid="perfil-conteudo" className="profile-panel-scrollbar flex-1 overflow-y-auto">
               {/* Banner */}
-              <div className="relative h-40 w-full overflow-hidden sm:h-48">
-                {user.banner ? (
-                  <img src={user.banner} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
-                )}
+              <div className="relative h-40 w-full overflow-visible sm:h-48">
+                <div className="absolute inset-0 overflow-hidden">
+                  {user.banner ? (
+                    <img src={user.banner} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="h-full w-full" style={{ backgroundColor: accent + '20' }} />
+                  )}
+                </div>
+                {user.banner_overlay_enabled && <GrinchProfileBannerOrnaments />}
                 <button
                   type="button"
                   onClick={onClose}
@@ -327,7 +431,9 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               </div>
 
               {/* Avatar + identidade */}
-              <div className="relative -mt-12 flex items-end gap-4 px-5 pt-0 pb-4 sm:-mt-14">
+              {/* items-start: no modo edição o formulário é mais alto que o
+                  avatar; com items-end o avatar descia até o campo de recado. */}
+              <div className="relative -mt-12 flex items-start gap-4 px-5 pt-0 pb-4 sm:-mt-14">
                 <div className="relative shrink-0">
                   <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-surface bg-surface">
                     <AvatarIcon user={user} size={96} />
@@ -390,6 +496,24 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                           className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-dim focus:border-[var(--accent)] focus:outline-none"
                         />
                       </div>
+                      <div className="rounded-xl border border-line bg-card p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-fg">Sobreposição natalina</p>
+                            <p className="mt-1 text-xs text-fg-muted">Neve e bolas decorativas sobre a foto do banner. Sua imagem original não será alterada.</p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={bannerOverlayEnabled}
+                            aria-label="Sobreposição natalina do banner"
+                            onClick={() => setBannerOverlayEnabled((enabled) => !enabled)}
+                            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${bannerOverlayEnabled ? 'bg-[var(--accent-strong)]' : 'bg-input'}`}
+                          >
+                            <span className={`pointer-events-none absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${bannerOverlayEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                          </button>
+                        </div>
+                      </div>
                       <div>
                         <label htmlFor="perfil-recado" className="mb-1 block text-[11px] font-medium text-fg-muted">Recado do perfil</label>
                         <textarea
@@ -422,19 +546,33 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               </div>
 
               {!editing && (
-                <section aria-label="Informações dos campi" className="mx-5 mb-4 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
+                <section aria-label="Informações dos campi" className="grinch-corner-card mx-5 mb-4 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]">
                   <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">No LabHub</p>
                   {user.membershipsLoaded !== true ? (
                     <p className="text-sm text-fg-muted">Carregando seus vínculos…</p>
                   ) : (
                     <div className="space-y-2">
                       {(user.memberships ?? [])
-                        .filter((membership) => membership.status === 'active')
+                        .filter((membership, index, all) =>
+                          membership.status === 'active' &&
+                          all.findIndex((candidate) =>
+                            candidate.status === 'active' &&
+                            candidate.workspace_id === membership.workspace_id,
+                          ) === index,
+                        )
                         .map((membership) => {
                           const campus = assignedWorkspaces.find((item) => item.id === membership.workspace_id)
                           if (!campus) return null
                           const isCurrent = campus.id === workspace?.id
-                          const campusRole = workspaceRoles.get(membership.role_id)?.name
+                          const campusRole = [...new Set(
+                            (user.memberships ?? [])
+                              .filter((candidate) =>
+                                candidate.status === 'active' &&
+                                candidate.workspace_id === membership.workspace_id,
+                              )
+                              .map((candidate) => workspaceRoles.get(candidate.role_id)?.name)
+                              .filter((name): name is string => Boolean(name)),
+                          )].join(' · ')
                           return (
                             <div key={membership.id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-surface px-3 py-3">
                               <div className="min-w-0">
@@ -445,6 +583,9 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                                     Gestor: <span className="font-medium text-fg-dim">{workspaceManagers.get(campus.id)?.name}</span>
                                     {workspaceManagers.get(campus.id)?.role ? ` · ${workspaceManagers.get(campus.id)?.role}` : ''}
                                   </p>
+                                )}
+                                {(managedPeople.get(campus.id)?.length ?? 0) > 0 && (
+                                  <ManagedPeopleBubbles people={managedPeople.get(campus.id) ?? []} />
                                 )}
                               </div>
                               <span className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs font-medium text-fg-dim">
@@ -468,7 +609,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     <button
                       type="button"
                       onClick={handleSave}
-                      disabled={saving || uploading !== null || (!nomeAlterado && !emailAlterado && !recadoAlterado)}
+                      disabled={saving || uploading !== null || (!nomeAlterado && !emailAlterado && !recadoAlterado && !sobreposicaoAlterada)}
                       className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-opacity disabled:opacity-50"
                       // --accent-strong, não --accent: branco sobre o accent puro
                       // fica entre 2.43:1 (ciano) e 3.97:1 (roxo) e reprova em
@@ -511,14 +652,14 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 </div>
               )}
 
-              <div className="space-y-5 px-5 pb-6">
+              <div className="space-y-8 px-5 pb-6">
                 {/* Aparência: personalização fica em uma área dedicada. */}
                 <section>
                   <SectionTitle>Personalização</SectionTitle>
                   <button
                     type="button"
                     onClick={() => setAppearanceOpen(true)}
-                    className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                    className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
                   >
                     <div className={tileClass('muted')}>
                       <icons.nav.settings size={18} />
@@ -534,7 +675,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 {/* Conta */}
                 <section>
                   <SectionTitle>Conta</SectionTitle>
-                  <div className="divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
+                  <div className="grinch-corner-card divide-y divide-line rounded-xl bg-card shadow-[var(--shadow-card)]">
                     {/* Notificações — estado real, por isso a cor é de estado */}
                     <div className="flex items-center gap-3 px-4 py-3">
                       <div
@@ -622,7 +763,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-fg">Segurança</p>
-                        <p className="text-[11px] text-fg-muted">Biometria para entrar sem senha</p>
+                        <p className="text-[11px] text-fg-muted">{passwordChangeRequired ? 'Senha temporária: altere sua senha' : 'Senha e biometria para entrar'}</p>
                       </div>
                       <icons.ui.chevronRight size={16} className="shrink-0 text-fg-muted" />
                     </button>
@@ -649,7 +790,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                 {user.is_super_admin && (
                   <section>
                     <SectionTitle>Administração</SectionTitle>
-                    <button type="button" onClick={goAdmin} className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}>
+                    <button type="button" onClick={goAdmin} className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}>
                       <div className={tileClass('muted')}>
                         <icons.nav.settings size={18} />
                       </div>
@@ -670,7 +811,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     setTimeout(() => (window as any).__restartOnboardingTour?.(), 300)
                   }}
-                  className={`${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
+                  className={`grinch-corner-card ${rowClass()} rounded-xl bg-card shadow-[var(--shadow-card)]`}
                 >
                   <div className={tileClass('muted')}>
                     <icons.ui.helpCircle size={18} />
@@ -704,7 +845,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
         onClose={() => setSwitcherOpen(false)}
       />
 
-      <SecuritySheet open={securityOpen} onClose={() => setSecurityOpen(false)} />
+      <SecuritySheet open={securityOpen} onClose={() => setSecurityOpen(false)} passwordChangeRequired={passwordChangeRequired} />
     </>
   )
 }

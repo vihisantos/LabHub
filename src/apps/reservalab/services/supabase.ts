@@ -68,9 +68,10 @@ async function fetchAllTabletPages(buildQuery: () => TabletReservasQuery): Promi
  * @param desde - Data inicial (inclusive). Default: hoje à meia-noite.
  * @param ate - Data final (exclusiva). Default: 90 dias a partir de `desde`.
  * @param workspaceId - ID do workspace. Default: workspace ativo no store.
- * @returns Array de reservas de tablets ativas ordenadas por horario_inicio.
+ * @param includeCancelled - inclui também registros cancelados (uso do calendário/histórico).
+ * @returns Reservas ordenadas por horario_inicio; por padrão, somente ativas.
  */
-export async function fetchTabletReservas(desde?: Date, ate?: Date, workspaceId?: string): Promise<TabletReserva[]> {
+export async function fetchTabletReservas(desde?: Date, ate?: Date, workspaceId?: string, includeCancelled = false): Promise<TabletReserva[]> {
   if (!supabase) return []
 
   const inicio = desde ? new Date(desde) : new Date()
@@ -84,22 +85,24 @@ export async function fetchTabletReservas(desde?: Date, ate?: Date, workspaceId?
   if (!wsId) return []
 
   const client = supabase
-  return fetchAllTabletPages(() =>
-    client
+  return fetchAllTabletPages(() => {
+    let query = client
       .from('tablet_reservations')
       .select('*')
       .gte('horario_inicio', inicio.toISOString())
       .lt('horario_inicio', fim.toISOString())
-      .eq('status', 'ativa')
+    if (!includeCancelled) query = query.eq('status', 'ativa')
+    return query
       .eq('workspace_id', wsId)
       .order('horario_inicio', { ascending: true })
-      .order('id', { ascending: true }),
-  )
+      .order('id', { ascending: true })
+  })
 }
 
 /**
- * Busca TODAS as reservas ativas do workspace — passado, hoje e futuro — sem
- * janela de datas. É a fonte do histórico exibido na ReservaLab, garantindo que
+ * Busca o histórico do workspace — passado, hoje e futuro — sem janela de datas.
+ * Por padrão retorna apenas ativas; com includeCancelled=true inclui também canceladas.
+ * É a fonte do histórico exibido na ReservaLab, garantindo que
  * nada seja escondido por um corte fixo (ex.: 90 dias) e que o calendário possa
  * navegar livremente entre os meses.
  *
@@ -107,22 +110,21 @@ export async function fetchTabletReservas(desde?: Date, ate?: Date, workspaceId?
  * O filtro por `workspace_id` preserva o isolamento entre workspaces; o RLS do
  * backend continua sendo a autoridade final.
  */
-export async function fetchAllTabletReservas(workspaceId?: string): Promise<TabletReserva[]> {
+export async function fetchAllTabletReservas(workspaceId?: string, includeCancelled = false): Promise<TabletReserva[]> {
   if (!supabase) return []
 
   const wsId = workspaceId || workspaceStore.activeWorkspaceId
   if (!wsId) return []
 
   const client = supabase
-  return fetchAllTabletPages(() =>
-    client
-      .from('tablet_reservations')
-      .select('*')
-      .eq('status', 'ativa')
+  return fetchAllTabletPages(() => {
+    let query = client.from('tablet_reservations').select('*')
+    if (!includeCancelled) query = query.eq('status', 'ativa')
+    return query
       .eq('workspace_id', wsId)
       .order('horario_inicio', { ascending: true })
-      .order('id', { ascending: true }),
-  )
+      .order('id', { ascending: true })
+  })
 }
 
 /**
@@ -199,6 +201,23 @@ export async function createTabletReserva(values: Record<string, unknown>, works
   if (error) throw error
 }
 
+export async function createTabletReservas(values: Record<string, unknown>[], workspaceId?: string): Promise<void> {
+  if (!supabase || values.length === 0) return
+  const wsId = workspaceId || workspaceStore.activeWorkspaceId
+  if (!wsId) throw new Error('Workspace não selecionado')
+
+  const createdBy = await currentUserId()
+  const createdAt = new Date().toISOString()
+  const rows = values.map((value) => ({
+    ...value,
+    workspace_id: wsId,
+    created_at: createdAt,
+    ...(createdBy ? { created_by: createdBy } : {}),
+  }))
+  const { error } = await supabase.from('tablet_reservations').insert(rows as never)
+  if (error) throw error
+}
+
 export async function updateTabletReserva(id: string, values: Record<string, unknown>): Promise<void> {
   if (!supabase) return
   const { error } = await supabase.from('tablet_reservations').update(values as never).eq('id', id)
@@ -217,16 +236,5 @@ export async function deleteTabletReserva(id: string): Promise<void> {
       cancelled_at: new Date().toISOString(),
     } as never)
     .eq('id', id)
-  if (error) throw error
-}
-
-export async function cleanupOldCancelledTablets(): Promise<void> {
-  if (!supabase) return
-  const umMesAtras = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-  const { error } = await supabase
-    .from('tablet_reservations')
-    .delete()
-    .eq('status', 'cancelada')
-    .lt('horario_inicio', umMesAtras)
   if (error) throw error
 }

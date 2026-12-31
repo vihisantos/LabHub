@@ -64,6 +64,22 @@ class DesktopScopeTests(unittest.TestCase):
             self.write(path, "new")
         self.check(False)
 
+    def test_desktop_workflow_definition_is_ci_only(self):
+        self.write(".github/workflows/ci-desktop.yml", "workflow-only change")
+        self.check(False)
+
+    def test_dashboard_and_coordinator_platform_ui_are_web_only(self):
+        for path in ("src/platform/Dashboard/QuickActions.tsx",
+                     "src/platform/Coordinator/tabs/CoordinatorReservaLabTab.tsx",
+                     "src/platform/Coordinator/tabs/__tests__/CoordinatorReservaLabTab.test.tsx"):
+            self.write(path, "web-only platform UI")
+        self.check(False)
+
+    def test_core_permissions_are_web_only_for_tv(self):
+        self.write("src/core/permissions/service.ts", "new")
+        self.write("src/core/permissions/__tests__/leadership.test.ts", "new")
+        self.check(False)
+
     def test_admin_is_web_only(self):
         for path in ("src/apps/admin/pages/UserDetailPage.tsx",
                      "src/apps/admin/components/__tests__/NotificationRulesTab.test.tsx"):
@@ -77,6 +93,81 @@ class DesktopScopeTests(unittest.TestCase):
                      "supabase/seed.sql"):
             self.write(path, "new")
         self.check(False)
+
+    def test_api_backend_and_api_ci_changes_are_not_desktop(self):
+        for path in ("api/tools/audit_runtime_routes.py",
+                     "api/modules/chamados/routes.py",
+                     ".github/workflows/ci-api.yml",
+                     "scripts/ci/desktop_scope.py",
+                     "scripts/tests/test_desktop_scope.py"):
+            self.write(path, "backend or CI-only change")
+        self.check(False)
+
+
+
+    def test_cloudflare_infrastructure_does_not_require_desktop(self):
+        for path in (
+            ".github/workflows/ci.yml",
+            ".github/workflows/cloudflare-preview-deploy.yml",
+            ".gitignore",
+            "cloudflare-api/src/worker.py",
+            "cloudflare-api/pyproject.toml",
+            "cloudflare-api/wrangler.jsonc",
+            "cloudflare.config.ts",
+            "public/_headers",
+            "src/cloudflare/worker.ts",
+            "src/cloudflare/worker.test.ts",
+            "tsconfig.node.json",
+            "vite.config.ts",
+        ):
+            self.write(path, "Cloudflare-only infrastructure change")
+        self.check(False)
+
+    def test_cloudflare_tooling_only_does_not_require_desktop(self):
+        manifest = {
+            "name": "labhub", "version": "2.5.0",
+            "dependencies": {"react": "1.0.0"},
+            "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+        }
+        lock = {
+            "name": "labhub", "version": "2.5.0", "lockfileVersion": 3,
+            "packages": {
+                "": {
+                    "name": "labhub", "version": "2.5.0",
+                    "dependencies": {"react": "1.0.0"},
+                    "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+                },
+                "node_modules/react": {"version": "1.0.0"},
+                "node_modules/@cloudflare/vite-plugin": {"version": "2.0.0", "dev": True},
+                "node_modules/cf": {"version": "1.1.0", "dev": True},
+            },
+        }
+        self.write("package.json", json.dumps(manifest))
+        self.write("package-lock.json", json.dumps(lock))
+        self.check(False)
+
+    def test_cloudflare_tooling_does_not_hide_runtime_dependency_change(self):
+        manifest = {
+            "name": "labhub", "version": "2.5.0",
+            "dependencies": {"react": "2.0.0"},
+            "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+        }
+        lock = {
+            "name": "labhub", "version": "2.5.0", "lockfileVersion": 3,
+            "packages": {
+                "": {
+                    "name": "labhub", "version": "2.5.0",
+                    "dependencies": {"react": "2.0.0"},
+                    "devDependencies": {"@cloudflare/vite-plugin": "^2.0.0", "cf": "^1.0.0"},
+                },
+                "node_modules/react": {"version": "2.0.0"},
+                "node_modules/@cloudflare/vite-plugin": {"version": "2.0.0", "dev": True},
+                "node_modules/cf": {"version": "1.1.0", "dev": True},
+            },
+        }
+        self.write("package.json", json.dumps(manifest))
+        self.write("package-lock.json", json.dumps(lock))
+        self.check(True, "package.json")
 
     def test_shared_dependency_change(self):
         self.manifest("2.5.0", dependency="2.0.0")
@@ -103,7 +194,7 @@ class DesktopScopeTests(unittest.TestCase):
     def test_desktop_config_and_workflow(self):
         self.write("vite.desktop.config.ts", "changed")
         self.write(".github/workflows/ci-desktop.yml", "changed")
-        self.check(True, ".github/workflows/ci-desktop.yml")
+        self.check(True, "vite.desktop.config.ts")
 
     def test_rename_out_of_desktop(self):
         self.git("mv", "src-tauri/src/main.rs", "src/apps/chamados/main.rs")

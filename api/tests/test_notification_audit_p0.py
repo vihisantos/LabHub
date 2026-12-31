@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from _api_loader import load_reservalab_module
 ROOT = Path(__file__).resolve().parents[2]
 RESERVALAB_API = ROOT / "src/apps/reservalab/api/app.py"
 CHAMADOS_API = ROOT / "api/app.py"
@@ -17,12 +18,7 @@ MOVEMENT_ID = "abcdef12-abcd-4abc-8abc-abcdef123456"
 
 @pytest.fixture(scope="module")
 def stock_module():
-    key = "notification_audit_stock_api"
-    spec = importlib.util.spec_from_file_location(key, RESERVALAB_API)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[key] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_reservalab_module()
 
 
 @pytest.fixture()

@@ -3,7 +3,7 @@ import type { Membership } from '../permissions/membership'
 export type Accent = 'emerald' | 'cyan' | 'blue' | 'purple'
 export type ThemePreference = 'dark' | 'dim' | 'light'
 /** Aparência atualmente aplicada; inclui visuais sazonais não persistidos no perfil. */
-export type ThemeVariant = ThemePreference | 'grinch'
+export type ThemeVariant = ThemePreference | 'grinch' | 'anono' | 'halloween'
 
 /**
  * Estados de `profiles.status` (migration 074).
@@ -53,6 +53,8 @@ export interface User {
   name: string
   avatar?: string
   banner?: string
+  /** Ativa a camada natalina transparente sobre o banner do perfil. */
+  banner_overlay_enabled?: boolean
   /** Recado curto opcional exibido no perfil. */
   profile_note?: string | null
   /** Id do cargo (coleção local `roles`). Admin absoluto não depende de cargo. */
@@ -76,7 +78,7 @@ export interface User {
   accent: Accent
   theme_variant: ThemePreference
   /** Tema sazonal pessoal, disponível somente para o admin absoluto. */
-  seasonal_theme_preference?: 'grinch' | null
+  seasonal_theme_preference?: 'grinch' | 'anono' | 'halloween' | null
   /** Preferências de notificação (canais por app, mudo) */
   notify_settings?: UserNotifySettings
   /** Modo da tela inicial: compacto (cards grandes) ou dinâmico (módulos + ações rápidas) */

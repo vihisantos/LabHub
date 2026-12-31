@@ -9,7 +9,6 @@ import {
 import { clearCache, setCol } from '../../../lib/db'
 import { seedChamados } from '../../../test/helpers'
 import { ticketService } from '../../../apps/chamados/services/ticketService'
-import { isoToBrDate } from '../../../apps/reservalab/utils/tvEvent'
 import { CoordinatorHome } from '../CoordinatorHome'
 import { managerOptionsForMember } from '../coordinatorHelpers'
 import type { Ticket } from '../../../apps/chamados/types'
@@ -44,7 +43,7 @@ const mockRestoreCoordinatorMembership = vi.hoisted(() => vi.fn())
 const mockRemoveCoordinatorMembership = vi.hoisted(() => vi.fn())
 const mockSetCoordinatorRole = vi.hoisted(() => vi.fn())
 const mockNavigate = vi.hoisted(() => vi.fn())
-const mockFetchReservas = vi.hoisted(() => vi.fn())
+const mockFetchLabReservations = vi.hoisted(() => vi.fn())
 const mockFetchTabletReservas = vi.hoisted(() => vi.fn())
 const workspaceContextMock = vi.hoisted(() => ({
   workspace: null as { id: string; name: string; slug: string } | null,
@@ -98,8 +97,8 @@ vi.mock('../../../responsive/useBreakpoint', () => ({
   useBreakpoint: () => mockUseBreakpoint(),
 }))
 
-vi.mock('../../../apps/reservalab/services/api', () => ({
-  fetchReservas: (...args: unknown[]) => mockFetchReservas(...args),
+vi.mock('../../../apps/reservalab/services/labReservations', () => ({
+  fetchLabReservations: (...args: unknown[]) => mockFetchLabReservations(...args),
 }))
 
 vi.mock('../../../apps/reservalab/services/supabase', () => ({
@@ -317,7 +316,7 @@ beforeEach(() => {
     hasMore: false,
   }))
   mockGetLastCoordinatorServiceError.mockReturnValue(null)
-  mockFetchReservas.mockResolvedValue({ lab1_reservas: [], lab2_reservas: [], reservas_semana: [] })
+  mockFetchLabReservations.mockResolvedValue([])
   mockFetchTabletReservas.mockResolvedValue([])
   mockSetCoordinatorManager.mockResolvedValue(true)
   mockGetCoordinatorRequests.mockResolvedValue([])
@@ -1920,30 +1919,17 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
     expect(mockGetAuditLogs).toHaveBeenCalledWith('ws1', 500)
   })
 
-  it('aba ReservaLab (PR E) consolida em leitura: labs via slug, tablets via id, por unidade', async () => {
+  it('aba ReservaLab mostra reservas de laboratório e mantém tablets por unidade', async () => {
     workspaceContextMock.workspaces = [
       { id: 'ws1', name: 'Campus A', slug: 'campus-a' },
     ]
-    const brKey = isoToBrDate(spTodayKey())
-    mockFetchReservas.mockResolvedValue({
-      lab1_reservas: [],
-      lab2_reservas: [],
-      lab_reservas: {
-        LAB01: [
-          {
-            horario: '07h30 às 09h20',
-            responsavel: 'Prof. Ana',
-            observacao: 'Química',
-            reserva_feita_por: 'Coordenação',
-            alunos: 12,
-            labs: ['LAB01'],
-            lab: 'LAB01',
-            data: brKey,
-          },
-        ],
-      },
-      reservas_semana: [],
-    })
+    mockFetchLabReservations.mockResolvedValue([{
+      id: 'lab-1', workspace_id: 'ws1', created_by: 'u-tech',
+      professor: 'Prof. Ana', assunto: 'Aula de redes', finalidade: 'Prática',
+      observacoes: '', alunos: 20, data: spTodayKey(),
+      horario_inicio: '09:00:00', horario_fim: '11:00:00',
+      labs: ['LAB01'], status: 'ativa', created_at: '', updated_at: '',
+    }])
     mockFetchTabletReservas.mockResolvedValue([
       {
         id: 'tb-1',
@@ -1964,20 +1950,15 @@ describe('Central por abas (PR C) — sobre os painéis da PR B (#250)', () => {
 
     const unitBlock = screen.getByTestId('reservalab-unit-ws1')
     expect(within(unitBlock).getByTestId('reservalab-lab-card')).toBeInTheDocument()
-    expect(within(unitBlock).getByText('Lab 01')).toBeInTheDocument()
-    expect(within(unitBlock).getByText(/Prof\. Ana/)).toBeInTheDocument()
+    expect(within(unitBlock).getByText('Aula de redes')).toBeInTheDocument()
     expect(within(unitBlock).getByTestId('reservalab-tablet-card')).toBeInTheDocument()
     expect(within(unitBlock).getByText('10 tablets')).toBeInTheDocument()
-
-    // Fontes corretas: labs por slug da workspace, tablets por id.
-    expect(mockFetchReservas).toHaveBeenCalledWith('campus-a')
+    expect(mockFetchLabReservations).toHaveBeenCalledWith('ws1', spTodayKey(), spTodayKey())
     expect(mockFetchTabletReservas).toHaveBeenCalledWith(
       expect.any(Date),
       expect.any(Date),
       'ws1',
     )
-
-    // Read-only: nenhum botão de criar/editar/cancelar/gerenciar.
     expect(within(unitBlock).queryByRole('button')).toBeNull()
   })
 })

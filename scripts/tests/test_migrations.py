@@ -729,7 +729,7 @@ def test_discover_rejects_malformed_migration_filename(migrations_dir):
 
 
 def test_discover_accepts_repo_real_filenames():
-    """Os 84 filenames reais do repositório continuam válidos (gaps inclusos)."""
+    """Os filenames reais do repositório continuam válidos (gaps inclusos)."""
     repo_dir = Path(core.__file__).resolve().parents[2] / "supabase" / "migrations"
     ms = core.discover_migrations(repo_dir)
     assert len(ms) >= 84

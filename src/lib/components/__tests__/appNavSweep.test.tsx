@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactElement } from 'react'
 import { renderWithProviders } from '../../../test/helpers'
+import { waitFor } from '@testing-library/react'
 
 const mockUseTickets = vi.hoisted(() => vi.fn())
 const mockUseStock = vi.hoisted(() => vi.fn())
@@ -18,27 +19,18 @@ vi.mock('../../../apps/pcare/services/partService', () => ({
 vi.mock('../../../apps/pcare/services/maintenanceService', () => ({
   maintenanceService: { getAll: vi.fn(() => []) },
 }))
-vi.mock('../../../core/auth/AuthContext', () => ({
-  useAuth: () => ({
-    user: {
-      id: 'u-1',
-      name: 'Admin',
-      roleId: 'admin',
-      accent: 'indigo',
-      avatar: null,
-      is_super_admin: true,
-      workspace_ids: ['ws-1'],
-      notify_settings: {},
-    },
-    signOut: vi.fn(),
-  }),
-}))
-vi.mock('../../../core/workspaces/WorkspaceContext', () => ({
-  useWorkspace: () => ({
-    workspace: { id: 'ws-1', name: 'Lab A', location: 'Sala 101' },
-    workspaces: [{ id: 'ws-1', name: 'Lab A', location: 'Sala 101' }],
-  }),
-}))
+vi.mock('../../../core/auth/AuthContext', () => {
+  const user = {
+    id: 'u-1', name: 'Admin', roleId: 'admin', accent: 'indigo', avatar: null,
+    is_super_admin: true, workspace_ids: ['ws-1'], notify_settings: {},
+  }
+  return { useAuth: () => ({ user, signOut: vi.fn() }) }
+})
+vi.mock('../../../core/workspaces/WorkspaceContext', () => {
+  const workspace = { id: 'ws-1', name: 'Lab A', location: 'Sala 101' }
+  const workspaces = [workspace]
+  return { useWorkspace: () => ({ workspace, workspaces }) }
+})
 vi.mock('../../../core/notifications/useNotifications', () => ({
   useNotifications: () => ({ unreadCount: 0 }),
 }))
@@ -64,6 +56,24 @@ vi.mock('../../../lib/useRealtimeSubscription', () => ({
 vi.mock('../../../apps/reservalab/components/PushNotificationButton', () => ({
   PushNotificationButton: () => null,
 }))
+
+vi.mock('../../../core/memberships/service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../core/memberships/service')>()
+  return {
+    ...actual,
+    membershipService: {
+      ...actual.membershipService,
+      can: vi.fn().mockResolvedValue(true),
+    },
+  }
+})
+vi.mock('../../../core/permissions/moduleVisibility', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../core/permissions/moduleVisibility')>()
+  return {
+    ...actual,
+    resolveActiveSlug: vi.fn().mockResolvedValue('tec'),
+  }
+})
 
 // ReservaLab Navbar
 vi.mock('../../../apps/reservalab/hooks/useIsMobile', () => ({ useIsMobile: mockUseIsMobile }))
@@ -101,15 +111,18 @@ function activeReservaLabTabTexts(): string[] {
   return texts
 }
 
-function runSweep(ui: ReactElement, routes: [string, string | null][], getActive: GetActive = activeLiquidTabTexts) {
+async function runSweep(ui: ReactElement, routes: [string, string | null][], getActive: GetActive = activeLiquidTabTexts) {
   for (const [route, expected] of routes) {
     const { unmount } = renderWithProviders(ui, { initialEntries: [route] })
-    expect(getActive(), `rota ${route}`).toEqual(expected ? [expected] : [])
+    await waitFor(() => {
+      expect(getActive(), `rota ${route}`).toEqual(expected ? [expected] : [])
+    })
     unmount()
   }
 }
 
 beforeEach(() => {
+  vi.useRealTimers()
   vi.clearAllMocks()
   mockUseTickets.mockReturnValue({ tickets: [] })
   mockUseStock.mockReturnValue({ items: [] })
@@ -118,8 +131,8 @@ beforeEach(() => {
 })
 
 describe('varredura de rotas — aba ativa', () => {
-  it('PC Care: aba ativa correta em todas as rotas', () => {
-    runSweep(<PCareBottomNav />, [
+  it('PC Care: aba ativa correta em todas as rotas', async () => {
+    await runSweep(<PCareBottomNav />, [
       ['/pc-care', 'Dashboard'],
       ['/pc-care/assets', 'Ativos'],
       ['/pc-care/assets/new', 'Ativos'],
@@ -140,8 +153,8 @@ describe('varredura de rotas — aba ativa', () => {
     ])
   })
 
-  it('Estoque: aba ativa correta em todas as rotas (incl. /general-stock)', () => {
-    runSweep(<StockBottomNav />, [
+  it('Estoque: aba ativa correta em todas as rotas (incl. /general-stock)', async () => {
+    await runSweep(<StockBottomNav />, [
       ['/stock', 'Dashboard'],
       ['/stock/items', 'Materiais'],
       ['/stock/items/i-1', 'Materiais'],
@@ -155,8 +168,8 @@ describe('varredura de rotas — aba ativa', () => {
     ])
   })
 
-  it('Chamados: aba ativa correta em todas as rotas', () => {
-    runSweep(<ChamadosBottomNav />, [
+  it('Chamados: aba ativa correta em todas as rotas', async () => {
+    await runSweep(<ChamadosBottomNav />, [
       ['/chamados', 'Dashboard'],
       ['/chamados/sla', 'Dashboard'],
       ['/chamados/reports', 'Relatórios'],
@@ -167,8 +180,8 @@ describe('varredura de rotas — aba ativa', () => {
     ])
   })
 
-  it('Admin: aba ativa correta em todas as rotas', () => {
-    runSweep(<AdminLayout />, [
+  it('Admin: aba ativa correta em todas as rotas', async () => {
+    await runSweep(<AdminLayout />, [
       ['/admin', 'Início'],
       ['/admin/users', 'Pessoas'],
       ['/admin/requests', 'Pessoas'],
@@ -183,18 +196,18 @@ describe('varredura de rotas — aba ativa', () => {
     ])
   })
 
-  it('ReservaLab: aba ativa correta em todas as rotas (mobile e desktop)', () => {
+  it('ReservaLab: aba ativa correta em todas as rotas (mobile e desktop)', async () => {
     mockUseIsMobile.mockReturnValue(true)
-    runSweep(<ReservaLabNavbar />, [
-      ['/reservalab', 'Reservas'],
+    await runSweep(<ReservaLabNavbar />, [
+      ['/reservalab', 'Agenda'],
       ['/reservalab/dashboard', 'Dashboard'],
       ['/reservalab/tablets', 'Tablets'],
       ['/reservalab/reservas', 'Reservas'],
     ], activeReservaLabTabTexts)
 
     mockUseIsMobile.mockReturnValue(false)
-    runSweep(<ReservaLabNavbar />, [
-      ['/reservalab', 'Reservas'],
+    await runSweep(<ReservaLabNavbar />, [
+      ['/reservalab', 'Agenda'],
       ['/reservalab/dashboard', 'Dashboard'],
       ['/reservalab/tablets', 'Tablets'],
     ], activeReservaLabTabTexts)
