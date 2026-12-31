@@ -505,6 +505,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={mainItem.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -549,6 +550,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
           />
         </div>
       )}
