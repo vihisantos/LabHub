@@ -12,6 +12,9 @@ test("dependency/config changes are treated conservatively as shared", () => {
   assert.equal(isTvOnlyChangeSet(["package.json"]), false);
   assert.equal(isTvOnlyChangeSet(["vite.config.ts"]), false);
 });
+test("Vercel deployment routing config does not trigger a Worker build", () => {
+  assert.equal(isTvOnlyChangeSet(["vercel.json", "src/apps/tv/TvDiagnosticsPanel.tsx"]), true);
+});
 test("empty change sets are not considered safe to skip", () => {
   assert.equal(isTvOnlyChangeSet([]), false);
 });
