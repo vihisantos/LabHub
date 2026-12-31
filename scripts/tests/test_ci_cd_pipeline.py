@@ -1002,3 +1002,12 @@ def test_production_reservalab_preflight_success_message_reflects_table_state() 
     present = module.success_message({"relations": {"lab_reservations": "lab_reservations"}})
     assert "public.lab_reservations validada" in present
     assert "133–137" in present
+
+def test_read_only_production_preflight_does_not_require_shared_staging() -> None:
+    """Preflight read-only não altera banco; validação isolada basta."""
+    staging_scope = next(
+        line for line in WORKFLOW_TEXT.splitlines()
+        if "staging-changes.txt" in line and "git diff --name-only" in line
+    )
+    assert ":(exclude)scripts/ci/production_reservalab_preflight.py" in staging_scope
+
