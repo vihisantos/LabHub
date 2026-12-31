@@ -279,6 +279,25 @@ mod tests {
     }
 
     #[test]
+    fn catalog_sync_handles_more_than_one_thousand_media_rows() {
+        let connection = Connection::open_in_memory().expect("SQLite in-memory");
+        ensure_schema(&connection).expect("schema should be created");
+        let items: Vec<Value> = (0..1200).map(|index| json!({
+            "id": format!("media-{index}"),
+            "name": format!("video-{index}.mp4"),
+            "path": format!("C:/TV/video-{index}.mp4"),
+            "category": "academic",
+            "mediaType": "video",
+            "size": 1024,
+            "modifiedAt": 1000,
+            "fingerprint": format!("fp-{index}")
+        })).collect();
+        sync_catalog_on(&connection, json!({"items": items})).expect("large catalog sync");
+        let snapshot = snapshot_from_connection(&connection).expect("diagnostic snapshot");
+        assert_eq!(snapshot["media"].as_array().unwrap().len(), 1200);
+    }
+
+    #[test]
     fn empty_catalog_sync_removes_stale_media_without_erasing_history() {
         let connection = Connection::open_in_memory().expect("SQLite in-memory");
         ensure_schema(&connection).expect("schema should be created");
