@@ -31,8 +31,15 @@ const { programming, academicItem } = vi.hoisted(() => {
     academicItem: item,
     programming: {
       queue: [item],
+      priorityQueue: [] as Array<{ id: string; category: 'academic' | 'fixed' | 'informativo'; item: ProgrammingQueueItem }>,
+      completePriorityItem: vi.fn(),
       currentItem: item as ProgrammingQueueItem | null,
       academicCompleted: 0,
+      academicSinceLastFixed: 0,
+      academicSinceLastInformativo: 0,
+      lastVideoPlayedAt: {} as Record<string, number>,
+      fixedRotation: { roundIds: [], cursor: 0, playedIds: [] },
+      informativoRotation: { roundIds: [], cursor: 0, playedIds: [] },
       contentShown: 0,
       markContentShown: vi.fn(),
       fixedContent: [] as ProgrammingQueueItem[],
@@ -148,6 +155,8 @@ describe('TvDisplay — cadência dos slides especiais', () => {
   beforeEach(() => {
     vi.useRealTimers()
     programming.queue = [academicItem]
+    programming.priorityQueue = []
+    programming.completePriorityItem.mockClear()
     programming.currentItem = academicItem
     programming.contentShown = 0
     programming.academicCompleted = 0
@@ -177,6 +186,16 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     expect(WEATHER_DISPLAY_MS).toBe(15_000)
     expect(CLOCK_WAIT_DISPLAY_MS).toBe(12_000)
     expect(WEATHER_WAIT_DISPLAY_MS).toBe(15_000)
+  })
+
+  it('reproduz novidades pendentes antes da programação normal e só remove ao concluir', () => {
+    const fresh = { ...academicItem, id: 'new-media', file_name: 'novo.mp4', file_path: '/media/novo.mp4' }
+    programming.priorityQueue = [{ id: fresh.id, category: 'academic', item: fresh }]
+    renderDisplay()
+
+    expect(screen.getByTestId('video-player')).toHaveAttribute('data-url', fresh.file_path)
+    endPhase()
+    expect(programming.completePriorityItem).toHaveBeenCalledWith(fresh.id, true)
   })
 
   it('não exibe slides especiais antes do 4º conteúdo', () => {
