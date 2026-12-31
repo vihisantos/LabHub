@@ -56,7 +56,7 @@ function rawFile(path: string, name: string, modifiedAt?: number) {
     parentFolder: path.includes('Direito') ? 'Direito' : 'Biomedicina',
     file_type: 'video',
     isAvailable: true,
-    modifiedAt,
+    ...(modifiedAt === undefined ? {} : { modifiedAt }),
   }
 }
 
