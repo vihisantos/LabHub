@@ -190,6 +190,13 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     expect(WEATHER_WAIT_DISPLAY_MS).toBe(15_000)
   })
 
+  it('abre o painel de diagnóstico pelo atalho Ctrl+Alt+F10', () => {
+    renderDisplay()
+    fireEvent.keyDown(window, { key: 'F10', code: 'F10', ctrlKey: true, altKey: true })
+    expect(screen.getByLabelText('Diagnóstico da programação da TV')).toBeInTheDocument()
+    expect(screen.getByText(/LabHub TV · Diagnóstico/)).toBeInTheDocument()
+  })
+
   it('reproduz novidades pendentes antes da programação normal e só remove ao concluir', () => {
     const fresh = { ...academicItem, id: 'new-media', file_name: 'novo.mp4', file_path: '/media/novo.mp4' }
     programming.priorityQueue = [{ id: fresh.id, category: 'academic', item: fresh }]
