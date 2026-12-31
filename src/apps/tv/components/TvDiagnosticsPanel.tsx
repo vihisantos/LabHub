@@ -99,7 +99,8 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
   }, [position])
 
   const media = useMemo(() => {
-    const history = snapshot?.history ?? programming.lastVideoPlayedAt
+    const storedHistory = snapshot?.history ?? {}
+    const history = Object.keys(storedHistory).length > 0 ? storedHistory : programming.lastVideoPlayedAt
     const all = [
       ...programming.queue.map(item => ({ id: item.id, name: item.file_name, category: 'academic', type: item.file_type })),
       ...programming.fixedContent.map(item => ({ id: item.id, name: item.file_name, category: 'fixed', type: item.file_type })),
@@ -116,6 +117,13 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
 
   const counts = useMemo(() => {
     const rows = snapshot?.media ?? []
+    if (rows.length === 0) return {
+      academic: programming.queue.length,
+      fixed: programming.fixedContent.length,
+      informativo: programming.informativos.length,
+      gallery: programming.galleries.length,
+      other: 0,
+    }
     return {
       academic: rows.filter(item => item.category === 'academic').length,
       fixed: rows.filter(item => item.category === 'fixed').length,
@@ -123,7 +131,7 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
       gallery: rows.filter(item => item.category === 'gallery').length,
       other: rows.filter(item => !['academic', 'fixed', 'informativo', 'gallery'].includes(item.category)).length,
     }
-  }, [snapshot])
+  }, [snapshot, programming.queue.length, programming.fixedContent.length, programming.informativos.length, programming.galleries.length])
 
   const onDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('button')) return
@@ -210,10 +218,23 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
           <div style={{ color: '#cbd5e1', lineHeight: 1.8 }}>
             Acadêmicos desde fixo: {programming.academicSinceLastFixed} / 4<br />
             Acadêmicos desde informativo: {programming.academicSinceLastInformativo} / 7<br />
+            Próximo acadêmico: {programming.currentItem?.file_name ?? 'nenhum elegível'}<br />
             Próximo fixo: {programming.nextFixedId ?? (programming.isFixedDue ? 'pendente / sem item elegível' : 'cadência não vencida')}<br />
             Próximo informativo: {programming.nextInformativo?.file_name ?? (programming.informativoDue ? 'pendente / sem item elegível' : 'cadência não vencida')}<br />
             Rodada fixa: {programming.fixedRotation.playedIds.length} / {programming.fixedRotation.roundIds.length} concluídos<br />
             Rodada informativa: {programming.informativoRotation.playedIds.length} / {programming.informativoRotation.roundIds.length} concluídos
+          </div>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <strong style={{ color: '#f8fafc' }}>Fila de primeira reprodução</strong>
+          <div style={{ marginTop: 7, border: '1px solid #334155', borderRadius: 8 }}>
+            {programming.priorityQueue.map((entry, index) => (
+              <div key={entry.id} style={{ padding: '7px 9px', borderBottom: '1px solid rgba(51,65,85,.65)', color: '#e2e8f0' }}>
+                {index + 1}. {entry.item.file_name} <span style={{ color: '#a5b4fc' }}>· {categoryLabel(entry.category)}</span>
+              </div>
+            ))}
+            {programming.priorityQueue.length === 0 && <div style={{ padding: 10, color: '#94a3b8' }}>Nenhuma novidade pendente.</div>}
           </div>
         </div>
 
