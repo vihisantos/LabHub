@@ -74,19 +74,6 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
 
   const [failedGalleries, setFailedGalleries] = useState(new Set<string>())
   const [mediaErrors, setMediaErrors] = useState<Array<{ id: string; name: string; category: string; reason: string; at: number }>>([])
-  const handleMediaFailure = useCallback(function(reason: string) {
-    const item = currentPhase?.type === 'priority' ? currentPhase.entry.item
-      : currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo' || currentPhase?.type === 'video'
-        ? currentPhase.item : null
-    const name = item?.file_name ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName : 'Mídia')
-    const category = currentPhase?.type === 'priority' ? currentPhase.entry.category
-      : currentPhase?.type === 'fixed' ? 'fixed'
-      : currentPhase?.type === 'informativo' ? 'informativo'
-      : currentPhase?.type === 'video' ? 'academic' : currentPhase?.type ?? 'other'
-    setMediaErrors(function(previous) {
-      return [{ id: item?.id ?? name, name, category, reason, at: Date.now() }, ...previous].slice(0, 30)
-    })
-  }, [currentPhase])
 
   // Callback estável: uma galeria que falhou é removida da sequência uma única
   // vez, sem disparar novas chamadas a cada re-render do player.
@@ -209,6 +196,20 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   const specialCompletedRef = useRef('')
   const currentPhase = phaseSequence[phaseIdx]
   const isVideoPhase = currentPhase?.type === 'video'
+
+  const handleMediaFailure = useCallback(function(reason: string) {
+    const item = currentPhase?.type === 'priority' ? currentPhase.entry.item
+      : currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo' || currentPhase?.type === 'video'
+        ? currentPhase.item : null
+    const name = item?.file_name ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName : 'Mídia')
+    const category = currentPhase?.type === 'priority' ? currentPhase.entry.category
+      : currentPhase?.type === 'fixed' ? 'fixed'
+      : currentPhase?.type === 'informativo' ? 'informativo'
+      : currentPhase?.type === 'video' ? 'academic' : currentPhase?.type ?? 'other'
+    setMediaErrors(function(previous) {
+      return [{ id: item?.id ?? name, name, category, reason, at: Date.now() }, ...previous].slice(0, 30)
+    })
+  }, [currentPhase])
 
   // A espera por cooldown e a programação normal têm sequências diferentes.
   // Ao trocar de uma para outra, recomeçamos no limite (nunca no meio de um
