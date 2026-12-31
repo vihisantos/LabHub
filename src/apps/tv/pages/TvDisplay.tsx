@@ -73,6 +73,20 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   } = programming
 
   const [failedGalleries, setFailedGalleries] = useState(new Set<string>())
+  const [mediaErrors, setMediaErrors] = useState<Array<{ id: string; name: string; category: string; reason: string; at: number }>>([])
+  const handleMediaFailure = useCallback(function(reason: string) {
+    const item = currentPhase?.type === 'priority' ? currentPhase.entry.item
+      : currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo' || currentPhase?.type === 'video'
+        ? currentPhase.item : null
+    const name = item?.file_name ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName : 'Mídia')
+    const category = currentPhase?.type === 'priority' ? currentPhase.entry.category
+      : currentPhase?.type === 'fixed' ? 'fixed'
+      : currentPhase?.type === 'informativo' ? 'informativo'
+      : currentPhase?.type === 'video' ? 'academic' : currentPhase?.type ?? 'other'
+    setMediaErrors(function(previous) {
+      return [{ id: item?.id ?? name, name, category, reason, at: Date.now() }, ...previous].slice(0, 30)
+    })
+  }, [currentPhase])
 
   // Callback estável: uma galeria que falhou é removida da sequência uma única
   // vez, sem disparar novas chamadas a cada re-render do player.
@@ -452,6 +466,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType="video"
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -467,6 +482,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.entry.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -511,6 +527,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
           />
         </div>
       )}
@@ -623,6 +640,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
         currentName={diagnosticName}
         currentCategory={diagnosticCategory}
         currentPhase={currentPhase?.type ?? 'idle'}
+        mediaErrors={mediaErrors}
       />
 
       <UpdateBadge />
