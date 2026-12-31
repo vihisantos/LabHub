@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COOLDOWN_RECHECK_MS, LIBRARY_REFRESH_MS, VIDEO_COOLDOWN_MS, nextEligiblePosition, ProgrammingProvider, useProgramming } from '../ProgrammingContext'
-import { buildLocalQueue, localId, optimizeCourseDistribution, type LocalCourse } from '../../services/localProgramming'
+import { buildLocalQueue, localId, mediaFingerprint, optimizeCourseDistribution, type LocalCourse } from '../../services/localProgramming'
 
 interface SavedState {
   cycle: number
@@ -88,6 +88,12 @@ const rig = vi.hoisted(() => ({
   savedState: null as SavedState | null,
   files: [] as ReturnType<typeof rawFile>[],
   listError: false,
+  sqliteSnapshot: null as null | {
+    priorityQueue?: string[]
+    programmingState?: SavedState | null
+    media?: Array<{ id: string; fingerprint: string }>
+    catalogInitialized?: boolean
+  },
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -130,6 +136,7 @@ beforeEach(() => {
   latest = undefined
   rig.savedState = null
   rig.listError = false
+  rig.sqliteSnapshot = null
   rig.files = [
     rawFile(A, 'A.mp4'),
     rawFile(B, 'B.mp4'),
@@ -142,6 +149,7 @@ beforeEach(() => {
         : Promise.resolve(rig.files)
     }
     if (command === 'programming_state_get') return Promise.resolve(rig.savedState)
+    if (command === 'tv_database_snapshot') return Promise.resolve(rig.sqliteSnapshot)
     if (command === 'programming_state_set') {
       rig.savedState = (args?.state as SavedState) ?? null
       return Promise.resolve()
@@ -385,6 +393,33 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
 
 
 describe('descoberta periódica da biblioteca', () => {
+  it('detecta arquivos adicionados enquanto o app estava fechado usando o catálogo SQLite', async () => {
+    const localA = {
+      name: 'A.mp4', path: A, relativePath: 'Cursos\\Direito\\A.mp4',
+      fileType: 'video' as const, size: 2048, modifiedAt: null,
+    }
+    const localB = {
+      name: 'B.mp4', path: B, relativePath: 'Cursos\\Biomedicina\\B.mp4',
+      fileType: 'video' as const, size: 2048, modifiedAt: null,
+    }
+    const freshPath = 'G:\\LabHub-TV\\Cursos\\Design\\C.mp4'
+    rig.files = [...rig.files, rawFile(freshPath, 'C.mp4')]
+    rig.savedState = emptyState()
+    rig.sqliteSnapshot = {
+      catalogInitialized: true,
+      priorityQueue: [],
+      programmingState: null,
+      media: [
+        { id: localId(A), fingerprint: mediaFingerprint(localA) },
+        { id: localId(B), fingerprint: mediaFingerprint(localB) },
+      ],
+    }
+
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+    expect(api().priorityQueue.map(item => item.id)).toEqual([localId(freshPath)])
+  })
+
   it('prioriza mídia nova após duas leituras estáveis e restaura a fila por ID', async () => {
     vi.useFakeTimers()
     renderProvider()
