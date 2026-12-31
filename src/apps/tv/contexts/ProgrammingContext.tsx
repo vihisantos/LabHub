@@ -415,7 +415,15 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       try {
         const { files, error } = await listLocalMediaWithStatus()
         if (cancelled) return
-        const saved = await loadPersistedState()
+        let saved = await loadPersistedState()
+        let sqlitePriorityIds: string[] = []
+        try {
+          const sqliteSnapshot = await tauriInvoke<{ priorityQueue?: string[]; programmingState?: TauriProgrammingState | null }>('tv_database_snapshot')
+          sqlitePriorityIds = sqliteSnapshot.priorityQueue ?? []
+          if (!saved && sqliteSnapshot.programmingState) saved = sqliteSnapshot.programmingState
+        } catch {
+          // O JSON legado continua sendo a fonte de recuperação quando SQLite não existe.
+        }
         if (cancelled) return
         historyRef.current = saved?.last_video_played_at ?? {}
         setLastVideoPlayedAt(historyRef.current)
@@ -461,7 +469,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         const academicById = new Map(buildLocalQueue(discovery.courses, []).map(item => [item.id, item]))
         const fixedById = new Map(fixedItems.map(item => [item.id, item]))
         const infoById = new Map(discovery.informativos.map(item => [item.id, item]))
-        for (const id of saved?.priority_queue ?? []) {
+        const restoredPriorityIds = saved?.priority_queue?.length ? saved.priority_queue : sqlitePriorityIds
+        for (const id of restoredPriorityIds) {
           const academic = academicById.get(id)
           const fixed = fixedById.get(id)
           const info = infoById.get(id)
