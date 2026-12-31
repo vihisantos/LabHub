@@ -115,6 +115,10 @@ interface ProgrammingContextValue {
   position: number
   academicCompleted: number
   academicSinceLastFixed: number
+  academicSinceLastInformativo: number
+  lastVideoPlayedAt: Record<string, number>
+  fixedRotation: RotationState
+  informativoRotation: RotationState
   /**
    * Total de conteúdos já exibidos na sessão (acadêmico + fixo + informativo).
    * É a base da cadência dos slides especiais (relógio a cada 4, clima a cada 8).
@@ -143,6 +147,7 @@ interface ProgrammingContextValue {
   /** Fixos já concluídos nesta rodada. */
   completedFixedIds: string[]
   isFixedDue: boolean
+  informativoDue: boolean
   /** Informativos (Informativos/) — fase ocasional. */
   informativos: TvInformativo[]
   /** Próximo informativo da fila determinística (estável durante a fase). */
@@ -306,6 +311,34 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     tauriInvoke<void>('programming_state_set', { state }).catch((e) => {
       console.warn('[Programming] falha ao persistir estado local:', e)
     })
+    tauriInvoke<void>('tv_database_state_set', { state }).catch((e) => {
+      console.warn('[Programming] falha ao persistir checkpoint SQLite:', e)
+    })
+  }, [])
+
+
+  /** Mantém o catálogo SQLite alinhado com a última leitura estável do Drive. */
+  const syncSqliteCatalog = useCallback(function(
+    files: LocalMediaFile[],
+    state: TauriProgrammingState | null,
+  ) {
+    const items = files.map(function(file) {
+      const parts = (file.relativePath || file.path).replace(/\\\\/g, '/').split('/').filter(Boolean).map(p => p.toLowerCase())
+      const categoryIndex = parts.findIndex(p => ['cursos', 'fixos', 'informativos', 'galerias'].includes(p))
+      const categoryRoot = categoryIndex >= 0 ? parts[categoryIndex] : ''
+      const category = categoryRoot === 'cursos' ? 'academic'
+        : categoryRoot === 'fixos' ? 'fixed'
+        : categoryRoot === 'informativos' ? 'informativo'
+        : categoryRoot === 'galerias' ? 'gallery' : 'other'
+      return {
+        id: localId(file.path), name: file.name, path: file.path, category,
+        mediaType: file.fileType, size: file.size, modifiedAt: file.modifiedAt ?? null,
+        fingerprint: mediaFingerprint(file),
+      }
+    })
+    tauriInvoke<void>('tv_database_catalog_sync', {
+      snapshot: { items, priorityQueue: [], history: historyRef.current, programmingState: state },
+    }).catch((e) => console.warn('[Programming] falha ao sincronizar catálogo SQLite:', e))
   }, [])
 
   const loadPersistedState = useCallback(async function(): Promise<TauriProgrammingState | null> {
@@ -409,6 +442,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
         setReadError(null)
         const discovery = discoverLocalStructure(files)
+        syncSqliteCatalog(files, saved)
         discoveryRef.current = discovery
         appliedFilesRef.current = files
         pendingFilesRef.current = null
@@ -577,7 +611,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
     void loadInitialData()
     return function() { cancelled = true }
-  }, [loadPersistedState, persistState, restoreRotation, rebuildQueueFromIds, initialRetry])
+  }, [loadPersistedState, persistState, restoreRotation, rebuildQueueFromIds, syncSqliteCatalog, initialRetry])
 
   // Só descobre em segundo plano. A troca de fila acontece em advance(),
   // chamado pela TV ao terminar a sequência de fases em andamento.
@@ -645,6 +679,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     const survivingIds = new Set(pending.map(f => localId(f.path)))
     const failures = knownFailures.filter(id => survivingIds.has(id) && !changed.has(id))
     const discovery = discoverLocalStructure(pending)
+    syncSqliteCatalog(pending, null)
     discoveryRef.current = discovery
     appliedFilesRef.current = pending
     setFailedIds(failures)
@@ -703,7 +738,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       setCompletedIds([])
     }
     return true
-  }, [])
+  }, [syncSqliteCatalog])
 
   const advance = useCallback(function() {
     if (applyPendingLibrary()) return
@@ -1119,6 +1154,10 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     position,
     academicCompleted,
     academicSinceLastFixed,
+    academicSinceLastInformativo,
+    lastVideoPlayedAt,
+    fixedRotation,
+    informativoRotation,
     contentShown,
     markContentShown,
     advance,
@@ -1132,6 +1171,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     nextFixedId,
     completedFixedIds,
     isFixedDue,
+    informativoDue,
     informativos,
     nextInformativo,
     informativoDue,
