@@ -75,6 +75,7 @@ def send_email(
     cooldown_key = f"labhub:email:cooldown:v1:{digest}"
     lock_key = f"labhub:email:lock:v1:{digest}"
     lock_token = uuid.uuid4().hex
+    preserve_lock_until_ttl = False
     try:
         if redis_client.get(cooldown_key):
             return False, "Limite de envio atingido. Aguarde 10 minutos antes de enviar novamente.", {"retry_after": int(cooldown_seconds)}
@@ -105,13 +106,18 @@ def send_email(
         try:
             redis_client.set(cooldown_key, "1", ex=max(1, int(cooldown_seconds)))
         except Exception:
-            # O e-mail já foi aceito: não repetir o POST. O lock TTL limita
-            # temporariamente novas tentativas se o cooldown não persistir.
+            # O e-mail já foi aceito: não repetir o POST nem liberar o lock.
+            # Mantém o lock até o TTL para evitar duplicidade sem cooldown persistido.
+            preserve_lock_until_ttl = True
             return True, "", {"provider_id": provider_id, "cooldown_seconds": int(cooldown_seconds), "cooldown_persisted": False}
         return True, "", {"provider_id": provider_id, "cooldown_seconds": int(cooldown_seconds), "cooldown_persisted": True}
     except Exception:
         return False, "Falha de rede ao enviar o e-mail", {}
     finally:
+        # Se o cooldown não persistiu após aceitação do provedor, mantém o lock
+        # até o TTL como proteção contra reenvio duplicado.
+        if preserve_lock_until_ttl:
+            return
         # Libera somente o lock adquirido por esta execução. O compare-and-delete
         # atômico impede remover o lock de outro worker após expiração/renovação.
         try:
