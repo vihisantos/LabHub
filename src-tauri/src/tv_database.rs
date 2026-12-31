@@ -1,0 +1,164 @@
+//! Banco local SQLite do LabHub TV: catálogo, fila, histórico e checkpoint.
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use std::{fs, path::PathBuf};
+
+fn database_path() -> Result<PathBuf, String> {
+    let root = dirs::data_dir().ok_or("Não foi possível localizar AppData")?;
+    Ok(root.join("LabHub TV").join("library.sqlite3"))
+}
+
+fn open_database() -> Result<Connection, String> {
+    let path = database_path()?;
+    let parent = path.parent().ok_or("Caminho do banco inválido")?;
+    fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta do banco: {e}"))?;
+    let connection = Connection::open(&path).map_err(|e| format!("Falha ao abrir SQLite: {e}"))?;
+    connection.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
+    connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
+    connection.execute_batch(
+        "CREATE TABLE IF NOT EXISTS media (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL,
+            category TEXT NOT NULL, media_type TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
+            modified_at INTEGER, fingerprint TEXT, updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_media_category ON media(category);
+        CREATE TABLE IF NOT EXISTS priority_queue (
+            position INTEGER PRIMARY KEY, media_id TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS playback_history (
+            media_id TEXT PRIMARY KEY, played_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS app_state (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL
+        );"
+    ).map_err(|e| format!("Falha ao preparar schema SQLite: {e}"))?;
+    Ok(connection)
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64
+}
+
+fn string_field<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or(fallback)
+}
+
+/// Atualiza o catálogo e os dados operacionais numa transação única.
+pub fn sync_catalog(snapshot: Value) -> Result<(), String> {
+    let connection = open_database()?;
+    let transaction = connection.unchecked_transaction().map_err(|e| e.to_string())?;
+    let now = now_ms();
+
+    let items = snapshot.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+    for item in &items {
+        let id = string_field(item, "id", "");
+        if id.is_empty() { continue; }
+        transaction.execute(
+            "INSERT INTO media(id,name,path,category,media_type,size,modified_at,fingerprint,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name,path=excluded.path,
+             category=excluded.category,media_type=excluded.media_type,size=excluded.size,
+             modified_at=excluded.modified_at,fingerprint=excluded.fingerprint,updated_at=excluded.updated_at",
+            params![
+                id,
+                string_field(item, "name", ""),
+                string_field(item, "path", ""),
+                string_field(item, "category", "other"),
+                string_field(item, "mediaType", "unknown"),
+                item.get("size").and_then(Value::as_i64).unwrap_or(0),
+                item.get("modifiedAt").and_then(Value::as_i64),
+                string_field(item, "fingerprint", ""),
+                now
+            ],
+        ).map_err(|e| format!("Falha ao atualizar catálogo SQLite: {e}"))?;
+    }
+
+    if !items.is_empty() {
+        let ids: Vec<&str> = items.iter().filter_map(|v| v.get("id").and_then(Value::as_str)).collect();
+        let placeholders = vec!["?"; ids.len()].join(",");
+        let sql = format!("DELETE FROM media WHERE id NOT IN ({placeholders})");
+        let mut statement = transaction.prepare(&sql).map_err(|e| e.to_string())?;
+        statement.execute(rusqlite::params_from_iter(ids.iter())).map_err(|e| e.to_string())?;
+    }
+
+    transaction.execute("DELETE FROM priority_queue", []).map_err(|e| e.to_string())?;
+    if let Some(queue) = snapshot.get("priorityQueue").and_then(Value::as_array) {
+        for (position, id) in queue.iter().filter_map(Value::as_str).enumerate() {
+            transaction.execute(
+                "INSERT INTO priority_queue(position,media_id) VALUES(?1,?2)",
+                params![position as i64, id],
+            ).map_err(|e| e.to_string())?;
+        }
+    }
+
+    if let Some(history) = snapshot.get("history").and_then(Value::as_object) {
+        for (id, played_at) in history {
+            if let Some(timestamp) = played_at.as_i64() {
+                transaction.execute(
+                    "INSERT INTO playback_history(media_id,played_at) VALUES(?1,?2)
+                     ON CONFLICT(media_id) DO UPDATE SET played_at=excluded.played_at",
+                    params![id, timestamp],
+                ).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    if let Some(state) = snapshot.get("programmingState") {
+        transaction.execute(
+            "INSERT INTO app_state(key,value,updated_at) VALUES('programming',?1,?2)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+            params![state.to_string(), now],
+        ).map_err(|e| e.to_string())?;
+    }
+    transaction.commit().map_err(|e| format!("Falha ao confirmar transação SQLite: {e}"))?;
+    Ok(())
+}
+
+pub fn save_programming_state(state: Value) -> Result<(), String> {
+    let connection = open_database()?;
+    connection.execute(
+        "INSERT INTO app_state(key,value,updated_at) VALUES('programming',?1,?2)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        params![state.to_string(), now_ms()],
+    ).map_err(|e| format!("Falha ao salvar checkpoint SQLite: {e}"))?;
+    Ok(())
+}
+
+pub fn snapshot() -> Result<Value, String> {
+    let connection = open_database()?;
+    let mut media_statement = connection.prepare(
+        "SELECT id,name,path,category,media_type,size,modified_at,fingerprint FROM media ORDER BY category,name"
+    ).map_err(|e| e.to_string())?;
+    let media = media_statement.query_map([], |row| Ok(json!({
+        "id": row.get::<_,String>(0)?, "name": row.get::<_,String>(1)?,
+        "path": row.get::<_,String>(2)?, "category": row.get::<_,String>(3)?,
+        "mediaType": row.get::<_,String>(4)?, "size": row.get::<_,i64>(5)?,
+        "modifiedAt": row.get::<_,Option<i64>>(6)?, "fingerprint": row.get::<_,String>(7)?
+    }))).map_err(|e| e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())?;
+
+    let mut queue_statement = connection.prepare("SELECT media_id FROM priority_queue ORDER BY position")
+        .map_err(|e| e.to_string())?;
+    let queue = queue_statement.query_map([], |row| row.get::<_,String>(0))
+        .map_err(|e| e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())?;
+
+    let mut history_statement = connection.prepare("SELECT media_id,played_at FROM playback_history ORDER BY played_at DESC")
+        .map_err(|e| e.to_string())?;
+    let history_rows = history_statement.query_map([], |row| Ok((row.get::<_,String>(0)?,row.get::<_,i64>(1)?)))
+        .map_err(|e| e.to_string())?;
+    let mut history = serde_json::Map::new();
+    for row in history_rows { let (id, played_at) = row.map_err(|e| e.to_string())?; history.insert(id, json!(played_at)); }
+
+    let state: Option<String> = connection.query_row(
+        "SELECT value FROM app_state WHERE key='programming'", [], |row| row.get(0)
+    ).optional().map_err(|e| e.to_string())?;
+
+    Ok(json!({
+        "databasePath": database_path()?.to_string_lossy(),
+        "media": media,
+        "priorityQueue": queue,
+        "history": history,
+        "programmingState": state.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+        "updatedAt": now_ms()
+    }))
+}
