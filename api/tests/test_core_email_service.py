@@ -1,4 +1,4 @@
-from core.email.service import send_email
+from core.email.service import send_email, send_template_email
 
 
 class FakeRedis:
@@ -109,3 +109,48 @@ def test_send_email_rejects_invalid_recipient(monkeypatch):
     ok, error, _ = _send(to="invalid")
     assert ok is False
     assert "válido" in error
+
+
+def test_send_template_email_uses_hosted_resend_template(monkeypatch):
+    _enable_email(monkeypatch)
+    redis, requests = FakeRedis(), FakeRequests()
+    ok, error, metadata = send_template_email(
+        template="reservation_approved",
+        to="recipient@example.com",
+        variables={"USER_NAME": "Ana", "LAB_NAME": "Lab 01"},
+        actor_id="user-1",
+        workspace_id="workspace-1",
+        requests_client=requests,
+        redis_client=redis,
+    )
+    assert ok is True
+    assert error == ""
+    assert metadata["provider_id"] == "re_test_message"
+    payload = requests.calls[0][1]["json"]
+    assert payload["from"] == "LabHub <labhub@capybaraholding.com.br>"
+    assert payload["template"]["id"] == "c8dbb2c5-15de-4687-a249-fb15a6a210bf"
+    assert payload["template"]["variables"] == {"USER_NAME": "Ana", "LAB_NAME": "Lab 01"}
+    assert "html" not in payload
+    assert "subject" not in payload
+
+
+def test_send_template_email_rejects_unknown_template(monkeypatch):
+    _enable_email(monkeypatch)
+    requests = FakeRequests()
+    ok, error, _ = send_template_email(
+        template="not-a-template", to="recipient@example.com", variables={},
+        actor_id="user-1", requests_client=requests, redis_client=FakeRedis(),
+    )
+    assert ok is False
+    assert "desconhecido" in error
+    assert requests.calls == []
+
+
+def test_send_email_rejects_non_labhub_sender(monkeypatch):
+    _enable_email(monkeypatch)
+    monkeypatch.setenv("EMAIL_FROM", "Other <other@example.com>")
+    requests = FakeRequests()
+    ok, error, _ = _send(requests=requests)
+    assert ok is False
+    assert "labhub@capybaraholding.com.br" in error
+    assert requests.calls == []
