@@ -33,7 +33,6 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
     name: 'Campus A',
     slug: 'campus-a',
     location: 'São Paulo',
-    spreadsheet_url: '',
     color: '',
     disabled_apps: [],
     created_at: '',

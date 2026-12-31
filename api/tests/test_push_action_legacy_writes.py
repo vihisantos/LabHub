@@ -27,7 +27,6 @@ from pathlib import Path
 import pytest
 
 from _api_loader import load_reservalab_module
-
 RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 
 SUPABASE_URL = "https://test.supabase.co"
@@ -122,6 +121,8 @@ def seq(*responses):
 @pytest.fixture(scope="session")
 def reservalab_module():
     return load_reservalab_module()
+
+
 def _make_jwt(payload: dict) -> str:
     header = {"alg": "HS256", "typ": "JWT"}
     body = {"exp": int(time.time()) + 3600, **payload}

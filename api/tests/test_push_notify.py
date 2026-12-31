@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
+from _api_loader import load_reservalab_module
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg_store_fakes import PgStoreFakeMixin
-from _api_loader import load_reservalab_module
 
 RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 
@@ -37,6 +37,8 @@ THIRD_SUB = {
 @pytest.fixture(scope="module")
 def rlab_module():
     return load_reservalab_module()
+
+
 def test_push_notify_passa_copia_do_vapid_claims_por_envio(rlab_module, monkeypatch):
     """Cada envio recebe um dict proprio — o pywebpush muta aud/exp na copia,
     sem contaminar o global nem os envios seguintes."""

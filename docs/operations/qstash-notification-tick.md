@@ -15,7 +15,7 @@ não executa Push diretamente.
   `{"job":"labhub-notifications","version":1}`.
 - A rota é **somente Production**. Valida `Upstash-Signature` usando as chaves
   atuais e próximas de Production e a URL absoluta fixa
-  `https://lab-hub-pi.vercel.app/api/notifications/qstash/tick`.
+  `https://labhub.capybaraholding.com.br/api/notifications/qstash/tick`.
   `Host`, query string, variáveis de Preview, URL fornecida pelo cliente
   e `CRON_SECRET` no endereço não autorizam chamadas.
 - Cada tick processa até **5 eventos** do worker PostgreSQL/Redis e despacha
@@ -74,7 +74,7 @@ não executa Push diretamente.
 2. Antes do schedule, tentar `POST` sem assinatura (deve retornar 401) e
    tentar `POST` no Preview (404). Garantir deployment Production `READY`.
 3. Criar **um único** schedule em `QStash US`:
-   - destination: `https://lab-hub-pi.vercel.app/api/notifications/qstash/tick`
+   - destination: `https://labhub.capybaraholding.com.br/api/notifications/qstash/tick`
    - cron: `*/5 * * * *` (UTC)
    - body, UTF-8 sem espaços adicionais:
      `{"job":"labhub-notifications","version":1}`

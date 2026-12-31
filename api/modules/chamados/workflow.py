@@ -105,7 +105,7 @@ def _config() -> dict:
             or parsed.path != WORKFLOW_PATH):
         raise ValueError("URL pública HTTPS do workflow não configurada corretamente")
     environment = os.environ.get("VERCEL_ENV", "").strip()
-    if environment == "production" and parsed.hostname != "lab-hub-pi.vercel.app":
+    if environment == "production" and parsed.hostname != "labhub.capybaraholding.com.br":
         raise ValueError("Workflow de produção deve usar o domínio oficial")
     # Deployment Protection exige bypass apenas na Preview. Produção é
     # alcançada pelo domínio oficial público; inventar um bypass de produção

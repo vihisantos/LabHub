@@ -10,7 +10,6 @@ from unittest.mock import Mock
 import pytest
 
 from _api_loader import load_reservalab_module
-
 ROOT = Path(__file__).resolve().parents[2]
 RESERVALAB_API = ROOT / "src/apps/reservalab/api/app.py"
 CHAMADOS_API = ROOT / "api/app.py"

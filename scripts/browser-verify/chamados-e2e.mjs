@@ -9,12 +9,12 @@
  * 6. Gera relatório em test-results/chamados-e2e/relatorio.md (+ screenshots)
  *
  * Uso: node scripts/browser-verify/chamados-e2e.mjs
- * Env: BASE_URL (default https://lab-hub-pi.vercel.app)
+ * Env: BASE_URL (default https://labhub.capybaraholding.com.br)
  */
 import { chromium } from '@playwright/test'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 
-const BASE = process.env.BASE_URL || 'https://lab-hub-pi.vercel.app'
+const BASE = process.env.BASE_URL || 'https://labhub.capybaraholding.com.br'
 const OUT = 'test-results/chamados-e2e'
 mkdirSync(OUT, { recursive: true })
 

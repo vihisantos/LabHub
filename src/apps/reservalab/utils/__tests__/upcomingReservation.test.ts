@@ -27,12 +27,12 @@ describe('pickUpcomingReservation', () => {
     vi.setSystemTime(new Date(2026, 8, 11, 7, 10))
 
     const next = pickUpcomingReservation(
-      [{ label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
+      [{ id: 'lab-123', label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
       [],
       30,
     )
 
-    expect(next).toMatchObject({ label: 'Lab 01', timeLabel: '07h30 às 09h20', startsIn: 20 })
+    expect(next).toMatchObject({ id: 'lab-123', label: 'Lab 01', timeLabel: '07h30 às 09h20', startsIn: 20 })
   })
 
   it('considera "agora" quando começa na hora exata', () => {
@@ -40,12 +40,12 @@ describe('pickUpcomingReservation', () => {
     vi.setSystemTime(new Date(2026, 8, 11, 7, 30))
 
     const next = pickUpcomingReservation(
-      [{ label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
+      [{ id: 'lab-123', label: 'Lab 01', horario: '07h30 às 09h20', responsavel: 'Prof. X' }],
       [],
       30,
     )
 
-    expect(next).toMatchObject({ kind: 'lab', startsIn: 0 })
+    expect(next).toMatchObject({ id: 'lab-123', kind: 'lab', startsIn: 0 })
   })
 
   it('não considera nada fora da janela de 30 min', () => {

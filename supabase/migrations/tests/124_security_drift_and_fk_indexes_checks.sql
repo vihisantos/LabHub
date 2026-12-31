@@ -155,30 +155,44 @@ BEGIN
   END IF;
 
   -- [8] Nenhuma FK nos schemas de aplicação fica sem índice cobrindo o prefixo.
-  IF EXISTS (
-    SELECT 1
-    FROM pg_constraint c
-    WHERE c.contype = 'f'
-      AND c.connamespace IN (
-        'public'::regnamespace,
-        'stock'::regnamespace,
-        'pcare'::regnamespace
-      )
-      AND NOT EXISTS (
-        SELECT 1
-        FROM pg_index i
-        WHERE i.indrelid = c.conrelid
-          AND i.indisvalid
-          AND i.indisready
-          AND i.indpred IS NULL
-          AND i.indnkeyatts >= cardinality(c.conkey)
-          AND ARRAY(
-            SELECT i.indkey[g.pos]::smallint
-            FROM generate_series(0, cardinality(c.conkey) - 1) g(pos)
-          ) = c.conkey
-      )
-  ) THEN
-    RAISE EXCEPTION 'FAIL [8]: ainda existe FK sem índice de cobertura';
+  SELECT string_agg(
+    format('%I.%I(%s) -> %I.%I',
+      ns.nspname, rel.relname,
+      (SELECT string_agg(att.attname, ', ' ORDER BY key_col.ordinality)
+       FROM unnest(c.conkey) WITH ORDINALITY AS key_col(attnum, ordinality)
+       JOIN pg_attribute att ON att.attrelid = c.conrelid AND att.attnum = key_col.attnum),
+      ref_ns.nspname, ref_rel.relname
+    ),
+    '; ' ORDER BY ns.nspname, rel.relname, c.conname
+  )
+  INTO v_policy_check
+  FROM pg_constraint c
+  JOIN pg_class rel ON rel.oid = c.conrelid
+  JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+  JOIN pg_class ref_rel ON ref_rel.oid = c.confrelid
+  JOIN pg_namespace ref_ns ON ref_ns.oid = ref_rel.relnamespace
+  WHERE c.contype = 'f'
+    AND c.connamespace IN (
+      'public'::regnamespace,
+      'stock'::regnamespace,
+      'pcare'::regnamespace
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM pg_index i
+      WHERE i.indrelid = c.conrelid
+        AND i.indisvalid
+        AND i.indisready
+        AND i.indpred IS NULL
+        AND i.indnkeyatts >= cardinality(c.conkey)
+        AND ARRAY(
+          SELECT i.indkey[g.pos]::smallint
+          FROM generate_series(0, cardinality(c.conkey) - 1) g(pos)
+        ) = c.conkey
+    );
+
+  IF v_policy_check IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL [8]: FK(s) sem índice de cobertura: %', v_policy_check;
   END IF;
 
   RAISE NOTICE 'OK: migration 124 security drift and FK index checks passed';

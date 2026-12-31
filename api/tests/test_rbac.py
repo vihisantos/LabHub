@@ -23,7 +23,6 @@ from pathlib import Path
 import pytest
 
 from _api_loader import load_reservalab_module
-
 RESERVALAB_API = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "app.py"
 ROOT_API = Path(__file__).resolve().parents[1] / "app.py"
 RBAC_MODULE = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api" / "rbac.py"

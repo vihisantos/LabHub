@@ -61,6 +61,7 @@ const ROLE_ID: Record<string, string> = {
   opv: 'role-id-opv',
   est: 'role-id-est',
   adm: 'role-id-adm',
+  apoio_academico: 'role-id-apoio-academico',
 }
 
 const { mockResolveRoleSlug } = vi.hoisted(() => ({ mockResolveRoleSlug: vi.fn() }))
@@ -164,6 +165,8 @@ const MUTACOES = new Set([
   'pcare.checklist.delete',
   'reservelab.tablet.reserve',
   'reservelab.tablet.cancel',
+  'reservelab.lab.reserve',
+  'reservelab.lab.manage',
   'reservelab.push.manage',
   'tv.manage',
   'tv.content.manage',
@@ -186,6 +189,7 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
   // 078: +reservelab.tablet.cancel
   // 082: +pcare.checklist.{create,edit,delete} +chamados.settings.manage
   // 086: +tv.manage (produto: `full` na TV implica autoridade de escrita)
+  // 133: +reservelab.lab.reserve + reservelab.lab.manage
   tec: new Set([
     'ticket.create',
     'ticket.view',
@@ -221,6 +225,7 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
     'pcare.checklist.delete',
     'reservelab.tablet.reserve',
     'reservelab.tablet.cancel',
+    'reservelab.lab.reserve',
     'tv.content.manage',
     'tv.urgentAnnouncement',
     'tv.manage',
@@ -232,6 +237,9 @@ const GRANTS: Record<string, ReadonlySet<string>> = {
   // 040: 9 ticket.* + stock.export + pcare.export; 082: +chamados.settings.manage.
   // Preservadas: a matriz desceu `chamados` para `read`, mas a capacidade
   // operacional do coordenador multiunidade é decisão de produto separada.
+  adm: new Set(['reservelab.lab.manage']),
+  // 136: Apoio Acadêmico (NSA) — cria/consulta chamados e administra ReservaLab.
+  apoio_academico: new Set(['ticket.create', 'ticket.view', 'reservelab.lab.manage']),
   coordinator: new Set([
     'ticket.view',
     'ticket.edit',
@@ -268,7 +276,7 @@ const MODULE_IDS_ALL: readonly string[] = [
 const ESCRITA_POR_MODULO: Record<string, readonly string[]> = {
   'pc-care': ['pcare.asset.create', 'pcare.asset.edit', 'pcare.checklist.edit', 'pcare.import'],
   stock: ['stock.item.create', 'stock.item.edit', 'stock.movement.create', 'stock.inventory.run'],
-  reservalab: ['reservelab.tablet.reserve', 'reservelab.tablet.cancel'],
+  reservalab: ['reservelab.tablet.reserve', 'reservelab.tablet.cancel', 'reservelab.lab.reserve'],
   chamados: [
     'ticket.create',
     'ticket.status',
@@ -305,15 +313,30 @@ describe('técnico: full nos cinco módulos é operacional, não decorativo', ()
     }
   })
 
+  it('NSA/Técnico reserva e gerencia somente as próprias reservas', () => {
+    expect(GRANTS.tec.has('reservelab.lab.reserve')).toBe(true)
+    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(false)
+  })
+
+  it('ADM recebe somente a Action de gestão de reservas de laboratório', () => {
+    expect(moduleLevelForSlug('adm', 'reservalab')).toBe('full')
+    expect([...GRANTS.adm]).toEqual(['reservelab.lab.manage'])
+    for (const appId of ['pc-care', 'stock', 'chamados', 'admin', 'dashboard']) {
+      expect(moduleLevelForSlug('adm', appId)).toBe('none')
+    }
+  })
+
   it('tv.manage foi concedida na 086 (Action server-side permanece para o Desktop)', () => {
     expect(GRANTS.tec.has('tv.manage')).toBe(true)
   })
 
-  it('ReservaLab: tem reserve E cancel — full == todo o write set do módulo', () => {
+  it('ReservaLab: mantém ações de tablets e inclui reserva de laboratório sem grant global', () => {
     expect(GRANTS.tec.has('reservelab.tablet.reserve')).toBe(true)
     expect(GRANTS.tec.has('reservelab.tablet.cancel')).toBe(true)
-    // O módulo não tem escrita além dessas duas: `reservelab.push.manage` é
-    // `global`, logo indelegável (rbac.py:165-166) — técnico não deve tê-la.
+    expect(GRANTS.tec.has('reservelab.lab.reserve')).toBe(true)
+    expect(GRANTS.tec.has('reservelab.lab.manage')).toBe(false)
+    expect(GRANTS.adm.has('reservelab.lab.manage')).toBe(true)
+    // Push global continua indelegável ao técnico.
     expect(GRANTS.tec.has('reservelab.push.manage')).toBe(false)
   })
 
@@ -385,6 +408,28 @@ describe('visualizador: vê os módulos e não ganha escrita', () => {
   it('não ganhou dashboard nem admin — nenhum cargo ganha', () => {
     for (const appId of ['dashboard', 'admin']) {
       expect(moduleLevelForSlug('vis', appId), appId).toBe('none')
+    }
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Apoio Acadêmico (NSA) — operação de chamados e gestão de ReservaLab
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Apoio Acadêmico (NSA): Chamados + gestão de ReservaLab', () => {
+  it('vê Chamados e ReservaLab em nível operacional', () => {
+    expect(moduleLevelForSlug('apoio_academico', 'chamados')).toBe('full')
+    expect(moduleLevelForSlug('apoio_academico', 'reservalab')).toBe('full')
+    expect(moduleLevelForSlug('apoio_academico', 'stock')).toBe('none')
+    expect(moduleLevelForSlug('apoio_academico', 'pc-care')).toBe('none')
+  })
+
+  it('recebe somente abertura/consulta de chamados e gestão de reservas', () => {
+    expect([...GRANTS.apoio_academico].sort()).toEqual([
+      'reservelab.lab.manage', 'ticket.create', 'ticket.view',
+    ])
+    for (const proibida of ['ticket.delete', 'ticket.assign', 'admin.app.purge', 'reservelab.push.manage']) {
+      expect(GRANTS.apoio_academico.has(proibida), proibida).toBe(false)
     }
   })
 })

@@ -5,7 +5,7 @@
 ## URL base
 
 ```text
-Produção:  https://lab-hub-pi.vercel.app/api
+Produção:  https://labhub.capybaraholding.com.br/api
 Desenvolvimento local:  http://localhost:5173/api (ou porta 5000 ao rodar o Flask direto)
 ```
 
@@ -157,8 +157,8 @@ o tempo até atribuição usa o primeiro evento `atribuicao` do chamado.
 Lista os campi disponíveis para o formulário público.
 
 ### POST /api/chamados/reports/weekly-email
-
 Envia por e-mail o resumo semanal dos chamados (últimos 7 dias). Exige usuário autenticado, perfil administrativo e a Action global `ticket.weeklyEmail`. Usa o serviço central de e-mail do Core (Resend), com destinatário informado na tela e cooldown distribuído de 10 minutos por usuário, workspace e finalidade. O envio retorna 503 enquanto `EMAIL_SENDING_ENABLED` não for `true` ou faltar configuração de remetente (`EMAIL_FROM`) e chave (`RESEND_API_KEY`). Só habilite após verificar o domínio remetente no Resend. A resposta positiva confirma aceitação pelo provedor, não entrega na caixa de entrada. O destinatário não é restrito a domínios institucionais.
+Envia por e-mail o resumo semanal dos chamados (últimos 7 dias). Exige usuário autenticado (Bearer do Supabase) e usa o Resend (`RESEND_API_KEY`).
 
 ```json
 {
@@ -260,33 +260,21 @@ Exige `SUPABASE_URL` e `SUPABASE_SERVICE_KEY` no backend; sem elas, responde 503
 
 ### GET /api/reservas
 
-Reservas de laboratório a partir da planilha no SharePoint.
+<badge color="warning">410 Gone — endpoint aposentado</badge>
 
-**Parâmetros:** `workspace_slug`.
+A leitura antiga por Excel/SharePoint e seu cache foram removidos. A rota permanece apenas para responder explicitamente a clientes antigos com `legacy_reservas_endpoint_retired`.
 
-**Resposta:**
-
-```json
-{
-  "lab1_reservas": [],
-  "lab2_reservas": [],
-  "reservas_semana": [],
-  "data": "01 de Julho de 2026",
-  "cache_info": { "timestamp": 1688169600 }
-}
-```
-
-Cache de 60 segundos, por workspace. Detalhes em [ReservaLab — Arquitetura](../apps/reservalab/architecture.md).
+O frontend consulta `public.lab_reservations` diretamente pelo Supabase JS, sempre com `workspace_id`; RLS valida membership e Actions. Não há fallback de planilha.
 
 ### GET /api/health
 
-Status do servidor e do cache.
+Status do servidor e indicação da fonte atual de reservas de laboratório.
 
 ```json
 {
   "status": "ok",
-  "cache": { "ativo": true, "ttl": 60, "timestamp": 1688169600 },
-  "url_configurada": true
+  "reservas_lab_source": "supabase",
+  "reservas_lab_table": "lab_reservations"
 }
 ```
 
@@ -328,7 +316,7 @@ O `tracking_token` é o identificador de acompanhamento do chamado e substitui o
 
 ## Dependências Python
 
-`flask`, `flask-cors`, `openpyxl` (leitura de planilhas), `requests`, `python-dotenv`, `pywebpush`, `resend` (e-mails). Lembretes e Push usam PostgreSQL via Supabase; `upstash-redis` não é dependência.
+`flask`, `flask-cors`, `openpyxl` (parser de arquivos do módulo TV), `requests`, `python-dotenv`, `pywebpush`, `resend` (e-mails). ReservaLab não usa mais Excel/SharePoint; lembretes e Push usam Supabase.
 
 ## Relacionados
 

@@ -90,8 +90,8 @@ describe('QuickActions — as cores dos ícones continuam distintas', () => {
   it('cada ação mantém a sua cor, e são todas diferentes entre si', () => {
     renderQuick()
     const cores = tiles().map((t) => t.style.color)
-    expect(cores).toHaveLength(3)
-    expect(new Set(cores).size, `cores repetidas: ${cores.join(' ')}`).toBe(3)
+    expect(cores).toHaveLength(5)
+    expect(new Set(cores).size, `cores repetidas: ${cores.join(' ')}`).toBe(5)
     // O navegador normaliza hex para rgb(); por isso rgb() e não #rrggbb.
     for (const cor of cores) expect(cor).toMatch(/^rgb\(\d+, \d+, \d+\)$/)
   })
@@ -123,10 +123,22 @@ describe('QuickActions — apenas os atalhos dos módulos do PWA', () => {
     expect(screen.queryByRole('button', { name: /Pedir Música/ })).not.toBeInTheDocument()
   })
 
+  it('atalho de solicitação pública abre a página própria de pedidos de laboratório', () => {
+    renderQuick()
+    fireEvent.click(screen.getByRole('button', { name: /Solicitar laboratório/ }))
+    expect(mockNavigate).toHaveBeenCalledWith('/chamados-publico/reservalab')
+  })
+
   it('navigate vai para a rota da ação', () => {
     renderQuick()
     fireEvent.click(screen.getByRole('button', { name: /Reservas/ }))
     expect(mockNavigate).toHaveBeenCalledWith('/reservalab')
+  })
+
+  it('Nova Reserva abre o formulário diretamente a partir da Home', () => {
+    renderQuick()
+    fireEvent.click(screen.getByRole('button', { name: /Nova Reserva/ }))
+    expect(mockNavigate).toHaveBeenCalledWith('/reservalab', { state: { openReservationForm: true } })
   })
 })
 
@@ -137,13 +149,16 @@ describe('QuickActions — o filtro de acesso não mudou', () => {
     mockDisabledApps.mockReturnValue(['chamados', 'pc-care'])
     renderQuick()
     expect(screen.getByRole('button', { name: /Reservas/ })).toBeInTheDocument()
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /Nova Reserva/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Solicitar laboratório/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toHaveLength(3)
   })
 
-  it('Novo Chamado não depende de permissão de app, só do workspace', () => {
+  it('Novo Chamado e pedido público continuam acessíveis sem visibilidade interna do módulo', () => {
     mockCanAccessApp.mockReturnValue(false)
     renderQuick()
     expect(screen.getByRole('button', { name: /Novo Chamado/ })).toBeInTheDocument()
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /Solicitar laboratório/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
   })
 })

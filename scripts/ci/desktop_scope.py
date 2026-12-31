@@ -18,14 +18,18 @@ WEB_ONLY_PREFIXES = (
     "src/apps/chamados/",
     "src/apps/chamados-publico/",
     "src/apps/reservalab/",
+    "src/platform/Dashboard/",
+    "src/platform/Coordinator/",
+    "src/core/permissions/",
 )
 DOC_PREFIXES = ("docs/",)
 SUPABASE_PREFIXES = ("supabase/",)
 BACKEND_ONLY_PREFIXES = ("api/",)
 WEB_ONLY_FILES = frozenset({"src/pages/Changelog.tsx"})
 CI_ONLY_FILES = frozenset({
-    ".github/workflows/ci-api.yml",
     ".github/workflows/ci.yml",
+    ".github/workflows/ci-api.yml",
+    ".github/workflows/ci-desktop.yml",
     ".github/workflows/cloudflare-preview-deploy.yml",
     "scripts/ci/desktop_scope.py",
     "scripts/tests/test_desktop_scope.py",
