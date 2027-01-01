@@ -74,6 +74,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
 
   const [failedGalleries, setFailedGalleries] = useState(new Set<string>())
   const [mediaErrors, setMediaErrors] = useState<Array<{ id: string; name: string; category: string; reason: string; at: number }>>([])
+  const pendingFailureDetailsRef = useRef(new Map<string, { name: string; category: string; reason: string }>())
 
   // Callback estável: uma galeria que falhou é removida da sequência uma única
   // vez, sem disparar novas chamadas a cada re-render do player.
@@ -206,10 +207,22 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       : currentPhase?.type === 'fixed' ? 'fixed'
       : currentPhase?.type === 'informativo' ? 'informativo'
       : currentPhase?.type === 'video' ? 'academic' : currentPhase?.type ?? 'other'
-    setMediaErrors(function(previous) {
-      return [{ id: item?.id ?? name, name, category, reason, at: Date.now() }, ...previous].slice(0, 30)
-    })
-  }, [currentPhase])
+    const id = item?.id
+    if (!id) return
+    pendingFailureDetailsRef.current.set(id, { name, category, reason })
+    reportMediaFailure(id)
+  }, [currentPhase, reportMediaFailure])
+
+  // Só exibe falhas confirmadas com o arquivo ainda presente. Remoções
+  // confirmadas nunca entram em failedIds nem aparecem como erro.
+  useEffect(function() {
+    for (const id of failedIds) {
+      const detail = pendingFailureDetailsRef.current.get(id)
+      if (!detail) continue
+      pendingFailureDetailsRef.current.delete(id)
+      setMediaErrors(previous => [{ id, ...detail, at: Date.now() }, ...previous].slice(0, 30))
+    }
+  }, [failedIds])
 
   // A espera por cooldown e a programação normal têm sequências diferentes.
   // Ao trocar de uma para outra, recomeçamos no limite (nunca no meio de um
