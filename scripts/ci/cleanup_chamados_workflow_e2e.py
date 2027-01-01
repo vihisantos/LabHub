@@ -1,6 +1,7 @@
 """Limpeza controlada dos dados sintéticos deixados por E2Es preservados.
 
-Uso: E2E_CLEANUP_IDS="workspace:ticket:job[,workspace:ticket:job...]"\n     QSTASH_TERMINAL_CONFIRMATION="ALL_QSTASH_RUNS_TERMINAL"
+Uso: E2E_CLEANUP_IDS="workspace:ticket:job[,workspace:ticket:job...]"
+     QSTASH_TERMINAL_CONFIRMATION="ALL_QSTASH_RUNS_TERMINAL"
 
 As mesmas barreiras de `apply_staging_migration.py` são aplicadas via
 `_staging_api()`. Nenhuma exclusão acontece se o workspace não tiver o prefixo
@@ -27,6 +28,12 @@ def _canonical_uuid(value: str, label: str) -> str:
 
 
 def main() -> int:
+    confirmation = os.environ.get("QSTASH_TERMINAL_CONFIRMATION", "").strip()
+    if confirmation != "ALL_QSTASH_RUNS_TERMINAL":
+        raise SystemExit(
+            "Confirmação ausente: inspecione cada Workflow no QStash e informe "
+            "QSTASH_TERMINAL_CONFIRMATION=ALL_QSTASH_RUNS_TERMINAL somente quando todos estiverem em estado terminal."
+        )
     raw = os.environ.get("E2E_CLEANUP_IDS", "").strip()
     if not raw:
         raise SystemExit("E2E_CLEANUP_IDS vazio; nada foi removido.")
