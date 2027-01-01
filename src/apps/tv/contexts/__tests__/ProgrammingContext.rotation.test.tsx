@@ -232,17 +232,27 @@ describe('rodízio com 5 fixos e 4 informativos noProgrammingContext', () => {
     vi.useRealTimers()
   })
 
-  it('falha de um fixo não o marca como concluído e outro é agendado', async () => {
+  it('falha de um fixo não o marca como concluído e outro é agendado após confirmar a biblioteca', async () => {
+    vi.useFakeTimers()
     rig.savedState = { ...baseState(), academic_since_last_fixed: 4 }
     renderProvider()
-    await waitFor(() => expect(screen.getByTestId('ready').textContent).toBe('true'))
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(api().ready).toBe(true)
 
     const failed = api().nextFixedId!
+    expect(failed).toBeTruthy()
     act(() => api().reportMediaFailure(failed))
-    await waitFor(() => expect(api().nextFixedId).not.toBe(failed))
+    expect(api().nextFixedId).toBe(failed)
+    expect(api().failedIds).not.toContain(failed)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIBRARY_REFRESH_MS) })
+    expect(api().nextFixedId).not.toBe(failed)
     expect(api().nextFixedId).toBeTruthy()
     expect(api().completedFixedIds).not.toContain(failed)
-    await waitFor(() => expect(rig.savedState?.error_contents).toContain(failed))
+    expect(api().failedIds).toContain(failed)
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(rig.savedState?.error_contents).toContain(failed)
+    vi.useRealTimers()
   })
 
   it('novo fixo do Drive entra na fila sem descartar a rodada em andamento', async () => {

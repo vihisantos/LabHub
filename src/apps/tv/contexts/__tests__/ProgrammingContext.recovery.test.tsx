@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COOLDOWN_RECHECK_MS, LIBRARY_REFRESH_MS, VIDEO_COOLDOWN_MS, nextEligiblePosition, ProgrammingProvider, useProgramming } from '../ProgrammingContext'
-import { buildLocalQueue, localId, optimizeCourseDistribution, type LocalCourse } from '../../services/localProgramming'
+import { buildLocalQueue, localId, mediaFingerprint, optimizeCourseDistribution, type LocalCourse } from '../../services/localProgramming'
 
 interface SavedState {
   cycle: number
@@ -23,6 +23,7 @@ interface SavedState {
   fixed_round_cursor?: number
   content_shown?: number
   academic_round_exhausted?: boolean
+  priority_queue?: string[]
 }
 
 function emptyState(): SavedState {
@@ -46,7 +47,7 @@ function emptyState(): SavedState {
 const A = 'G:\\LabHub-TV\\Cursos\\Direito\\A.mp4'
 const B = 'G:\\LabHub-TV\\Cursos\\Biomedicina\\B.mp4'
 
-function rawFile(path: string, name: string) {
+function rawFile(path: string, name: string, modifiedAt?: number) {
   return {
     name,
     size: 2048,
@@ -55,15 +56,16 @@ function rawFile(path: string, name: string) {
     parentFolder: path.includes('Direito') ? 'Direito' : 'Biomedicina',
     file_type: 'video',
     isAvailable: true,
+    ...(modifiedAt === undefined ? {} : { modifiedAt }),
   }
 }
 
 const INFO1 = 'G:\\LabHub-TV\\Informativos\\aviso1.png'
 const INFO2 = 'G:\\LabHub-TV\\Informativos\\aviso2.jpg'
 
-function fixedFile(path: string, name: string) {
+function fixedFile(path: string, name: string, modifiedAt?: number) {
   return {
-    ...rawFile(path, name),
+    ...rawFile(path, name, modifiedAt),
     relativePath: `Fixos/${name}`,
     parentFolder: 'Fixos',
   }
@@ -86,6 +88,12 @@ const rig = vi.hoisted(() => ({
   savedState: null as SavedState | null,
   files: [] as ReturnType<typeof rawFile>[],
   listError: false,
+  sqliteSnapshot: null as null | {
+    priorityQueue?: string[]
+    programmingState?: SavedState | null
+    media?: Array<{ id: string; fingerprint: string }>
+    catalogInitialized?: boolean
+  },
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -128,6 +136,7 @@ beforeEach(() => {
   latest = undefined
   rig.savedState = null
   rig.listError = false
+  rig.sqliteSnapshot = null
   rig.files = [
     rawFile(A, 'A.mp4'),
     rawFile(B, 'B.mp4'),
@@ -140,6 +149,7 @@ beforeEach(() => {
         : Promise.resolve(rig.files)
     }
     if (command === 'programming_state_get') return Promise.resolve(rig.savedState)
+    if (command === 'tv_database_snapshot') return Promise.resolve(rig.sqliteSnapshot)
     if (command === 'programming_state_set') {
       rig.savedState = (args?.state as SavedState) ?? null
       return Promise.resolve()
@@ -279,6 +289,7 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     expect(api().isWaitingForEligible).toBe(false)
   })
 
+
   it('pasta indisponível preserva o último estado e não sobrescreve o arquivo', async () => {
     const a = localId(A)
     rig.savedState = { ...emptyState(), position: 1, academic_completed: 2, library_version: 'v1', pending_queue: [a] }
@@ -293,21 +304,43 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     expect(rig.invoke.mock.calls.some(([cmd]) => cmd === 'programming_state_set')).toBe(false)
   })
 
-  it('mídia com erro não conta como assistida e não retorna na próxima rodada', async () => {
+  it('só classifica falha de reprodução depois de confirmar que o arquivo continua presente', async () => {
+    vi.useFakeTimers()
     renderProvider()
-    await waitFor(() => expect(screen.getByTestId('ready').textContent).toBe('true'))
+    await flushInitialLoad()
 
-    const failedId = api().queue[0].id
+    const failedId = api().queue[api().position]?.id
+    expect(failedId).toBeTruthy()
     act(() => api().reportMediaFailure(failedId))
-    act(() => api().markCurrentCompleted())
+    expect(api().failedIds).not.toContain(failedId)
 
+    // A falha deve impedir a conclusão imediatamente, sem esperar o polling.
+    act(() => api().markCurrentCompleted())
     expect(api().academicCompleted).toBe(0)
+    expect(api().completedIds).not.toContain(failedId)
 
-    const remainingId = api().queue[api().position]?.id
-    act(() => api().markCurrentCompleted())
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIBRARY_REFRESH_MS) })
+    expect(api().failedIds).toContain(failedId)
+    expect(api().queue.some((item) => item.id === failedId)).toBe(true)
+  })
 
-    expect(api().queue.some((i) => i.id === failedId)).toBe(false)
-    expect(api().queue.some((i) => i.id === remainingId)).toBe(true)
+  it('classifica arquivo ausente como remoção, não como falha de reprodução', async () => {
+    vi.useFakeTimers()
+    renderProvider()
+    await flushInitialLoad()
+
+    const removedId = api().queue[api().position]?.id
+    const removedPath = api().queue[api().position]?.file_path
+    expect(removedId).toBeTruthy()
+    act(() => api().reportMediaFailure(removedId))
+    rig.files = rig.files.filter(file => file.path !== removedPath)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIBRARY_REFRESH_MS) })
+    expect(api().failedIds).not.toContain(removedId)
+
+    act(() => api().advance())
+    expect(api().failedIds).not.toContain(removedId)
+    expect(api().queue.some(item => item.id === removedId)).toBe(false)
   })
 
   it('mantém cada conteúdo uma única vez e evita consecutivos do mesmo curso', () => {
@@ -347,6 +380,58 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
 
 
 describe('descoberta periódica da biblioteca', () => {
+  it('detecta arquivos adicionados enquanto o app estava fechado usando o catálogo SQLite', async () => {
+    const localA = {
+      name: 'A.mp4', path: A, relativePath: 'Cursos\\Direito\\A.mp4',
+      fileType: 'video' as const, size: 2048, modifiedAt: null,
+    }
+    const localB = {
+      name: 'B.mp4', path: B, relativePath: 'Cursos\\Biomedicina\\B.mp4',
+      fileType: 'video' as const, size: 2048, modifiedAt: null,
+    }
+    const freshPath = 'G:\\LabHub-TV\\Cursos\\Design\\C.mp4'
+    rig.files = [...rig.files, rawFile(freshPath, 'C.mp4')]
+    rig.savedState = emptyState()
+    rig.sqliteSnapshot = {
+      catalogInitialized: true,
+      priorityQueue: [],
+      programmingState: null,
+      media: [
+        { id: localId(A), fingerprint: mediaFingerprint(localA) },
+        { id: localId(B), fingerprint: mediaFingerprint(localB) },
+      ],
+    }
+
+    renderProvider()
+    await waitFor(() => expect(api().ready).toBe(true))
+    expect(api().priorityQueue.map(item => item.id)).toEqual([localId(freshPath)])
+  })
+
+  it('prioriza mídia nova após duas leituras estáveis e restaura a fila por ID', async () => {
+    vi.useFakeTimers()
+    renderProvider()
+    await flushInitialLoad()
+    expect(api().priorityQueue).toHaveLength(0)
+
+    const freshA = 'G:/LabHub-TV/Cursos/Direito/novo-a.mp4'
+    const freshB = 'G:/LabHub-TV/Fixos/novo-b.mp4'
+    rig.files = [
+      ...rig.files,
+      fixedFile(freshB, 'novo-b.mp4', 200),
+      rawFile(freshA, 'novo-a.mp4', 100),
+    ]
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIBRARY_REFRESH_MS) })
+    expect(api().priorityQueue).toHaveLength(0)
+
+    act(() => api().advance())
+    expect(api().priorityQueue.map(item => item.id)).toEqual([localId(freshA), localId(freshB)])
+    expect(rig.savedState?.priority_queue).toEqual([localId(freshA), localId(freshB)])
+
+    act(() => api().completePriorityItem(localId(freshA), true))
+    expect(api().priorityQueue.map(item => item.id)).toEqual([localId(freshB)])
+  })
+
   it('confirma duas leituras e incorpora a foto apenas após advance', async () => {
     vi.useFakeTimers()
     renderProvider()

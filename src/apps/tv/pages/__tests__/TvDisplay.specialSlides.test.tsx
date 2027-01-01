@@ -12,7 +12,7 @@ import type { ProgrammingQueueItem, TvInformativo } from '../../types'
  *   clima   → quando o conteúdo é múltiplo de 8 (antes do relógio)
  */
 
-const { programming, academicItem } = vi.hoisted(() => {
+const { programming, academicItem, testRuntime } = vi.hoisted(() => {
   const item: ProgrammingQueueItem = {
     id: 'content-1',
     type: 'academic',
@@ -28,14 +28,24 @@ const { programming, academicItem } = vi.hoisted(() => {
   }
 
   return {
+    testRuntime: { cloneProgrammingOnRender: false },
     academicItem: item,
     programming: {
       queue: [item],
+      priorityQueue: [] as Array<{ id: string; category: 'academic' | 'fixed' | 'informativo'; item: ProgrammingQueueItem }>,
+      completePriorityItem: vi.fn(),
       currentItem: item as ProgrammingQueueItem | null,
       academicCompleted: 0,
+      completedIds: [] as string[],
+      academicSinceLastFixed: 0,
+      academicSinceLastInformativo: 0,
+      lastVideoPlayedAt: {} as Record<string, number>,
+      fixedRotation: { roundIds: [], cursor: 0, playedIds: [] },
+      informativoRotation: { roundIds: [], cursor: 0, playedIds: [] },
       contentShown: 0,
       markContentShown: vi.fn(),
       fixedContent: [] as ProgrammingQueueItem[],
+      informativos: [] as TvInformativo[],
       nextFixedId: null as string | null,
       isFixedDue: false,
       nextInformativo: null as Record<string, unknown> | null,
@@ -83,7 +93,7 @@ const INFORMATIVO: TvInformativo = {
 }
 
 vi.mock('../../contexts/ProgrammingContext', () => ({
-  useProgramming: () => programming,
+  useProgramming: () => testRuntime.cloneProgrammingOnRender ? { ...programming } : programming,
 }))
 
 vi.mock('../../services/localProgramming', () => ({
@@ -91,7 +101,9 @@ vi.mock('../../services/localProgramming', () => ({
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn().mockResolvedValue(''),
+  invoke: vi.fn(async (command: string) => command === 'tv_database_snapshot'
+    ? { databasePath: 'test.sqlite3', media: [], priorityQueue: [], history: {}, programmingState: null, updatedAt: Date.now() }
+    : ''),
 }))
 
 // O player expõe um botão que encerra a fase, simulando o fim do vídeo.
@@ -146,8 +158,12 @@ function endPhase() {
 
 describe('TvDisplay — cadência dos slides especiais', () => {
   beforeEach(() => {
+    testRuntime.cloneProgrammingOnRender = false
     vi.useRealTimers()
     programming.queue = [academicItem]
+    programming.priorityQueue = []
+    programming.completedIds = []
+    programming.completePriorityItem.mockClear()
     programming.currentItem = academicItem
     programming.contentShown = 0
     programming.academicCompleted = 0
@@ -177,6 +193,24 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     expect(WEATHER_DISPLAY_MS).toBe(15_000)
     expect(CLOCK_WAIT_DISPLAY_MS).toBe(12_000)
     expect(WEATHER_WAIT_DISPLAY_MS).toBe(15_000)
+  })
+
+  it('abre o painel de diagnóstico pelo atalho Ctrl+Alt+F10', () => {
+    renderDisplay()
+    fireEvent.keyDown(window, { key: 'F10', code: 'F10', ctrlKey: true, altKey: true })
+    expect(screen.getByLabelText('Diagnóstico da programação da TV')).toBeInTheDocument()
+    expect(screen.getByText('LABHUB TV')).toBeInTheDocument()
+    expect(screen.getByText('Diagnóstico da programação')).toBeInTheDocument()
+  })
+
+  it('reproduz novidades pendentes antes da programação normal e só remove ao concluir', () => {
+    const fresh = { ...academicItem, id: 'new-media', file_name: 'novo.mp4', file_path: '/media/novo.mp4' }
+    programming.priorityQueue = [{ id: fresh.id, category: 'academic', item: fresh }]
+    renderDisplay()
+
+    expect(screen.getByTestId('video-player')).toHaveAttribute('data-url', fresh.file_path)
+    endPhase()
+    expect(programming.completePriorityItem).toHaveBeenCalledWith(fresh.id, true)
   })
 
   it('não exibe slides especiais antes do 4º conteúdo', () => {
@@ -430,6 +464,31 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByTestId('clock-slide')).toBeInTheDocument()
     expect(programming.markContentShown).not.toHaveBeenCalled()
+  })
+
+
+  it('não reinicia o relógio quando o contexto atualiza durante a espera por cooldown', () => {
+    vi.useFakeTimers()
+    programming.queue = [academicItem]
+    programming.currentItem = null
+    programming.isWaitingForEligible = true
+    // Simula o provider criando um novo objeto de contexto em cada polling.
+    testRuntime.cloneProgrammingOnRender = true
+
+    const { rerender } = renderDisplay()
+    expect(screen.getByTestId('clock-slide')).toBeInTheDocument()
+
+    for (let second = 0; second < 11; second += 1) {
+      act(() => { vi.advanceTimersByTime(1_000) })
+      rerender(<TvDisplay deviceId="tv-1" />)
+      expect(screen.getByTestId('clock-slide')).toBeInTheDocument()
+    }
+
+    act(() => { vi.advanceTimersByTime(1_000) })
+    rerender(<TvDisplay deviceId="tv-1" />)
+
+    expect(screen.queryByTestId('clock-slide')).toBeNull()
+    expect(screen.getByTestId('weather-slide')).toBeInTheDocument()
   })
 
   it('retoma no meio do slide prolongado com vinheta antes do vídeo elegível', () => {

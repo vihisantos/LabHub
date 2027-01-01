@@ -3,7 +3,7 @@ import { Tv, Folder } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import './TvDisplay.css'
 import { isKiosk } from '../utils/kiosk'
-import { useProgramming } from '../contexts/ProgrammingContext'
+import { useProgramming, type PriorityQueueEntry } from '../contexts/ProgrammingContext'
 import { useSignedTvUpdate } from '../hooks/useSignedTvUpdate'
 import { toLocalUrl } from '../services/localProgramming'
 import type { ProgrammingQueueItem } from '../types'
@@ -13,6 +13,7 @@ import { UpdateBadge } from '../components/UpdateBadge'
 import { WeatherSlideEnhanced } from '../components/WeatherSlideEnhanced'
 import { ClockSlide } from '../components/ClockSlide'
 import { ScreenSaver } from '../components/ScreenSaver'
+import { TvDiagnosticsPanel } from '../components/TvDiagnosticsPanel'
 
 /**
  * Player de exibição da TV — modo LOCAL (Tauri Desktop).
@@ -66,11 +67,14 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     isWaitingForEligible = false,
     markCurrentCompleted,
     markSpecialContentCompleted,
+    completePriorityItem,
     reportMediaFailure,
     failedIds = [],
   } = programming
 
   const [failedGalleries, setFailedGalleries] = useState(new Set<string>())
+  const [mediaErrors, setMediaErrors] = useState<Array<{ id: string; name: string; category: string; reason: string; at: number }>>([])
+  const pendingFailureDetailsRef = useRef(new Map<string, { name: string; category: string; reason: string }>())
 
   // Callback estável: uma galeria que falhou é removida da sequência uma única
   // vez, sem disparar novas chamadas a cada re-render do player.
@@ -103,13 +107,16 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
 
   /* ── Phase sequence (local) ── */
   interface PhaseInformative { type: 'informativo'; item: NonNullable<typeof nextInformativo> }
+  interface PhasePriority { type: 'priority'; entry: PriorityQueueEntry }
   interface PhaseFixed { type: 'fixed'; item: ProgrammingQueueItem }
   interface PhaseTrailer { type: 'trailer'; trailerUrl: string; courseName: string }
   interface PhaseVideo { type: 'video'; item: ProgrammingQueueItem | null }
   interface PhaseGallery { type: 'gallery'; galleryId: string }
   interface PhaseClock { type: 'clock' }
   interface PhaseWeatherEnhanced { type: 'weather-enhanced' }
-  type Phase = PhaseInformative | PhaseFixed | PhaseTrailer | PhaseVideo | PhaseGallery | PhaseClock | PhaseWeatherEnhanced
+  type Phase = PhasePriority | PhaseInformative | PhaseFixed | PhaseTrailer | PhaseVideo | PhaseGallery | PhaseClock | PhaseWeatherEnhanced
+
+  const priorityItem = programming.priorityQueue[0] ?? null
 
   const fixedItem = useMemo(function() {
     if (!isFixedDue || !nextFixedId) return null
@@ -123,6 +130,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
 
   // Gerar a sequência de fases incluindo vinhetas e slides especiais
   const phaseSequence = useMemo<Phase[]>(function() {
+    if (priorityItem) return [{ type: 'priority', entry: priorityItem }]
     const seq: Phase[] = []
     // Todos os vídeos acadêmicos ainda em cooldown: espera com slides, sem
     // tocar vinhetas avulsas ou consumir os contadores acadêmicos.
@@ -180,7 +188,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     }
 
     return seq.length > 0 ? seq : ready ? [{ type: 'clock' }, { type: 'weather-enhanced' }] : [{ type: 'video', item: null }]
-  }, [fixedItem, informativoDue, nextInformativo, currentItem, cycleBaseContents, galleries, failedGalleries, ready, queue.length, isWaitingForEligible])
+  }, [priorityItem, fixedItem, informativoDue, nextInformativo, currentItem, cycleBaseContents, galleries, failedGalleries, ready, queue.length, isWaitingForEligible])
 
   const [phaseIdx, setPhaseIdx] = useState(0)
   // Sinaliza quando um ciclo completo de fases terminou (para avançar a fila)
@@ -189,6 +197,32 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   const specialCompletedRef = useRef('')
   const currentPhase = phaseSequence[phaseIdx]
   const isVideoPhase = currentPhase?.type === 'video'
+
+  const handleMediaFailure = useCallback(function(reason: string) {
+    const item = currentPhase?.type === 'priority' ? currentPhase.entry.item
+      : currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo' || currentPhase?.type === 'video'
+        ? currentPhase.item : null
+    const name = item?.file_name ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName : 'Mídia')
+    const category = currentPhase?.type === 'priority' ? currentPhase.entry.category
+      : currentPhase?.type === 'fixed' ? 'fixed'
+      : currentPhase?.type === 'informativo' ? 'informativo'
+      : currentPhase?.type === 'video' ? 'academic' : currentPhase?.type ?? 'other'
+    const id = item?.id
+    if (!id) return
+    pendingFailureDetailsRef.current.set(id, { name, category, reason })
+    reportMediaFailure(id)
+  }, [currentPhase, reportMediaFailure])
+
+  // Só exibe falhas confirmadas com o arquivo ainda presente. Remoções
+  // confirmadas nunca entram em failedIds nem aparecem como erro.
+  useEffect(function() {
+    for (const id of failedIds) {
+      const detail = pendingFailureDetailsRef.current.get(id)
+      if (!detail) continue
+      pendingFailureDetailsRef.current.delete(id)
+      setMediaErrors(previous => [{ id, ...detail, at: Date.now() }, ...previous].slice(0, 30))
+    }
+  }, [failedIds])
 
   // A espera por cooldown e a programação normal têm sequências diferentes.
   // Ao trocar de uma para outra, recomeçamos no limite (nunca no meio de um
@@ -245,17 +279,27 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   useEffect(function() {
     if (!currentPhase) return
     const isContent =
+      currentPhase.type === 'priority' ||
       currentPhase.type === 'fixed' ||
       currentPhase.type === 'informativo' ||
       (currentPhase.type === 'video' && currentPhase.item !== null)
     if (!isContent) return
-    const key = cycleCompleted + ':' + phaseIdx
+    const contentId = currentPhase.type === 'priority' ? currentPhase.entry.id
+      : currentPhase.type === 'fixed' || currentPhase.type === 'informativo' || currentPhase.type === 'video'
+        ? currentPhase.item?.id ?? '' : ''
+    const key = cycleCompleted + ':' + phaseIdx + ':' + contentId
     if (countedPhaseRef.current === key) return
     countedPhaseRef.current = key
     markContentShown()
   }, [currentPhase, phaseIdx, cycleCompleted, markContentShown])
 
   const handleContentCompleted = useCallback(function(failed?: boolean) {
+    if (currentPhase?.type === 'priority') {
+      if (failed) reportMediaFailure(currentPhase.entry.id)
+      completePriorityItem(currentPhase.entry.id, !failed)
+      setPhaseIdx(0)
+      return
+    }
     // Fim real do vídeo: aqui sim o conteúdo entra no histórico da rodada.
     if (!failed && (currentPhase?.type === 'informativo' || currentPhase?.type === 'fixed')) {
       markSpecialOnce(currentPhase)
@@ -267,7 +311,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       if (failedId) reportMediaFailure(failedId)
     }
     advancePhase()
-  }, [advancePhase, currentPhase, reportMediaFailure, markSpecialOnce])
+  }, [advancePhase, currentPhase, reportMediaFailure, markSpecialOnce, completePriorityItem])
 
   // Fila vazia: pula a fase de vídeo para não prender o ciclo.
   useEffect(function() {
@@ -319,6 +363,9 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
 
   const currentPhaseDurationMs = useMemo(function() {
     if (!currentPhase) return null
+    if (currentPhase.type === 'priority') {
+      return currentPhase.entry.item.file_type === 'image' ? PHOTO_DISPLAY_MS : null
+    }
     if (currentPhase.type === 'weather-enhanced') {
       return isWaitingForEligible ? WEATHER_WAIT_DISPLAY_MS : WEATHER_DISPLAY_MS
     }
@@ -350,12 +397,18 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     // aqui, no fim efetivo da mídia — não no início nem no limite da sequência.
     const special = currentPhase?.type === 'informativo' || currentPhase?.type === 'fixed'
       ? currentPhase : null
+    const priority = currentPhase?.type === 'priority' ? currentPhase.entry : null
     const timer = setTimeout(function() {
       if (special) markSpecialOnce(special)
+      if (priority) {
+        completePriorityItem(priority.id, true)
+        setPhaseIdx(0)
+        return
+      }
       advancePhase()
     }, currentPhaseDurationMs)
     return function() { clearTimeout(timer) }
-  }, [currentPhaseDurationMs, currentPhase, advancePhase, phaseIdx, markSpecialOnce])
+  }, [currentPhaseDurationMs, currentPhase, advancePhase, phaseIdx, markSpecialOnce, completePriorityItem])
 
   // Sequência mudou: preserva o índice atual. Se ela encolheu a ponto de não
   // haver mais fase nele (ex.: galeria removida por falha de carregamento),
@@ -389,6 +442,21 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     : []
 
   const mainItem = isVideoPhase ? (currentPhase as PhaseVideo).item : null
+  const diagnosticItem = currentPhase?.type === 'priority' ? currentPhase.entry.item
+    : currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo'
+      ? currentPhase.item
+      : currentPhase?.type === 'video' ? currentPhase.item : null
+  const diagnosticCategory = currentPhase?.type === 'priority' ? currentPhase.entry.category
+    : currentPhase?.type === 'fixed' ? 'fixed'
+    : currentPhase?.type === 'informativo' ? 'informativo'
+    : currentPhase?.type === 'video' ? 'academic'
+    : currentPhase?.type ?? 'idle'
+  const diagnosticName = diagnosticItem?.file_name
+    ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName
+      : currentPhase?.type === 'gallery' ? 'Galeria'
+      : currentPhase?.type === 'clock' ? 'Relógio'
+      : currentPhase?.type === 'weather-enhanced' ? 'Clima' : '')
+
 
   return (
     <div style={{
@@ -412,6 +480,23 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType="video"
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
+            style={{ width: '100%', height: '100%' }}
+          />
+        </div>
+      )}
+
+      {/* First-play queue: novidades entram após a mídia atual, sem interrompê-la. */}
+      {currentPhase?.type === 'priority' && (
+        <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#000000' }}>
+          <VideoPlayer
+            key={currentPhase.entry.id}
+            url={toLocalUrl(currentPhase.entry.item.file_path)}
+            source="local"
+            contentType={currentPhase.entry.item.file_type}
+            isPlaying={true}
+            onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -434,6 +519,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={mainItem.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -456,6 +542,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
           />
         </div>
       )}
@@ -477,6 +564,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
           />
         </div>
       )}
@@ -563,6 +651,13 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       }} style={{ position: 'fixed', top: '1rem', right: '5rem', zIndex: 50, width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(255,255,255,0.92)', border: '1px solid rgba(15,23,42,0.12)', boxShadow: '0 2px 8px rgba(15,23,42,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#334155', cursor: 'pointer', transition: 'all 0.2s' }} title="Selecionar pasta do Google Drive">
         <Folder size={18} />
       </button>
+
+      <TvDiagnosticsPanel
+        currentName={diagnosticName}
+        currentCategory={diagnosticCategory}
+        currentPhase={currentPhase?.type ?? 'idle'}
+        mediaErrors={mediaErrors}
+      />
 
       <UpdateBadge />
 

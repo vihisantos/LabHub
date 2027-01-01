@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const TV_ONLY_PREFIXES = ["src/apps/tv/", "src/tv-desktop/", "src-tauri/", "desktop/", "docs/tv/", "docs/labhub-tv/"];
-const TV_ONLY_FILES = new Set([".github/workflows/ci-desktop.yml", ".github/workflows/desktop-release.yml", ".github/workflows/desktop-signed-release.yml", ".github/workflows/cloudflare-preview-deploy.yml", "scripts/ci/tv-change-scope.mjs", "scripts/ci/tv-change-scope.test.mjs"]);
+const TV_ONLY_FILES = new Set([".github/workflows/ci-desktop.yml", ".github/workflows/desktop-release.yml", ".github/workflows/desktop-signed-release.yml", ".github/workflows/cloudflare-preview-deploy.yml", "scripts/ci/tv-change-scope.mjs", "scripts/ci/tv-change-scope.test.mjs", "vercel.json"]);
 
 export function isTvOnlyChangeSet(paths) {
   return paths.length > 0 && paths.every((path) =>

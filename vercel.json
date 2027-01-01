@@ -27,5 +27,11 @@
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "**/tv-*": false,
+      "tv-*": false
+    }
+  }
 }

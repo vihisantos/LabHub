@@ -20,6 +20,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import {
   listLocalMediaWithStatus,
   discoverLocalStructure,
@@ -79,6 +80,7 @@ interface TauriProgrammingState {
   informativo_round_ids?: string[]
   informativo_round_cursor?: number
   next_informativo_id?: string | null
+  priority_queue?: string[]
 }
 
 function emptyTauriState(): TauriProgrammingState {
@@ -103,18 +105,31 @@ function emptyTauriState(): TauriProgrammingState {
     informativo_round_ids: [],
     informativo_round_cursor: 0,
     next_informativo_id: null,
+    priority_queue: [],
   }
 }
 
 /* ── API pública do contexto ────────────────────────────────────────────── */
 
+export interface PriorityQueueEntry {
+  id: string
+  category: 'academic' | 'fixed' | 'informativo'
+  item: ProgrammingQueueItem
+}
+
 interface ProgrammingContextValue {
   /** Fila acadêmica local (embaralhada, sem concluídos do ciclo). */
   queue: ProgrammingQueueItem[]
+  priorityQueue: PriorityQueueEntry[]
+  completePriorityItem: (id: string, successful?: boolean) => void
   currentItem: ProgrammingQueueItem | null
   position: number
   academicCompleted: number
   academicSinceLastFixed: number
+  academicSinceLastInformativo: number
+  lastVideoPlayedAt: Record<string, number>
+  fixedRotation: RotationState
+  informativoRotation: RotationState
   /**
    * Total de conteúdos já exibidos na sessão (acadêmico + fixo + informativo).
    * É a base da cadência dos slides especiais (relógio a cada 4, clima a cada 8).
@@ -142,6 +157,7 @@ interface ProgrammingContextValue {
   nextFixedId: string | null
   /** Fixos já concluídos nesta rodada. */
   completedFixedIds: string[]
+  completedIds: string[]
   isFixedDue: boolean
   /** Informativos (Informativos/) — fase ocasional. */
   informativos: TvInformativo[]
@@ -189,12 +205,12 @@ function isCoolingDown(
  */
 export function nextEligiblePosition(
   items: ProgrammingQueueItem[], start: number, history: Record<string, number>,
-  failed: string[], now = Date.now(), avoidCourseId?: string,
+  failed: string[], now = Date.now(), avoidCourseId?: string, excludedIds: string[] = [],
 ): number {
   const eligible: Array<{ index: number; last: number }> = []
   for (let i = start; i < items.length; i++) {
     const item = items[i]
-    if (failed.includes(item.id)) continue
+    if (failed.includes(item.id) || excludedIds.includes(item.id)) continue
     if (isCoolingDown(item, history, now)) continue
     eligible.push({ index: i, last: history[item.id] ?? -Infinity })
   }
@@ -230,6 +246,11 @@ function tauriInvoke<T>(command: string, args?: Record<string, unknown>): Promis
 
 export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const [queue, setQueue] = useState<ProgrammingQueueItem[]>([])
+  const [priorityQueue, setPriorityQueue] = useState<PriorityQueueEntry[]>([])
+  const priorityQueueRef = useRef<PriorityQueueEntry[]>([])
+  priorityQueueRef.current = priorityQueue
+  const sqliteMediaRef = useRef<Map<string, string>>(new Map())
+  const sqliteCatalogInitializedRef = useRef(false)
   const [position, setPosition] = useState(0)
   const historyRef = useRef<Record<string, number>>({})
   const [lastVideoPlayedAt, setLastVideoPlayedAt] = useState<Record<string, number>>({})
@@ -299,6 +320,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const appliedFilesRef = useRef<LocalMediaFile[]>([])
   const pendingFilesRef = useRef<LocalMediaFile[] | null>(null)
   const candidateFingerprintRef = useRef<string | null>(null)
+  // Falhas do player aguardam uma leitura válida da biblioteca antes de serem classificadas.
+  const pendingPlaybackFailuresRef = useRef<Set<string>>(new Set())
   const [initialRetry, setInitialRetry] = useState(0)
 
   /* Persistência local (comandos Tauri; falham silenciosamente fora do app). */
@@ -306,6 +329,38 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     tauriInvoke<void>('programming_state_set', { state }).catch((e) => {
       console.warn('[Programming] falha ao persistir estado local:', e)
     })
+    tauriInvoke<void>('tv_database_state_set', { state }).catch((e) => {
+      console.warn('[Programming] falha ao persistir checkpoint SQLite:', e)
+    })
+  }, [])
+
+
+  /** Mantém o catálogo SQLite alinhado com a última leitura estável do Drive. */
+  const syncSqliteCatalog = useCallback(function(
+    files: LocalMediaFile[],
+    state: TauriProgrammingState | null,
+    priorityIds: string[] = priorityQueueRef.current.map(item => item.id),
+  ) {
+    const items = files.map(function(file) {
+      const parts = (file.relativePath || file.path).replace(/\\\\/g, '/').split('/').filter(Boolean).map(p => p.toLowerCase())
+      const categoryIndex = parts.findIndex(p => ['cursos', 'fixos', 'informativos', 'galerias'].includes(p))
+      const categoryRoot = categoryIndex >= 0 ? parts[categoryIndex] : ''
+      const category = categoryRoot === 'cursos' ? 'academic'
+        : categoryRoot === 'fixos' ? 'fixed'
+        : categoryRoot === 'informativos' ? 'informativo'
+        : categoryRoot === 'galerias' ? 'gallery' : 'other'
+      return {
+        id: localId(file.path), name: file.name, path: file.path, category,
+        mediaType: file.fileType, size: file.size, modifiedAt: file.modifiedAt ?? null,
+        fingerprint: mediaFingerprint(file),
+      }
+    })
+    tauriInvoke<void>('tv_database_catalog_sync', {
+      snapshot: { items, priorityQueue: priorityIds, history: historyRef.current, programmingState: state },
+    }).then(() => {
+      sqliteMediaRef.current = new Map(items.map(item => [item.id, item.fingerprint]))
+      sqliteCatalogInitializedRef.current = true
+    }).catch((e) => console.warn('[Programming] falha ao sincronizar catálogo SQLite:', e))
   }, [])
 
   const loadPersistedState = useCallback(async function(): Promise<TauriProgrammingState | null> {
@@ -368,7 +423,31 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       try {
         const { files, error } = await listLocalMediaWithStatus()
         if (cancelled) return
-        const saved = await loadPersistedState()
+        let saved = await loadPersistedState()
+        let sqlitePriorityIds: string[] = []
+        try {
+          const sqliteSnapshot = await tauriInvoke<{
+            priorityQueue?: string[]
+            programmingState?: TauriProgrammingState | null
+            media?: Array<{ id: string; fingerprint?: string }>
+            catalogInitialized?: boolean
+          }>('tv_database_snapshot')
+          sqlitePriorityIds = sqliteSnapshot.priorityQueue ?? []
+          sqliteMediaRef.current = new Map((sqliteSnapshot.media ?? []).map(item => [item.id, item.fingerprint ?? '']))
+          sqliteCatalogInitializedRef.current = sqliteSnapshot.catalogInitialized === true
+          const savedLooksEmpty = !saved || (
+            saved.cycle <= 1 && saved.position === 0 && saved.academic_completed === 0
+            && saved.academic_since_last_fixed === 0 && saved.academic_since_last_informativo === 0
+            && (saved.pending_queue?.length ?? 0) === 0 && (saved.priority_queue?.length ?? 0) === 0
+            && (saved.completed_ids?.length ?? 0) === 0 && (saved.completed_fixed_ids?.length ?? 0) === 0
+            && (saved.completed_informativo_ids?.length ?? 0) === 0 && (saved.fixed_round_ids?.length ?? 0) === 0
+            && (saved.informativo_round_ids?.length ?? 0) === 0 && (saved.content_shown ?? 0) === 0
+            && Object.keys(saved.last_video_played_at ?? {}).length === 0 && !saved.library_version
+          )
+          if (savedLooksEmpty && sqliteSnapshot.programmingState) saved = sqliteSnapshot.programmingState
+        } catch {
+          // O JSON legado continua sendo a fonte de recuperação quando SQLite não existe.
+        }
         if (cancelled) return
         historyRef.current = saved?.last_video_played_at ?? {}
         setLastVideoPlayedAt(historyRef.current)
@@ -409,12 +488,51 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
         setReadError(null)
         const discovery = discoverLocalStructure(files)
+        const fixedItems = discovery.fixed.map(toFixedItem)
+        const restoredPriority: PriorityQueueEntry[] = []
+        const academicById = new Map(buildLocalQueue(discovery.courses, []).map(item => [item.id, item]))
+        const fixedById = new Map(fixedItems.map(item => [item.id, item]))
+        const infoById = new Map(discovery.informativos.map(item => [item.id, item]))
+        const restoredPriorityIds = saved?.priority_queue?.length ? saved.priority_queue : sqlitePriorityIds
+        for (const id of restoredPriorityIds) {
+          const academic = academicById.get(id)
+          const fixed = fixedById.get(id)
+          const info = infoById.get(id)
+          if (academic) restoredPriority.push({ id, category: 'academic', item: academic })
+          else if (fixed) restoredPriority.push({ id, category: 'fixed', item: fixed })
+          else if (info) restoredPriority.push({ id, category: 'informativo', item: {
+            id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
+            file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
+          } })
+        }
+        if (sqliteCatalogInitializedRef.current) {
+          const restoredIds = new Set(restoredPriority.map(item => item.id))
+          const offlineChanges = files
+            .filter(file => sqliteMediaRef.current.get(localId(file.path)) !== mediaFingerprint(file))
+            .sort((a, b) => (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0) || a.path.localeCompare(b.path))
+          for (const file of offlineChanges) {
+            const id = localId(file.path)
+            if (restoredIds.has(id)) continue
+            const academic = academicById.get(id)
+            const fixed = fixedById.get(id)
+            const info = infoById.get(id)
+            if (academic) restoredPriority.push({ id, category: 'academic', item: academic })
+            else if (fixed) restoredPriority.push({ id, category: 'fixed', item: fixed })
+            else if (info) restoredPriority.push({ id, category: 'informativo', item: {
+              id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
+              file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
+            } })
+            restoredIds.add(id)
+          }
+        }
+        priorityQueueRef.current = restoredPriority
+        setPriorityQueue(restoredPriority)
+        syncSqliteCatalog(files, saved, restoredPriority.map(item => item.id))
         discoveryRef.current = discovery
         appliedFilesRef.current = files
         pendingFilesRef.current = null
         candidateFingerprintRef.current = null
 
-        const fixedItems = discovery.fixed.map(toFixedItem)
         setFixedContent(fixedItems)
         setInformativos(discovery.informativos)
         setGalleries(discovery.galleries)
@@ -469,8 +587,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
           if (restored.length > 0 || discovery.courses.length === 0) {
             setQueue(restored)
             const start = Math.min(saved.position, restored.length)
-            let eligible = nextEligiblePosition(restored, start, historyRef.current, restoredFailed)
-            if (eligible === restored.length) eligible = nextEligiblePosition(restored, 0, historyRef.current, restoredFailed)
+            let eligible = nextEligiblePosition(restored, start, historyRef.current, restoredFailed, Date.now(), undefined, saved.completed_ids ?? [])
+            if (eligible === restored.length) eligible = nextEligiblePosition(restored, 0, historyRef.current, restoredFailed, Date.now(), undefined, saved.completed_ids ?? [])
             setPosition(eligible)
             setAcademicCompleted(saved.academic_completed ?? 0)
             setCompletedIds(saved.completed_ids ?? [])
@@ -577,7 +695,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
 
     void loadInitialData()
     return function() { cancelled = true }
-  }, [loadPersistedState, persistState, restoreRotation, rebuildQueueFromIds, initialRetry])
+  }, [loadPersistedState, persistState, restoreRotation, rebuildQueueFromIds, syncSqliteCatalog, initialRetry])
 
   // Só descobre em segundo plano. A troca de fila acontece em advance(),
   // chamado pela TV ao terminar a sequência de fases em andamento.
@@ -601,6 +719,13 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         if (signature === libraryFingerprint(appliedFilesRef.current)) {
           pendingFilesRef.current = null
           candidateFingerprintRef.current = null
+          // A biblioteca válida confirma que a mídia continua presente.
+          const presentIds = new Set(result.files.map(file => localId(file.path)))
+          const confirmed = [...pendingPlaybackFailuresRef.current].filter(id => presentIds.has(id))
+          if (confirmed.length > 0) {
+            setFailedIds(previous => [...new Set([...previous, ...confirmed])])
+            confirmed.forEach(id => pendingPlaybackFailuresRef.current.delete(id))
+          }
           return
         }
         // Duas leituras iguais reduzem risco de inserir um download incompleto.
@@ -613,7 +738,15 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       } finally { busy = false }
     }
     const timer = window.setInterval(() => { void poll() }, LIBRARY_REFRESH_MS)
-    return function() { cancelled = true; window.clearInterval(timer) }
+    let unlisten: (() => void) | null = null
+    void listen('tv-library-changed', function() { void poll() })
+      .then(function(stop) { unlisten = stop })
+      .catch(function(error) { console.warn('[Programming] watcher indisponível; polling permanece ativo:', error) })
+    return function() {
+      cancelled = true
+      window.clearInterval(timer)
+      unlisten?.()
+    }
   }, [ready])
 
   /* ── Ações ────────────────────────────────────────────────────────────── */
@@ -622,9 +755,9 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     setContentShown(function(prev) { return prev + 1 })
   }, [])
 
-  /** Mídia quebrada é excluída da próxima rodada, sem alterar a contagem atual. */
+  /** Registra falha candidata; a classificação aguarda confirmação da biblioteca. */
   const reportMediaFailure = useCallback(function(id: string) {
-    setFailedIds(function(prev) { return prev.includes(id) ? prev : [...prev, id] })
+    if (id) pendingPlaybackFailuresRef.current.add(id)
   }, [])
 
   /**
@@ -641,9 +774,21 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     const currentPosition = positionRef.current
     const knownFailures = failedIdsRef.current
     const previous = new Map(appliedFilesRef.current.map(f => [f.path, mediaFingerprint(f)]))
+    const previousById = new Map(appliedFilesRef.current.map(f => [localId(f.path), mediaFingerprint(f)]))
+    const baseline = previousById.size > 0
+      ? previousById
+      : sqliteCatalogInitializedRef.current ? sqliteMediaRef.current : previousById
     const changed = new Set(pending.filter(f => previous.get(f.path) !== mediaFingerprint(f)).map(f => localId(f.path)))
     const survivingIds = new Set(pending.map(f => localId(f.path)))
-    const failures = knownFailures.filter(id => survivingIds.has(id) && !changed.has(id))
+    const confirmedPlaybackFailures = [...pendingPlaybackFailuresRef.current]
+      .filter(id => survivingIds.has(id) && !changed.has(id))
+    // Ausências confirmadas são remoções, não falhas. Só arquivos ainda
+    // presentes e sem alteração podem ser classificados como falha real.
+    pendingPlaybackFailuresRef.current.clear()
+    const failures = [...new Set([
+      ...knownFailures.filter(id => survivingIds.has(id) && !changed.has(id)),
+      ...confirmedPlaybackFailures,
+    ])]
     const discovery = discoverLocalStructure(pending)
     discoveryRef.current = discovery
     appliedFilesRef.current = pending
@@ -675,6 +820,44 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       ? 'Nenhum conteúdo encontrado na pasta sincronizada do Drive.' : null)
     setLibraryVersion(new Date().toISOString())
     const available = buildLocalQueue(discovery.courses, failures)
+    const newOrChangedFiles = pending
+      .filter(file => baseline.get(localId(file.path)) !== mediaFingerprint(file))
+      .sort((a, b) => (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0) || a.path.localeCompare(b.path))
+    const academicById = new Map(available.map(item => [item.id, item]))
+    const fixedById = new Map(nextFixed.map(item => [item.id, item]))
+    const infoById = new Map(discovery.informativos.map(item => [item.id, item]))
+    const existingPriority: PriorityQueueEntry[] = []
+    for (const entry of priorityQueueRef.current) {
+      if (!survivingIds.has(entry.id)) continue
+      const academic = academicById.get(entry.id)
+      const fixed = fixedById.get(entry.id)
+      const info = infoById.get(entry.id)
+      if (academic) existingPriority.push({ id: entry.id, category: 'academic', item: academic })
+      else if (fixed) existingPriority.push({ id: entry.id, category: 'fixed', item: fixed })
+      else if (info) existingPriority.push({ id: entry.id, category: 'informativo', item: {
+        id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
+        file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
+      } })
+    }
+    const existingPriorityIds = new Set(existingPriority.map(entry => entry.id))
+    const newPriority: PriorityQueueEntry[] = []
+    for (const file of newOrChangedFiles) {
+      const id = localId(file.path)
+      if (existingPriorityIds.has(id) || failures.includes(id)) continue
+      const academic = academicById.get(id)
+      const fixed = fixedById.get(id)
+      const info = infoById.get(id)
+      if (academic) newPriority.push({ id, category: 'academic', item: academic })
+      else if (fixed) newPriority.push({ id, category: 'fixed', item: fixed })
+      else if (info) newPriority.push({ id, category: 'informativo', item: {
+        id: info.id, type: 'fixed', file_path: info.file_path, file_name: info.file_name,
+        file_type: info.file_type, duration_seconds: info.duration_seconds, is_trailer: false, is_fixed: true,
+      } })
+    }
+    const nextPriority = [...existingPriority, ...newPriority]
+    priorityQueueRef.current = nextPriority
+    setPriorityQueue(nextPriority)
+    syncSqliteCatalog(pending, null, nextPriority.map(entry => entry.id))
     const byId = new Map(available.map(item => [item.id, item]))
     const oldIds = new Set(currentQueue.map(item => item.id))
     const before = currentQueue.slice(0, currentPosition + 1).flatMap(item => byId.has(item.id) ? [byId.get(item.id)!] : [])
@@ -703,7 +886,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       setCompletedIds([])
     }
     return true
-  }, [])
+  }, [syncSqliteCatalog])
 
   const advance = useCallback(function() {
     if (applyPendingLibrary()) return
@@ -716,7 +899,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     }
 
     const next = nextEligiblePosition(
-      currentQueue, currentPosition + 1, historyRef.current, knownFailures, Date.now(), currentQueue[currentPosition]?.course_id,
+      currentQueue, currentPosition + 1, historyRef.current, knownFailures, Date.now(), currentQueue[currentPosition]?.course_id, completedIds,
     )
     if (next < currentQueue.length) {
       setPosition(next)
@@ -753,7 +936,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     } else {
       setPosition(nextEligiblePosition(playable, 0, historyRef.current, knownFailures))
     }
-  }, [applyPendingLibrary])
+  }, [applyPendingLibrary, completedIds])
 
   /**
    * Durante a espera, reaplica mudanças confirmadas e verifica se o cooldown
@@ -765,12 +948,16 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     const currentQueue = queueRef.current
     if (currentQueue.length === 0 || currentQueue[positionRef.current]) return
     const eligible = nextEligiblePosition(
-      currentQueue, 0, historyRef.current, failedIdsRef.current, Date.now(),
+      currentQueue, 0, historyRef.current, failedIdsRef.current, Date.now(), undefined, completedIds,
     )
     if (eligible < currentQueue.length && eligible !== positionRef.current) {
       setPosition(eligible)
+    } else if (eligible === currentQueue.length && completedIds.length > 0) {
+      setCompletedIds([])
+      const nextRound = nextEligiblePosition(currentQueue, 0, historyRef.current, failedIdsRef.current, Date.now())
+      if (nextRound < currentQueue.length) setPosition(nextRound)
     }
-  }, [applyPendingLibrary])
+  }, [applyPendingLibrary, completedIds])
 
   const playableFixed = useMemo(
     function() { return fixedContent.filter(function(f) { return !failedIds.includes(f.id) }) },
@@ -907,6 +1094,39 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     })
   }, [])
 
+  /** Remove uma novidade da fila somente depois da conclusão/falha efetiva. */
+  const completePriorityItem = useCallback(function(id: string, successful = true) {
+    const entry = priorityQueueRef.current.find(item => item.id === id)
+    if (!entry) return
+    const next = priorityQueueRef.current.filter(item => item.id !== id)
+    priorityQueueRef.current = next
+    setPriorityQueue(next)
+    if (!successful) return
+
+    const now = Date.now()
+    if (entry.category === 'academic') {
+      historyRef.current = recordPlayback(historyRef.current, id, entry.item.file_type, now, VIDEO_COOLDOWN_MS)
+      setLastVideoPlayedAt(historyRef.current)
+      setAcademicCompleted(value => value + 1)
+      setAcademicSinceLastFixed(value => value + 1)
+      setAcademicSinceLastInformativo(value => value + 1)
+      const nextCompleted = completedIds.includes(id) ? completedIds : [...completedIds, id]
+      setCompletedIds(nextCompleted)
+      const currentId = queueRef.current[positionRef.current]?.id
+      const start = currentId === id ? positionRef.current + 1 : positionRef.current
+      let nextPosition = nextEligiblePosition(
+        queueRef.current, start, historyRef.current, failedIdsRef.current, now, undefined, nextCompleted,
+      )
+      if (nextPosition === queueRef.current.length && nextCompleted.length >= queueRef.current.length) {
+        setCompletedIds([])
+        nextPosition = nextEligiblePosition(queueRef.current, 0, historyRef.current, failedIdsRef.current, now)
+      }
+      setPosition(nextPosition)
+    } else {
+      markSpecialContentCompleted(entry.category, id)
+    }
+  }, [markSpecialContentCompleted, completedIds])
+
   /** Libera a cadência no limite da sequência (após a última fase). */
   const finishSpecialSequence = useCallback(function(category: SpecialCategory) {
     if (category === 'fixed') {
@@ -942,8 +1162,11 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       resumeFromIdle()
       return
     }
-    // Falha de mídia não conta como conteúdo assistido nem entra em `completedIds`.
-    if (failedIds.includes(current.id)) {
+    // Uma falha de player já impede a contagem imediata, mesmo antes de a
+    // próxima leitura válida da biblioteca confirmar se o arquivo foi removido
+    // ou se continua presente. A confirmação decide apenas se será excluído
+    // definitivamente da fila/diagnóstico; nunca transforma a falha em conclusão.
+    if (failedIds.includes(current.id) || pendingPlaybackFailuresRef.current.has(current.id)) {
       advance()
       return
     }
@@ -1048,8 +1271,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
    * Sem conteúdo acadêmico elegível, ainda tenta especiais pendentes. Só entra
    * no modo relógio/clima quando nenhum conteúdo de vídeo elegível foi agendado.
    */
-  const isWaitingForEligible = ready && (queue.length === 0 || currentItem === null)
-    && !nextFixedId && !nextInformativoId
+  const isWaitingForEligible = ready && priorityQueue.length === 0
+    && (queue.length === 0 || currentItem === null) && !nextFixedId && !nextInformativoId
   /** Cadência pendente sem arquivo agendado (ex.: todos em cooldown). */
   const specialPending = (isFixedDue && !nextFixedId) || (informativoDue && !nextInformativoId)
   const isFixedDueRef = useRef(isFixedDue)
@@ -1098,6 +1321,7 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       academic_round_exhausted: academicRoundExhausted,
       completed_ids: completedIds,
       pending_queue: queue.map(function(i) { return i.id }),
+      priority_queue: priorityQueue.map(function(i) { return i.id }),
       next_fixed_id: nextFixedId,
       library_version: libraryVersion,
       error_contents: failedIds,
@@ -1111,14 +1335,20 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       informativo_round_cursor: informativoRotation.cursor,
       next_informativo_id: nextInformativoId,
     })
-  }, [ready, readError, position, academicCompleted, academicSinceLastFixed, contentShown, academicRoundExhausted, completedIds, queue, nextFixedId, libraryVersion, persistState, failedIds, completedFixedIds, academicSinceLastInformativo, completedInformativoIds, lastVideoPlayedAt, fixedRotation, informativoRotation, nextInformativoId])
+  }, [ready, readError, position, academicCompleted, academicSinceLastFixed, contentShown, academicRoundExhausted, completedIds, queue, nextFixedId, libraryVersion, persistState, failedIds, completedFixedIds, academicSinceLastInformativo, completedInformativoIds, lastVideoPlayedAt, fixedRotation, informativoRotation, nextInformativoId, priorityQueue])
 
   const value: ProgrammingContextValue = {
     queue,
+    priorityQueue,
+    completePriorityItem,
     currentItem,
     position,
     academicCompleted,
     academicSinceLastFixed,
+    academicSinceLastInformativo,
+    lastVideoPlayedAt,
+    fixedRotation,
+    informativoRotation,
     contentShown,
     markContentShown,
     advance,
@@ -1131,10 +1361,11 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     fixedContent,
     nextFixedId,
     completedFixedIds,
+    completedIds,
     isFixedDue,
+    informativoDue,
     informativos,
     nextInformativo,
-    informativoDue,
     galleries,
     photosMap,
     ready,
