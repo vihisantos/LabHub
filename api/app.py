@@ -40,6 +40,11 @@ for _reservalab_export in (
 
 # Vercel's Python builder requires a statically visible top-level WSGI export.
 app = _reservalab_api.app
+from core.notifications.tick import (
+    record_operational_snapshot as _record_operational_snapshot,
+    read_operational_snapshot as _read_operational_snapshot,
+    periodic_heartbeat_age as _periodic_heartbeat_age,
+)
 from core.security.external_sources import (
     _is_safe_url,
     _ext_validate_source_url,
@@ -81,9 +86,6 @@ from notification_tick import (
     tick_destination as _qstash_tick_destination,
     periodic_producers_enabled as _periodic_producers_enabled,
     record_periodic_heartbeat as _record_periodic_heartbeat,
-    record_operational_snapshot as _record_operational_snapshot,
-    read_operational_snapshot as _read_operational_snapshot,
-    periodic_heartbeat_age as _periodic_heartbeat_age,
     verify_signed_tick as _verify_qstash_tick,
     request_tick_for_created_ticket as _request_tick_for_created_ticket,
     request_tick_for_chamados_event as _request_tick_for_chamados_event,
