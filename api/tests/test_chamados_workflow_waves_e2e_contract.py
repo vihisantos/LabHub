@@ -36,6 +36,9 @@ def test_script_cobre_as_tres_ondas_e_a_atribuicao() -> None:
     assert "chamado_reminder_sent_marks" in CODE
     assert "janela de correlação" in CODE
     assert "publicação REAL confirmada" in CODE
+    assert 'onda de parada após atribuição' in CODE
+    assert 'parada-apos-onda-3' in CODE
+    assert 'if scenario == "unassigned":' in CODE
 
 
 def test_workflow_expoe_os_dois_cenarios_sem_tocar_no_cron() -> None:
@@ -62,3 +65,21 @@ def test_documentacao_registra_as_medicoes_das_tres_ondas() -> None:
     assert "14 POSTs" in DOC
     assert "HTTP 200" in DOC
     assert "2/2" in DOC
+
+
+def test_cleanup_so_acontece_depois_da_condicao_de_parada() -> None:
+    stop = CODE.index('onda de parada após atribuição')
+    cleanup = CODE.index('CLEANUP_IDS=')
+    assert stop < cleanup
+    assert 'KEEP_E2E_DATA' in CODE
+
+
+def test_e2e_real_aguarda_duas_retomas_antes_de_limpar() -> None:
+    simple = ROOT / "scripts" / "ci" / "chamados_workflow_e2e_staging.py"
+    code = simple.read_text(encoding="utf-8")
+    first = code.index('aguardando primeira retomada')
+    stop = code.index('condição de parada aplicada após a primeira retomada')
+    second = code.index('aguardando segunda retomada')
+    cleanup = code.index('DELETE FROM public.chamados_workflow_outbox')
+    assert first < stop < second < cleanup
+    assert '130 <= wait <= 240' in code
