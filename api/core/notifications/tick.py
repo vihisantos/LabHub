@@ -16,6 +16,25 @@ TICK_BODY = b'{"job":"labhub-notifications","version":1}'
 PERIODIC_BODY = b'{"job":"labhub-notifications-periodic","version":1}'
 
 
+
+def _verify_fixed_job(body, signature, destination, allowed_bodies, *, receiver_factory=None):
+    if not destination or body not in allowed_bodies or not isinstance(signature, str) or not signature:
+        return False
+    current = os.environ.get("QSTASH_CURRENT_SIGNING_KEY", "").strip()
+    following = os.environ.get("QSTASH_NEXT_SIGNING_KEY", "").strip()
+    if not current or not following:
+        raise RuntimeError("QStash signing keys not configured")
+    if receiver_factory is None:
+        from qstash import Receiver
+        receiver_factory = Receiver
+    verifier = receiver_factory(current_signing_key=current, next_signing_key=following)
+    try:
+        verifier.verify(body=body.decode("utf-8"), signature=signature, url=destination)
+    except Exception:
+        return False
+    return True
+
+
 def tick_destination():
     env = os.environ.get("VERCEL_ENV")
     if env == "production":
