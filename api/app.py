@@ -83,6 +83,7 @@ from notification_tick import (
     record_periodic_heartbeat as _record_periodic_heartbeat,
     record_operational_snapshot as _record_operational_snapshot,
     read_operational_snapshot as _read_operational_snapshot,
+    periodic_heartbeat_age as _periodic_heartbeat_age,
     verify_signed_tick as _verify_qstash_tick,
     request_tick_for_created_ticket as _request_tick_for_created_ticket,
     request_tick_for_chamados_event as _request_tick_for_chamados_event,
@@ -5471,7 +5472,7 @@ def admin_system_health():
         return _forbidden('Permissão insuficiente')
     try:
         snapshot = _read_operational_snapshot(redis)
-        heartbeat_age = periodic_heartbeat_age(redis)
+        heartbeat_age = _periodic_heartbeat_age(redis)
     except Exception as exc:
         logger.warning('[admin] leitura de saúde do sistema indisponível: %s', type(exc).__name__)
         return jsonify({'error': 'Monitoramento temporariamente indisponível'}), 503
