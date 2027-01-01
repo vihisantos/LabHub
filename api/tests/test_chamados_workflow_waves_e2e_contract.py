@@ -125,8 +125,9 @@ def test_atribuicao_das_ondas_e_confirmada_no_banco() -> None:
 
 
 def test_cleanup_exige_confirmacao_terminal_do_qstash_antes_de_conectar() -> None:
-    confirmation = CLEANUP_CODE.index('QSTASH_TERMINAL_CONFIRMATION')
-    staging_api = CLEANUP_CODE.index('_staging_api()')
+    main = CLEANUP_CODE.index('def main()')
+    confirmation = CLEANUP_CODE.index('QSTASH_TERMINAL_CONFIRMATION', main)
+    staging_api = CLEANUP_CODE.index('api = _staging_api()', main)
     assert confirmation < staging_api
     assert 'ALL_QSTASH_RUNS_TERMINAL' in CLEANUP_CODE
     assert 'Confirmação ausente' in CLEANUP_CODE
