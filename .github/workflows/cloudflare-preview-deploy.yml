@@ -62,6 +62,8 @@ jobs:
         run: npx tsc -b --pretty false
       - name: Build Cloudflare Worker and Static Assets
         run: npm run build:cloudflare
+      - name: Check public artifacts for secrets
+        run: node scripts/ci/check-public-artifacts.mjs public dist
 
   worker-validation-gate:
     name: Cloudflare Worker validation gate
