@@ -319,7 +319,8 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
 
     act(() => api().markCurrentCompleted())
     expect(api().academicCompleted).toBe(0)
-    expect(api().queue.some((item) => item.id === failedId)).toBe(false)
+    expect(api().queue.some((item) => item.id === failedId)).toBe(true)
+    expect(api().failedIds).toContain(failedId)
   })
 
   it('classifica arquivo ausente como remoção, não como falha de reprodução', async () => {
