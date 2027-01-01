@@ -152,6 +152,7 @@ def test_cleanup_confere_vinculos_e_workspace_sintetico() -> None:
     assert '"workspace_id" = item.workspace_id' in CLEANUP_CODE
     assert "job_id = item.job_id" in CLEANUP_CODE
     assert "ticket_id = item.ticket_id" in CLEANUP_CODE
+    assert "workspace_id = item.workspace_id" in CLEANUP_CODE
     assert "FOR UPDATE" in CLEANUP_CODE
 
 
