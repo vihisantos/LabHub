@@ -7,10 +7,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "chamados_workflow_waves_e2e_staging.py"
 WORKFLOW = ROOT / ".github" / "workflows" / "staging-reminders-integration.yml"
 DOCS = ROOT / "docs" / "operations" / "chamados-qstash-workflow-staging.md"
+CLEANUP = ROOT / "scripts" / "ci" / "cleanup_chamados_workflow_e2e.py"
 
 CODE = SCRIPT.read_text(encoding="utf-8")
 YAML = WORKFLOW.read_text(encoding="utf-8")
 DOC = DOCS.read_text(encoding="utf-8")
+CLEANUP_CODE = CLEANUP.read_text(encoding="utf-8")
 
 
 def test_script_existe_e_e_opt_in() -> None:
@@ -120,3 +122,17 @@ def test_atribuicao_das_ondas_e_confirmada_no_banco() -> None:
     return_id = CODE.index('return technician_id', verify)
     assert assign < verify < return_id
     assert "atribuição sintética não foi persistida" in CODE
+
+
+def test_cleanup_exige_confirmacao_terminal_do_qstash_antes_de_conectar() -> None:
+    confirmation = CLEANUP_CODE.index('QSTASH_TERMINAL_CONFIRMATION')
+    staging_api = CLEANUP_CODE.index('_staging_api()')
+    assert confirmation < staging_api
+    assert 'ALL_QSTASH_RUNS_TERMINAL' in CLEANUP_CODE
+    assert 'Confirmação ausente' in CLEANUP_CODE
+
+
+def test_workflow_expoe_confirmacao_obrigatoria_para_limpeza() -> None:
+    assert 'confirm_qstash_terminal:' in YAML
+    assert 'QSTASH_TERMINAL_CONFIRMATION: ${{ inputs.confirm_qstash_terminal }}' in YAML
+    assert 'ALL_QSTASH_RUNS_TERMINAL' in YAML
