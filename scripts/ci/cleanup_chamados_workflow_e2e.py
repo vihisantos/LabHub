@@ -74,7 +74,7 @@ BEGIN
           FROM public.workspaces
          WHERE id = item.workspace_id
          FOR UPDATE;
-        IF NOT FOUND OR workspace_slug NOT LIKE 'wf-e2e-%' THEN
+        IF NOT FOUND OR COALESCE(workspace_slug, '') NOT LIKE 'wf-e2e-%' THEN
             RAISE EXCEPTION 'workspace % ausente ou não sintético', item.workspace_id;
         END IF;
 
@@ -92,6 +92,7 @@ BEGIN
           FROM public.chamados_workflow_outbox
          WHERE job_id = item.job_id
            AND ticket_id = item.ticket_id
+           AND workspace_id = item.workspace_id
          FOR UPDATE;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'job % não pertence ao ticket %',
