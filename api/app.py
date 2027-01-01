@@ -5373,6 +5373,35 @@ def notifications_qstash_tick():
             except Exception as exc:
                 logger.warning('[notifications] heartbeat QStash indisponível: %s', type(exc).__name__)
                 failed = True
+        # Log operacional estruturado: somente contagens/status e códigos de erro
+        # allowlisted. Nunca registrar payloads, IDs, destinatários ou conteúdo de notificações.
+        periodic_summary = {
+            name: {
+                key: outcome.get(key)
+                for key in ('checked', 'found', 'queued', 'sent', 'error')
+                if key in outcome
+            }
+            for name, outcome in results.items()
+            if isinstance(outcome, dict)
+        }
+        queue_processed = queue_result.get('processed', {}) if isinstance(queue_result, dict) else {}
+        if not isinstance(queue_processed, dict):
+            queue_processed = {}
+        logger.info(
+            '[notifications] qstash_tick_summary status=%s queue_http=%s '
+            'queue_status=%s queue_fetched=%s queue_delivered=%s queue_failed=%s '
+            'chamados_enabled=%s chamados_claimed=%s chamados_published=%s '
+            'chamados_retried=%s chamados_dead=%s chamados_error=%s '
+            'chamados_reconcile_error=%s periodic=%s heartbeat=%s',
+            'error' if failed else 'ok', queue_code,
+            queue_result.get('status') if isinstance(queue_result, dict) else None,
+            queue_processed.get('fetched'), queue_processed.get('delivered'),
+            queue_processed.get('failed'), workflow_result.get('enabled'),
+            workflow_result.get('claimed'), workflow_result.get('published'),
+            workflow_result.get('retried'), workflow_result.get('dead'),
+            workflow_result.get('error'), workflow_result.get('reconcile_error'),
+            periodic_summary, 'recorded' if not failed else 'not_recorded',
+        )
         return jsonify({
             'status': 'error' if failed else 'ok',
             'periodic': results,
@@ -5390,6 +5419,23 @@ def notifications_qstash_tick():
 
     failed = (queue_code != 200 or workflow_result.get('error')
               or workflow_result.get('reconcile_error'))
+    queue_processed = queue_result.get('processed', {}) if isinstance(queue_result, dict) else {}
+    if not isinstance(queue_processed, dict):
+        queue_processed = {}
+    logger.info(
+        '[notifications] qstash_tick_summary status=%s queue_http=%s '
+        'queue_status=%s queue_fetched=%s queue_delivered=%s queue_failed=%s '
+        'chamados_enabled=%s chamados_claimed=%s chamados_published=%s '
+        'chamados_retried=%s chamados_dead=%s chamados_error=%s '
+        'chamados_reconcile_error=%s',
+        'error' if failed else 'ok', queue_code,
+        queue_result.get('status') if isinstance(queue_result, dict) else None,
+        queue_processed.get('fetched'), queue_processed.get('delivered'),
+        queue_processed.get('failed'), workflow_result.get('enabled'),
+        workflow_result.get('claimed'), workflow_result.get('published'),
+        workflow_result.get('retried'), workflow_result.get('dead'),
+        workflow_result.get('error'), workflow_result.get('reconcile_error'),
+    )
     return jsonify({
         'status': 'error' if failed else 'ok',
         'queue': queue_result,
