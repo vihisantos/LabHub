@@ -89,7 +89,7 @@ export function SystemHealthPage() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <icons.ui.activity size={18} className="text-indigo-500" />
+              <icons.ui.alertCircle size={18} className="text-indigo-500" />
               <h2 className="text-lg font-bold text-fg">Saúde do Sistema</h2>
             </div>
             <p className="mt-1 text-xs text-fg-muted">
