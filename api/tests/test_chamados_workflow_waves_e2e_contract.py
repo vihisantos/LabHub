@@ -148,7 +148,7 @@ def test_cleanup_valida_todos_os_ids_antes_de_conectar() -> None:
 
 
 def test_cleanup_confere_vinculos_e_workspace_sintetico() -> None:
-    assert "workspace_slug NOT LIKE 'wf-e2e-%'" in CLEANUP_CODE
+    assert "COALESCE(workspace_slug, '') NOT LIKE 'wf-e2e-%'" in CLEANUP_CODE
     assert '"workspace_id" = item.workspace_id' in CLEANUP_CODE
     assert "job_id = item.job_id" in CLEANUP_CODE
     assert "ticket_id = item.ticket_id" in CLEANUP_CODE
