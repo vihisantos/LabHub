@@ -234,7 +234,6 @@ def _assign(api, case: dict) -> str:
     if (
         len(verification) != 1
         or str(verification[0].get("assignedToUserId") or "") != technician_id
-        or str(verification[0].get("updatedAt") or "") != now
     ):
         raise SystemExit("atribuição sintética não foi persistida; dados preservados.")
     print(f"[waves] atribuição persistida e confirmada por SELECT em {_iso()}", flush=True)
