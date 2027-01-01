@@ -304,6 +304,18 @@ def _run_case(api, url: str, cron_secret: str, bypass: str, scenario: str, margi
                         f"{baseline_after_assignment.get(key)!r} -> {snapshot.get(key)!r}"
                     )
 
+    if scenario == "unassigned":
+        # O caso sem responsável precisa continuar ativo para observar a onda 3.
+        # Depois dela, atribui o ticket e espera a onda 4: esta é a checagem
+        # que deve encerrar o Workflow antes que os dados possam ser removidos.
+        technician_id = _assign(api, case)
+        _wait_until(start + WAVE_INTERVAL_SECONDS * 4 + margin, "onda de parada após atribuição")
+        stop_snapshot = _snapshot(api, case, "parada-apos-onda-3")
+        _assert_snapshot(stop_snapshot, case, "parada após onda 3")
+        if str(stop_snapshot.get("assignee") or "") != technician_id:
+            raise SystemExit("atribuição de parada não foi persistida")
+        print("[waves] condição de parada observada; cleanup seguro após a checagem seguinte.", flush=True)
+
     print(
         "[waves] resultado "
         + json.dumps(
