@@ -330,6 +330,20 @@ def test_drain_reports_invalid_production_host_as_safe_code(monkeypatch):
     assert result["error"] == "invalid_production_workflow_host"
 
 
+def test_drain_reports_claim_stage_without_exception_message(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv(
+        workflow.URL_ENV,
+        "https://labhub.capybaraholding.com.br" + workflow.WORKFLOW_PATH,
+    )
+    store = FakeStore(claim_error=ValueError)
+    result = workflow.drain_pending(rpc=store)
+    assert result["error"] == "claim_failed_valueerror"
+    assert result["claimed"] == 0
+    assert result["reconcile_error"] is None
+
+
 def test_drain_publishes_with_stable_dedup_and_ack(monkeypatch):
     config(monkeypatch)
     store = FakeStore([job()])
