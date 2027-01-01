@@ -35,6 +35,7 @@ export interface CoordinatorCampusCardProps {
   sla: SlaWorkspaceSummary | null
   feedback: { average: number | null; count: number } | null
   feedbackLoading: boolean
+  feedbackUnavailable?: boolean
   tickets: Ticket[]
   todayCount: number
   expanded: boolean
@@ -53,6 +54,7 @@ export function CoordinatorCampusCard({
   sla,
   feedback,
   feedbackLoading,
+  feedbackUnavailable = false,
   tickets,
   todayCount,
   expanded,
@@ -176,7 +178,7 @@ export function CoordinatorCampusCard({
                     </p>
                   </>
                 ) : (
-                  <p className="max-w-36 text-xs leading-relaxed text-violet-100/75">Sem avaliação nos últimos 30 dias</p>
+                  <p className="max-w-36 text-xs leading-relaxed text-violet-100/75">{feedbackUnavailable ? 'Avaliação indisponível para este campus' : 'Sem avaliação de chamados criados nos últimos 30 dias'}</p>
                 )}
               </div>
             </div>

@@ -684,7 +684,7 @@ export function CoordinatorHome() {
               </div>
             )}
 
-            <div className="sticky top-2 z-30 mb-4">
+            <div className="sticky top-2 z-30 mb-4 rounded-full bg-[#120e1f]/95 p-1 shadow-lg backdrop-blur">
               <CoordinatorUnitContext
                 units={units}
                 activeUnitId={activeUnitId}

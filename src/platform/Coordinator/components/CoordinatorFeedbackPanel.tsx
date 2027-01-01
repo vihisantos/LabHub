@@ -138,6 +138,7 @@ export function aggregateCoordinatorFeedback(
       rating: row.ratingCount > 0 ? ratingTotal / row.ratingCount : null,
       avgResolutionMinutes: minuteWeight > 0 ? minutes / minuteWeight : null,
     }))
+    .filter((item) => item.ratingCount > 0)
     .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || b.resolved - a.resolved)
     .slice(0, 5)
 
@@ -248,7 +249,7 @@ export function CoordinatorFeedbackPanel({ state }: { state: CoordinatorFeedback
     >
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-5">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-300">Avaliações · últimos 30 dias</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-300">Avaliações · chamados criados nos últimos 30 dias</p>
           <h2 className="mt-1 text-lg font-bold tracking-tight">Como os campi estão sendo avaliados</h2>
         </div>
         <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-violet-100">

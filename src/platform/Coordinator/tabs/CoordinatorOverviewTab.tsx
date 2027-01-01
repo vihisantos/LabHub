@@ -138,7 +138,7 @@ export function CoordinatorOverviewTab({
   const activeTicketsByUnit = useMemo(() => {
     const map: Record<string, Ticket[]> = {}
     for (const ticket of scopeTickets) {
-      if (!ticket.workspace_id || ticket.archived || ticket.status === 'fechado' || ticket.status === 'resolvido') continue
+      if (!ticket.workspace_id || ticket.archived || !['aberto','a_caminho','em_atendimento'].includes(ticket.status)) continue
       ;(map[ticket.workspace_id] ??= []).push(ticket)
     }
     return map
@@ -147,9 +147,11 @@ export function CoordinatorOverviewTab({
     const map: Record<string, number> = {}
     for (const ticket of scopeTickets) {
       if (!ticket.workspace_id) continue
+      const created = new Date(ticket.createdAt)
+      if (Number.isNaN(created.getTime())) continue
       const key = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-      }).format(new Date(ticket.createdAt))
+      }).format(created)
       if (key === todayKey) map[ticket.workspace_id] = (map[ticket.workspace_id] ?? 0) + 1
     }
     return map
@@ -184,6 +186,7 @@ export function CoordinatorOverviewTab({
                 sla={slaByWorkspace[unit.unitId] ?? null}
                 feedback={report ? { average: report.feedback.average, count: report.feedback.count } : null}
                 feedbackLoading={feedbackState.loading}
+                feedbackUnavailable={feedbackState.restricted || feedbackState.failedUnits.includes(unit.unitName)}
                 tickets={activeTicketsByUnit[unit.unitId] ?? []}
                 todayCount={todayByUnit[unit.unitId] ?? 0}
                 expanded={expandedUnitId === unit.unitId}
@@ -390,9 +393,13 @@ export function CoordinatorOverviewTab({
       <div className="relative max-w-2xl p-5 sm:p-7">
         <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-300">Coordenação multiunidade</p>
         <h2 className="mt-2 text-2xl font-black leading-tight tracking-tight sm:text-3xl">
-          {urgentTotal > 0
-            ? `${urgentTotal} urgente${urgentTotal === 1 ? '' : 's'} pedindo decisão hoje`
-            : 'Nenhum urgente no escopo agora'}
+          {overviewLoading
+            ? 'Carregando urgentes por campus'
+            : overviewFailed
+              ? 'Urgentes indisponíveis agora'
+              : urgentTotal > 0
+                ? `${urgentTotal} urgente${urgentTotal === 1 ? '' : 's'} pedindo decisão hoje`
+                : 'Nenhum urgente no escopo agora'}
         </h2>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-violet-100/85">
           Veja por campus, atribua sem sair da aba e acompanhe a avaliação de quem foi atendido.
@@ -404,14 +411,14 @@ export function CoordinatorOverviewTab({
             onClick={() => criticalUnit && setExpandedUnitId(criticalUnit.unitId)}
             className="min-h-11 rounded-full bg-red-500 px-4 text-sm font-black text-white hover:bg-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
-            Atribuir sem responsável ({unassignedTotal})
+            Ver chamados do campus crítico
           </button>
           <button
             type="button"
             onClick={() => onOpenTab('tickets')}
             className="min-h-11 rounded-full border border-white/30 px-4 text-sm font-black text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
-            Ver fila urgente
+            Abrir aba Chamados
           </button>
         </div>
       </div>
@@ -423,8 +430,8 @@ export function CoordinatorOverviewTab({
       {[
         { label: 'Aprovações pendentes', value: String(pendingCount), detail: 'decidir na aba', tab: 'approvals' as const },
         { label: 'Pessoal e equipes', value: String(memberCount), detail: `${leaderCount} lideranças diretas`, tab: 'people' as const },
-        { label: 'ReservaLab', value: 'Hoje', detail: 'ocupação, confirmadas e pendentes', tab: 'reservalab' as const },
-        { label: 'Ecossistema', value: '3 módulos', detail: 'PC Care, Estoque e ReservaLab', tab: 'ecosystem' as const },
+        { label: 'ReservaLab', value: 'Abrir', detail: 'ocupação e reservas na aba', tab: 'reservalab' as const },
+        { label: 'Ecossistema', value: 'Abrir', detail: 'status dos módulos na aba', tab: 'ecosystem' as const },
       ].map((item) => (
         <button
           key={item.label}
