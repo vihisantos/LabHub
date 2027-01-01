@@ -261,4 +261,3 @@ def read_operational_snapshot(redis_client):
     except (TypeError, ValueError):
         return None
     return value if isinstance(value, dict) else None
-
