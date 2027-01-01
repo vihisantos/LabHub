@@ -1,4 +1,10 @@
 """Ownership and compatibility checks for shared QStash tick helpers."""
+import sys
+from pathlib import Path
+
+LEGACY_API_DIR = Path(__file__).resolve().parents[2] / "src" / "apps" / "reservalab" / "api"
+if str(LEGACY_API_DIR) not in sys.path:
+    sys.path.insert(0, str(LEGACY_API_DIR))
 
 
 def test_legacy_notification_tick_reexports_core_implementation():
