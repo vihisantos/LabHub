@@ -338,6 +338,12 @@ jobs:
           missing = [key for key in required if key not in result]
           if missing:
               sys.exit(f"resposta incompleta do dispatcher: {missing}")
+          diagnostic = {
+              "enabled": result.get("enabled"),
+              "error": result.get("error"),
+              "reconcile_error": result.get("reconcile_error"),
+          }
+          print("Diagnóstico seguro do dispatcher:", json.dumps(diagnostic, sort_keys=True))
           if result["enabled"] is not True or result["error"] is not None:
               sys.exit("dispatcher desabilitado ou com erro")
           print("Dispatcher validado: enabled=true, error=null, "
