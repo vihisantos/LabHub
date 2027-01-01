@@ -226,7 +226,17 @@ def _assign(api, case: dict) -> str:
         f"AND \"workspace_id\" = '{case['workspace_id']}'::uuid "
         "AND \"assignedToUserId\" = '';"
     )
-    print(f"[waves] atribuição aplicada após a primeira onda em {_iso()}", flush=True)
+    verification = api.query(
+        'SELECT "assignedToUserId", "updatedAt" FROM public.chamados_tickets '
+        f"WHERE id = '{case['ticket_id']}'::uuid "
+        f'AND "workspace_id" = \'{case["workspace_id"]}\'::uuid;'
+    ) or []
+    if (
+        len(verification) != 1
+        or str(verification[0].get("assignedToUserId") or "") != technician_id
+    ):
+        raise SystemExit("atribuição sintética não foi persistida; dados preservados.")
+    print(f"[waves] atribuição persistida e confirmada por SELECT em {_iso()}", flush=True)
     return technician_id
 
 
@@ -304,6 +314,38 @@ def _run_case(api, url: str, cron_secret: str, bypass: str, scenario: str, margi
                         f"{baseline_after_assignment.get(key)!r} -> {snapshot.get(key)!r}"
                     )
 
+    if scenario == "unassigned":
+        # O caso sem responsável precisa continuar ativo para observar a onda 3.
+        # Depois dela, atribui o ticket e espera a onda 4: esta é a checagem
+        # que deve encerrar o Workflow antes que os dados possam ser removidos.
+        # Guardar o estado imediatamente após a terceira onda e antes da
+        # atribuição. A quarta janela precisa provar ausência de novos efeitos,
+        # não apenas que o responsável continua gravado.
+        stop_baseline = snapshots[2]
+        technician_id = _assign(api, case)
+        _wait_until(start + WAVE_INTERVAL_SECONDS * 4 + margin, "onda de parada após atribuição")
+        stop_snapshot = _snapshot(api, case, "parada-apos-onda-3")
+        _assert_snapshot(stop_snapshot, case, "parada após onda 3")
+        if str(stop_snapshot.get("assignee") or "") != technician_id:
+            raise SystemExit("atribuição de parada não foi persistida")
+        stop_invariants = (
+            "current_job", "outbox_status", "published_at", "ticket_status",
+            "state_rows", "reminder_count", "sent_marks", "mark_waves",
+            "ticket_events", "push_subscriptions",
+        )
+        for key in stop_invariants:
+            if stop_snapshot.get(key) != stop_baseline.get(key):
+                raise SystemExit(
+                    f"onda 4 produziu efeito após atribuição ({key}): "
+                    f"{stop_baseline.get(key)!r} -> {stop_snapshot.get(key)!r}; "
+                    "dados preservados para inspeção."
+                )
+        print(
+            "[waves] parada comprovada: snapshot da quarta janela não apresentou "
+            "novos lembretes, marcas, eventos ou alterações de ciclo.",
+            flush=True,
+        )
+
     print(
         "[waves] resultado "
         + json.dumps(
@@ -332,27 +374,19 @@ def main() -> int:
     selected = SCENARIOS[1:] if scenario == "both" else (scenario,)
     cases = [_run_case(api, url, cron_secret, bypass, name, margin) for name in selected]
 
+    cleanup = ",".join(
+        ":".join((c["workspace_id"], c["ticket_id"], c["job_id"])) for c in cases
+    )
+    print(f"[waves] CLEANUP_IDS={cleanup}", flush=True)
     if os.environ.get("KEEP_E2E_DATA", "").strip().lower() in ("1", "true", "yes"):
         print("[waves] dados sintéticos preservados (KEEP_E2E_DATA).", flush=True)
     else:
-        cleanup = ",".join(
-            ":".join((c["workspace_id"], c["ticket_id"], c["job_id"])) for c in cases
+        print(
+            "[waves] cleanup automático suspenso: a janela de espera não prova "
+            "RUN_SUCCESS. Dados preservados para inspeção independente no QStash; "
+            "use cleanup_e2e_ids somente após confirmação.",
+            flush=True,
         )
-        print(f"[waves] CLEANUP_IDS={cleanup}", flush=True)
-        for case in cases:
-            api.query(
-                "DELETE FROM public.chamados_workflow_outbox "
-                f"WHERE job_id = '{case['job_id']}'::uuid;"
-            )
-            api.query(
-                'DELETE FROM public.chamados_tickets '
-                f"WHERE id = '{case['ticket_id']}'::uuid;"
-            )
-            api.query(
-                "DELETE FROM public.workspaces "
-                f"WHERE id = '{case['workspace_id']}'::uuid AND slug LIKE 'wf-e2e-%';"
-            )
-        print("[waves] dados sintéticos removidos.", flush=True)
     return 0
 
 

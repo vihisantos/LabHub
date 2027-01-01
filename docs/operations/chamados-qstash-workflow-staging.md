@@ -188,6 +188,8 @@ respostas ou logs. Recomenda-se rotacionar o bypass ao encerrar o experimento.
    QStash à rota assinada) com o painel do Upstash. Use `KEEP_E2E_DATA=true`
    para inspecionar e depois limpe com `cleanup_e2e_ids` usando os
    `CLEANUP_IDS` impressos.
+**Limpeza protegida (revisão #719):** antes de preencher `cleanup_e2e_ids`, inspecione individualmente no painel QStash todos os runs associados aos jobs dos `CLEANUP_IDS` e confirme que cada um está em estado terminal (`RUN_SUCCESS`, `RUN_FAILED` ou cancelado). Somente então informe `confirm_qstash_terminal=ALL_QSTASH_RUNS_TERMINAL`. O script também exige `QSTASH_TERMINAL_CONFIRMATION=ALL_QSTASH_RUNS_TERMINAL` antes de abrir a conexão com Staging; sem a confirmação exata, aborta sem executar consultas ou exclusões. Essa confirmação é uma atestação operacional manual, não uma consulta automática à API QStash. Nunca use a confirmação se algum run estiver `RUN_STARTED`, `RUN_CREATED`, pendente ou com retry ativo.
+
 6. Simule falha temporária do QStash interrompendo a publicação e confirmando
    que a linha volta para `pending`, é republicada com o **mesmo**
    `deduplication_id` e não gera dois runs. Repita o mesmo ciclo e confirme
