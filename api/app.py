@@ -81,6 +81,8 @@ from notification_tick import (
     tick_destination as _qstash_tick_destination,
     periodic_producers_enabled as _periodic_producers_enabled,
     record_periodic_heartbeat as _record_periodic_heartbeat,
+    record_operational_snapshot as _record_operational_snapshot,
+    read_operational_snapshot as _read_operational_snapshot,
     verify_signed_tick as _verify_qstash_tick,
     request_tick_for_created_ticket as _request_tick_for_created_ticket,
     request_tick_for_chamados_event as _request_tick_for_chamados_event,
@@ -5373,6 +5375,15 @@ def notifications_qstash_tick():
             except Exception as exc:
                 logger.warning('[notifications] heartbeat QStash indisponível: %s', type(exc).__name__)
                 failed = True
+        try:
+            _record_operational_snapshot(redis, {
+                'status': 'error' if failed else 'ok',
+                'queue': queue_result,
+                'chamados': workflow_result,
+                'periodic': results,
+            })
+        except Exception as exc:
+            logger.warning('[notifications] snapshot operacional indisponível: %s', type(exc).__name__)
         # Log operacional estruturado: somente contagens/status e códigos de erro
         # allowlisted. Nunca registrar payloads, IDs, destinatários ou conteúdo de notificações.
         periodic_summary = {
@@ -5419,6 +5430,14 @@ def notifications_qstash_tick():
 
     failed = (queue_code != 200 or workflow_result.get('error')
               or workflow_result.get('reconcile_error'))
+    try:
+        _record_operational_snapshot(redis, {
+            'status': 'error' if failed else 'ok',
+            'queue': queue_result,
+            'chamados': workflow_result,
+        })
+    except Exception as exc:
+        logger.warning('[notifications] snapshot operacional indisponível: %s', type(exc).__name__)
     queue_processed = queue_result.get('processed', {}) if isinstance(queue_result, dict) else {}
     if not isinstance(queue_processed, dict):
         queue_processed = {}
@@ -5441,6 +5460,28 @@ def notifications_qstash_tick():
         'queue': queue_result,
         'chamados': workflow_result,
     }), (503 if failed else 200)
+
+
+
+@_route_once('/api/admin/system-health', methods=['GET'])
+@require_auth
+def admin_system_health():
+    """Resumo operacional sanitizado; restrito ao super administrador."""
+    if not _is_super_admin_policy(getattr(g, 'user', None)):
+        return _forbidden('Permissão insuficiente')
+    try:
+        snapshot = _read_operational_snapshot(redis)
+        heartbeat_age = periodic_heartbeat_age(redis)
+    except Exception as exc:
+        logger.warning('[admin] leitura de saúde do sistema indisponível: %s', type(exc).__name__)
+        return jsonify({'error': 'Monitoramento temporariamente indisponível'}), 503
+    return jsonify({
+        'available': True,
+        'last_tick': snapshot,
+        'periodic_heartbeat_age_seconds': heartbeat_age,
+        'periodic_heartbeat_max_age_seconds': 720,
+        'snapshot_ttl_seconds': 86400,
+    }), 200
 
 
 # ── Notificações in-app (sino) bem-vindo do painel do admin ─────────────────
