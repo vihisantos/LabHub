@@ -314,13 +314,14 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     act(() => api().reportMediaFailure(failedId))
     expect(api().failedIds).not.toContain(failedId)
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(LIBRARY_REFRESH_MS) })
-    expect(api().failedIds).toContain(failedId)
-
+    // A falha deve impedir a conclusão imediatamente, sem esperar o polling.
     act(() => api().markCurrentCompleted())
     expect(api().academicCompleted).toBe(0)
-    expect(api().queue.some((item) => item.id === failedId)).toBe(true)
+    expect(api().completedIds).not.toContain(failedId)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIBRARY_REFRESH_MS) })
     expect(api().failedIds).toContain(failedId)
+    expect(api().queue.some((item) => item.id === failedId)).toBe(true)
   })
 
   it('classifica arquivo ausente como remoção, não como falha de reprodução', async () => {
