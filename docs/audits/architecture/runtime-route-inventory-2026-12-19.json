@@ -1,5 +1,5 @@
 {
-  "route_count": 62,
+  "route_count": 63,
   "routes": [
     {
       "rule": "/api/admin/audit-logs",
@@ -52,6 +52,17 @@
       "endpoint": "admin_backups_prune",
       "handler_module": "modules.admin.backup_routes",
       "handler_name": "admin_backups_prune"
+    },
+    {
+      "rule": "/api/admin/system-health",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "endpoint": "admin_system_health",
+      "handler_module": "root_api",
+      "handler_name": "admin_system_health"
     },
     {
       "rule": "/api/admin/users/<user_id>/manager",

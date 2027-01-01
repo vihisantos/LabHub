@@ -40,6 +40,11 @@ for _reservalab_export in (
 
 # Vercel's Python builder requires a statically visible top-level WSGI export.
 app = _reservalab_api.app
+from core.notifications.tick import (
+    record_operational_snapshot as _record_operational_snapshot,
+    read_operational_snapshot as _read_operational_snapshot,
+    periodic_heartbeat_age as _periodic_heartbeat_age,
+)
 from core.security.external_sources import (
     _is_safe_url,
     _ext_validate_source_url,
@@ -5373,6 +5378,44 @@ def notifications_qstash_tick():
             except Exception as exc:
                 logger.warning('[notifications] heartbeat QStash indisponível: %s', type(exc).__name__)
                 failed = True
+        try:
+            _record_operational_snapshot(redis, {
+                'status': 'error' if failed else 'ok',
+                'queue': queue_result,
+                'chamados': workflow_result,
+                'periodic': results,
+            })
+        except Exception as exc:
+            logger.warning('[notifications] snapshot operacional indisponível: %s', type(exc).__name__)
+        # Log operacional estruturado: somente contagens/status e códigos de erro
+        # allowlisted. Nunca registrar payloads, IDs, destinatários ou conteúdo de notificações.
+        periodic_summary = {
+            name: {
+                key: outcome.get(key)
+                for key in ('checked', 'found', 'queued', 'sent', 'error')
+                if key in outcome
+            }
+            for name, outcome in results.items()
+            if isinstance(outcome, dict)
+        }
+        queue_processed = queue_result.get('processed', {}) if isinstance(queue_result, dict) else {}
+        if not isinstance(queue_processed, dict):
+            queue_processed = {}
+        logger.info(
+            '[notifications] qstash_tick_summary status=%s queue_http=%s '
+            'queue_status=%s queue_fetched=%s queue_delivered=%s queue_failed=%s '
+            'chamados_enabled=%s chamados_claimed=%s chamados_published=%s '
+            'chamados_retried=%s chamados_dead=%s chamados_error=%s '
+            'chamados_reconcile_error=%s periodic=%s heartbeat=%s',
+            'error' if failed else 'ok', queue_code,
+            queue_result.get('status') if isinstance(queue_result, dict) else None,
+            queue_processed.get('fetched'), queue_processed.get('delivered'),
+            queue_processed.get('failed'), workflow_result.get('enabled'),
+            workflow_result.get('claimed'), workflow_result.get('published'),
+            workflow_result.get('retried'), workflow_result.get('dead'),
+            workflow_result.get('error'), workflow_result.get('reconcile_error'),
+            periodic_summary, 'recorded' if not failed else 'not_recorded',
+        )
         return jsonify({
             'status': 'error' if failed else 'ok',
             'periodic': results,
@@ -5390,11 +5433,58 @@ def notifications_qstash_tick():
 
     failed = (queue_code != 200 or workflow_result.get('error')
               or workflow_result.get('reconcile_error'))
+    try:
+        _record_operational_snapshot(redis, {
+            'status': 'error' if failed else 'ok',
+            'queue': queue_result,
+            'chamados': workflow_result,
+        })
+    except Exception as exc:
+        logger.warning('[notifications] snapshot operacional indisponível: %s', type(exc).__name__)
+    queue_processed = queue_result.get('processed', {}) if isinstance(queue_result, dict) else {}
+    if not isinstance(queue_processed, dict):
+        queue_processed = {}
+    logger.info(
+        '[notifications] qstash_tick_summary status=%s queue_http=%s '
+        'queue_status=%s queue_fetched=%s queue_delivered=%s queue_failed=%s '
+        'chamados_enabled=%s chamados_claimed=%s chamados_published=%s '
+        'chamados_retried=%s chamados_dead=%s chamados_error=%s '
+        'chamados_reconcile_error=%s',
+        'error' if failed else 'ok', queue_code,
+        queue_result.get('status') if isinstance(queue_result, dict) else None,
+        queue_processed.get('fetched'), queue_processed.get('delivered'),
+        queue_processed.get('failed'), workflow_result.get('enabled'),
+        workflow_result.get('claimed'), workflow_result.get('published'),
+        workflow_result.get('retried'), workflow_result.get('dead'),
+        workflow_result.get('error'), workflow_result.get('reconcile_error'),
+    )
     return jsonify({
         'status': 'error' if failed else 'ok',
         'queue': queue_result,
         'chamados': workflow_result,
     }), (503 if failed else 200)
+
+
+
+@_route_once('/api/admin/system-health', methods=['GET'])
+@require_auth
+def admin_system_health():
+    """Resumo operacional sanitizado; restrito ao super administrador."""
+    if not _is_super_admin_policy(getattr(g, 'user', None)):
+        return _forbidden('Permissão insuficiente')
+    try:
+        snapshot = _read_operational_snapshot(redis)
+        heartbeat_age = _periodic_heartbeat_age(redis)
+    except Exception as exc:
+        logger.warning('[admin] leitura de saúde do sistema indisponível: %s', type(exc).__name__)
+        return jsonify({'error': 'Monitoramento temporariamente indisponível'}), 503
+    return jsonify({
+        'available': True,
+        'last_tick': snapshot,
+        'periodic_heartbeat_age_seconds': heartbeat_age,
+        'periodic_heartbeat_max_age_seconds': 720,
+        'snapshot_ttl_seconds': 86400,
+    }), 200
 
 
 # ── Notificações in-app (sino) bem-vindo do painel do admin ─────────────────

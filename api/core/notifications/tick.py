@@ -9,6 +9,7 @@ import os
 import re
 import uuid
 import time
+import json
 
 TICK_PATH = "/api/notifications/qstash/tick"
 TICK_URL = f"https://labhub.capybaraholding.com.br{TICK_PATH}"
@@ -184,3 +185,79 @@ def periodic_heartbeat_age(redis_client, *, now=None):
     current = int(time.time() if now is None else now)
     age = current - timestamp
     return age if age >= 0 else None
+
+# Snapshot operacional de curta duração para o painel Admin (somente metadados).
+OPERATIONAL_SNAPSHOT_TTL_SECONDS = 86400
+
+
+def operational_snapshot_key() -> str:
+    prefix = "labhub:staging:" if os.environ.get("VERCEL_ENV") == "preview" else "labhub:"
+    return prefix + "notifications:operational-snapshot:v1"
+
+
+def _safe_count(value):
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return max(0, min(number, 1_000_000_000))
+
+
+def record_operational_snapshot(redis_client, snapshot, *, now=None):
+    """Persist a bounded, allowlisted health snapshot; never accepts arbitrary payloads."""
+    if redis_client is None or not isinstance(snapshot, dict):
+        raise RuntimeError("Redis indisponível para snapshot operacional")
+    queue = snapshot.get("queue") if isinstance(snapshot.get("queue"), dict) else {}
+    processed = queue.get("processed") if isinstance(queue.get("processed"), dict) else {}
+    chamados = snapshot.get("chamados") if isinstance(snapshot.get("chamados"), dict) else {}
+    periodic = snapshot.get("periodic") if isinstance(snapshot.get("periodic"), dict) else {}
+    safe_periodic = {}
+    for name in ("approval", "reservalab", "inventory"):
+        item = periodic.get(name)
+        if isinstance(item, dict):
+            safe_periodic[name] = {
+                key: _safe_count(item.get(key)) if key in ("checked", "found", "queued", "sent") else (
+                    str(item.get(key))[:64] if key == "error" and item.get(key) else None
+                )
+                for key in ("checked", "found", "queued", "sent", "error")
+                if key in item
+            }
+    safe = {
+        "timestamp": int(time.time() if now is None else now),
+        "status": "error" if snapshot.get("status") == "error" else "ok",
+        "queue": {
+            "status": str(queue.get("status") or "unknown")[:32],
+            **{key: _safe_count(processed.get(key)) for key in ("fetched", "delivered", "failed", "retried", "acked")},
+        },
+        "chamados": {
+            "enabled": bool(chamados.get("enabled")),
+            **{key: _safe_count(chamados.get(key)) for key in ("claimed", "published", "retried", "dead", "reconciled")},
+            "error": str(chamados.get("error"))[:64] if chamados.get("error") else None,
+            "reconcile_error": str(chamados.get("reconcile_error"))[:64] if chamados.get("reconcile_error") else None,
+        },
+        "periodic": safe_periodic,
+    }
+    result = redis_client.set(
+        operational_snapshot_key(),
+        json.dumps(safe, separators=(",", ":"), sort_keys=True),
+        ex=OPERATIONAL_SNAPSHOT_TTL_SECONDS,
+    )
+    if result not in ("OK", True):
+        raise RuntimeError("não foi possível persistir snapshot operacional")
+    return safe
+
+
+def read_operational_snapshot(redis_client):
+    """Read only the last bounded snapshot; malformed/expired data is absent."""
+    if redis_client is None:
+        raise RuntimeError("Redis indisponível para leitura do snapshot operacional")
+    raw = redis_client.get(operational_snapshot_key())
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8", errors="strict")
+    try:
+        value = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
