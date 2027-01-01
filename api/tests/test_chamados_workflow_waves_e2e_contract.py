@@ -38,6 +38,10 @@ def test_script_cobre_as_tres_ondas_e_a_atribuicao() -> None:
     assert "publicação REAL confirmada" in CODE
     assert 'onda de parada após atribuição' in CODE
     assert 'parada-apos-onda-3' in CODE
+    assert 'stop_baseline = snapshots[2]' in CODE
+    assert 'stop_invariants = (' in CODE
+    assert '"sent_marks", "mark_waves"' in CODE
+    assert 'onda 4 produziu efeito após atribuição' in CODE
     assert 'if scenario == "unassigned":' in CODE
 
 
