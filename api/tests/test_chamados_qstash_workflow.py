@@ -405,7 +405,7 @@ def test_drain_survives_claim_outage_without_touching_rows(monkeypatch):
     config(monkeypatch)
     store = FakeStore([job()], claim_error=OSError)
     result = workflow.drain_pending(rpc=store, publish=lambda **kw: pytest.fail("published"))
-    assert result["error"] == "OSError"
+    assert result["error"] == "claim_failed_oserror"
     assert result["claimed"] == 0
     assert [c[0] for c in store.calls] == [
         workflow.OUTBOX_RPC_RECONCILE_TICK,
