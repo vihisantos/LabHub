@@ -318,13 +318,33 @@ def _run_case(api, url: str, cron_secret: str, bypass: str, scenario: str, margi
         # O caso sem responsável precisa continuar ativo para observar a onda 3.
         # Depois dela, atribui o ticket e espera a onda 4: esta é a checagem
         # que deve encerrar o Workflow antes que os dados possam ser removidos.
+        # Guardar o estado imediatamente após a terceira onda e antes da
+        # atribuição. A quarta janela precisa provar ausência de novos efeitos,
+        # não apenas que o responsável continua gravado.
+        stop_baseline = snapshots[2]
         technician_id = _assign(api, case)
         _wait_until(start + WAVE_INTERVAL_SECONDS * 4 + margin, "onda de parada após atribuição")
         stop_snapshot = _snapshot(api, case, "parada-apos-onda-3")
         _assert_snapshot(stop_snapshot, case, "parada após onda 3")
         if str(stop_snapshot.get("assignee") or "") != technician_id:
             raise SystemExit("atribuição de parada não foi persistida")
-        print("[waves] condição de parada observada; cleanup seguro após a checagem seguinte.", flush=True)
+        stop_invariants = (
+            "current_job", "outbox_status", "published_at", "ticket_status",
+            "state_rows", "reminder_count", "sent_marks", "mark_waves",
+            "ticket_events", "push_subscriptions",
+        )
+        for key in stop_invariants:
+            if stop_snapshot.get(key) != stop_baseline.get(key):
+                raise SystemExit(
+                    f"onda 4 produziu efeito após atribuição ({key}): "
+                    f"{stop_baseline.get(key)!r} -> {stop_snapshot.get(key)!r}; "
+                    "dados preservados para inspeção."
+                )
+        print(
+            "[waves] parada comprovada: snapshot da quarta janela não apresentou "
+            "novos lembretes, marcas, eventos ou alterações de ciclo.",
+            flush=True,
+        )
 
     print(
         "[waves] resultado "
