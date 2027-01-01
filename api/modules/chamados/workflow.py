@@ -90,6 +90,21 @@ def enabled() -> bool:
     return os.environ.get(FLAG, "").strip().lower() in ("1", "true", "yes")
 
 
+def _config_error_code(exc: Exception) -> str:
+    """Converte falhas de configuração em códigos seguros, sem expor valores."""
+    message = str(exc)
+    known = {
+        "URL pública HTTPS do workflow não configurada corretamente": "invalid_workflow_url",
+        "Workflow de produção deve usar o domínio oficial": "invalid_production_workflow_host",
+        "QSTASH_TOKEN ausente": "missing_qstash_token",
+        "QSTASH_CURRENT_SIGNING_KEY ausente": "missing_qstash_current_signing_key",
+        "QSTASH_NEXT_SIGNING_KEY ausente": "missing_qstash_next_signing_key",
+        "VERCEL_AUTOMATION_BYPASS_SECRET ausente": "missing_preview_bypass_secret",
+        "bypass de automação inválido": "invalid_preview_bypass_secret",
+    }
+    return known.get(message, "invalid_workflow_config")
+
+
 def _config() -> dict:
     """Fail-closed; nunca deduz destino a partir do Host/cliente."""
     url = os.environ.get(URL_ENV, "").strip()
@@ -405,8 +420,9 @@ def drain_pending(*, limit: int = DEFAULT_DISPATCH_BATCH, rpc=None, publish=None
     try:
         config = _config()
     except Exception as exc:
-        result["error"] = type(exc).__name__
-        LOGGER.warning("[chamados-workflow] dispatcher indisponível: %s", type(exc).__name__)
+        error_code = _config_error_code(exc)
+        result["error"] = error_code
+        LOGGER.warning("[chamados-workflow] dispatcher indisponível: %s", error_code)
         return result
 
     # Reconciliação durável: cobre falha de gravação da outbox no request.
