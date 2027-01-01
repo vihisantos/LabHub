@@ -137,3 +137,28 @@ def test_workflow_expoe_confirmacao_obrigatoria_para_limpeza() -> None:
     assert 'confirm_qstash_terminal:' in YAML
     assert 'QSTASH_TERMINAL_CONFIRMATION: ${{ inputs.confirm_qstash_terminal }}' in YAML
     assert 'ALL_QSTASH_RUNS_TERMINAL' in YAML
+
+
+def test_cleanup_valida_todos_os_ids_antes_de_conectar() -> None:
+    parse = CLEANUP_CODE.index("_parse_cleanup_ids(")
+    staging_api = CLEANUP_CODE.index("api = _staging_api()")
+    assert parse < staging_api
+    assert "ID repetido na lista de limpeza" in CLEANUP_CODE
+    assert "IDs workspace, ticket e job devem ser distintos" in CLEANUP_CODE
+
+
+def test_cleanup_confere_vinculos_e_workspace_sintetico() -> None:
+    assert "workspace_slug NOT LIKE 'wf-e2e-%'" in CLEANUP_CODE
+    assert '"workspace_id" = item.workspace_id' in CLEANUP_CODE
+    assert "job_id = item.job_id" in CLEANUP_CODE
+    assert "ticket_id = item.ticket_id" in CLEANUP_CODE
+    assert "FOR UPDATE" in CLEANUP_CODE
+
+
+def test_cleanup_e_atomico_e_falha_com_contagem_inesperada() -> None:
+    assert 'api.query(_cleanup_sql(items))' in CLEANUP_CODE
+    assert 'DO $cleanup$' in CLEANUP_CODE
+    assert 'GET DIAGNOSTICS affected = ROW_COUNT' in CLEANUP_CODE
+    assert 'IF affected <> 1 THEN' in CLEANUP_CODE
+    assert 'RAISE EXCEPTION' in CLEANUP_CODE
+    assert 'removido(s) atomicamente' in CLEANUP_CODE
