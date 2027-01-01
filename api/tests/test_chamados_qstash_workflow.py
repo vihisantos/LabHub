@@ -295,6 +295,41 @@ def test_preview_continua_exigindo_bypass(monkeypatch):
 # Dispatcher durável
 # ---------------------------------------------------------------------------
 
+@pytest.mark.parametrize(
+    ("missing_key", "expected_code"),
+    [
+        ("QSTASH_TOKEN", "missing_qstash_token"),
+        ("QSTASH_CURRENT_SIGNING_KEY", "missing_qstash_current_signing_key"),
+        ("QSTASH_NEXT_SIGNING_KEY", "missing_qstash_next_signing_key"),
+    ],
+)
+def test_drain_reports_safe_config_error_without_secret_values(
+    monkeypatch, missing_key, expected_code
+):
+    config(monkeypatch)
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv(
+        workflow.URL_ENV,
+        "https://labhub.capybaraholding.com.br" + workflow.WORKFLOW_PATH,
+    )
+    monkeypatch.delenv("VERCEL_AUTOMATION_BYPASS_SECRET", raising=False)
+    monkeypatch.delenv(missing_key)
+    result = workflow.drain_pending(rpc=FakeStore())
+    assert result["error"] == expected_code
+    assert missing_key not in result["error"]
+
+
+def test_drain_reports_invalid_production_host_as_safe_code(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv(
+        workflow.URL_ENV,
+        "https://preview.example" + workflow.WORKFLOW_PATH,
+    )
+    result = workflow.drain_pending(rpc=FakeStore())
+    assert result["error"] == "invalid_production_workflow_host"
+
+
 def test_drain_publishes_with_stable_dedup_and_ack(monkeypatch):
     config(monkeypatch)
     store = FakeStore([job()])
