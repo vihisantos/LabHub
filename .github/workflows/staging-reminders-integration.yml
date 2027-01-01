@@ -71,6 +71,10 @@ on:
         description: 'Limpar E2Es preservados: workspace:ticket:job[,workspace:ticket:job...]'
         required: false
         default: ''
+      confirm_qstash_terminal:
+        description: 'Digite ALL_QSTASH_RUNS_TERMINAL somente após confirmar no painel QStash que todos os runs dos IDs estão em estado terminal.'
+        required: false
+        default: ''
       run_workflow_waves_e2e:
         description: 'Validar as três ondas (2/4/6 min) com chamado não assumido e/ou assumido?'
         required: true
@@ -384,6 +388,7 @@ jobs:
           SUPABASE_STAGING_ACCESS_TOKEN: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
           SUPABASE_STAGING_ALLOWED_PROJECT_REFS: ${{ vars.SUPABASE_STAGING_ALLOWED_PROJECT_REFS }}
           E2E_CLEANUP_IDS: ${{ inputs.cleanup_e2e_ids }}
+          QSTASH_TERMINAL_CONFIRMATION: ${{ inputs.confirm_qstash_terminal }}
         run: |
           python scripts/ci/cleanup_chamados_workflow_e2e.py
 
