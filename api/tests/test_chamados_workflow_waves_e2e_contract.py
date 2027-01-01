@@ -140,7 +140,7 @@ def test_workflow_expoe_confirmacao_obrigatoria_para_limpeza() -> None:
 
 
 def test_cleanup_valida_todos_os_ids_antes_de_conectar() -> None:
-    parse = CLEANUP_CODE.index("_parse_cleanup_ids(")
+    parse = CLEANUP_CODE.index("items = _parse_cleanup_ids(")
     staging_api = CLEANUP_CODE.index("api = _staging_api()")
     assert parse < staging_api
     assert "ID repetido na lista de limpeza" in CLEANUP_CODE
