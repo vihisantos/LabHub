@@ -5658,8 +5658,6 @@ def app_notifications_list():
 
 # ── Zerar dados (factory reset) ──
 
-WIPE_TOKEN = os.environ.get('WIPE_TOKEN', '')
-
 # Tabelas operacionais apagadas no wipe. Config (workspaces/perfis/cargos) é preservada.
 WIPE_TABLES = [
     # public (filhos primeiro para respeitar FKs)
@@ -5704,12 +5702,10 @@ WIPE_TABLES = [
 def admin_wipe():
     """Apaga TODAS as linhas das tabelas operacionais (stock, pcare, chamados, TV).
 
-    Requer o header `X-Wipe-Token` igual a WIPE_TOKEN (variável de ambiente).
-    Auth required, super admin required.
+    A autenticação JWT, a exigência de super-admin e a Action global
+    `admin.system.wipe` são as únicas guardas de autorização. Não aceitar
+    segredo estático enviado pelo frontend.
     """
-    token = (request.headers.get('X-Wipe-Token') or '').strip()
-    if not WIPE_TOKEN or token != WIPE_TOKEN:
-        return jsonify({'error': 'Token inválido ou não configurado'}), 403
     if not _SUPABASE_URL or not _SUPABASE_SERVICE_KEY:
         return jsonify({'error': 'Supabase não configurado'}), 503
     try:
