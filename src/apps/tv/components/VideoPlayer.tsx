@@ -57,6 +57,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
     useEffect(() => {
       if (url !== prevUrlRef.current) {
         setIsLoaded(false)
+        failedRef.current = false
         prevUrlRef.current = url
       }
     }, [url])
