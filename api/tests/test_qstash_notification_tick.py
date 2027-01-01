@@ -9,6 +9,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from api.core.notifications.tick import OPERATIONAL_SNAPSHOT_TTL_SECONDS
+
 API_FILE = Path(__file__).resolve().parents[1] / "app.py"
 TICK_BODY = b'{"job":"labhub-notifications","version":1}'
 TICK_PATH = "/api/notifications/qstash/tick"
@@ -168,7 +170,7 @@ def test_periodic_signed_tick_records_heartbeat_only_after_full_success(api_modu
     assert len(snapshot_calls) == 1
     assert heartbeat_calls[0].args[1].isdigit()
     assert heartbeat_calls[0].kwargs == {"ex": tick.PERIODIC_HEARTBEAT_TTL_SECONDS}
-    assert snapshot_calls[0].kwargs == {"ex": tick.OPERATIONAL_SNAPSHOT_TTL_SECONDS}
+    assert snapshot_calls[0].kwargs == {"ex": OPERATIONAL_SNAPSHOT_TTL_SECONDS}
 
 
 def test_periodic_signed_tick_does_not_record_heartbeat_after_partial_failure(api_module, monkeypatch):
