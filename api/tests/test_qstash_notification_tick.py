@@ -161,11 +161,14 @@ def test_periodic_signed_tick_records_heartbeat_only_after_full_success(api_modu
     )
 
     assert response.status_code == 200
-    store.set.assert_called_once()
-    key, timestamp = store.set.call_args.args
-    assert key == "labhub:notifications:periodic-heartbeat:v1"
-    assert timestamp.isdigit()
-    assert store.set.call_args.kwargs == {"ex": tick.PERIODIC_HEARTBEAT_TTL_SECONDS}
+    calls = store.set.call_args_list
+    heartbeat_calls = [call for call in calls if call.args[0] == "labhub:notifications:periodic-heartbeat:v1"]
+    snapshot_calls = [call for call in calls if call.args[0] == "labhub:notifications:operational-snapshot:v1"]
+    assert len(heartbeat_calls) == 1
+    assert len(snapshot_calls) == 1
+    assert heartbeat_calls[0].args[1].isdigit()
+    assert heartbeat_calls[0].kwargs == {"ex": tick.PERIODIC_HEARTBEAT_TTL_SECONDS}
+    assert snapshot_calls[0].kwargs == {"ex": tick.OPERATIONAL_SNAPSHOT_TTL_SECONDS}
 
 
 def test_periodic_signed_tick_does_not_record_heartbeat_after_partial_failure(api_module, monkeypatch):
@@ -184,7 +187,8 @@ def test_periodic_signed_tick_does_not_record_heartbeat_after_partial_failure(ap
     response = api_module.app.test_client().post(TICK_PATH, data=tick.PERIODIC_BODY)
 
     assert response.status_code == 503
-    store.set.assert_not_called()
+    store.set.assert_called_once()
+    assert store.set.call_args.args[0] == "labhub:notifications:operational-snapshot:v1"
 
 
 def test_event_wakeup_never_refreshes_periodic_heartbeat(api_module, monkeypatch):
@@ -198,7 +202,8 @@ def test_event_wakeup_never_refreshes_periodic_heartbeat(api_module, monkeypatch
     response = api_module.app.test_client().post(TICK_PATH, data=TICK_BODY)
 
     assert response.status_code == 200
-    store.set.assert_not_called()
+    store.set.assert_called_once()
+    assert store.set.call_args.args[0] == "labhub:notifications:operational-snapshot:v1"
 
 
 def test_periodic_tick_returns_retryable_error_when_heartbeat_cannot_be_saved(api_module, monkeypatch):
@@ -219,7 +224,9 @@ def test_periodic_tick_returns_retryable_error_when_heartbeat_cannot_be_saved(ap
 
     assert response.status_code == 503
     assert response.get_json()["status"] == "error"
-    store.set.assert_called_once()
+    assert store.set.call_count == 2
+    assert store.set.call_args_list[0].args[0] == "labhub:notifications:periodic-heartbeat:v1"
+    assert store.set.call_args_list[1].args[0] == "labhub:notifications:operational-snapshot:v1"
 
 def test_new_ticket_targets_only_claimers_of_campus(api_module, monkeypatch):
     events = []
