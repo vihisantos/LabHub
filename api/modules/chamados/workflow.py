@@ -436,8 +436,10 @@ def drain_pending(*, limit: int = DEFAULT_DISPATCH_BATCH, rpc=None, publish=None
     try:
         rows = claim_pending(limit, rpc=rpc, worker_id=worker_id)
     except Exception as exc:
-        result["error"] = type(exc).__name__
-        LOGGER.warning("[chamados-workflow] dispatcher indisponível: %s", type(exc).__name__)
+        # Identifica a etapa sem registrar a mensagem (que pode conter dados externos).
+        error_code = f"claim_failed_{type(exc).__name__.lower()}"
+        result["error"] = error_code
+        LOGGER.warning("[chamados-workflow] claim indisponível: %s", error_code)
         return result
 
     result["claimed"] = len(rows)
