@@ -87,3 +87,8 @@ src-tauri/gen/
 # Cloudflare Python Worker local environment and vendored packages
 cloudflare-api/.venv/
 cloudflare-api/python_modules/
+
+# Never version or publish preview bypass secrets
+.vercel-bypass-secret.json
+public/.vercel-bypass-secret.json
+dist/.vercel-bypass-secret.json
