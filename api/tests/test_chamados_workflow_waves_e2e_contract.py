@@ -30,7 +30,7 @@ def test_script_existe_e_e_opt_in() -> None:
 
 def test_script_cobre_as_tres_ondas_e_a_atribuicao() -> None:
     assert "for wave in (1, 2, 3):" in CODE
-    assert "atribuição aplicada após a primeira onda" in CODE
+    assert "atribuição persistida e confirmada por SELECT" in CODE
     assert "baseline_after_assignment" in CODE
     assert "current_job" in CODE
     assert "chamado_reminder_sent_marks" in CODE
@@ -78,11 +78,13 @@ def test_e2e_real_aguarda_duas_retomas_antes_de_limpar() -> None:
     simple = ROOT / "scripts" / "ci" / "chamados_workflow_e2e_staging.py"
     code = simple.read_text(encoding="utf-8")
     published = code.index('publicação REAL confirmada')
-    stop = code.index('condição de parada aplicada antes da primeira retomada')
+    update = code.index('UPDATE public.chamados_tickets')
+    verify = code.index('SELECT "assignedToUserId", "updatedAt"')
     wait = code.index('aguardando primeira retomada e encerramento')
-    cleanup = code.index('DELETE FROM public.chamados_workflow_outbox')
-    assert published < stop < wait < cleanup
+    cleanup_ids = code.index('CLEANUP_IDS=')
+    assert published < update < verify < wait < cleanup_ids
     assert '130 <= wait <= 240' in code
+    assert 'DELETE FROM public.chamados_workflow_outbox' not in code
 
 
 
@@ -99,7 +101,8 @@ def test_atribuicao_sintetica_e_confirmada_antes_da_espera() -> None:
 def test_scripts_preservam_dados_ate_confirmacao_terminal_externa() -> None:
     simple = (ROOT / "scripts" / "ci" / "chamados_workflow_e2e_staging.py").read_text(encoding="utf-8")
     assert "estado terminal do Workflow não for" in simple
-    assert "cleanup_e2e_ids somente após confirmação" in simple
+    assert "cleanup_e2e_ids" in simple
+    assert "após a verificação externa" in simple
     assert "DELETE FROM public.chamados_workflow_outbox" not in simple
     assert "estado terminal no QStash" in CODE
     assert "cleanup_e2e_ids somente após confirmação" in CODE
