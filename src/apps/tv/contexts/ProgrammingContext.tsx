@@ -1162,8 +1162,11 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       resumeFromIdle()
       return
     }
-    // Falha de mídia não conta como conteúdo assistido nem entra em `completedIds`.
-    if (failedIds.includes(current.id)) {
+    // Uma falha de player já impede a contagem imediata, mesmo antes de a
+    // próxima leitura válida da biblioteca confirmar se o arquivo foi removido
+    // ou se continua presente. A confirmação decide apenas se será excluído
+    // definitivamente da fila/diagnóstico; nunca transforma a falha em conclusão.
+    if (failedIds.includes(current.id) || pendingPlaybackFailuresRef.current.has(current.id)) {
       advance()
       return
     }
