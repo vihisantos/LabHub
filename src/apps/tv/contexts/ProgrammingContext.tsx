@@ -320,6 +320,8 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
   const appliedFilesRef = useRef<LocalMediaFile[]>([])
   const pendingFilesRef = useRef<LocalMediaFile[] | null>(null)
   const candidateFingerprintRef = useRef<string | null>(null)
+  // Falhas do player aguardam uma leitura válida da biblioteca antes de serem classificadas.
+  const pendingPlaybackFailuresRef = useRef<Set<string>>(new Set())
   const [initialRetry, setInitialRetry] = useState(0)
 
   /* Persistência local (comandos Tauri; falham silenciosamente fora do app). */
@@ -717,6 +719,13 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
         if (signature === libraryFingerprint(appliedFilesRef.current)) {
           pendingFilesRef.current = null
           candidateFingerprintRef.current = null
+          // A biblioteca válida confirma que a mídia continua presente.
+          const presentIds = new Set(result.files.map(file => localId(file.path)))
+          const confirmed = [...pendingPlaybackFailuresRef.current].filter(id => presentIds.has(id))
+          if (confirmed.length > 0) {
+            setFailedIds(previous => [...new Set([...previous, ...confirmed])])
+            confirmed.forEach(id => pendingPlaybackFailuresRef.current.delete(id))
+          }
           return
         }
         // Duas leituras iguais reduzem risco de inserir um download incompleto.
@@ -746,9 +755,9 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
     setContentShown(function(prev) { return prev + 1 })
   }, [])
 
-  /** Mídia quebrada é excluída da próxima rodada, sem alterar a contagem atual. */
+  /** Registra falha candidata; a classificação aguarda confirmação da biblioteca. */
   const reportMediaFailure = useCallback(function(id: string) {
-    setFailedIds(function(prev) { return prev.includes(id) ? prev : [...prev, id] })
+    if (id) pendingPlaybackFailuresRef.current.add(id)
   }, [])
 
   /**
@@ -771,7 +780,15 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       : sqliteCatalogInitializedRef.current ? sqliteMediaRef.current : previousById
     const changed = new Set(pending.filter(f => previous.get(f.path) !== mediaFingerprint(f)).map(f => localId(f.path)))
     const survivingIds = new Set(pending.map(f => localId(f.path)))
-    const failures = knownFailures.filter(id => survivingIds.has(id) && !changed.has(id))
+    const confirmedPlaybackFailures = [...pendingPlaybackFailuresRef.current]
+      .filter(id => survivingIds.has(id) && !changed.has(id))
+    // Ausências confirmadas são remoções, não falhas. Só arquivos ainda
+    // presentes e sem alteração podem ser classificados como falha real.
+    pendingPlaybackFailuresRef.current.clear()
+    const failures = [...new Set([
+      ...knownFailures.filter(id => survivingIds.has(id) && !changed.has(id)),
+      ...confirmedPlaybackFailures,
+    ])]
     const discovery = discoverLocalStructure(pending)
     discoveryRef.current = discovery
     appliedFilesRef.current = pending
@@ -1145,8 +1162,11 @@ export function ProgrammingProvider({ children }: ProgrammingProviderProps) {
       resumeFromIdle()
       return
     }
-    // Falha de mídia não conta como conteúdo assistido nem entra em `completedIds`.
-    if (failedIds.includes(current.id)) {
+    // Uma falha de player já impede a contagem imediata, mesmo antes de a
+    // próxima leitura válida da biblioteca confirmar se o arquivo foi removido
+    // ou se continua presente. A confirmação decide apenas se será excluído
+    // definitivamente da fila/diagnóstico; nunca transforma a falha em conclusão.
+    if (failedIds.includes(current.id) || pendingPlaybackFailuresRef.current.has(current.id)) {
       advance()
       return
     }

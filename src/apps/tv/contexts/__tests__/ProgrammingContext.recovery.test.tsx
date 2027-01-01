@@ -304,21 +304,43 @@ describe('ProgrammingContext — recuperação Fase 5', () => {
     expect(rig.invoke.mock.calls.some(([cmd]) => cmd === 'programming_state_set')).toBe(false)
   })
 
-  it('mídia com erro não conta como assistida e não retorna na próxima rodada', async () => {
+  it('só classifica falha de reprodução depois de confirmar que o arquivo continua presente', async () => {
+    vi.useFakeTimers()
     renderProvider()
-    await waitFor(() => expect(screen.getByTestId('ready').textContent).toBe('true'))
+    await flushInitialLoad()
 
-    const failedId = api().queue[0].id
+    const failedId = api().queue[api().position]?.id
+    expect(failedId).toBeTruthy()
     act(() => api().reportMediaFailure(failedId))
-    act(() => api().markCurrentCompleted())
+    expect(api().failedIds).not.toContain(failedId)
 
+    // A falha deve impedir a conclusão imediatamente, sem esperar o polling.
+    act(() => api().markCurrentCompleted())
     expect(api().academicCompleted).toBe(0)
+    expect(api().completedIds).not.toContain(failedId)
 
-    const remainingId = api().queue[api().position]?.id
-    act(() => api().markCurrentCompleted())
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIBRARY_REFRESH_MS) })
+    expect(api().failedIds).toContain(failedId)
+    expect(api().queue.some((item) => item.id === failedId)).toBe(true)
+  })
 
-    expect(api().queue.some((i) => i.id === failedId)).toBe(false)
-    expect(api().queue.some((i) => i.id === remainingId)).toBe(true)
+  it('classifica arquivo ausente como remoção, não como falha de reprodução', async () => {
+    vi.useFakeTimers()
+    renderProvider()
+    await flushInitialLoad()
+
+    const removedId = api().queue[api().position]?.id
+    const removedPath = api().queue[api().position]?.file_path
+    expect(removedId).toBeTruthy()
+    act(() => api().reportMediaFailure(removedId))
+    rig.files = rig.files.filter(file => file.path !== removedPath)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIBRARY_REFRESH_MS) })
+    expect(api().failedIds).not.toContain(removedId)
+
+    act(() => api().advance())
+    expect(api().failedIds).not.toContain(removedId)
+    expect(api().queue.some(item => item.id === removedId)).toBe(false)
   })
 
   it('mantém cada conteúdo uma única vez e evita consecutivos do mesmo curso', () => {

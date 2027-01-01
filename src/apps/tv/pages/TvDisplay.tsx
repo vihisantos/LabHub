@@ -67,11 +67,14 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     isWaitingForEligible = false,
     markCurrentCompleted,
     markSpecialContentCompleted,
+    completePriorityItem,
     reportMediaFailure,
     failedIds = [],
   } = programming
 
   const [failedGalleries, setFailedGalleries] = useState(new Set<string>())
+  const [mediaErrors, setMediaErrors] = useState<Array<{ id: string; name: string; category: string; reason: string; at: number }>>([])
+  const pendingFailureDetailsRef = useRef(new Map<string, { name: string; category: string; reason: string }>())
 
   // Callback estável: uma galeria que falhou é removida da sequência uma única
   // vez, sem disparar novas chamadas a cada re-render do player.
@@ -195,6 +198,32 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   const currentPhase = phaseSequence[phaseIdx]
   const isVideoPhase = currentPhase?.type === 'video'
 
+  const handleMediaFailure = useCallback(function(reason: string) {
+    const item = currentPhase?.type === 'priority' ? currentPhase.entry.item
+      : currentPhase?.type === 'fixed' || currentPhase?.type === 'informativo' || currentPhase?.type === 'video'
+        ? currentPhase.item : null
+    const name = item?.file_name ?? (currentPhase?.type === 'trailer' ? currentPhase.courseName : 'Mídia')
+    const category = currentPhase?.type === 'priority' ? currentPhase.entry.category
+      : currentPhase?.type === 'fixed' ? 'fixed'
+      : currentPhase?.type === 'informativo' ? 'informativo'
+      : currentPhase?.type === 'video' ? 'academic' : currentPhase?.type ?? 'other'
+    const id = item?.id
+    if (!id) return
+    pendingFailureDetailsRef.current.set(id, { name, category, reason })
+    reportMediaFailure(id)
+  }, [currentPhase, reportMediaFailure])
+
+  // Só exibe falhas confirmadas com o arquivo ainda presente. Remoções
+  // confirmadas nunca entram em failedIds nem aparecem como erro.
+  useEffect(function() {
+    for (const id of failedIds) {
+      const detail = pendingFailureDetailsRef.current.get(id)
+      if (!detail) continue
+      pendingFailureDetailsRef.current.delete(id)
+      setMediaErrors(previous => [{ id, ...detail, at: Date.now() }, ...previous].slice(0, 30))
+    }
+  }, [failedIds])
+
   // A espera por cooldown e a programação normal têm sequências diferentes.
   // Ao trocar de uma para outra, recomeçamos no limite (nunca no meio de um
   // vídeo): a volta sempre começa pela vinheta do conteúdo elegível.
@@ -267,7 +296,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
   const handleContentCompleted = useCallback(function(failed?: boolean) {
     if (currentPhase?.type === 'priority') {
       if (failed) reportMediaFailure(currentPhase.entry.id)
-      programming.completePriorityItem(currentPhase.entry.id, !failed)
+      completePriorityItem(currentPhase.entry.id, !failed)
       setPhaseIdx(0)
       return
     }
@@ -282,7 +311,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
       if (failedId) reportMediaFailure(failedId)
     }
     advancePhase()
-  }, [advancePhase, currentPhase, reportMediaFailure, markSpecialOnce, programming])
+  }, [advancePhase, currentPhase, reportMediaFailure, markSpecialOnce, completePriorityItem])
 
   // Fila vazia: pula a fase de vídeo para não prender o ciclo.
   useEffect(function() {
@@ -372,14 +401,14 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
     const timer = setTimeout(function() {
       if (special) markSpecialOnce(special)
       if (priority) {
-        programming.completePriorityItem(priority.id, true)
+        completePriorityItem(priority.id, true)
         setPhaseIdx(0)
         return
       }
       advancePhase()
     }, currentPhaseDurationMs)
     return function() { clearTimeout(timer) }
-  }, [currentPhaseDurationMs, currentPhase, advancePhase, phaseIdx, markSpecialOnce, programming])
+  }, [currentPhaseDurationMs, currentPhase, advancePhase, phaseIdx, markSpecialOnce, completePriorityItem])
 
   // Sequência mudou: preserva o índice atual. Se ela encolheu a ponto de não
   // haver mais fase nele (ex.: galeria removida por falha de carregamento),
@@ -451,6 +480,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType="video"
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -466,6 +496,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.entry.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -488,6 +519,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={mainItem.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
             style={{ width: '100%', height: '100%' }}
           />
         </div>
@@ -510,6 +542,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
           />
         </div>
       )}
@@ -531,6 +564,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
             contentType={currentPhase.item.file_type}
             isPlaying={true}
             onEnd={handleContentCompleted}
+            onFailure={handleMediaFailure}
           />
         </div>
       )}
@@ -622,6 +656,7 @@ export function TvDisplay({ deviceId }: { deviceName?: string; deviceId?: string
         currentName={diagnosticName}
         currentCategory={diagnosticCategory}
         currentPhase={currentPhase?.type ?? 'idle'}
+        mediaErrors={mediaErrors}
       />
 
       <UpdateBadge />

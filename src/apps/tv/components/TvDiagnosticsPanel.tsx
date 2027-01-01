@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useProgramming } from '../contexts/ProgrammingContext'
+import './TvDiagnosticsPanel.css'
 
 const SHORTCUT = 'Ctrl + Alt + F10'
 const COOLDOWN_MS = 10 * 60 * 1000
@@ -28,6 +29,7 @@ interface Props {
   currentName: string
   currentCategory: string
   currentPhase: string
+  mediaErrors: Array<{ id: string; name: string; category: string; reason: string; at: number }>
 }
 
 interface Position { left: number; top: number }
@@ -46,7 +48,7 @@ function categoryLabel(category: string): string {
   return category
 }
 
-export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase }: Props) {
+export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase, mediaErrors }: Props) {
   const programming = useProgramming()
   const [open, setOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<DatabaseSnapshot | null>(null)
@@ -151,7 +153,7 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
   const onDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const active = drag.current
     if (!active || active.pointerId !== event.pointerId) return
-    const left = Math.max(0, Math.min(window.innerWidth - 340, active.left + event.clientX - active.x))
+    const left = Math.max(0, Math.min(window.innerWidth - 680, active.left + event.clientX - active.x))
     const top = Math.max(0, Math.min(window.innerHeight - 120, active.top + event.clientY - active.y))
     setPosition({ left, top })
   }
@@ -161,117 +163,173 @@ export function TvDiagnosticsPanel({ currentName, currentCategory, currentPhase 
 
   if (!open) return null
 
-  const panelStyle = {
-    position: 'fixed' as const,
-    left: position.left,
-    top: position.top,
-    zIndex: 10000,
-    width: 'min(540px, calc(100vw - 24px))',
-    maxHeight: 'min(78vh, 760px)',
-    overflow: 'hidden',
-    color: '#e2e8f0',
-    background: 'rgba(9, 15, 28, 0.97)',
-    border: '1px solid rgba(148, 163, 184, 0.32)',
-    borderRadius: 14,
-    boxShadow: '0 20px 70px rgba(0,0,0,.55)',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-    fontSize: 12,
-  }
-
   return (
-    <section style={panelStyle} aria-label="Diagnóstico da programação da TV">
+    <section
+      className="tv-diagnostics-panel"
+      aria-label="Diagnóstico da programação da TV"
+      style={{ left: position.left, top: position.top }}
+    >
       <header
+        className="tv-diagnostics-panel__header"
         onPointerDown={onDragStart}
         onPointerMove={onDragMove}
         onPointerUp={onDragEnd}
         onPointerCancel={onDragEnd}
-        style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'move', background: '#172033', borderBottom: '1px solid #334155', touchAction: 'none' }}
       >
-        <div>
-          <strong style={{ color: '#f8fafc', fontSize: 13 }}>LabHub TV · Diagnóstico</strong>
-          <div style={{ color: '#94a3b8', marginTop: 3 }}>Arraste para reposicionar · {SHORTCUT} fecha/abre</div>
+        <div className="tv-diagnostics-panel__brand">
+          <span className="tv-diagnostics-panel__brand-mark" aria-hidden="true">LH</span>
+          <div>
+            <div className="tv-diagnostics-panel__eyebrow">LABHUB TV</div>
+            <strong className="tv-diagnostics-panel__title">Diagnóstico da programação</strong>
+            <div className="tv-diagnostics-panel__subtitle">Monitoramento local · SQLite</div>
+          </div>
         </div>
-        <button onClick={() => setOpen(false)} aria-label="Fechar diagnóstico" style={{ color: '#cbd5e1', background: 'transparent', border: 0, fontSize: 20, cursor: 'pointer' }}>×</button>
+        <div className="tv-diagnostics-panel__header-actions">
+          <span className="tv-diagnostics-panel__shortcut">{SHORTCUT}</span>
+          <button className="tv-diagnostics-panel__icon-button" onClick={() => void refresh()} aria-label="Atualizar diagnóstico" title="Atualizar">↻</button>
+          <button className="tv-diagnostics-panel__icon-button" onClick={() => setOpen(false)} aria-label="Fechar diagnóstico" title="Fechar">×</button>
+        </div>
       </header>
 
-      <div style={{ padding: 14, overflowY: 'auto', maxHeight: 'calc(min(78vh, 760px) - 52px)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+      <div className="tv-diagnostics-panel__content">
+        <div className="tv-diagnostics-panel__statusbar" role="status" aria-live="polite">
+          <span className={`tv-diagnostics-panel__status-dot ${programming.isWaitingForEligible ? 'is-waiting' : 'is-active'}`} />
+          <span>{programming.isWaitingForEligible ? 'Aguardando conteúdo elegível' : 'Programação em execução'}</span>
+          <span className="tv-diagnostics-panel__status-separator">·</span>
+          <span>{programming.ready ? 'Biblioteca carregada' : 'Carregando biblioteca'}</span>
+        </div>
+
+        <div className="tv-diagnostics-panel__metrics">
           {[
             ['Acadêmicos', counts.academic],
             ['Fixos', counts.fixed],
             ['Informativos', counts.informativo],
             ['Galerias', counts.gallery],
-            ['Fila prioritária', snapshot?.priorityQueue.length ?? 0],
+            ['Novidades', snapshot?.priorityQueue.length ?? 0],
             ['Falhas', programming.failedIds.length],
           ].map(([label, value]) => (
-            <div key={label} style={{ background: '#172033', border: '1px solid #334155', borderRadius: 8, padding: 9 }}>
-              <div style={{ color: '#94a3b8', fontSize: 10 }}>{label}</div>
-              <strong style={{ color: '#f8fafc', fontSize: 18 }}>{value}</strong>
+            <div className="tv-diagnostics-panel__metric" key={label}>
+              <span className="tv-diagnostics-panel__metric-label">{label}</span>
+              <strong className="tv-diagnostics-panel__metric-value">{value}</strong>
             </div>
           ))}
         </div>
 
-        <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: '#172033', border: '1px solid #334155' }}>
-          <div style={{ color: '#94a3b8', fontSize: 10, marginBottom: 5 }}>EM EXIBIÇÃO</div>
-          <strong style={{ color: '#f8fafc' }}>{currentName || 'Nenhum conteúdo'}</strong>
-          <div style={{ color: '#a5b4fc', marginTop: 4 }}>{categoryLabel(currentCategory)} · fase: {currentPhase}</div>
-          <div style={{ color: programming.isWaitingForEligible ? '#fbbf24' : '#86efac', marginTop: 4 }}>
-            {programming.isWaitingForEligible ? 'Aguardando conteúdo elegível' : 'Programação ativa'}
+        <section className="tv-diagnostics-panel__section">
+          <div className="tv-diagnostics-panel__section-heading">
+            <h3>Em exibição</h3>
+            <span className="tv-diagnostics-panel__live-label"><i /> AGORA</span>
           </div>
-        </div>
+          <div className="tv-diagnostics-panel__current">
+            <div className="tv-diagnostics-panel__current-mark" aria-hidden="true">▶</div>
+            <div className="tv-diagnostics-panel__current-copy">
+              <span className="tv-diagnostics-panel__current-kicker">{categoryLabel(currentCategory)} · {currentPhase}</span>
+              <strong className="tv-diagnostics-panel__current-title">{currentName || 'Nenhum conteúdo em reprodução'}</strong>
+            </div>
+            <span className={`tv-diagnostics-panel__state ${programming.isWaitingForEligible ? 'is-waiting' : 'is-active'}`}>
+              {programming.isWaitingForEligible ? 'Em espera' : 'Ativo'}
+            </span>
+          </div>
+        </section>
 
-        <div style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 }}>
-            <strong style={{ color: '#f8fafc' }}>Cadência e próximas seleções</strong>
-            <button onClick={() => void refresh()} style={{ background: '#334155', color: '#e2e8f0', border: 0, borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}>Atualizar</button>
+        <section className="tv-diagnostics-panel__section">
+          <div className="tv-diagnostics-panel__section-heading">
+            <h3>Cadência e programação</h3>
+            <span className="tv-diagnostics-panel__muted">Próximas seleções</span>
           </div>
-          <div style={{ color: '#cbd5e1', lineHeight: 1.8 }}>
-            Acadêmicos desde fixo: {programming.academicSinceLastFixed} / 4<br />
-            Acadêmicos desde informativo: {programming.academicSinceLastInformativo} / 7<br />
-            Próximo acadêmico: {programming.currentItem?.file_name ?? 'nenhum elegível'}<br />
-            Próximo fixo: {programming.nextFixedId ?? (programming.isFixedDue ? 'pendente / sem item elegível' : 'cadência não vencida')}<br />
-            Próximo informativo: {programming.nextInformativo?.file_name ?? (programming.informativoDue ? 'pendente / sem item elegível' : 'cadência não vencida')}<br />
-            Rodada fixa: {programming.fixedRotation.playedIds.length} / {programming.fixedRotation.roundIds.length} concluídos<br />
-            Rodada informativa: {programming.informativoRotation.playedIds.length} / {programming.informativoRotation.roundIds.length} concluídos
+          <div className="tv-diagnostics-panel__details">
+            <div className="tv-diagnostics-panel__detail">
+              <span>Acadêmicos desde fixo</span><strong>{programming.academicSinceLastFixed} <small>/ 4</small></strong>
+            </div>
+            <div className="tv-diagnostics-panel__detail">
+              <span>Acadêmicos desde informativo</span><strong>{programming.academicSinceLastInformativo} <small>/ 7</small></strong>
+            </div>
+            <div className="tv-diagnostics-panel__detail">
+              <span>Próximo acadêmico</span><strong title={programming.currentItem?.file_name}>{programming.currentItem?.file_name ?? 'Nenhum elegível'}</strong>
+            </div>
+            <div className="tv-diagnostics-panel__detail">
+              <span>Próximo fixo</span><strong>{programming.nextFixedId ?? (programming.isFixedDue ? 'Pendente · sem item elegível' : 'Cadência não vencida')}</strong>
+            </div>
+            <div className="tv-diagnostics-panel__detail">
+              <span>Próximo informativo</span><strong title={programming.nextInformativo?.file_name}>{programming.nextInformativo?.file_name ?? (programming.informativoDue ? 'Pendente · sem item elegível' : 'Cadência não vencida')}</strong>
+            </div>
+            <div className="tv-diagnostics-panel__detail">
+              <span>Rodada fixa</span><strong>{programming.fixedRotation.playedIds.length} <small>/ {programming.fixedRotation.roundIds.length} concluídos</small></strong>
+            </div>
+            <div className="tv-diagnostics-panel__detail">
+              <span>Rodada informativa</span><strong>{programming.informativoRotation.playedIds.length} <small>/ {programming.informativoRotation.roundIds.length} concluídos</small></strong>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div style={{ marginTop: 12 }}>
-          <strong style={{ color: '#f8fafc' }}>Fila de primeira reprodução</strong>
-          <div style={{ marginTop: 7, border: '1px solid #334155', borderRadius: 8 }}>
+        <section className="tv-diagnostics-panel__section">
+          <div className="tv-diagnostics-panel__section-heading">
+            <h3>Primeira reprodução</h3>
+            <span className="tv-diagnostics-panel__count">{programming.priorityQueue.length} na fila</span>
+          </div>
+          <div className="tv-diagnostics-panel__queue">
             {programming.priorityQueue.map((entry, index) => (
-              <div key={entry.id} style={{ padding: '7px 9px', borderBottom: '1px solid rgba(51,65,85,.65)', color: '#e2e8f0' }}>
-                {index + 1}. {entry.item.file_name} <span style={{ color: '#a5b4fc' }}>· {categoryLabel(entry.category)}</span>
+              <div className="tv-diagnostics-panel__queue-item" key={entry.id}>
+                <span className="tv-diagnostics-panel__queue-index">{String(index + 1).padStart(2, '0')}</span>
+                <span className="tv-diagnostics-panel__queue-name">{entry.item.file_name}</span>
+                <span className="tv-diagnostics-panel__tag">{categoryLabel(entry.category)}</span>
               </div>
             ))}
-            {programming.priorityQueue.length === 0 && <div style={{ padding: 10, color: '#94a3b8' }}>Nenhuma novidade pendente.</div>}
+            {programming.priorityQueue.length === 0 && <div className="tv-diagnostics-panel__empty">Nenhuma novidade aguardando a primeira reprodução.</div>}
           </div>
-        </div>
+        </section>
 
-        <div style={{ marginTop: 12 }}>
-          <strong style={{ color: '#f8fafc' }}>Cooldown por conteúdo</strong>
-          <div style={{ marginTop: 7, maxHeight: 210, overflowY: 'auto', border: '1px solid #334155', borderRadius: 8 }}>
-            {media.map(item => (
-              <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 9px', borderBottom: '1px solid rgba(51,65,85,.65)' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ color: item.failed ? '#fca5a5' : '#e2e8f0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</div>
-                  <div style={{ color: '#94a3b8', fontSize: 10 }}>{categoryLabel(item.category)}{item.failed ? ' · falhou' : ''}</div>
+        <section className="tv-diagnostics-panel__section">
+          <div className="tv-diagnostics-panel__section-heading">
+            <h3>Falhas recentes de mídia</h3>
+            <span className="tv-diagnostics-panel__count">{mediaErrors.length} registradas</span>
+          </div>
+          <div className="tv-diagnostics-panel__queue">
+            {mediaErrors.map((failure, index) => (
+              <div className="tv-diagnostics-panel__queue-item" key={failure.id + ':' + failure.at + ':' + index}>
+                <span className="tv-diagnostics-panel__queue-index">{new Date(failure.at).toLocaleTimeString()}</span>
+                <span className="tv-diagnostics-panel__queue-name" title={failure.reason}>{failure.name} · {categoryLabel(failure.category)} — {failure.reason}</span>
+              </div>
+            ))}
+            {mediaErrors.length === 0 && <div className="tv-diagnostics-panel__empty">Nenhuma falha de reprodução nesta sessão.</div>}
+          </div>
+        </section>
+
+        <section className="tv-diagnostics-panel__section">
+          <div className="tv-diagnostics-panel__section-heading">
+            <h3>Biblioteca e cooldown</h3>
+            <span className="tv-diagnostics-panel__count">{media.length} mídias</span>
+          </div>
+          <div className="tv-diagnostics-panel__media-table">
+            <div className="tv-diagnostics-panel__media-head"><span>CONTEÚDO</span><span>DISPONIBILIDADE</span></div>
+            <div className="tv-diagnostics-panel__media-list">
+              {media.map(item => (
+                <div className="tv-diagnostics-panel__media-row" key={item.id}>
+                  <div className="tv-diagnostics-panel__media-copy">
+                    <span className={`tv-diagnostics-panel__media-name ${item.failed ? 'has-error' : ''}`} title={item.name}>{item.name}</span>
+                    <span className="tv-diagnostics-panel__media-meta">{categoryLabel(item.category)}{item.failed ? ' · falha na reprodução' : ''}</span>
+                  </div>
+                  <span className={`tv-diagnostics-panel__availability ${item.failed ? 'is-error' : item.remaining > 0 ? 'is-cooldown' : 'is-ready'}`}>
+                    {item.failed ? 'Erro' : item.remaining > 0 ? formatRemaining(item.remaining) : item.playedThisRound ? 'Exibido na rodada' : item.priority ? 'Primeira reprodução' : item.type === 'image' ? 'Sem cooldown' : 'Liberado'}
+                  </span>
                 </div>
-                <strong style={{ whiteSpace: 'nowrap', color: item.failed ? '#fca5a5' : item.remaining > 0 ? '#fbbf24' : '#86efac' }}>
-                  {item.failed ? 'Erro' : item.remaining > 0 ? formatRemaining(item.remaining) : item.playedThisRound ? 'Já exibido na rodada' : item.priority ? 'Primeira reprodução pendente' : item.type === 'image' ? 'Sem cooldown' : 'Liberado'}
-                </strong>
-              </div>
-            ))}
-            {media.length === 0 && <div style={{ padding: 12, color: '#94a3b8' }}>Nenhuma mídia catalogada.</div>}
+              ))}
+              {media.length === 0 && <div className="tv-diagnostics-panel__empty">Nenhuma mídia catalogada ainda.</div>}
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: '#111827', border: '1px solid #334155', color: '#94a3b8', overflowWrap: 'anywhere' }}>
-          <strong style={{ color: '#cbd5e1' }}>SQLite local</strong><br />
-          {snapshot?.databasePath ?? 'Banco ainda não inicializado'}<br />
-          {snapshotError ? <span style={{ color: '#fca5a5' }}>Erro: {snapshotError}</span> : snapshot ? `Atualizado: ${new Date(snapshot.updatedAt).toLocaleTimeString()}` : 'Carregando snapshot…'}
-          <div style={{ marginTop: 5 }}>Biblioteca: {programming.ready ? 'carregada' : 'carregando'} · {programming.discoveryError ?? 'sem erro de descoberta'}</div>
-        </div>
+        <footer className="tv-diagnostics-panel__footer">
+          <div className="tv-diagnostics-panel__footer-heading">
+            <strong>Banco local · SQLite</strong>
+            <span className={snapshotError ? 'has-error' : 'is-healthy'}>{snapshotError ? 'Atenção' : snapshot ? 'Sincronizado' : 'Conectando'}</span>
+          </div>
+          <div className="tv-diagnostics-panel__database-path" title={snapshot?.databasePath}>{snapshot?.databasePath ?? 'Banco ainda não inicializado'}</div>
+          <div className="tv-diagnostics-panel__footer-meta">
+            <span>{snapshotError ? `Erro: ${snapshotError}` : snapshot ? `Última leitura às ${new Date(snapshot.updatedAt).toLocaleTimeString()}` : 'Obtendo snapshot do banco…'}</span>
+            <span>{programming.discoveryError ?? 'Descoberta sem erros'}</span>
+          </div>
+        </footer>
       </div>
     </section>
   )
