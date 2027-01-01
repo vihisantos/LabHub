@@ -226,7 +226,18 @@ def _assign(api, case: dict) -> str:
         f"AND \"workspace_id\" = '{case['workspace_id']}'::uuid "
         "AND \"assignedToUserId\" = '';"
     )
-    print(f"[waves] atribuição aplicada após a primeira onda em {_iso()}", flush=True)
+    verification = api.query(
+        'SELECT "assignedToUserId", "updatedAt" FROM public.chamados_tickets '
+        f"WHERE id = '{case['ticket_id']}'::uuid "
+        f'AND "workspace_id" = \'{case["workspace_id"]}\'::uuid;'
+    ) or []
+    if (
+        len(verification) != 1
+        or str(verification[0].get("assignedToUserId") or "") != technician_id
+        or str(verification[0].get("updatedAt") or "") != now
+    ):
+        raise SystemExit("atribuição sintética não foi persistida; dados preservados.")
+    print(f"[waves] atribuição persistida e confirmada por SELECT em {_iso()}", flush=True)
     return technician_id
 
 
@@ -344,27 +355,16 @@ def main() -> int:
     selected = SCENARIOS[1:] if scenario == "both" else (scenario,)
     cases = [_run_case(api, url, cron_secret, bypass, name, margin) for name in selected]
 
-    if os.environ.get("KEEP_E2E_DATA", "").strip().lower() in ("1", "true", "yes"):
-        print("[waves] dados sintéticos preservados (KEEP_E2E_DATA).", flush=True)
-    else:
-        cleanup = ",".join(
-            ":".join((c["workspace_id"], c["ticket_id"], c["job_id"])) for c in cases
-        )
-        print(f"[waves] CLEANUP_IDS={cleanup}", flush=True)
-        for case in cases:
-            api.query(
-                "DELETE FROM public.chamados_workflow_outbox "
-                f"WHERE job_id = '{case['job_id']}'::uuid;"
-            )
-            api.query(
-                'DELETE FROM public.chamados_tickets '
-                f"WHERE id = '{case['ticket_id']}'::uuid;"
-            )
-            api.query(
-                "DELETE FROM public.workspaces "
-                f"WHERE id = '{case['workspace_id']}'::uuid AND slug LIKE 'wf-e2e-%';"
-            )
-        print("[waves] dados sintéticos removidos.", flush=True)
+    cleanup = ",".join(
+        ":".join((c["workspace_id"], c["ticket_id"], c["job_id"])) for c in cases
+    )
+    print(f"[waves] CLEANUP_IDS={cleanup}", flush=True)
+    print(
+        "[waves] dados sintéticos preservados para inspeção independente do "
+        "estado terminal no QStash; a janela de espera não prova RUN_SUCCESS. "
+        "Use cleanup_e2e_ids somente após confirmação.",
+        flush=True,
+    )
     return 0
 
 
