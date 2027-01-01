@@ -250,7 +250,9 @@ describe('rodízio com 5 fixos e 4 informativos noProgrammingContext', () => {
     expect(api().nextFixedId).toBeTruthy()
     expect(api().completedFixedIds).not.toContain(failed)
     expect(api().failedIds).toContain(failed)
-    await waitFor(() => expect(rig.savedState?.error_contents).toContain(failed))
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(rig.savedState?.error_contents).toContain(failed)
+    vi.useRealTimers()
   })
 
   it('novo fixo do Drive entra na fila sem descartar a rodada em andamento', async () => {
