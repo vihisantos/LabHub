@@ -164,15 +164,9 @@ def main() -> int:
         raise SystemExit(f"outbox não confirmou publicação: {rows}")
 
     # O Workflow é durável e não pode perder o ticket/outbox enquanto ainda
-    # tem sleeps agendados. Aguarda a primeira checagem, atribui o ticket
-    # sintético para produzir uma condição de parada e aguarda a segunda
-    # checagem antes de permitir cleanup.
-    wait = int(os.environ.get("E2E_OBSERVE_SECONDS", "150"))
-    if not 130 <= wait <= 240:
-        raise SystemExit("E2E_OBSERVE_SECONDS deve ficar entre 130 e 240")
-    print(f"[e2e] aguardando primeira retomada por {wait}s", flush=True)
-    time.sleep(wait)
-
+    # tem sleeps agendados. Atribui o ticket sintético imediatamente após a
+    # publicação: a primeira checagem deve reconhecer a atribuição e encerrar
+    # o Workflow. Aguarda a janela completa da primeira retomada antes do cleanup.
     stop_assignee = str(uuid.uuid4())
     assigned_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     api.query(
@@ -182,8 +176,12 @@ def main() -> int:
         f'AND "workspace_id" = \'{workspace_id}\'::uuid '
         'AND "assignedToUserId" = \'\';'
     )
-    print("[e2e] condição de parada aplicada após a primeira retomada.", flush=True)
-    print(f"[e2e] aguardando segunda retomada por mais {wait}s antes do cleanup", flush=True)
+    print("[e2e] condição de parada aplicada antes da primeira retomada.", flush=True)
+
+    wait = int(os.environ.get("E2E_OBSERVE_SECONDS", "150"))
+    if not 130 <= wait <= 240:
+        raise SystemExit("E2E_OBSERVE_SECONDS deve ficar entre 130 e 240")
+    print(f"[e2e] aguardando primeira retomada e encerramento por {wait}s", flush=True)
     time.sleep(wait)
 
     if os.environ.get("KEEP_E2E_DATA", "").strip().lower() not in ("1", "true", "yes"):
