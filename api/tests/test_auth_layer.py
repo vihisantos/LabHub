@@ -1537,4 +1537,3 @@ class TestSystemHealthEndpoint:
         assert body["available"] is True
         assert body["last_tick"] is None
         assert body["periodic_heartbeat_age_seconds"] is None
-
