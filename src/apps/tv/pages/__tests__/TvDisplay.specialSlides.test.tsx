@@ -199,7 +199,8 @@ describe('TvDisplay — cadência dos slides especiais', () => {
     renderDisplay()
     fireEvent.keyDown(window, { key: 'F10', code: 'F10', ctrlKey: true, altKey: true })
     expect(screen.getByLabelText('Diagnóstico da programação da TV')).toBeInTheDocument()
-    expect(screen.getByText(/LabHub TV · Diagnóstico/)).toBeInTheDocument()
+    expect(screen.getByText('LABHUB TV')).toBeInTheDocument()
+    expect(screen.getByText('Diagnóstico da programação')).toBeInTheDocument()
   })
 
   it('reproduz novidades pendentes antes da programação normal e só remove ao concluir', () => {
