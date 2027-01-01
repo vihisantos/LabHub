@@ -104,7 +104,8 @@ def test_scripts_preservam_dados_ate_confirmacao_terminal_externa() -> None:
     assert "cleanup_e2e_ids" in simple
     assert "após a verificação externa" in simple
     assert "DELETE FROM public.chamados_workflow_outbox" not in simple
-    assert "estado terminal no QStash" in CODE
+    assert "RUN_SUCCESS" in CODE
+    assert "inspeção independente no QStash" in CODE
     assert "cleanup_e2e_ids somente após confirmação" in CODE
     assert "DELETE FROM public.chamados_workflow_outbox" not in CODE
 
