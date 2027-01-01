@@ -49,6 +49,18 @@ def tick_destination():
     return f"https://{host}{TICK_PATH}"
 
 
+
+def verify_signed_tick(body: bytes, signature: str, *, receiver_factory=None) -> bool:
+    """Verify the exact signed notification jobs at the configured destination."""
+    return _verify_fixed_job(
+        body,
+        signature,
+        tick_destination(),
+        (TICK_BODY, PERIODIC_BODY),
+        receiver_factory=receiver_factory,
+    )
+
+
 def periodic_producers_enabled() -> bool:
     """One deployment-wide owner for scheduled notification producers.
 
