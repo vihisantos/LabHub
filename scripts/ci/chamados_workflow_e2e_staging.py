@@ -177,9 +177,9 @@ def main() -> int:
     assigned_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     api.query(
         'UPDATE public.chamados_tickets SET "assignedToUserId" = '
-        f"'{stop_assignee}'::text, \\"updatedAt\\" = '{assigned_at}'::timestamptz "
+        f'\'{stop_assignee}\'::text, "updatedAt" = \'{assigned_at}\'::timestamptz '
         f"WHERE id = '{ticket_id}'::uuid "
-        f"AND \\"workspace_id\\" = '{workspace_id}'::uuid "
+        f'AND "workspace_id" = \'{workspace_id}\'::uuid '
         'AND "assignedToUserId" = \'\';'
     )
     print("[e2e] condição de parada aplicada após a primeira retomada.", flush=True)
