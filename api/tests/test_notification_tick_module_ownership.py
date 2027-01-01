@@ -24,6 +24,10 @@ def test_legacy_notification_tick_reexports_core_implementation():
         "periodic_heartbeat_key",
         "periodic_heartbeat_age",
         "record_periodic_heartbeat",
+        "OPERATIONAL_SNAPSHOT_TTL_SECONDS",
+        "operational_snapshot_key",
+        "record_operational_snapshot",
+        "read_operational_snapshot",
         "request_tick_for_created_ticket",
         "request_tick_for_chamados_event",
     ):
