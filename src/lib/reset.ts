@@ -1,3 +1,5 @@
+import { defaultDb } from './supabase'
+
 export function clearLocalData(): void {
   const keys: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
@@ -13,9 +15,21 @@ export function clearLocalData(): void {
 }
 
 export async function wipeAllData(): Promise<void> {
+  if (!defaultDb) {
+    throw new Error('Supabase não configurado. Não foi possível validar a sessão.')
+  }
+  const { data, error } = await defaultDb.auth.getSession()
+  const token = data.session?.access_token
+  if (error || !token) {
+    throw new Error('Sessão indisponível ou expirada. Entre novamente para continuar.')
+  }
+
   const resp = await fetch('/api/admin/wipe', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
   })
   if (!resp.ok) {
     const body = await resp.json().catch(() => null)
