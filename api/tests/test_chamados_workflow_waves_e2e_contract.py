@@ -77,9 +77,9 @@ def test_cleanup_so_acontece_depois_da_condicao_de_parada() -> None:
 def test_e2e_real_aguarda_duas_retomas_antes_de_limpar() -> None:
     simple = ROOT / "scripts" / "ci" / "chamados_workflow_e2e_staging.py"
     code = simple.read_text(encoding="utf-8")
-    first = code.index('aguardando primeira retomada')
-    stop = code.index('condição de parada aplicada após a primeira retomada')
-    second = code.index('aguardando segunda retomada')
+    published = code.index('publicação REAL confirmada')
+    stop = code.index('condição de parada aplicada antes da primeira retomada')
+    wait = code.index('aguardando primeira retomada e encerramento')
     cleanup = code.index('DELETE FROM public.chamados_workflow_outbox')
-    assert first < stop < second < cleanup
+    assert published < stop < wait < cleanup
     assert '130 <= wait <= 240' in code
