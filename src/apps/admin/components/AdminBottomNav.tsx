@@ -36,10 +36,11 @@ const ALERTAS: AdminNavMenuTab = {
   id: 'alertas',
   label: 'Alertas',
   icon: 'bellRing',
-  routes: ['/admin/notifications', '/admin/logs'],
+  routes: ['/admin/notifications', '/admin/logs', '/admin/system-health'],
   items: [
     { to: '/admin/notifications', label: 'Notificações', icon: 'bellRing' },
     { to: '/admin/logs', label: 'Auditoria', icon: 'fileBarChart' },
+    { to: '/admin/system-health', label: 'Saúde do Sistema', icon: 'alertCircle' },
   ],
 }
 
