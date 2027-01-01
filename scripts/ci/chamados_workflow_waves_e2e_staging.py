@@ -358,12 +358,15 @@ def main() -> int:
         ":".join((c["workspace_id"], c["ticket_id"], c["job_id"])) for c in cases
     )
     print(f"[waves] CLEANUP_IDS={cleanup}", flush=True)
-    print(
-        "[waves] dados sintéticos preservados para inspeção independente do "
-        "estado terminal no QStash; a janela de espera não prova RUN_SUCCESS. "
-        "Use cleanup_e2e_ids somente após confirmação.",
-        flush=True,
-    )
+    if os.environ.get("KEEP_E2E_DATA", "").strip().lower() in ("1", "true", "yes"):
+        print("[waves] dados sintéticos preservados (KEEP_E2E_DATA).", flush=True)
+    else:
+        print(
+            "[waves] cleanup automático suspenso: a janela de espera não prova "
+            "RUN_SUCCESS. Dados preservados para inspeção independente no QStash; "
+            "use cleanup_e2e_ids somente após confirmação.",
+            flush=True,
+        )
     return 0
 
 
