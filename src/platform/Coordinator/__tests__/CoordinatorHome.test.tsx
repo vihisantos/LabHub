@@ -318,6 +318,11 @@ beforeEach(() => {
   mockGetLastCoordinatorServiceError.mockReturnValue(null)
   mockFetchLabReservations.mockResolvedValue([])
   mockFetchTabletReservas.mockResolvedValue([])
+  vi.spyOn(ticketService, 'getReports').mockResolvedValue({
+    total: 0, period: { from: '', to: '' }, byStatus: {}, byPriority: {}, byCategory: {},
+    byArea: {}, byRoom: [], byTechnician: [], tickets: [], avgResolutionHours: null,
+    feedback: { count: 0, average: null, byRating: {} },
+  })
   mockSetCoordinatorManager.mockResolvedValue(true)
   mockGetCoordinatorRequests.mockResolvedValue([])
   mockGetCoordinatorInactiveMembers.mockResolvedValue([])
@@ -423,7 +428,7 @@ describe('CoordinatorHome (Área do Coordenador — gestão por RPC escopada)', 
       renderHome([unitWithData()])
       await act(async () => {})
       expect(screen.getByText('Área do Coordenador')).toBeTruthy()
-      expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
       expect(screen.getByText('Ana Líder')).toBeTruthy()
       expect(screen.getByText('Técnico 1')).toBeTruthy()
       expect(screen.getByText('liderança direta')).toBeTruthy()
@@ -446,7 +451,7 @@ describe('CoordinatorHome (Área do Coordenador — gestão por RPC escopada)', 
           <CoordinatorHome />
         </MemoryRouter>,
       )
-      expect(screen.getByText('Unidade: Campus B')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus B' })).toBeTruthy()
       expect(screen.getByText('Nenhuma liderança subordinada nesta unidade ainda.')).toBeTruthy()
     })
   })
@@ -587,7 +592,7 @@ describe('CoordinatorHome (Área do Coordenador — gestão por RPC escopada)', 
       mockGetLastCoordinatorServiceError.mockReturnValue('manager is outside the coordinator scope in this unit')
 
       fireEvent.click(screen.getByRole('button', { name: 'Vincular Técnico 1 a gestor' }))
-      fireEvent.click(screen.getAllByRole('radio')[0])
+      fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('radio')[0])
       fireEvent.click(screen.getByRole('button', { name: 'Vincular' }))
 
       await act(async () => {})
@@ -748,7 +753,7 @@ describe('CoordinatorHome (Área do Coordenador — gestão por RPC escopada)', 
       mockSetCoordinatorManager.mockReturnValue(new Promise((res) => { resolveAssign = res }))
 
       fireEvent.click(screen.getByRole('button', { name: 'Vincular Técnico 1 a gestor' }))
-      fireEvent.click(screen.getAllByRole('radio')[1])
+      fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('radio')[1])
       fireEvent.click(screen.getByRole('button', { name: 'Vincular' }))
 
       await act(async () => {})
@@ -865,7 +870,7 @@ describe('CoordinatorHome (Área do Coordenador — gestão por RPC escopada)', 
       await act(async () => {})
 
       expect(screen.getByText('Suspenso Um')).toBeTruthy()
-      expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
     })
 
     it('impede restauração duplicada enquanto a escrita está em andamento', async () => {
@@ -958,7 +963,7 @@ describe('CoordinatorHome (Área do Coordenador — gestão por RPC escopada)', 
       await act(async () => {})
 
       expect(screen.getByTestId('unit-stat-open')).toHaveTextContent('Abertos2')
-      expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
     })
 
     it('unidade vazia (zeros honestos) não é erro', async () => {
@@ -1417,7 +1422,7 @@ describe('responsivo (Fase 1) — layout por faixa via camada src/responsive', (
       await act(async () => {})
 
       expect(screen.queryByTestId('coordinator-side-info')).toBeNull()
-      expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
     })
 
     it('desktop: painel lateral (aside) ao lado da grade de unidades', async () => {
@@ -1426,7 +1431,7 @@ describe('responsivo (Fase 1) — layout por faixa via camada src/responsive', (
       await act(async () => {})
 
       expect(screen.getByTestId('coordinator-side-info')).toBeInTheDocument()
-      expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
       expect(screen.getByText('Ana Líder')).toBeTruthy()
     })
 
@@ -1436,7 +1441,7 @@ describe('responsivo (Fase 1) — layout por faixa via camada src/responsive', (
       await act(async () => {})
 
       expect(screen.getByTestId('coordinator-side-info')).toBeInTheDocument()
-      expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
     })
 
     it('sheet em desktop/wide renderiza como Dialog (Radix) com o mesmo conteúdo', async () => {
@@ -2050,16 +2055,16 @@ describe('contexto de unidade (PR C, C1/C3) — seletor local à Central, sem tr
     expect(screen.getByTestId('unit-context-all')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('unit-context-ws1')).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByTestId('unit-context-ws2')).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByText('Campus A')).toBeTruthy()
-    expect(screen.getByText('Campus B')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Campus B' })).toBeTruthy()
   })
 
-  it('coordenador de UNIDADE ÚNICA não exibe seletor (sem ruído no gesto único)', async () => {
+  it('coordenador de UNIDADE ÚNICA também vê o campus ativo no seletor sticky', async () => {
     renderHomeAtContext('/coordenador', [unitWithData()])
     await act(async () => {})
 
-    expect(screen.queryByTestId('coordinator-unit-context')).toBeNull()
-    expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
+    expect(screen.getByTestId('coordinator-unit-context')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
   })
 
   it('selecionar uma unidade atualiza ?unit= e filtra apresentação sem mudar workspace global', async () => {
@@ -2071,8 +2076,8 @@ describe('contexto de unidade (PR C, C1/C3) — seletor local à Central, sem tr
 
     expect(probe).toHaveAttribute('data-search', '?unit=ws2')
     expect(workspaceContextMock.setWorkspace).not.toHaveBeenCalled()
-    expect(screen.getByText('Unidade: Campus B')).toBeTruthy()
-    expect(screen.queryByText('Unidade: Campus A')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Campus B' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Campus A' })).toBeNull()
     expect(screen.getByTestId('unit-context-ws2')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('unit-context-all')).toHaveAttribute('aria-pressed', 'false')
   })
@@ -2081,14 +2086,14 @@ describe('contexto de unidade (PR C, C1/C3) — seletor local à Central, sem tr
     const { probe } = renderHomeAtContext('/coordenador?unit=ws2', twoUnits())
     await act(async () => {})
 
-    expect(screen.queryByText('Unidade: Campus A')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Campus A' })).toBeNull()
 
     fireEvent.click(screen.getByTestId('unit-context-all'))
     await act(async () => {})
 
     expect(probe).toHaveAttribute('data-search', '')
-    expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
-    expect(screen.getByText('Unidade: Campus B')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Campus B' })).toBeTruthy()
     expect(screen.getByTestId('unit-context-all')).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -2182,8 +2187,8 @@ describe('contexto de unidade (PR C, C1/C3) — seletor local à Central, sem tr
     renderHomeAtContext('/coordenador?unit=ws999', twoUnits())
     await act(async () => {})
 
-    expect(screen.getByText('Unidade: Campus A')).toBeTruthy()
-    expect(screen.getByText('Unidade: Campus B')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Campus A' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Campus B' })).toBeTruthy()
     expect(screen.getByTestId('unit-context-all')).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -2479,7 +2484,7 @@ describe('disponibilidade por workspace (PR D) — Ecossistema espelha papel + w
     expect(screen.queryByTestId('ecosystem-open-reservalab-ws1')).toBeNull()
   })
 
-  it('coordenador de unidade única também vê disponibilidade por unidade (sem seletor de contexto)', async () => {
+  it('coordenador de unidade única também vê disponibilidade por unidade', async () => {
     renderEcosystem(
       '/coordenador?tab=ecosystem',
       [unitWithData()],
@@ -2488,7 +2493,7 @@ describe('disponibilidade por workspace (PR D) — Ecossistema espelha papel + w
     )
     await act(async () => {})
 
-    expect(screen.queryByTestId('coordinator-unit-context')).toBeNull()
+    expect(screen.getByTestId('coordinator-unit-context')).toBeInTheDocument()
     expect(screen.getByTestId('ecosystem-module-stock')).toBeInTheDocument()
     expect(screen.getByTestId('ecosystem-open-stock-ws1')).toBeInTheDocument()
   })
