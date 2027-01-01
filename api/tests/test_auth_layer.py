@@ -1491,3 +1491,50 @@ class TestAppNotifications:
         ids = [n["id"] for n in resp.get_json()["notifications"]]
         assert "exclusive" in ids, "super admin deve ver target_super_admin=true"
         assert "global" in ids
+
+class TestSystemHealthEndpoint:
+    def _headers(self, fake_requests, is_super_admin):
+        profile = {
+            "id": "user-health",
+            "email": "health@test.com",
+            "name": "Health Admin",
+            "role": "admin",
+            "is_super_admin": is_super_admin,
+            "workspace_ids": ["ws-test"],
+            "status": "active",
+        }
+        _patch_supabase_profile(fake_requests, profile)
+        return {"Authorization": f"Bearer {_make_jwt({'sub': 'user-health'})}"}
+
+    def test_system_health_requires_authentication(self, root_client):
+        response = root_client.get("/api/admin/system-health")
+        assert response.status_code == 401
+
+    def test_system_health_rejects_non_super_admin(self, root_client, fake_requests, monkeypatch):
+        auth_module = sys.modules.get("core.security.auth") or sys.modules.get("auth")
+        if auth_module is not None:
+            monkeypatch.setattr(auth_module, "_verify_jwt", lambda _token: {"sub": "user-health"})
+        headers = self._headers(fake_requests, is_super_admin=False)
+        response = root_client.get("/api/admin/system-health", headers=headers)
+        assert response.status_code == 403
+
+    def test_system_health_returns_sanitized_snapshot_for_super_admin(
+        self, root_client, root_api_module, fake_requests, monkeypatch
+    ):
+        auth_module = sys.modules.get("core.security.auth") or sys.modules.get("auth")
+        if auth_module is not None:
+            monkeypatch.setattr(auth_module, "_verify_jwt", lambda _token: {"sub": "user-health"})
+        headers = self._headers(fake_requests, is_super_admin=True)
+
+        class HealthRedis:
+            def get(self, _key):
+                return None
+
+        monkeypatch.setattr(root_api_module, "redis", HealthRedis())
+        response = root_client.get("/api/admin/system-health", headers=headers)
+        assert response.status_code == 200
+        body = response.get_json()
+        assert body["available"] is True
+        assert body["last_tick"] is None
+        assert body["periodic_heartbeat_age_seconds"] is None
+
