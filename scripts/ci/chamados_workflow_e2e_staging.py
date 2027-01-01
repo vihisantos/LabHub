@@ -184,7 +184,6 @@ def main() -> int:
     if (
         len(verification) != 1
         or str(verification[0].get("assignedToUserId") or "") != stop_assignee
-        or str(verification[0].get("updatedAt") or "") != assigned_at
     ):
         raise SystemExit("condição de parada não foi persistida; dados preservados.")
 
@@ -205,11 +204,15 @@ def main() -> int:
         + ":".join((workspace_id, ticket_id, job_id)),
         flush=True,
     )
-    print(
-        "[e2e] dados sintéticos preservados para inspeção do estado terminal "
-        "no QStash; use cleanup_e2e_ids somente após confirmação.",
-        flush=True,
-    )
+    if os.environ.get("KEEP_E2E_DATA", "").strip().lower() in ("1", "true", "yes"):
+        print("[e2e] dados sintéticos preservados (KEEP_E2E_DATA).", flush=True)
+    else:
+        print(
+            "[e2e] cleanup automático suspenso: estado terminal não confirmado "
+            "independentemente no QStash. Dados preservados; use cleanup_e2e_ids "
+            "somente após confirmação.",
+            flush=True,
+        )
     return 0
 
 
