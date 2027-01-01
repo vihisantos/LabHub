@@ -1,4 +1,4 @@
-const WIPE_TOKEN = import.meta.env.VITE_WIPE_TOKEN as string | undefined
+import { defaultDb } from './supabase'
 
 export function clearLocalData(): void {
   const keys: string[] = []
@@ -15,12 +15,21 @@ export function clearLocalData(): void {
 }
 
 export async function wipeAllData(): Promise<void> {
-  if (!WIPE_TOKEN) {
-    throw new Error('VITE_WIPE_TOKEN não configurado no .env')
+  if (!defaultDb) {
+    throw new Error('Supabase não configurado. Não foi possível validar a sessão.')
   }
+  const { data, error } = await defaultDb.auth.getSession()
+  const token = data.session?.access_token
+  if (error || !token) {
+    throw new Error('Sessão indisponível ou expirada. Entre novamente para continuar.')
+  }
+
   const resp = await fetch('/api/admin/wipe', {
     method: 'POST',
-    headers: { 'X-Wipe-Token': WIPE_TOKEN },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
   })
   if (!resp.ok) {
     const body = await resp.json().catch(() => null)

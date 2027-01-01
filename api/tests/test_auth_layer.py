@@ -365,6 +365,17 @@ class TestRequireAdmin:
         resp = root_client.post("/api/admin/wipe", headers=headers)
         assert resp.status_code == 403
 
+    def test_admin_wipe_super_admin_allowed_without_static_token(
+        self, root_client, fake_requests, monkeypatch
+    ):
+        monkeypatch.setattr("auth._verify_jwt", lambda t: {"sub": "user-1"})
+        headers = self._auth_headers(fake_requests, is_super_admin=True)
+        resp = root_client.post("/api/admin/wipe", headers=headers)
+
+        assert resp.status_code == 200
+        assert len(resp.get_json()["wipe"]) == 29
+        assert len(fake_requests.calls_for("DELETE", "/rest/v1/")) == 29
+
 
 # ── Tests: Module authorization ───────────────────────────────────────────────
 
