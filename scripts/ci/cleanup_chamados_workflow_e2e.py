@@ -1,6 +1,6 @@
 """Limpeza controlada dos dados sintéticos deixados por E2Es preservados.
 
-Uso: E2E_CLEANUP_IDS="workspace:ticket:job[,workspace:ticket:job...]"
+Uso: E2E_CLEANUP_IDS="workspace:ticket:job[,workspace:ticket:job...]"\n     QSTASH_TERMINAL_CONFIRMATION="ALL_QSTASH_RUNS_TERMINAL"
 
 As mesmas barreiras de `apply_staging_migration.py` são aplicadas via
 `_staging_api()`. Nenhuma exclusão acontece se o workspace não tiver o prefixo
