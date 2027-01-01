@@ -176,7 +176,19 @@ def main() -> int:
         f'AND "workspace_id" = \'{workspace_id}\'::uuid '
         'AND "assignedToUserId" = \'\';'
     )
-    print("[e2e] condição de parada aplicada antes da primeira retomada.", flush=True)
+    verification = api.query(
+        'SELECT "assignedToUserId", "updatedAt" FROM public.chamados_tickets '
+        f"WHERE id = '{ticket_id}'::uuid "
+        f'AND "workspace_id" = \'{workspace_id}\'::uuid;'
+    ) or []
+    if (
+        len(verification) != 1
+        or str(verification[0].get("assignedToUserId") or "") != stop_assignee
+        or str(verification[0].get("updatedAt") or "") != assigned_at
+    ):
+        raise SystemExit("condição de parada não foi persistida; dados preservados.")
+
+    print("[e2e] condição de parada persistida e confirmada por SELECT.", flush=True)
 
     wait = int(os.environ.get("E2E_OBSERVE_SECONDS", "150"))
     if not 130 <= wait <= 240:
@@ -184,13 +196,20 @@ def main() -> int:
     print(f"[e2e] aguardando primeira retomada e encerramento por {wait}s", flush=True)
     time.sleep(wait)
 
-    if os.environ.get("KEEP_E2E_DATA", "").strip().lower() not in ("1", "true", "yes"):
-        api.query(f"DELETE FROM public.chamados_workflow_outbox WHERE job_id = '{job_id}'::uuid;")
-        api.query(f"DELETE FROM public.chamados_tickets WHERE id = '{ticket_id}'::uuid;")
-        api.query(f"DELETE FROM public.workspaces WHERE id = '{workspace_id}'::uuid;")
-        print("[e2e] dados sintéticos removidos.", flush=True)
-    else:
-        print("[e2e] dados sintéticos preservados (KEEP_E2E_DATA).", flush=True)
+    # Não apagar dados enquanto o estado terminal do Workflow não for
+    # confirmado independentemente no painel/API do QStash. A janela de espera
+    # é observacional, não prova RUN_SUCCESS. A limpeza é um passo manual
+    # separado via cleanup_e2e_ids após a verificação externa.
+    print(
+        "[e2e] CLEANUP_IDS="
+        + ":".join((workspace_id, ticket_id, job_id)),
+        flush=True,
+    )
+    print(
+        "[e2e] dados sintéticos preservados para inspeção do estado terminal "
+        "no QStash; use cleanup_e2e_ids somente após confirmação.",
+        flush=True,
+    )
     return 0
 
 
