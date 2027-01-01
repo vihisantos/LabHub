@@ -1276,108 +1276,50 @@ def _supabase_headers():
 #     continua negando (nada fica operacional pela metade).
 # ==============================================================================
 
-_REJECTABLE_STATUS = 'pending'
-_REJECTED_STATUS = 'rejected'
-
-# Ban de 100 anos: suficiente para impedir emissão de nova sessão e reversível
-# (basta um PUT com ban_duration="none" no futuro). A garantia real de bloqueio
-# é dupla: o ban no Auth E o `rejected` barrado pelo `require_auth`.
-_REJECT_BAN_DURATION = '876000h'
+from api.modules.admin.rejection_service import (
+    REJECTABLE_STATUS as _REJECTABLE_STATUS,
+    REJECTED_STATUS as _REJECTED_STATUS,
+    REJECT_BAN_DURATION as _REJECT_BAN_DURATION,
+    auth_admin_ban as _admin_auth_admin_ban,
+    profiles_patch as _admin_profiles_patch,
+    log_rejection_audit as _admin_log_rejection_audit,
+)
 
 
 def _auth_admin_ban(user_id, duration):
-    """Desativa a identidade Auth via Admin API (PUT /auth/v1/admin/users/<id>).
-
-    NUNCA faz DELETE: a identidade é preservada (UUID, histórico, FKs).
-    """
-    return requests.put(
-        f'{_SUPABASE_URL}/auth/v1/admin/users/{user_id}',
-        headers=_supabase_headers(),
-        json={'ban_duration': duration},
-        timeout=30,
+    """Adapter legado: preserva assinatura e dependências do módulo ReservaLab."""
+    return _admin_auth_admin_ban(
+        user_id,
+        duration,
+        requests_client=requests,
+        supabase_url=_SUPABASE_URL,
+        supabase_headers=_supabase_headers,
     )
 
 
 def _profiles_patch(user_id, payload, expected_status=None):
-    """PATCH em `profiles` (service_role).
-
-    Quando `expected_status` é informado, o filtro vai PARA A MESMA INSTRUÇÃO
-    do UPDATE (PostgREST: `?id=eq.X&status=eq.<esperado>`), o que equivale a
-        UPDATE public.profiles SET ... WHERE id = <id> AND status = <esperado>
-    isto é, a pré-condição é garantida pelo BANCO, na escrita atômica — e não
-    por uma segunda leitura em Python (que abriria corrida).
-
-    `Prefer: return=representation` devolve as linhas EFETIVAMENTE alteradas:
-    lista vazia significa que a condição não casou (outro fluxo já mudou o
-    registro). O chamador DEVE interpretar a contagem, nunca só o HTTP 200.
-    """
-    params = {'id': f'eq.{user_id}'}
-    if expected_status is not None:
-        params['status'] = f'eq.{expected_status}'
-    return requests.patch(
-        f'{_SUPABASE_URL}/rest/v1/profiles',
-        params=params,
-        headers={**_supabase_headers(), 'Prefer': 'return=representation'},
-        json=payload,
-        timeout=30,
+    """Adapter legado: preserva assinatura e dependências do módulo ReservaLab."""
+    return _admin_profiles_patch(
+        user_id,
+        payload,
+        expected_status=expected_status,
+        requests_client=requests,
+        supabase_url=_SUPABASE_URL,
+        supabase_headers=_supabase_headers,
     )
 
 
 def _log_rejection_audit(actor, target, prev_status):
-    """Grava a auditoria explícita da rejeição em `app_audit_logs`.
-
-    O gatilho `trg_app_audit_profiles` (054/065) já registra `status_changed`,
-    porém com `auth.uid()` NULL quando a escrita usa `service_role` — o ator se
-    perde. Aqui o ator é gravado. Mesma tabela, nenhuma infra nova.
-    """
-    actor_id = (actor or {}).get('id')
-    workspace_id = None
-    try:
-        resp = requests.get(
-            f'{_SUPABASE_URL}/rest/v1/memberships',
-            params={
-                'profile_id': f'eq.{target["id"]}',
-                'status': 'eq.active',
-                'select': 'workspace_id',
-                'limit': '1',
-            },
-            headers=_supabase_headers(),
-            timeout=15,
-        )
-        if resp.ok and resp.json():
-            workspace_id = resp.json()[0].get('workspace_id')
-    except Exception as e:  # noqa: BLE001 - auditoria nunca derruba a operação
-        logger.warning("[reject] workspace_id para auditoria indisponivel: %s", e)
-
-    payload = {
-        'workspace_id': workspace_id,
-        'actor_id': actor_id,
-        'actor_name': (actor or {}).get('name') or (actor or {}).get('email') or '',
-        'action': 'account_rejected',
-        'entity': 'user',
-        'entity_id': str(target.get('id') or ''),
-        'entity_label': target.get('name') or target.get('email') or '',
-        'meta': {
-            'prev_status': prev_status,
-            'new_status': _REJECTED_STATUS,
-            'auth_disabled': True,
-        },
-    }
-    try:
-        resp = requests.post(
-            f'{_SUPABASE_URL}/rest/v1/app_audit_logs',
-            headers=_supabase_headers(),
-            json=payload,
-            timeout=30,
-        )
-        if not resp.ok:
-            logger.error("[reject] falha ao gravar auditoria: %s %s",
-                         resp.status_code, resp.text[:300])
-            return False
-        return True
-    except Exception as e:  # noqa: BLE001 - auditoria nunca derruba a operação
-        logger.error("[reject] excecao ao gravar auditoria: %s", e)
-        return False
+    """Adapter legado: mantém o endpoint antigo compatível durante a extração."""
+    return _admin_log_rejection_audit(
+        actor,
+        target,
+        prev_status,
+        requests_client=requests,
+        supabase_url=_SUPABASE_URL,
+        supabase_headers=_supabase_headers,
+        logger=logger,
+    )
 
 
 @app.route('/api/push/action', methods=['POST'])
