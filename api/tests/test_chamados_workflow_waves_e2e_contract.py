@@ -83,3 +83,32 @@ def test_e2e_real_aguarda_duas_retomas_antes_de_limpar() -> None:
     cleanup = code.index('DELETE FROM public.chamados_workflow_outbox')
     assert published < stop < wait < cleanup
     assert '130 <= wait <= 240' in code
+
+
+
+def test_atribuicao_sintetica_e_confirmada_antes_da_espera() -> None:
+    simple = ROOT / "scripts" / "ci" / "chamados_workflow_e2e_staging.py"
+    code = simple.read_text(encoding="utf-8")
+    update = code.index('UPDATE public.chamados_tickets')
+    verify = code.index('SELECT "assignedToUserId", "updatedAt"')
+    wait = code.index('aguardando primeira retomada e encerramento')
+    assert update < verify < wait
+    assert "condição de parada não foi persistida" in code
+
+
+def test_scripts_preservam_dados_ate_confirmacao_terminal_externa() -> None:
+    simple = (ROOT / "scripts" / "ci" / "chamados_workflow_e2e_staging.py").read_text(encoding="utf-8")
+    assert "estado terminal do Workflow não for" in simple
+    assert "cleanup_e2e_ids somente após confirmação" in simple
+    assert "DELETE FROM public.chamados_workflow_outbox" not in simple
+    assert "estado terminal no QStash" in CODE
+    assert "cleanup_e2e_ids somente após confirmação" in CODE
+    assert "DELETE FROM public.chamados_workflow_outbox" not in CODE
+
+
+def test_atribuicao_das_ondas_e_confirmada_no_banco() -> None:
+    assign = CODE.index('def _assign')
+    verify = CODE.index('SELECT "assignedToUserId", "updatedAt"', assign)
+    return_id = CODE.index('return technician_id', verify)
+    assert assign < verify < return_id
+    assert "atribuição sintética não foi persistida" in CODE
