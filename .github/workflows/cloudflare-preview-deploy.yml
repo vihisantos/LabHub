@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: cloudflare-worker-validation-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a PR validation run when duplicate push/PR events overlap.
+  cancel-in-progress: false
 
 jobs:
   scope:
