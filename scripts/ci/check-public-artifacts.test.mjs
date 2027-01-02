@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,58 +22,94 @@ function run(root, env = {}) {
 
 test('clean artifact passes', () => {
   const root = makeRoot();
-  writeFileSync(join(root, 'index.html'), 'ok');
-  assert.equal(run(root), 0);
-  rmSync(root, { recursive: true, force: true });
+  try {
+    writeFileSync(join(root, 'index.html'), 'ok');
+    assert.equal(run(root), 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('bypass file fails', () => {
   const root = makeRoot();
-  writeFileSync(join(root, '.vercel-bypass-secret.json'), '{}');
-  assert.equal(run(root), 1);
-  rmSync(root, { recursive: true, force: true });
+  try {
+    writeFileSync(join(root, '.vercel-bypass-secret.json'), '{}');
+    assert.equal(run(root), 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
-test('secret name fails', () => {
+test('secret variable names in harmless bundles pass', () => {
   const root = makeRoot();
-  writeFileSync(join(root, 'app.js'), 'VITE_WIPE_TOKEN');
-  assert.equal(run(root), 1);
-  rmSync(root, { recursive: true, force: true });
+  try {
+    writeFileSync(join(root, 'app.js'), 'const label = "VITE_WIPE_TOKEN"; const cron = "CRON_SECRET";');
+    assert.equal(run(root), 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('source map fails', () => {
   const root = makeRoot();
-  writeFileSync(join(root, 'app.js.map'), '{}');
-  assert.equal(run(root), 1);
-  rmSync(root, { recursive: true, force: true });
+  try {
+    writeFileSync(join(root, 'app.js.map'), '{}');
+    assert.equal(run(root), 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
-test('secret marker is detected after 20 MiB', () => {
+test('actual secret value is detected after 20 MiB', () => {
   const root = makeRoot();
-  const fdPath = join(root, 'large.js');
-  writeFileSync(fdPath, 'x'.repeat(20 * 1024 * 1024 + 1) + 'VITE_WIPE_TOKEN');
-  assert.equal(run(root), 1);
-  rmSync(root, { recursive: true, force: true });
+  const secret = 'test-secret-value-after-twenty-megabytes-123456';
+  try {
+    writeFileSync(join(root, 'large.js'), 'x'.repeat(20 * 1024 * 1024 + 1) + secret);
+    assert.equal(run(root, { QSTASH_TOKEN: secret }), 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
-test('secret split across read chunks is detected', () => {
+test('actual secret value split across read chunks is detected', () => {
   const root = makeRoot();
-  writeFileSync(join(root, 'chunked.js'), 'x'.repeat(64 * 1024 - 5) + 'VITE_WIPE_TOKEN');
-  assert.equal(run(root), 1);
-  rmSync(root, { recursive: true, force: true });
+  const secret = 'test-secret-value-crossing-a-chunk-boundary';
+  try {
+    writeFileSync(join(root, 'chunked.js'), 'x'.repeat(64 * 1024 - 5) + secret);
+    assert.equal(run(root, { QSTASH_TOKEN: secret }), 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('uninspectable symbolic link fails closed', () => {
   const root = makeRoot();
-  symlinkSync(join(root, 'missing-target'), join(root, 'unreadable.js'));
-  assert.equal(run(root), 1);
-  rmSync(root, { recursive: true, force: true });
+  try {
+    symlinkSync(join(root, 'missing-target'), join(root, 'unreadable.js'));
+    assert.equal(run(root), 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('secret values are detected without printing them', () => {
   const root = makeRoot();
   const secret = 'test-secret-value-123456789';
-  writeFileSync(join(root, 'bundle.js'), `const key = "${secret}";`);
-  assert.equal(run(root, { QSTASH_TOKEN: secret }), 1);
-  rmSync(root, { recursive: true, force: true });
+  try {
+    writeFileSync(join(root, 'bundle.js'), `const key = "${secret}";`);
+    let output = '';
+    try {
+      execFileSync(process.execPath, ['scripts/ci/check-public-artifacts.mjs', root], {
+        encoding: 'utf8',
+        env: { ...process.env, QSTASH_TOKEN: secret },
+      });
+    } catch (error) {
+      output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+      assert.equal(error.status, 1);
+    }
+    assert.equal(output.includes(secret), false);
+    assert.match(output, /secret value present \(redacted\)/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
