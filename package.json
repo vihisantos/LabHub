@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "python api/app.py",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/ci/check-public-artifacts.mjs .vercel-bypass-secret.json public dist && tsc -b && vite build && node scripts/ci/check-public-artifacts.mjs .vercel-bypass-secret.json public dist",
     "lint": "oxlint --ignore-pattern src/apps/reservalab/api/frontend --ignore-pattern src-tauri",
     "preview": "vite preview",
     "test": "vitest",
@@ -21,8 +21,9 @@
     "build:desktop:renderer": "vite build --config vite.desktop.config.ts",
     "desktop:dev": "npx tauri dev",
     "desktop:build": "npx tauri build",
-    "build:cloudflare": "tsc -b && npx --yes cf@1 build",
-    "preview:cloudflare": "tsc -b && npx --yes cf@1 previews deploy"
+    "build:cloudflare": "node scripts/ci/check-public-artifacts.mjs .vercel-bypass-secret.json public dist && tsc -b && npx --yes cf@1 build && node scripts/ci/check-public-artifacts.mjs .vercel-bypass-secret.json public dist",
+    "preview:cloudflare": "npm run build:cloudflare && npm run deploy:cloudflare-preview",
+    "deploy:cloudflare-preview": "node scripts/ci/check-public-artifacts.mjs .vercel-bypass-secret.json public dist && npx --yes cf@1 previews deploy"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.1",
