@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { createReadStream, lstatSync, readdirSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 
 const roots = process.argv.slice(2).length
@@ -10,6 +10,12 @@ const forbiddenFiles = new Set([
   '.env',
   '.dev.vars',
 ]);
+
+function isForbiddenConfigFile(fileName) {
+  return forbiddenFiles.has(fileName) ||
+    fileName.startsWith('.env.') ||
+    fileName.startsWith('.dev.vars.');
+}
 
 // Keep a small explicit denylist for critical names, then discover the rest
 // from secret-like environment variable names supplied to the build.
@@ -34,17 +40,18 @@ const secretEntries = Object.entries(process.env).filter(
 );
 for (const [name] of secretEntries) forbiddenNames.add(name);
 
-const secretValues = secretEntries.map(([, value]) => value);
-let failures = [];
+const needles = [...forbiddenNames, ...secretEntries.map(([, value]) => value)];
+const overlapLength = Math.max(0, ...needles.map((needle) => needle.length - 1));
+const failures = [];
 
-function inspectFile(path) {
+async function inspectFile(path) {
   const fileName = basename(path);
-  if (forbiddenFiles.has(fileName)) {
+  if (isForbiddenConfigFile(fileName)) {
     failures.push(`${path}: forbidden secret/config file`);
     return;
   }
 
-  if (path.endsWith('.map')) {
+  if (path.toLowerCase().endsWith('.map')) {
     failures.push(`${path}: source map in public artifact`);
     return;
   }
@@ -54,24 +61,31 @@ function inspectFile(path) {
     failures.push(`${path}: symbolic link in public artifact cannot be verified`);
     return;
   }
-  if (!stat.isFile() || stat.size > 20 * 1024 * 1024) return;
+  if (!stat.isFile()) return;
 
-  let content;
+  // Stream every file, regardless of size, keeping only enough overlap to
+  // detect a secret/name split across adjacent chunks.
+  let tail = '';
   try {
-    content = readFileSync(path, 'utf8');
+    for await (const chunk of createReadStream(path)) {
+      const text = tail + chunk.toString('utf8');
+      for (const needle of needles) {
+        if (text.includes(needle)) {
+          const isValue = secretEntries.some(([, value]) => value === needle);
+          failures.push(isValue
+            ? `${path}: secret value present (redacted)`
+            : `${path}: forbidden secret name ${needle}`);
+        }
+      }
+      tail = overlapLength ? text.slice(-overlapLength) : '';
+      if (failures.some((failure) => failure.startsWith(`${path}:`))) return;
+    }
   } catch {
-    return;
-  }
-
-  for (const name of forbiddenNames) {
-    if (content.includes(name)) failures.push(`${path}: forbidden secret name ${name}`);
-  }
-  for (const value of secretValues) {
-    if (content.includes(value)) failures.push(`${path}: secret value present (redacted)`);
+    failures.push(`${path}: could not be read and verified`);
   }
 }
 
-function walk(path) {
+async function walk(path) {
   if (!existsSync(path)) return;
   const stat = lstatSync(path);
   if (stat.isSymbolicLink()) {
@@ -79,16 +93,16 @@ function walk(path) {
     return;
   }
   if (stat.isDirectory()) {
-    for (const entry of readdirSync(path)) walk(join(path, entry));
+    for (const entry of readdirSync(path)) await walk(join(path, entry));
     return;
   }
-  inspectFile(path);
+  await inspectFile(path);
 }
 
-for (const root of roots) walk(root);
+for (const root of roots) await walk(root);
 
 if (failures.length) {
-  console.error(failures.join('\n'));
+  console.error([...new Set(failures)].join('\\n'));
   process.exit(1);
 }
 
