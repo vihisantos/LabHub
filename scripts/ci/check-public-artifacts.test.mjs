@@ -69,3 +69,28 @@ test('secret values are detected without printing them', () => {
 test('source map fails', () => {
   assert.equal(run({ 'app.js.map': '{}' }).status, 1);
 });
+
+test('.env variant files fail', () => {
+  assert.equal(run({ '.env.production': 'PUBLIC_URL=https://example.test' }).status, 1);
+  assert.equal(run({ '.env.local': 'PUBLIC_URL=https://example.test' }).status, 1);
+});
+
+test('secret value in artifact larger than 20 MiB is detected', () => {
+  const secret = 'large-artifact-secret-value-123456';
+  const largeContent = 'x'.repeat(20 * 1024 * 1024 + 128) + secret;
+  const result = run(
+    { 'large.js': largeContent },
+    { QSTASH_TOKEN: secret },
+  );
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.output, new RegExp(secret));
+});
+
+test('secret split across stream chunks is detected', () => {
+  const secret = 'chunk-boundary-secret-987654';
+  const result = run(
+    { 'chunked.js': 'x'.repeat(64 * 1024 - 10) + secret },
+    { QSTASH_TOKEN: secret },
+  );
+  assert.equal(result.status, 1);
+});
