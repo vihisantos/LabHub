@@ -64,7 +64,7 @@ jobs:
       - name: Build Cloudflare Worker and Static Assets
         run: npm run build:cloudflare
       - name: Check public artifacts for secrets
-        run: node scripts/ci/check-public-artifacts.mjs public dist
+        run: node scripts/ci/check-public-artifacts.mjs public .cloudflare/output/v1/workers/default/assets
 
   worker-validation-gate:
     name: Cloudflare Worker validation gate
