@@ -5,17 +5,20 @@ import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-function run(files, extraEnv = {}) {
+function run(files, extraEnv = {}, rootIsFile = false) {
   const dir = mkdtempSync(join(tmpdir(), 'labhub-public-guard-'));
   for (const [name, content] of Object.entries(files)) {
     const path = join(dir, name);
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, content);
   }
+  const target = rootIsFile
+    ? join(dir, Object.keys(files)[0])
+    : dir;
   try {
     execFileSync(
       'node',
-      ['scripts/ci/check-public-artifacts.mjs', dir],
+      ['scripts/ci/check-public-artifacts.mjs', target],
       { encoding: 'utf8', env: { ...process.env, ...extraEnv } },
     );
     return { status: 0, output: '' };
@@ -31,20 +34,15 @@ test('clean artifact passes', () => {
   assert.equal(run({ 'index.html': 'ok' }).status, 0);
 });
 
-test('bypass file fails', () => {
+test('bypass file fails inside artifact directory', () => {
   assert.equal(run({ '.vercel-bypass-secret.json': '{}' }).status, 1);
 });
 
-test('root bypass file path is checked directly', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'labhub-root-guard-'));
-  const file = join(dir, '.vercel-bypass-secret.json');
-  writeFileSync(file, '{}');
-  const result = execFileSync(
-    'node',
-    ['scripts/ci/check-public-artifacts.mjs', file],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+test('root bypass file fails when checked directly', () => {
+  assert.equal(
+    run({ '.vercel-bypass-secret.json': '{}' }, {}, true).status,
+    1,
   );
-  assert.match(result, /public artifact guardrail passed/);
 });
 
 test('known secret name fails', () => {
