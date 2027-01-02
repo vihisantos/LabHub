@@ -71,4 +71,4 @@ Nunca grave bypass ou qualquer secret em `public/`, `dist/`, bundle, source map 
 
 Comandos corretos a configurar no painel, com aprovação operacional separada: build `npm run build:cloudflare`; Preview de branch `npx cf previews deploy` sem escrita de arquivo de secret; Production somente com comando oficial de produção validado, sem `previews deploy --name` de preview. Vercel segue runtime primário e Cloudflare alternativa reversível.
 
-A CI executa `scripts/ci/check-public-artifacts.mjs public dist`, que falha sem imprimir valores se encontrar arquivo de bypass, source map público, nome de secret proibido ou valor de secret presente no ambiente.
+A CI executa `scripts/ci/check-public-artifacts.mjs public dist`, que falha sem imprimir valores se encontrar arquivo de bypass, source map público ou um valor de secret (quando esse valor estiver disponível no ambiente do scanner). Nomes de variáveis, isoladamente, não são secrets e podem aparecer em código cliente sem representar vazamento.
