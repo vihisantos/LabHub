@@ -67,8 +67,10 @@ O comando de Preview usa a branch Git atual como nome. Cada branch recebe uma UR
 
 ## Guardrail de artefatos públicos
 
-Nunca grave bypass ou qualquer secret em `public/`, `dist/`, bundle, source map ou artifact. Em especial, comandos de build e deploy do painel não devem criar `public/.vercel-bypass-secret.json`. O bypass transitório fica somente como secret binding server-side do Worker Preview.
+Nunca grave bypass ou qualquer secret em `public/`, `dist/`, bundle, source map ou artifact. Em especial, comandos de build e deploy do painel não devem criar `public/.vercel-bypass-secret.json` nem `.vercel-bypass-secret.json` na raiz. O bypass transitório fica somente como secret binding server-side do Worker Preview.
 
-Comandos corretos a configurar no painel, com aprovação operacional separada: build `npm run build:cloudflare`; Preview de branch `npx cf previews deploy` sem escrita de arquivo de secret; Production somente com comando oficial de produção validado, sem `previews deploy --name` de preview. Vercel segue runtime primário e Cloudflare alternativa reversível.
+Os comandos `npm run build` (Vercel) e `npm run build:cloudflare` (Cloudflare) executam o guardrail antes e depois do build. Assim, se o comando configurado no painel materializar o arquivo de bypass antes de chamar o build, a compilação falha antes da publicação. O script também verifica os nomes de secrets críticos, descobre nomes sensíveis presentes no ambiente de build (por exemplo, Resend e QStash), procura valores dessas variáveis sem imprimi-los e rejeita source maps e links simbólicos não verificáveis.
 
-A CI executa `scripts/ci/check-public-artifacts.mjs public dist`, que falha sem imprimir valores se encontrar arquivo de bypass, source map público, nome de secret proibido ou valor de secret presente no ambiente.
+Comandos a configurar no painel, com aprovação operacional separada: build `npm run build:cloudflare`; Preview de branch `npx cf previews deploy` sem escrita de arquivo de secret; Production somente com comando oficial de produção validado, sem `previews deploy --name` de preview. Vercel segue runtime primário e Cloudflare alternativa reversível.
+
+A CI também executa `scripts/ci/check-public-artifacts.mjs public dist`. Esse teste é uma camada adicional; não substitui a proteção incorporada aos comandos de build nem a correção dos comandos no painel. O painel deve remover as gravações do bypass, não apenas depender de uma falha do build para bloqueá-las.
