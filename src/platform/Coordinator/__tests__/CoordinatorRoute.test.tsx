@@ -154,7 +154,7 @@ describe('rota /coordenador — composição AuthGuard + LeadershipAreaGuard', (
     renderCoordinatorRoute()
 
     expect(screen.getByText('Área do Coordenador')).toBeInTheDocument()
-    expect(screen.getByText('Unidade: Campus A')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Campus A' })).toBeInTheDocument()
     expect(screen.queryByText('Acesso restrito')).not.toBeInTheDocument()
   })
 

@@ -17,9 +17,10 @@ import { COORDINATOR_TABS, type CoordinatorTabId } from '../coordinatorTabs'
  */
 interface CoordinatorMobileMenuProps {
   activeTab: CoordinatorTabId
+  approvalsCount?: number
 }
 
-export function CoordinatorMobileMenu({ activeTab }: CoordinatorMobileMenuProps) {
+export function CoordinatorMobileMenu({ activeTab, approvalsCount = 0 }: CoordinatorMobileMenuProps) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -126,7 +127,7 @@ export function CoordinatorMobileMenu({ activeTab }: CoordinatorMobileMenuProps)
           aria-haspopup="menu"
           onClick={() => setOpen((value) => !value)}
           className={cn(
-            'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
             'transition-colors duration-200',
             'hover:bg-violet-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40',
             'active:bg-violet-500/10',
@@ -163,7 +164,7 @@ export function CoordinatorMobileMenu({ activeTab }: CoordinatorMobileMenuProps)
                   onClick={() => setOpen(false)}
                   style={{ animationDelay: `${index * 24}ms` }}
                   className={cn(
-                    'w-full justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-fg-muted',
+                    'min-h-11 w-full justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-fg-muted',
                     'transition-all duration-200',
                     'hover:bg-violet-500/5 hover:text-fg',
                     'data-[state=active]:bg-violet-500/10 data-[state=active]:font-semibold data-[state=active]:text-violet-600 dark:data-[state=active]:text-violet-400',
@@ -177,6 +178,11 @@ export function CoordinatorMobileMenu({ activeTab }: CoordinatorMobileMenuProps)
                     className={cn('shrink-0', active && 'text-violet-600 dark:text-violet-400')}
                   />
                   <span className="flex-1">{tab.label}</span>
+                  {tab.id === 'approvals' && approvalsCount > 0 && (
+                    <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-black text-white" aria-label={`${approvalsCount} aprovações pendentes`}>
+                      {approvalsCount}
+                    </span>
+                  )}
                   <icons.ui.check
                     size={15}
                     className={cn(

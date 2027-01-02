@@ -580,7 +580,7 @@ export function CoordinatorHome() {
   const confirmCopy = confirmTarget ? CONFIRM_COPY[confirmTarget.kind] : null
 
   return (
-    <div className="min-h-dvh bg-surface text-fg">
+    <div className="min-h-dvh bg-[linear-gradient(180deg,#17102a_0,#17102a_22rem,var(--bg-primary)_22rem)] text-fg">
       <PageContainer className="pt-8 pb-8">
         <CoordinatorHeader onBack={() => navigate('/')} />
 
@@ -684,18 +684,23 @@ export function CoordinatorHome() {
               </div>
             )}
 
-            {units.length > 1 && (
-              <div className="mb-4">
-                <CoordinatorUnitContext
-                  units={units}
-                  activeUnitId={activeUnitId}
-                  onSelect={handleUnitChange}
-                />
-              </div>
-            )}
+            <div className="sticky top-2 z-30 mb-4 rounded-full bg-[#120e1f]/95 p-1 shadow-lg backdrop-blur">
+              <CoordinatorUnitContext
+                units={units}
+                activeUnitId={activeUnitId}
+                onSelect={handleUnitChange}
+                urgentByUnit={Object.fromEntries(
+                  units.map((unit) => [unit.unitId, overviewByUnit[unit.unitId]?.tickets.urgent ?? 0]),
+                )}
+                sourceLabel="RPC por campus · SLA e hoje pelo cache local"
+              />
+              <p className="mt-1.5 px-2 text-[10px] font-medium text-violet-100/75 xl:hidden">
+                Fonte, contadores da RPC por campus, SLA e chamados de hoje pelo cache local autorizado, que pode estar defasado até o módulo Chamados atualizar.
+              </p>
+            </div>
 
             <Tabs value={activeTab} onValueChange={handleTabChange} className="mb-6">
-              <CoordinatorTabs className="mb-4" activeTab={activeTab} />
+              <CoordinatorTabs className="mb-4" activeTab={activeTab} approvalsCount={pendingCount} />
 
               <TabsContent value="overview">
                 <CoordinatorOverviewTab
@@ -733,6 +738,10 @@ export function CoordinatorHome() {
                   onUnassign={(member) => void confirmUnassign(member)}
                   onManage={(member, unitName) => void openManageSheet(member, unitName)}
                   onRequestRestore={(member) => openConfirm({ kind: 'restore', member })}
+                  scopeTickets={scopeTickets}
+                  slaConfigs={slaConfigs}
+                  memberCount={memberCount}
+                  onOpenTab={handleTabChange}
                 />
               </TabsContent>
 
