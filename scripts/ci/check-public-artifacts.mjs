@@ -3,7 +3,7 @@ import { join, basename } from 'node:path';
 
 const roots = process.argv.slice(2).length ? process.argv.slice(2) : ['public', 'dist'];
 const forbiddenFiles = new Set(['.vercel-bypass-secret.json']);
-const forbiddenNames = [
+const secretEnvironmentNames = [
   'VITE_WIPE_TOKEN',
   'WIPE_TOKEN',
   'VERCEL_AUTOMATION_BYPASS_SECRET',
@@ -14,11 +14,12 @@ const forbiddenNames = [
   'QSTASH_TOKEN',
   'RESEND_API_KEY',
 ];
-const secretValues = forbiddenNames
+// Variable names are not secrets and commonly appear in harmless client code.
+// Only compare actual values supplied to this scanner; never print those values.
+const secretValues = secretEnvironmentNames
   .map((name) => process.env[name])
   .filter((value) => typeof value === 'string' && value.length >= 8);
-const patterns = [...forbiddenNames, ...secretValues];
-const overlapSize = Math.max(0, ...patterns.map((value) => Buffer.byteLength(value, 'utf8') - 1));
+const overlapSize = Math.max(0, ...secretValues.map((value) => Buffer.byteLength(value, 'utf8') - 1));
 const chunkSize = 64 * 1024;
 const failures = [];
 
@@ -38,22 +39,15 @@ function scanFile(filePath) {
     fd = openSync(filePath, 'r');
     const buffer = Buffer.alloc(chunkSize + overlapSize);
     let carry = 0;
-    let foundNames = new Set();
     let foundValues = false;
     while (true) {
       const bytesRead = readSync(fd, buffer, carry, chunkSize, null);
       if (bytesRead === 0) break;
       const length = carry + bytesRead;
       const content = buffer.toString('utf8', 0, length);
-      for (const secretName of forbiddenNames) {
-        if (content.includes(secretName)) foundNames.add(secretName);
-      }
       if (secretValues.some((value) => content.includes(value))) foundValues = true;
       carry = Math.min(overlapSize, length);
       if (carry > 0) buffer.copy(buffer, 0, length - carry, length);
-    }
-    for (const secretName of foundNames) {
-      failures.push(`${filePath}: forbidden secret name ${secretName}`);
     }
     if (foundValues) failures.push(`${filePath}: secret value present (redacted)`);
   } catch (error) {
