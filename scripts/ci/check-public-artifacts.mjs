@@ -88,7 +88,7 @@ function walk(path) {
 for (const root of roots) walk(root);
 
 if (failures.length) {
-  console.error(failures.join('\\n'));
+  console.error(failures.join('\n'));
   process.exit(1);
 }
 
