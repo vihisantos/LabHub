@@ -64,3 +64,11 @@ O comando de Preview usa a branch Git atual como nome. Cada branch recebe uma UR
 - Deploy, DNS, domínio, QR Code ou tráfego de produção.
 - Migração do backend Flask, Supabase, Upstash, Cloudinary ou jobs.
 - Alteração de secrets ou variáveis da produção.
+
+## Guardrail de artefatos públicos
+
+Nunca grave bypass ou qualquer secret em `public/`, `dist/`, bundle, source map ou artifact. Em especial, comandos de build e deploy do painel não devem criar `public/.vercel-bypass-secret.json`. O bypass transitório fica somente como secret binding server-side do Worker Preview.
+
+Comandos corretos a configurar no painel, com aprovação operacional separada: build `npm run build:cloudflare`; Preview de branch `npx cf previews deploy` sem escrita de arquivo de secret; Production somente com comando oficial de produção validado, sem `previews deploy --name` de preview. Vercel segue runtime primário e Cloudflare alternativa reversível.
+
+A CI executa `scripts/ci/check-public-artifacts.mjs public dist`, que falha sem imprimir valores se encontrar arquivo de bypass, source map público ou um valor de secret (quando esse valor estiver disponível no ambiente do scanner). Nomes de variáveis, isoladamente, não são secrets e podem aparecer em código cliente sem representar vazamento.

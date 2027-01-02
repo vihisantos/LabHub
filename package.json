@@ -13,7 +13,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest run --coverage --exclude scripts/ci/tv-change-scope.test.mjs",
+    "test:coverage": "node --test scripts/ci/check-public-artifacts.test.mjs && vitest run --coverage --exclude scripts/ci/tv-change-scope.test.mjs --exclude scripts/ci/check-public-artifacts.test.mjs",
     "analyze": "ANALYZE=true npm run build",
     "release": "standard-version",
     "release:minor": "standard-version --release-as minor",
