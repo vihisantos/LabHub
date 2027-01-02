@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: cloudflare-worker-validation-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a PR validation run when duplicate push/PR events overlap.
+  cancel-in-progress: false
 
 jobs:
   scope:
@@ -63,7 +64,7 @@ jobs:
       - name: Build Cloudflare Worker and Static Assets
         run: npm run build:cloudflare
       - name: Check public artifacts for secrets
-        run: node scripts/ci/check-public-artifacts.mjs public dist
+        run: node scripts/ci/check-public-artifacts.mjs public .cloudflare/output/v1/workers/default/assets
 
   worker-validation-gate:
     name: Cloudflare Worker validation gate
